@@ -8,6 +8,8 @@
 
 ## 待办
 
+- [x] 【发布】2026-12-06 第五轮改动已推送 GitHub（commit 313f59c，63b55cd..313f59c）：本文件里同日各项标注的「未推送」一律以此条为准（含人机增强、开发者看牌、王的花色、询问改版、无名插队、先出牌后询问、删构建时间戳）
+
 - [x] 【UI】删掉大厅「构建于 …」时间戳（2026-12-06 用户「能不能把你那个构建于什么时候给删了 太丑了」，确认先出牌后询问已修好）：移除 Lobby 的展示、strings.lobby.build、.lobby-build 样式、vite define __BUILD_AT__ 与 client/src/env.d.ts；client tsc 0、重建 bundle 回到 index-XkZquTWw.js / index-DKXSpdvG.css；**未推送**
 - [x] 【修复】「先出牌、后询问」的真正根因（2026-12-06 用户 m02154「是别人出了牌以后我才能触发技能 你就让他先出出来再弹我的技能啊」）：引擎 `suspendedOk()` 返回 `events: []`，把触发技能那手牌的 `cards:played` 扣到询问结算后才广播 → 被问者永远先看到询问、桌上看不到那张牌。修法：`server/src/room.ts` 的 `afterAction` 在 `r.suspended` 时先 `engine.drainEvents()` 广播挂起前事件，再 `syncSnapshots()` + `handlePendingAsk()`；`server/src/room.test.ts` 楠王用例加顺序断言（cards:played 下标 < skill-ask 下标）；528 测试 + 烟测全过、服务以托管后台任务重启（job pwsh-e1b72cbc23024663）；docs/02/06/08 同步；用户已确认「这次对了」；**未推送**
 - [ ] 【验收】先出牌后询问（2026-12-06 第七轮）：触发技能时，对方刚打出的那手牌先出现在牌桌暂存区，约 1.1s 后才出现询问条；若节奏不合适调 `ASK_SHOW_DELAY_MS`
