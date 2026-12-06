@@ -106,6 +106,8 @@ interface AppStore {
   passedAt: Record<string, number>;
   /** 本轮全部出牌按时间序（中央暂存区 + 出牌记录条共用；轮末统一弃置时清空） */
   roundPlayLog: { playerId: string; combo: Combo }[];
+  /** 最近一次有牌落桌的时间戳（技能询问延迟出现用：先看牌，再决定发不发动） */
+  lastPlayAt: number;
   /** 本轮判定翻出的牌（中央暂存区保留到回合结束，回合结束统一弃置） */
   judgedCards: Card[];
   /** 明置桌旁的边牌（再问补打等，随当前一手牌一起弃置） */
@@ -248,6 +250,7 @@ export const useStore = create<AppStore>((set, get) => ({
   tablePlayerId: null,
   passedAt: {},
   roundPlayLog: [],
+  lastPlayAt: 0,
   judgedCards: [],
   tableSideCards: [],
   stagedDiscards: [],
@@ -621,12 +624,19 @@ export const useStore = create<AppStore>((set, get) => ({
     const { room, toast } = get();
     switch (e.type) {
       case 'cards:played':
-        set((s) => ({
-          tablePlayerId: e.playerId as string,
-          passedAt: {},
-          tableSideCards: [],
-          roundPlayLog: [...s.roundPlayLog, { playerId: e.playerId as string, combo: e.combo as Combo }],
-        }));
+        set((s) => {
+          // 只撤销出牌者自己的「过」气泡；其他人的气泡按各自 2.6s 计时自然消失
+          // （此前整体清空 passedAt 会让真正过牌的人闪一下就没，2026-12-06 用户反馈）
+          const nextPassed = { ...s.passedAt };
+          delete nextPassed[e.playerId as string];
+          return {
+            tablePlayerId: e.playerId as string,
+            passedAt: nextPassed,
+            tableSideCards: [],
+            lastPlayAt: Date.now(),
+            roundPlayLog: [...s.roundPlayLog, { playerId: e.playerId as string, combo: e.combo as Combo }],
+          };
+        });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         break;
       case 'table:attributed': {
@@ -653,7 +663,9 @@ export const useStore = create<AppStore>((set, get) => ({
       case 'round:ended': {
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
         // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、弃牌暂存区
-        set({ tablePlayerId: null, passedAt: {}, roundPlayLog: [], judgedCards: [], tableSideCards: [], stagedDiscards: [] });
+        // 轮末保留「过」气泡：由各自 2.6s 计时自然淡出（2026-12-06 用户反馈：
+        // 整体清空会让真正过牌的人闪一下就没）
+        set({ tablePlayerId: null, roundPlayLog: [], judgedCards: [], tableSideCards: [], stagedDiscards: [] });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         const last = room?.players.find((p) => p.id === e.lastPlayerId);
         if (e.ledBy && e.ledBy !== e.lastPlayerId) {
@@ -777,7 +789,7 @@ export const useStore = create<AppStore>((set, get) => ({
         const winner = room?.players.find((p) => p.id === e.winnerId);
         set({
           revealed: null,
-          roundPlayLog: [],
+          // 终局保留最后一手出牌记录：弹窗延迟出现，让玩家看清最后打出的牌
           judgedCards: [],
           banner: winner
             ? { kind: 'win', text: STR.game.winnerTitle.replace('{name}', winner.name) }

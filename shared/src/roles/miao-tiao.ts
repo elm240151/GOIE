@@ -1,6 +1,7 @@
 // 角色：苗条 —— 技能【苗条】【尖叫】。
-// 【苗条】锁定技：打出 n 种不同花色的牌 → 摸 n 张（出牌后立即，每次出牌都触发；王双计——
-//   小王 ♠♣、大王 ♥♦；归属改写后不算自己打出——看 roundLastPlayerId；打光所有牌（手牌+扣置全空）
+// 【苗条】锁定技：打出 n 种不同花色的牌 → 摸 n 张（出牌后立即，每次出牌都触发；王的花色灵活取
+//   对苗条最有利的一种——2026-12-06 用户修正：能并进已出现的花色就并，否则只算 1 种，尽量少摸；
+//   王双花色可选、见 miaoTiaoSuitCount；归属改写后不算自己打出——看 roundLastPlayerId；打光所有牌（手牌+扣置全空）
 //   时引擎亡语门控自动跳过本技能，直接进入获胜判定）。
 // 【尖叫】(亡语) 每局 X+2 次（X = 人数；成功扣置才消耗次数，弃权/收回/非法提交不消耗）：每回合（轮）
 //   开始前扣置手牌——范文（至多 4 张花色互不相同）/ 尖叫鸡（至多 3 张花色相同、点数无要求）；
@@ -13,7 +14,7 @@
 //   亡语门控，【苗条】照常摸 n 张继续打（2026-10-06 用户修正：此前「自动收回全部扣置牌」方案作废）。
 //   苗条可查看扣置牌、任意时刻收回（主动技按钮 anyTime，hidden 不进按钮行）。
 import type { Card, CardRank } from '../cards';
-import { isJoker, jokerSuits } from '../cards';
+import { distinctSuitsPossible, isJoker, jokerSuits, minSuitCount } from '../cards';
 import type { Combo } from '../engine/combos';
 import type { HeldGroup, HookContext, HookResult, RoleDef } from './types';
 
@@ -28,17 +29,10 @@ interface MiaoTiaoState {
   gate: { skillId: 'jian-jiao'; targetId: string; groupIdx: number } | null;
 }
 
-/** 范文合法性：至多 4 张且花色互不相同（王双花色参与） */
+/** 范文合法性：至多 4 张且花色互不相同（王可各挑一种花色，取对苗条最有利的挑法） */
 function fanwenValid(cards: Card[]): boolean {
   if (cards.length < 1 || cards.length > 4) return false;
-  const suits = new Set<number>();
-  for (const c of cards) {
-    for (const s of jokerSuitsOf(c)) {
-      if (suits.has(s)) return false;
-      suits.add(s);
-    }
-  }
-  return true;
+  return distinctSuitsPossible(cards);
 }
 
 /** 尖叫鸡合法性：至多 3 张且至少共享一种花色（王双花色参与） */
@@ -52,6 +46,12 @@ function jianjiaoValid(cards: Card[]): boolean {
 function jokerSuitsOf(c: Card): number[] {
   return isJoker(c) ? jokerSuits(c) : [c.suit];
 }
+
+/**
+ * 苗条技的花色口径（2026-12-06 用户定稿）：王实际"当成哪一种花色"是灵活的，取对苗条最有利的一种。
+ * 这里 n 取最小（能并进已出现花色就并，否则只算一种），尽量少摸；旧口径「王双计」已作废。
+ */
+const miaoTiaoSuitCount = minSuitCount;
 
 /**
  * 尖叫匹配发牌（从指定扣置组下标继续）：逐个扣置组匹配打出花色/点数并交给打出者。
@@ -125,7 +125,7 @@ const miaoTiao: RoleDef = {
       id: 'miao-tiao',
       name: '苗条',
       locked: true,
-      description: '锁定技：打出 n 种不同花色的牌 → 摸 n 张（王双计）。',
+      description: '锁定技：打出 n 种不同花色的牌 → 摸 n 张（王按对其最有利的单花色计，尽量少摸）。',
     },
     {
       id: 'jian-jiao',
@@ -144,11 +144,7 @@ const miaoTiao: RoleDef = {
     afterPlay(ctx, played) {
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return; // 归属改写后不算我打出
-      const suits = new Set<number>();
-      for (const c of played.cards) {
-        for (const s of jokerSuitsOf(c)) suits.add(s);
-      }
-      const n = suits.size;
+      const n = miaoTiaoSuitCount(played.cards);
       if (n < 1) return;
       ctx.game.draw(ctx.self.id, n);
       ctx.game.announce('miao-tiao', 'miao-tiao', `【苗条】打出 ${n} 种花色，摸 ${n} 张牌`);

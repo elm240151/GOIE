@@ -38,8 +38,21 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
       res.writeHead(403).end();
       return;
     }
-    if (!existsSync(file) || !statSync(file).isFile()) file = join(distDir, 'index.html');
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' });
+    if (!existsSync(file) || !statSync(file).isFile()) {
+      // 带扩展名的资源缺失 → 404（避免把 index.html 当 js/css 吐回去）；无扩展名才按 SPA 路由回退
+      if (extname(urlPath)) {
+        res.writeHead(404).end();
+        return;
+      }
+      file = join(distDir, 'index.html');
+    }
+    // 缓存策略（2026-12-06 用户「看不到改动」排查）：index.html 永远现取，
+    // 带 hash 的静态资源可长缓存——否则浏览器会拿旧 HTML 指向已删除的旧 bundle。
+    const isHtml = file.endsWith('.html');
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': isHtml ? 'no-store' : 'public, max-age=31536000, immutable',
+    });
     res.end(readFileSync(file));
   } catch {
     res.writeHead(500).end();

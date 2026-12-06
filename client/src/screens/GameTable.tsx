@@ -11,7 +11,7 @@ import Hand from '../components/Hand';
 import PlayerSeat from '../components/PlayerSeat';
 import RevealPanel from '../components/RevealPanel';
 import RoundHistory from '../components/RoundHistory';
-import SkillAskModal from '../components/SkillAskModal';
+import AskPanel from '../components/AskPanel';
 import Toast from '../components/Toast';
 
 /** 按解析顺序还原一手牌的实体牌面（王标出所当点数，与 ComboBadge 同口径）——中央暂存区用真实牌面展示 */
@@ -52,6 +52,7 @@ export default function GameTable() {
   const toggleFlipSelect = useStore((s) => s.toggleFlipSelect);
   const turnSeq = useStore((s) => s.turnSeq);
   const setDevDraw = useStore((s) => s.setDevDraw);
+  const skillAsk = useStore((s) => s.skillAsk);
 
   // 回合倒计时（以 turnSeq 为基准：同一玩家连续两轮持牌权也会重置；无轮次/终局清零）
   const [deadline, setDeadline] = useState(0);
@@ -94,6 +95,17 @@ export default function GameTable() {
   const myRole = getRole(me?.roleId ?? '');
   const finished = room?.phase === 'finished';
 
+  // 终局弹窗延迟 1.6s：先让桌面/出牌记录停留，看清最后打出的牌再盖弹窗（2026-12-06 用户反馈）
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  useEffect(() => {
+    if (!finished) {
+      setShowFinishModal(false);
+      return;
+    }
+    const t = setTimeout(() => setShowFinishModal(true), 1600);
+    return () => clearTimeout(t);
+  }, [finished]);
+
   // 中央暂存区（线下打牌感）：本回合所有打过的牌（含刚出的当前一手）+ 判定牌；
   // 回合结束统一弃置（roundPlayLog/judgedCards 随 round:ended 清空）；
   // 重连首快照日志为空时补当前桌面一手（谁出的由出牌记录条展示，暂存区不标名字）
@@ -102,13 +114,24 @@ export default function GameTable() {
       ? [{ playerId: tablePlayerId ?? '', combo: snap.table }]
       : roundPlayLog;
 
-  // 暂存区新增牌时滚到最底（新打的牌在摊开区的末尾，超高一屏时可滚动）
+  // 暂存区新增牌时滚到最底（新打的牌在摊开区的末尾，超高一屏时可滚动）；
+  // 技能询问条出现时也滚一次——询问条会占掉牌桌高度，刚打出的牌不能被顶出可视区
   const pileRef = useRef<HTMLDivElement>(null);
+  const latestItemRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = pileRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [pileEntries.length, judgedCards.length]);
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    // 询问条出现时牌桌高度被压缩：把最新一手滚进可视区。scrollIntoView 会连同
+    // 询问期间的 .game-table（滚动容器）一起滚，避免只滚暂存区内部、最新一手仍被裁掉
+    latestItemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [pileEntries.length, judgedCards.length, skillAsk?.askId]);
+
+  // 窗口尺寸变化（转屏、缩窗）后重新对齐最新一手，避免又被挤出可视区
+  useEffect(() => {
+    const onResize = () => latestItemRef.current?.scrollIntoView({ block: 'nearest' });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // 实时预览：所选牌 → parseCombo（与服务端同一套解析器；倒序随快照；单王按角色解锁）；
   // 端庄（轴承）翻面选中时走翻面接牌校验（与服务端同一套 validateFlipResponse）
@@ -251,7 +274,7 @@ export default function GameTable() {
   };
 
   return (
-    <div className="screen game">
+    <div className={`screen game${skillAsk ? ' game-asking' : ''}`}>
       <Toast />
       <Banner />
 
@@ -336,6 +359,7 @@ export default function GameTable() {
                   return (
                     <div
                       key={entry.combo.cards[0]!.id}
+                      ref={latest ? latestItemRef : null}
                       className={latest ? 'table-pile-item table-pile-item-latest' : 'table-pile-item'}
                     >
                       <div className="table-pile-cards">
@@ -551,25 +575,27 @@ export default function GameTable() {
           </div>
         )}
 
+        <AskPanel />
+
         <Hand
           cards={myHand}
           order={handOrder}
           selectedIds={organize && organizeSel !== null ? [organizeSel] : selectedCardIds}
-          onToggle={myTurn && !finished ? (organize ? onOrganizeTap : toggleSelect) : undefined}
+          onToggle={myTurn && !finished && !skillAsk ? (organize ? onOrganizeTap : toggleSelect) : undefined}
           enteredIds={enteredCardIds}
         />
 
         <div className="game-actions">
           <button
             className="btn btn-primary btn-big"
-            disabled={!myTurn || finished || !preview.combo}
+            disabled={!myTurn || finished || !preview.combo || !!skillAsk}
             onClick={() => void play()}
           >
             {STR.game.play}
           </button>
           <button
             className={`btn btn-big ${passArmed ? 'btn-warn' : 'btn-secondary'}`}
-            disabled={!myTurn || finished || isLeader || noPass}
+            disabled={!myTurn || finished || isLeader || noPass || !!skillAsk}
             onClick={onPassClick}
           >
             {noPass
@@ -605,9 +631,7 @@ export default function GameTable() {
         )}
       </div>
 
-      <SkillAskModal />
-
-      {finished && room && <FinishedModal />}
+      {finished && room && showFinishModal && <FinishedModal />}
 
       <PeekModal />
 
@@ -685,6 +709,17 @@ function RoleViewModal({ playerId, onClose }: { playerId: string | null; onClose
             <div className="role-desc">{s.description}</div>
           </div>
         ))}
+        {/* 开发者账号（Elm / 挂哥）：快照带全手牌，弹窗里直接看牌（测试便利） */}
+        {player.hand && player.hand.length > 0 && (
+          <div className="role-skill-block">
+            <div className="role-skill">{STR.game.devHandSection}</div>
+            <div className="peek-cards">
+              {player.hand.map((c) => (
+                <Card key={c.id} card={c} />
+              ))}
+            </div>
+          </div>
+        )}
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {STR.game.peekClose}
         </button>

@@ -966,6 +966,16 @@ describe('技能询问（楠王）', () => {
     expect(ask.kind).toBe('confirm');
     expect(ask.prompt).toContain('旺旺');
     expect(ask.prompt).toContain('玩家2');
+    // 「先出牌、后询问」：触发技能的那手牌必须先于询问到达被问者（否则牌桌上根本看不到别人出的牌）
+    const calls = s.sockets[0]!.emit.mock.calls;
+    const playedIdx = calls.findIndex((c) => {
+      if (c[0] !== SERVER_EVENTS.event) return false;
+      const e = c[1] as GameEvent;
+      return e.type === 'cards:played' && e.playerId === s.ids[1];
+    });
+    const askIdx = calls.findIndex((c) => c[0] === SERVER_EVENTS.skillAsk);
+    expect(playedIdx).toBeGreaterThanOrEqual(0);
+    expect(askIdx).toBeGreaterThan(playedIdx);
     s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, choice: 'yes' });
     expect(emittedEvents(s.sockets[1]!).some((e) => e.type === 'cards:revealed')).toBe(true); // 判定牌公开
     expect(emittedEvents(s.sockets[1]!).some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /成功/.test(e.text))).toBe(true);
@@ -1441,6 +1451,19 @@ describe('自定义摸牌（Elm 开发者账号）', () => {
     mgr.setDevDraw(sockets[0]!.id, true);
     const st1 = lastEmit<RoomState>(sockets[0]!, SERVER_EVENTS.roomUpdated)!;
     expect(st1.players.find((p) => p.id === playerId)!.devDraw).toBe(true);
+  });
+
+  it('开发者（Elm）快照直接带其他人的手牌，普通玩家仍隐藏', () => {
+    const s = mkElmSetup();
+    s.mgr.startGame(s.sockets[0]!.id);
+    const elmSnap = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
+    const other = elmSnap.players.find((p) => p.id === s.ids[1])!;
+    expect(other.hand).not.toBeNull();
+    expect(other.hand!.length).toBe(other.handCount);
+    expect(elmSnap.players.find((p) => p.id === s.ids[0])!.hand!.length).toBeGreaterThan(0);
+    const otherSnap = lastEmit<GameSnapshot>(s.sockets[1]!, SERVER_EVENTS.snapshot)!;
+    expect(otherSnap.players.find((p) => p.id === s.ids[0])!.hand).toBeNull();
+    expect(otherSnap.players.find((p) => p.id === s.ids[1])!.hand!.length).toBeGreaterThan(0);
   });
 
   it('Elm 开局逐张换牌询问链：换牌生效播报、restKeep 收尾开局', () => {

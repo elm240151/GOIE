@@ -4,7 +4,7 @@
 // 换牌取代出牌阶段、视为过牌（引擎 endTurn）：
 // 其余人全过则本轮结束（最后出牌者摸 1 张并起新回合，2 人局即对方直接摸 1 张起新回合），
 // 否则轮到下家正常接牌。
-import { cardColor } from '../cards';
+import { cardColor, suitChoices } from '../cards';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface CsState {
@@ -145,13 +145,14 @@ const csChampion: RoleDef = {
       if (a.cardIds && !st.trade) {
         const give = ctx.self.hand.filter((c) => a.cardIds!.includes(c.id));
         if (give.length !== 2) return { ok: false, reason: '请选择 2 张手牌' };
-        const suits = new Set(give.map((c) => c.suit));
         const colors = new Set(give.map((c) => cardColor(c)));
-        if (suits.size !== 1 && colors.size !== 1) {
+        // 王的花色取对企鹅最有利的一种（2026-12-06 用户定稿）：两张牌能都当同一花色就算同花色
+        const canShareSuit = suitChoices(give[0]!).some((s) => give.every((c) => suitChoices(c).includes(s)));
+        if (!canShareSuit && colors.size !== 1) {
           ctx.game.announce('cs-champion', 'sao-sao', '【骚骚】两张牌花色、颜色都不同，无法发动');
           return;
         }
-        const sameSuit = suits.size === 1;
+        const sameSuit = canShareSuit;
         st.trade = {
           giveIds: give.map((c) => c.id),
           mode: sameSuit ? 1 : 2,

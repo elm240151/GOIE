@@ -34,10 +34,63 @@ export const cardColor = (c: Card): CardColor =>
   isJoker(c) ? (c.rank === JOKER_BIG ? 'red' : 'black') : c.suit === 1 || c.suit === 3 ? 'red' : 'black';
 
 /**
- * 王的包含花色：小王双黑 ♠♣，大王双红 ♥♦。
- * 判定中出现王（打出的牌里、或翻出的判定牌）一律按对应颜色的两种花色计算（2026-10-03 用户确认）。
+ * 王的包含花色：小王双黑 ♠♣，大王双红 ♥♦（2026-10-03 用户确认）。
+ * 注意：王「实际当哪一种花色」是灵活的——判定是取一种还是两种，由「对技能发动者是否有利」决定，
+ * 见下方 suitChoices / distinctSuitsPossible / minSuitCount / canShareSuit / forcedSuitOverlap。
  */
 export const jokerSuits = (c: Card): number[] => (c.rank === JOKER_BIG ? [1, 3] : [0, 2]);
+
+/**
+ * 王的花色口径（2026-12-06 用户定稿）：王实质包含两种花色，但体现出来的只有一种，
+ * 体现哪一种灵活切换，一般取对技能发动者最有利的一种。
+ * 本函数返回「这张牌可以当成的花色」：王 = 两种，普通牌 = 自身花色。各技能按对自己的利弊挑一种。
+ */
+export const suitChoices = (c: Card): number[] => (isJoker(c) ? jokerSuits(c) : [c.suit]);
+
+/** 两张牌能否当成同花色（王任选其一）：企鹅骚骚【骚骚】用 */
+export function canShareSuit(a: Card, b: Card): boolean {
+  return suitChoices(a).some((s) => suitChoices(b).includes(s));
+}
+
+/** 这手牌能否做到「花色两两不同」（王各挑一种）：苗条【范文】合法性（≤4 张，回溯） */
+export function distinctSuitsPossible(cards: Card[]): boolean {
+  const fixed = cards.filter((c) => !isJoker(c)).map((c) => c.suit);
+  if (new Set(fixed).size !== fixed.length) return false;
+  const used = new Set<number>(fixed);
+  const jokers = cards.filter(isJoker);
+  const pick = (i: number): boolean => {
+    if (i === jokers.length) return true;
+    for (const s of suitChoices(jokers[i]!)) {
+      if (used.has(s)) continue;
+      used.add(s);
+      if (pick(i + 1)) return true;
+      used.delete(s);
+    }
+    return false;
+  };
+  return pick(0);
+}
+
+/** 这手牌最少能凑出几种不同花色（王尽量并入已有花色）：苗条【苗条】摸牌数 */
+export function minSuitCount(cards: Card[]): number {
+  const suits = new Set<number>();
+  for (const c of cards) if (!isJoker(c)) suits.add(c.suit);
+  for (const c of cards) {
+    if (!isJoker(c)) continue;
+    if (!suitChoices(c).some((s) => suits.has(s))) suits.add(suitChoices(c)[0]!);
+  }
+  return suits.size;
+}
+
+/**
+ * 一张牌是否「无法避免」命中这些花色（王可以挑不利花色，只有两种都能命中才算）：
+ * 阿色【再问】用——发动者是阿色，王的花色取对补打者最不利、即对阿色最有利的一种。
+ */
+export function forcedSuitOverlap(c: Card, suits: Set<number>): boolean {
+  const opts = suitChoices(c);
+  return opts.every((s) => suits.has(s));
+}
+
 
 /**
  * 点数计算（楠王回味等技能用）：2 记作 2、A 记作 1、其余按牌面点数（J=11 Q=12 K=13）。

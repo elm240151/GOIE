@@ -47,6 +47,8 @@ s4/
 ### 技能询问（ask）挂起模型
 钩子返回 ask → 引擎挂起（pendingAsk + 恢复闭包）→ 服务端 `game:skill-ask` 定向发给被询问者并启动超时（15s 自动弃权）→ `resolveAsk` **只重跑提问钩子**（ctx.answer）。多阶段询问在恢复闭包中重挂起（onSkillAction / onRoundEnd 均已支持）。嵌套管线（恢复/插队/playForcedCombo）产生的重排事件由 requeue 保证按序广播。
 
+**先出牌、后询问（2026-12-06 用户定稿）**：挂起时引擎原本把挂起前的事件扣在队列里（`suspendedOk` 返回 `events: []`），等询问结算后才一起广播——结果被问的人先看到询问、牌桌上却没有触发技能的那手牌。现在 `server/src/room.ts` 的 `afterAction` 在 `r.suspended` 时先 `engine.drainEvents()` 把挂起前的事件（含 `cards:played`）广播出去，再发快照与 `game:skill-ask`。顺序硬保证：**触发技能的那手牌必须先于询问到达客户端**（`server/src/room.test.ts` 楠王用例有顺序断言）。
+
 ### 插队（无名，引擎级）
 `canCutIn` 角色在非插队出牌后收到 ask（kind:'cutIn'）→ 接受则验证（合法牌型、压得过、响应牌中有与被压牌同花色的真牌，单张也可）→ 提交：桌面原牌进弃牌堆，被响应者摸 X 张（X = 响应牌中同花色真牌点数总和），turn = **无名的下家**（插队跳过了被响应者与无名之间的玩家）；拒绝 → 正常回合继续。普通响应（非插队）同样触发（`prevTableOwnerId` 记录被压者、`prevTableSuits` 记录被压牌花色），轮转照常。
 

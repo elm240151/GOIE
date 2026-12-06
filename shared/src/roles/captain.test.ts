@@ -457,22 +457,25 @@ describe('阿色（抽你/再问）', () => {
     expect(total(engine)).toBe(162);
   });
 
-  it('matchesRankOrSuit：王按实际代表点数与包含花色（小王双黑、大王双红）', () => {
-    // 对K（K♠ + 小王）：小王代表 K
+  it('matchesRankOrSuit：点数按实际代表点数；花色按利于阿色（王取对补打者不利的花色）', () => {
+    // 对K（K♠ + 小王）：小王代表 K，花色只能让阿色挑 —— 固定花色只有 ♠
     const pairK = parseCombo([pick(13, 0), joker(false)], defaultRules)!;
     expect(pairK.type).toBe('pair');
     expect(matchesRankOrSuit(pick(13, 1), pairK)).toBe(true); // K♥ 同点
-    expect(matchesRankOrSuit(pick(3, 2), pairK)).toBe(true); // ♣3 同小王的花色（♣）
+    expect(matchesRankOrSuit(pick(3, 2), pairK)).toBe(false); // ♣3：小王可当 ♠ → 阿色不给 ♣
+    expect(matchesRankOrSuit(pick(3, 0), pairK)).toBe(true); // ♠3 同阿色手牌的固定花色 ♠
     expect(matchesRankOrSuit(pick(3, 1), pairK)).toBe(false); // ♥3 不同点不同花
-    // 对7（7♥ + 大王）：大王代表 7
+    // 对7（7♥ + 大王）：大王代表 7，固定花色只有 ♥
     const pair7 = parseCombo([pick(7, 1), joker(true)], defaultRules)!;
     expect(matchesRankOrSuit(pick(7, 2), pair7)).toBe(true); // 7♣ 同点
-    expect(matchesRankOrSuit(pick(14, 3), pair7)).toBe(true); // ♦A 同大王的花色（♦）
+    expect(matchesRankOrSuit(pick(14, 3), pair7)).toBe(false); // ♦A：大王可当 ♥ → 阿色不给 ♦
     expect(matchesRankOrSuit(pick(14, 2), pair7)).toBe(false); // ♣A 不同
-    // 真对Q：小王按花色可配 ♣/♠
+    // 真对Q（♣♦）：补打的小王两种花色只有都出现才算同花色（否则可挑另一种躲开）
     const pairQ = parseCombo([pick(12, 2), pick(12, 3)], defaultRules)!;
     expect(matchesRankOrSuit(pick(12, 0), pairQ)).toBe(true); // Q♠ 同点
-    expect(matchesRankOrSuit(joker(false), pairQ)).toBe(true); // 小王含 ♣
+    expect(matchesRankOrSuit(joker(false), pairQ)).toBe(false); // 小王 ♠♣ → 可当 ♠ 躲开
+    const pair5 = parseCombo([pick(5, 0), pick(5, 2)], defaultRules)!; // ♠♣
+    expect(matchesRankOrSuit(joker(false), pair5)).toBe(true); // 小王两种花色都被固定花色覆盖 → 躲不开
     expect(jokerSuits(joker(false))).toEqual([0, 2]);
     expect(jokerSuits(joker(true))).toEqual([1, 3]);
   });

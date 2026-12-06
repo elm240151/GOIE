@@ -10,7 +10,7 @@
 // 【回味】锁定技：你压牌时，被压者摸牌，张数 = 两人所打牌点数总和差的绝对值，至多 3 张。
 //   点数计算（2026-10-03 用户确认）：2 记 2、A 记 1、其余按牌面（J=11 Q=12 K=13）；
 //   王当百搭按所当点数、单王/对王视为无穷（差必封顶 3）。加的牌不豁免手牌上限。
-import { isJoker, jokerSuits, pointValue } from '../cards';
+import { isJoker, pointValue, suitChoices } from '../cards';
 import type { Combo } from '../engine/combos';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -32,7 +32,8 @@ function wangWangJudge(ctx: HookContext, st: KingNanState, owner: string): HookR
     ctx.game.announce('king-nan', 'wang-wang', '【旺旺】牌堆已空，无法判定');
     return;
   }
-  const isHeart = isJoker(card) ? jokerSuits(card).includes(1) : card.suit === 1;
+  // 王的花色取对楠王最有利的一种（2026-12-06 用户定稿）：大王 ♥♦ 可当 ♦ → 不算红桃、判定成功
+  const isHeart = suitChoices(card).every((s) => s === 1);
   ctx.game.discardRevealed(); // 判定牌一律弃置
   if (isHeart) {
     ctx.game.announce('king-nan', 'wang-wang', `【旺旺】判定失败（红桃），${name} 不受影响`);
@@ -78,7 +79,7 @@ const kingNan: RoleDef = {
       id: 'wang-wang',
       name: '旺旺',
       description:
-        '（亡语）每回合一次：有人压你的牌时可判定（翻一张牌，非红桃 → 其进入成功班摸 3 张手牌，打光手牌也无法立即获胜；判定牌弃置；王按颜色算 ♠♣/♥♦）。弃权不消耗。',
+        '（亡语）每回合一次：有人压你的牌时可判定（翻一张牌，非红桃 → 其进入成功班摸 3 张手牌，打光手牌也无法立即获胜；判定牌弃置；王取对楠王最有利的一种花色，大王可当 ♦ 不算红桃）。弃权不消耗。',
     },
     {
       id: 'hui-wei',

@@ -97,13 +97,13 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     assertConserved(engine);
   });
 
-  it('旺旺判定失败（翻到大王按 ♥♦ 算红桃）：不加牌；发动即消耗，同轮再被压不再询问', () => {
+  it('旺旺判定：翻到大王 → 楠王取 ♦（非红桃）→ 判定成功 +3；发动即消耗，同轮再被压不再询问', () => {
     const hands = {
       p0: [deck[6]!, deck[8]!, deck[159]!, deck[160]!], // 楠王：♠9 ♠J（♦2 小王补位把牌堆顶推到 161）
       p1: [deck[7]!, deck[9]!], // ♠10 ♠Q
       p2: byRank(13, 4),
     };
-    pad(hands, { p0: 8, p1: 8, p2: 8 }, [109, 158]); // 牌堆顶 = 161 大王（红桃）
+    pad(hands, { p0: 8, p1: 8, p2: 8 }, [109, 158]); // 牌堆顶 = 161 大王（♥♦，楠王取 ♦ → 非红桃）
     expect(deckTopOf(hands).id).toBe(161);
     const engine = mkEngine(hands, { p0: kingNan });
 
@@ -112,9 +112,9 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     expect(r1.ok && r1.suspended).toBe(true);
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const a = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /失败/.test(e.text))).toBe(true);
+    expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /成功/.test(e.text))).toBe(true);
     let snap = engine.snapshotFor('p0');
-    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(7); // 8 − 1，没加牌
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(10); // 8 − 1 + 3
     expect(snap.revealed).toHaveLength(0); // 判定牌弃置
 
     engine.pass('p2');
@@ -125,13 +125,13 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     expect(snap.turnPlayerId).toBe('p2');
   });
 
-  it('旺旺判定失败 + 压牌者打光 → 照常获胜（亡语是机会，不是保证）', () => {
+  it('旺旺判定成功 + 压牌者打光 → 成功班挡住，不立即获胜', () => {
     const hands = {
       p0: [deck[6]!, deck[8]!, deck[159]!, deck[160]!], // 楠王（♦2 小王补位把牌堆顶推到 161）
       p1: [deck[7]!], // 打光
       p2: byRank(13, 4),
     };
-    pad(hands, { p0: 8, p1: 1, p2: 8 }, [109, 158]); // 牌堆顶 = 161 大王（红桃）
+    pad(hands, { p0: 8, p1: 1, p2: 8 }, [109, 158]); // 牌堆顶 = 161 大王（♥♦，取 ♦ → 非红桃）
     expect(deckTopOf(hands).id).toBe(161);
     const engine = mkEngine(hands, { p0: kingNan });
 
@@ -139,10 +139,10 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     const r = engine.playCards('p1', [hands.p1[0]!.id]);
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
     const a = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /失败/.test(e.text))).toBe(true);
+    expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /成功/.test(e.text))).toBe(true);
     const snap = engine.snapshotFor('p0');
-    expect(snap.phase).toBe('finished');
-    expect(snap.winnerId).toBe('p1'); // 判定失败 → 压牌者照常获胜
+    expect(snap.phase).not.toBe('finished'); // 成功班：打光也不立即获胜
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(3); // 0 + 3
   });
 
   it('弃权不消耗：同轮下一次被压仍询问，判定成功 +3', () => {

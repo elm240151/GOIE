@@ -3,10 +3,10 @@
 //   新起的一轮里只有其能响应你的牌（被指定者淘汰/掉线限制继续有效）。
 //   首回合没有摸牌阶段但仍有整备阶段：开局先手的阿色在起牌前同样可以发动。
 // 【再问】每轮限一次（确认弃权即消耗）：有人压你的牌（插队也算）时，压牌者须再打出一张
-//   与其那手牌中任意一张同点数或同花色的牌（王按实际代表点数与包含花色），明置桌旁；
+//   与其那手牌中任意一张同点数或同花色的牌（王按实际代表点数，花色取对阿色最有利的一种），明置桌旁；
 //   打不出/弃权/超时 → 那手牌视作你打出（归属改写：轮转从你下家继续，判定对你生效）。
 //   压牌者已打出最后一张牌时不再问（谁打完谁赢，引擎收尾直接判其获胜）。
-import { isJoker, jokerSuits, type Card } from '../cards';
+import { forcedSuitOverlap, isJoker, jokerSuits, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -120,16 +120,17 @@ function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResu
 }
 
 /** 一张牌是否与某手牌（Combo）中任意一张「同点数或同花色」：
- *  点数按每张牌实际代表的点数（combo.resolved，王按所补的位置）；花色按王的包含花色。 */
+ *  点数按每张牌实际代表的点数（combo.resolved，王按所补的位置）；
+ *  花色按「利于技能发动者」口径（2026-12-06 用户定稿）：发动者是阿色，王取对补打者最不利的一种——
+ *  所以王只有两种花色都出现在对手的固定花色里才算同花色；阿色手牌里的王不额外贡献花色。 */
 export function matchesRankOrSuit(card: Card, combo: Combo): boolean {
-  const mySuits = isJoker(card) ? jokerSuits(card) : [card.suit];
   for (const c of combo.cards) {
     const repRank = combo.resolved.find((r) => r.cardId === c.id)?.rank ?? c.rank;
     if (card.rank === repRank) return true;
-    const suits = isJoker(c) ? jokerSuits(c) : [c.suit];
-    if (mySuits.some((s) => suits.includes(s))) return true;
   }
-  return false;
+  const forced = new Set<number>();
+  for (const c of combo.cards) if (!isJoker(c)) forced.add(c.suit);
+  return forcedSuitOverlap(card, forced);
 }
 
 const captain: RoleDef = {

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import {
   defaultRules,
   GameEngine,
-  listPlayable,
   mulberry32,
   SERVER_EVENTS,
   type ActionResult,
@@ -16,6 +15,7 @@ import {
   type SkillUsePayload,
 } from '@gdys/shared';
 import { autoPlayFallback, generatePlayerSecret } from './reconnect';
+import { planBotTurn, viewFromSnapshot } from './bot';
 import type { ScoreStore } from './scoreStore';
 
 /** 房间对 socket 的最小依赖（Socket.IO 的 Socket 结构上满足；测试用假 socket） */
@@ -206,7 +206,7 @@ export class Room {
     this.sockets.set(playerId, socket);
     this.broadcastState();
     if (this.engine) {
-      socket.emit(SERVER_EVENTS.snapshot, this.engine.snapshotFor(playerId));
+      socket.emit(SERVER_EVENTS.snapshot, this.engine.snapshotFor(playerId, this.viewOptsOf(seat)));
       // 重连时把未决的技能询问重新发给被询问者
       const ask = this.engine.currentAsk(playerId);
       if (ask) socket.emit(SERVER_EVENTS.skillAsk, ask);
@@ -322,6 +322,8 @@ export class Room {
     }
     if (!r.ok) {
       this.sendTo(playerId, SERVER_EVENTS.error, r.reason);
+      // 防御性同步：失败时客户端可能还挂着旧询问条（如询问已被引擎回收），推一次快照让其对齐真实状态
+      this.syncSnapshots();
       return;
     }
     this.cancelAskTimer();
@@ -418,6 +420,9 @@ export class Room {
   private afterAction(r: ActionResult): void {
     if (!r.ok) return;
     this.dispatchEvents(r.events);
+    // 「先出牌、后询问」（2026-12-06 用户）：挂起时引擎会把挂起前的事件扣在队列里（suspendedOk 返回 []），
+    // 其中就包括触发技能的那手 cards:played。先把它发出去，玩家先看到别人打出的牌，再收到技能询问。
+    if (r.suspended) this.dispatchEvents(this.engine!.drainEvents());
     this.syncSnapshots();
     this.handlePendingAsk();
     this.scheduleBotTurn();
@@ -527,8 +532,9 @@ export class Room {
     }, this.botTurnMs);
   }
 
-  /** 人机行动：能管就管（最小组合逐个尝试，规避留 2 禁收尾等拒绝），管不了就过
-   *  （吃过饼不能过、起牌必须出等由引擎兜底） */
+  /** 人机行动：走 bot.ts 的启发式策略——按剩余手数估价、保炸弹/2/王、
+   *  对手快出完才激进、跟牌代价高时选择过牌。起牌必须出、吃过饼不能过、
+   *  留 2 禁收尾等硬约束仍由引擎校验兜底（候选被拒时自动回退到下一个）。 */
   private botAct(botId: string): void {
     const engine = this.engine;
     if (!engine || this.phase !== 'playing') return;
@@ -539,29 +545,30 @@ export class Room {
     }
     if (engine.snapshotFor(this.seats[0]!.id).turnPlayerId !== botId) return;
     const mySnap = engine.snapshotFor(botId);
-    const hand = mySnap.players.find((p) => p.id === botId)?.hand ?? [];
-    const combos = listPlayable(
-      hand,
-      mySnap.table,
-      defaultRules,
-      mySnap.orderReversed,
-      engine.soloJokerAllowed(botId)
+    const plan = planBotTurn(
+      viewFromSnapshot(mySnap, botId, { soloJoker: engine.soloJokerAllowed(botId) })
     );
     let r: ActionResult | null = null;
-    for (const combo of combos) {
-      const t = engine.playCards(botId, combo.cards.map((c) => c.id));
-      if (t.ok) {
-        r = t;
-        break;
+    if (plan.pass) {
+      const p = engine.pass(botId);
+      if (p.ok) r = p;
+    }
+    if (!r) {
+      for (const combo of plan.plays) {
+        const t = engine.playCards(botId, combo.cards.map((c) => c.id));
+        if (t.ok) {
+          r = t;
+          break;
+        }
       }
     }
     if (!r) {
       const p = engine.pass(botId);
-      if (!p.ok) {
-        this.abortGame(new Error('人机无牌可出且不能过（引擎死锁守卫未兜住）'));
-        return;
-      }
-      r = p;
+      if (p.ok) r = p;
+    }
+    if (!r) {
+      this.abortGame(new Error('人机无牌可出且不能过（引擎死锁守卫未兜住）'));
+      return;
     }
     this.afterAction(r);
   }
@@ -601,8 +608,13 @@ export class Room {
   private syncSnapshots(): void {
     for (const s of this.seats) {
       const socket = this.sockets.get(s.id);
-      if (socket) socket.emit(SERVER_EVENTS.snapshot, this.engine!.snapshotFor(s.id));
+      if (socket) socket.emit(SERVER_EVENTS.snapshot, this.engine!.snapshotFor(s.id, this.viewOptsOf(s)));
     }
+  }
+
+  /** 开发者账号（Elm / 挂哥）测试便利：快照里带上所有人的手牌 */
+  private viewOptsOf(seat: { name: string }): { revealAll: boolean } {
+    return { revealAll: DEV_NAMES.includes(seat.name) };
   }
 
   private sendTo(playerId: string, ev: string, payload: unknown): void {

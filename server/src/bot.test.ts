@@ -1,0 +1,139 @@
+// 人机策略单测（server/src/bot.ts）：手牌估价、死局识别、保牌/激进/过牌决策。
+import { describe, expect, it } from 'vitest';
+import { defaultRules, parseCombo, type Card, type CardRank, type Combo } from '@gdys/shared';
+import { evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
+
+let seq = 1;
+function card(rank: CardRank): Card {
+  return { id: seq++, deck: 0, suit: 0, rank };
+}
+function hand(...ranks: CardRank[]): Card[] {
+  return ranks.map((r) => card(r));
+}
+function single(rank: CardRank): Combo {
+  const c = parseCombo([card(rank)], defaultRules);
+  if (!c) throw new Error('构造单张失败');
+  return c;
+}
+function view(cards: Card[], opts: Partial<BotView> = {}): BotView {
+  return {
+    selfId: 'me',
+    hand: cards,
+    table: null,
+    tableOwnerId: null,
+    orderReversed: false,
+    soloJoker: false,
+    liu2Exempt: false,
+    heldCount: 0,
+    opponents: [
+      { id: 'a', handCount: 6, eliminated: false },
+      { id: 'b', handCount: 6, eliminated: false },
+    ],
+    ...opts,
+  };
+}
+
+describe('estimateMoves：剩余手数估价', () => {
+  it('一整条顺子算一手', () => {
+    expect(estimateMoves(hand(3, 4, 5, 6, 7))).toBe(1);
+  });
+
+  it('炸弹 + 顺子算两手', () => {
+    expect(estimateMoves(hand(7, 7, 7, 3, 4, 5, 6))).toBe(2);
+  });
+
+  it('王可以补顺子缺口', () => {
+    expect(estimateMoves(hand(3, 4, 5, 16))).toBe(1);
+  });
+
+  it('连对算一手', () => {
+    expect(estimateMoves(hand(3, 3, 4, 4, 5, 5))).toBe(1);
+  });
+});
+
+describe('evaluateHand：留 2/3 死局重罚', () => {
+  it('只剩一张 2 = 死局', () => {
+    const alone2 = evaluateHand(hand(15));
+    expect(alone2).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('只剩两张 2 = 死局', () => {
+    expect(evaluateHand(hand(15, 15))).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('留 2 + 王 = 死局', () => {
+    expect(evaluateHand(hand(15, 16))).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('倒序时留 3 才是死局', () => {
+    expect(evaluateHand(hand(3), defaultRules, true)).toBeGreaterThanOrEqual(1000);
+    expect(evaluateHand(hand(15), defaultRules, true)).toBeLessThan(10);
+  });
+
+  it('辛歼神秘豁免留 2 死局', () => {
+    expect(evaluateHand(hand(15), defaultRules, false, false, true)).toBeLessThan(10);
+  });
+
+  it('普通散牌分正常', () => {
+    expect(evaluateHand(hand(14))).toBeLessThan(10);
+  });
+});
+
+describe('planBotTurn：出牌决策', () => {
+  it('起牌优先出整条顺子而不是散拆', () => {
+    const plan = planBotTurn(view(hand(3, 4, 5, 6, 7, 8, 9, 9)));
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.type).toBe('straight');
+    expect(plan.plays[0]!.cards.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('跟单张用能管的最小单张，不动炸弹', () => {
+    const plan = planBotTurn(view(hand(6, 7, 7, 7), { table: single(5) }));
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(6);
+  });
+
+  it('跟牌只能恰好 +1：没有 6 时宁可过也不拆炸弹', () => {
+    const plan = planBotTurn(view(hand(9, 9, 9, 3), { table: single(5) }));
+    expect(plan.pass).toBe(true);
+    expect(plan.plays[0]!.type).toBe('bomb');
+  });
+
+  it('只剩两张 2 时不跟单张（不把自己打成留 2 死局）', () => {
+    const plan = planBotTurn(view(hand(15, 15), { table: single(13) }));
+    expect(plan.pass).toBe(true);
+  });
+
+  it('对手只剩 1 张时敢用炸弹拦截', () => {
+    const plan = planBotTurn(
+      view(hand(14, 14, 14), {
+        table: single(13),
+        tableOwnerId: 'a',
+        opponents: [
+          { id: 'a', handCount: 1, eliminated: false },
+          { id: 'b', handCount: 6, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.type).toBe('bomb');
+  });
+
+  it('起牌必须出牌（即使只剩大牌）', () => {
+    const plan = planBotTurn(view(hand(14, 15)));
+    expect(plan.pass).toBe(false);
+    expect(plan.plays.length).toBeGreaterThan(0);
+  });
+
+  it('压不过 2 且无炸弹时只能过', () => {
+    const plan = planBotTurn(view(hand(3, 4), { table: single(15) }));
+    expect(plan.pass).toBe(true);
+    expect(plan.plays).toEqual([]);
+  });
+
+  it('起牌先出 2、把 3 留到最后（避免收不了尾）', () => {
+    const plan = planBotTurn(view(hand(15, 3)));
+    expect(plan.plays[0]!.rank).toBe(15);
+  });
+});

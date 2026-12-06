@@ -2,7 +2,7 @@
 // 回合高亮+倒计时、过牌气泡；title 展示上/下家方位（倒序互换）；
 // 可点击（onView）弹角色技能查看（「别人的技能也能看到」）。
 import { useEffect, useMemo, useState } from 'react';
-import { getRole, type GameSnapshot } from '@gdys/shared';
+import { getRole, cardLabel, type GameSnapshot } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR } from '../strings';
 
@@ -29,7 +29,11 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
   const passedTs = passedAt[player.id];
   const [passedPhase, setPassedPhase] = useState<'in' | 'out' | 'gone'>('gone');
   useEffect(() => {
-    if (!passedTs) return;
+    // 条目被清掉（该玩家出牌/状态重置）→ 立即收起，否则气泡会一直挂着
+    if (!passedTs) {
+      setPassedPhase('gone');
+      return;
+    }
     setPassedPhase('in');
     const t1 = setTimeout(() => setPassedPhase('out'), 2200);
     const t2 = setTimeout(() => setPassedPhase('gone'), 2600);
@@ -91,7 +95,7 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
 
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView ? 'seat-clickable' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''}`}
       title={title}
       onClick={onView}
     >
@@ -148,16 +152,31 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
         {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
       </div>
-      {/* 牌背堆：直观显示手牌张数（最多叠 8 张，其余看 ×N；辛歼神秘手牌数 -1 不显示） */}
-      {!player.eliminated && player.handCount > 0 && (
+      {/* 牌背堆：直观显示手牌张数（最多叠 8 张，其余看 ×N；辛歼神秘手牌数 -1 不显示）。
+          开发者账号（Elm / 挂哥）快照里带全手牌 → 直接摊开牌面，方便测试 */}
+      {!player.eliminated && !isMe && player.hand ? (
         <div
-          className={`seat-cards ${drawnPop ? 'seat-cards-pop' : ''}`}
-          title={STR.game.seatHandTitle.replace('{name}', player.name).replace('{n}', String(player.handCount))}
+          className="seat-hand-chips"
+          title={STR.game.devHandTitle.replace('{name}', player.name).replace('{n}', String(player.hand.length))}
         >
-          {Array.from({ length: Math.min(player.handCount, 8) }, (_, i) => (
-            <span key={i} className="seat-cardback" />
+          {player.hand.map((c) => (
+            <span key={c.id} className={`seat-hand-chip ${c.suit === 1 || c.suit === 3 ? 'is-red' : ''}`}>
+              {cardLabel(c)}
+            </span>
           ))}
         </div>
+      ) : (
+        !player.eliminated &&
+        player.handCount > 0 && (
+          <div
+            className={`seat-cards ${drawnPop ? 'seat-cards-pop' : ''}`}
+            title={STR.game.seatHandTitle.replace('{name}', player.name).replace('{n}', String(player.handCount))}
+          >
+            {Array.from({ length: Math.min(player.handCount, 8) }, (_, i) => (
+              <span key={i} className="seat-cardback" />
+            ))}
+          </div>
+        )
       )}
       <div className="seat-bubble">
         {passedPhase !== 'gone' && (

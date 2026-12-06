@@ -481,30 +481,22 @@ export class GameEngine {
     if (p.kind === 'proxyPlay') return this.resolveProxyPlay(playerId, answer, p);
     if (p.kind === 'pancake') return this.resolvePancake(playerId, answer);
     if (p.kind === 'cutIn') {
-      if (answer.choice !== 'yes' || !answer.cardIds?.length) {
+      if (answer.choice !== 'yes') {
         this.advanceTurn();
         return this.ok();
       }
+      if (!answer.cardIds?.length) return this.reaskCutIn(playerId, '请选择要打出的牌');
       const hand = this.hands.get(playerId)!;
       const cards: Card[] = [];
       for (const id of answer.cardIds) {
         const c = hand.find((x) => x.id === id);
-        if (!c) {
-          this.advanceTurn();
-          return fail('手牌中没有这张牌');
-        }
+        if (!c) return this.reaskCutIn(playerId, '手牌中没有这张牌');
         cards.push(c);
       }
       const rev = this.orderReversed();
-      const combo = parseCombo(cards, this.cfg, rev);
-      if (!combo) {
-        this.advanceTurn();
-        return fail('这不是合法牌型');
-      }
-      if (!canBeat(combo, this.tableCombo, this.cfg, rev)) {
-        this.advanceTurn();
-        return fail('压不过上家的牌');
-      }
+      const combo = parseCombo(cards, this.cfg, rev, this.soloJokerAllowed(playerId));
+      if (!combo) return this.reaskCutIn(playerId, '这不是合法牌型');
+      if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskCutIn(playerId, '压不过上家的牌');
       // 留 X 禁止收尾：插队同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
       if (
         !this.liu2ExemptFor(playerId) &&
@@ -512,19 +504,19 @@ export class GameEngine {
         (combo.type === 'single' || combo.type === 'pair') &&
         combo.rank === (rev ? RANK_3 : RANK_2)
       ) {
-        this.advanceTurn();
-        return fail(rev ? '不能以单 3/对 3 打完手牌（倒序禁止收尾）' : '不能以单 2/对 2 打完手牌');
+        return this.reaskCutIn(
+          playerId,
+          rev ? '不能以单 3/对 3 打完手牌（倒序禁止收尾）' : '不能以单 2/对 2 打完手牌'
+        );
       }
       // 响应限制（抽你）：插队答案也要校验
       if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
-        this.advanceTurn();
-        return fail(`【抽你】本回合只能由指定玩家响应`);
+        return this.reaskCutIn(playerId, `【抽你】本回合只能由指定玩家响应`);
       }
       const playedSuits = this.suitsOf(this.tableCombo!.cards);
       const sameSuit = combo.cards.some((c) => this.suitsMatch(playedSuits, c));
       if (!sameSuit) {
-        this.advanceTurn();
-        return fail('响应牌中需要与被压的牌相同花色的牌（王按颜色算）');
+        return this.reaskCutIn(playerId, '响应牌中需要与被压的牌相同花色的牌（王按颜色算）');
       }
       this.requeue(this.commitCutIn(playerId, combo));
       return this.ok();
@@ -573,8 +565,10 @@ export class GameEngine {
     return this.pendingAsk?.playerId ?? null;
   }
 
-  /** 按查看者过滤的完整快照（其他人只发手牌数） */
-  snapshotFor(viewerId: string): GameSnapshot {
+  /** 按查看者过滤的完整快照（其他人只发手牌数）。
+   *  revealAll：开发者账号（Elm / 挂哥）测试用，把所有人的手牌与真实手牌数一并下发。 */
+  snapshotFor(viewerId: string, opts: { revealAll?: boolean } = {}): GameSnapshot {
+    const revealAll = opts.revealAll === true;
     return {
       phase: this.phase === 'playing' ? 'playing' : 'finished',
       players: this.players.map((p) => ({
@@ -583,10 +577,10 @@ export class GameEngine {
         roleId: p.roleId,
         // 神秘（辛歼）：手牌数不可探查——对其他玩家发 -1（客户端显示 ??）
         handCount:
-          p.id !== viewerId && p.id === this.mysticPlayerId
+          !revealAll && p.id !== viewerId && p.id === this.mysticPlayerId
             ? -1
             : this.hands.get(p.id)?.length ?? 0,
-        hand: p.id === viewerId ? [...(this.hands.get(p.id) ?? [])] : null,
+        hand: p.id === viewerId || revealAll ? [...(this.hands.get(p.id) ?? [])] : null,
         connected: true,
         eliminated: this.eliminated.has(p.id),
         roleState: this.roleStates.get(p.id),
@@ -1632,6 +1626,16 @@ export class GameEngine {
 
   // ---------- 插队（无名） ----------
 
+  /** 插队非法选牌：播报原因并重新询问（不消耗机会、不推进轮次，防止「点错就卡死/白过一轮」） */
+  private reaskCutIn(playerId: string, reason: string): ActionResult {
+    this.emit({ type: 'game:error', playerId, reason });
+    this.suspend(playerId, null, null, [], () => {}, {
+      kind: 'cutIn',
+      prompt: '是否抢先接牌？（须含与被压牌同花色的牌，王按颜色算；也可弃权）',
+    });
+    return this.ok();
+  }
+
   private offerCutIn(): ActionResult {
     if (this.lastPlayWasCutIn || !this.tableCombo) {
       this.advanceTurn();
@@ -1643,17 +1647,14 @@ export class GameEngine {
         !this.eliminated.has(p.id) &&
         !this.playBanned(p.id) &&
         p.id !== this.roundLastPlayerId &&
+        // 归属改写（亢奋/再问）后桌面仍可能是他自己刚打出的牌：物理出牌者不得插自己的牌
+        p.id !== this.lastPlayPhysicalId &&
         // 温柔（组长）：宝贝不得响应组长的出牌（插队是出牌类响应）
         !(this.babies.has(p.id) && this.tableOwnerId === this.babyOwnerId) &&
         // 响应限制（抽你）：非指定玩家不得插队响应
         !(this.tableResponderRestrict && p.id !== this.tableResponderRestrict)
     );
     if (!cutter) {
-      this.advanceTurn();
-      return this.ok();
-    }
-    // 插队者本来就是下家则无需插队
-    if (this.nextSeat(this.roundLastPlayerId!) === cutter.id) {
       this.advanceTurn();
       return this.ok();
     }

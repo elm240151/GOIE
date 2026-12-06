@@ -240,6 +240,8 @@ body {
   color: var(--danger);
 }
 
+
+
 /* ---------- 房间 ---------- */
 .room {
   padding: 12px 14px 20px;
@@ -648,6 +650,28 @@ body {
 }
 .seat-cardback:first-child {
   margin-left: 0;
+}
+/* 开发者看牌（Elm / 挂哥）：把对手手牌直接摊成小字牌面，方便测试 */
+.seat-hand-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 3px;
+  max-width: 128px;
+  justify-content: center;
+}
+.seat-hand-chip {
+  font-size: 10px;
+  line-height: 1.3;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--card-face);
+  border: 1px solid var(--card-face-line);
+  color: var(--text);
+  font-weight: 700;
+}
+.seat-hand-chip.is-red {
+  color: var(--card-red);
 }
 /* 摸牌反馈：手牌数 pop + 牌背堆微弹（PlayerSeat drawnAt 变化触发） */
 .seat-handcount-pop {
@@ -2419,5 +2443,218 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- 技能询问：折叠条 + 底部应答抽屉（2026-12-06 用户反馈：询问不能挡住别人出的牌） ---------- */
+.ask-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: 100%;
+  max-width: 640px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--card-face);
+  border: 1px solid var(--gold-45);
+  box-shadow: 0 4px 14px rgba(96, 74, 32, 0.12);
+  transition: opacity 0.2s ease;
+  flex: none;
+}
+.ask-bar-closing {
+  opacity: 0;
+}
+.ask-bar-urgent {
+  border-color: var(--danger);
+  animation: ask-bar-pulse 0.8s ease-in-out infinite alternate;
+}
+@keyframes ask-bar-pulse {
+  from {
+    box-shadow: 0 4px 14px rgba(192, 57, 43, 0.16);
+  }
+  to {
+    box-shadow: 0 4px 18px rgba(192, 57, 43, 0.42);
+  }
+}
+.ask-bar-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold-deep);
+  white-space: nowrap;
+}
+.ask-bar-prompt {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-bar-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.ask-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ask-bar .btn {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.ask-quick-option {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-sound-btn {
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+/* 展开抽屉：底部抽屉 + 轻遮罩（只压手牌区，牌桌仍可见） */
+.ask-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(46, 38, 24, 0.18);
+  z-index: calc(var(--z-modal) - 1);
+  /* 不吃点击：选座位类询问（转送/五连鞭/压腿）需要直接点座位 */
+  pointer-events: none;
+  animation: overlay-in 0.18s ease;
+}
+.ask-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-modal);
+  max-height: min(62vh, 520px);
+  display: flex;
+  flex-direction: column;
+  background: var(--felt-dark);
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.28);
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  animation: ask-sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes ask-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.ask-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ask-sheet-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.ask-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+.ask-sheet-foot {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+/* 询问期间允许牌桌区滚动，保证询问条不会被挤出可视区（条自身 sticky 贴底） */
+.game-asking .game-table {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.game-asking .game-table::-webkit-scrollbar {
+  display: none;
+}
+/* 询问到达提示：我的座位与技能条金色呼吸（不碰 transform，避免与计时器动画打架） */
+.seat-ask-glow .seat-avatar {
+  animation: ask-glow 1s ease-in-out infinite alternate;
+}
+.game-asking .skill-actions .btn {
+  animation: ask-glow 1s ease-in-out infinite alternate;
+}
+@keyframes ask-glow {
+  from {
+    box-shadow: 0 0 0 0 var(--gold-16);
+  }
+  to {
+    box-shadow: 0 0 14px 3px var(--gold-45);
+  }
+}
+@media (min-width: 700px) {
+  .ask-bar {
+    max-width: 720px;
+  }
+  .ask-sheet {
+    margin: 0 auto;
+    max-width: 720px;
+  }
+}
+
+/* 询问条上的「上一手」：只给名字 + 牌型，牌面留在牌桌出牌区（2026-12-06 用户：先看牌再决定，
+   询问条里不要弹牌） */
+.ask-bar-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* 询问期间：牌桌优先显示「别人刚打出的牌」（2026-12-06 用户：先看到出的牌，再决定发不发动）
+   询问条挂在牌桌下方会压缩高度，这里让只服务于出牌的条与记录让位，暂存区吃满剩余空间；
+   再配合 GameTable 的 scrollIntoView 保证最新一手始终完整可见 */
+.game-asking .game-table {
+  justify-content: flex-start;
+}
+.game-asking .game-table .table-pile {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 96px;
+}
+@media (max-width: 760px), (max-height: 720px) {
+  .game-asking .game-table .round-history,
+  .game-asking .game-table .deck-row {
+    display: none;
+  }
+  .game-asking .preview-bar,
+  .game-asking .organize-bar {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .game-asking .ask-bar {
+    max-height: 92px;
+  }
+  .game-asking .ask-bar-prompt {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

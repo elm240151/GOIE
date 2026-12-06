@@ -71,7 +71,7 @@ function holdAt(engine: GameEngine, kind: '范文（至多 4 张花色互不相�
 }
 
 describe('苗条：苗条技 + 尖叫', () => {
-  it('苗条技：打出 n 种花色摸 n 张（王双计：小王 ♠♣ + ♠5 = 2 种）', () => {
+  it('苗条技：打出 n 种花色摸 n 张（王取最有利单花色：小王 ♠♣ + ♠5 = 1 种 → 摸 1）', () => {
     const hands = {
       p0: [deck[2]!, deck[3]!, deck[52]!, deck[4]!], // ♠5 ♠6 小王 ♠7
       p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
@@ -80,17 +80,32 @@ describe('苗条：苗条技 + 尖叫', () => {
     const engine = mkEngine(hands, { p0: miaoTiao });
     expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
 
-    // 对 55（小王当 ♠5）：小王 ♠♣ + ♠5 ♠ = 2 种花色 → 摸 2
+    // 对 55（小王当 ♠5）：王的 ♠♣ 可并进已有的 ♠ → 只算 1 种花色 → 摸 1（2026-12-06 用户修正）
     const r = engine.playCards('p0', [hands.p0[2]!.id, hands.p0[0]!.id]);
     expect(r.ok).toBe(true);
     expect(r.ok && r.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(true);
-    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8); // 8 − 2 + 2
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(7); // 8 − 2 + 1
 
-    expect(engine.pass('p1').ok).toBe(true); // 2 人局过即轮末，苗条持牌权再摸 1
+    expect(engine.pass('p1').ok).toBe(true); // 2 人局过即轮末，苗条持牌权再摸 1（7 → 8）
     expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 新回合开始的尖叫弃权
     const r2 = engine.playCards('p0', [hands.p0[1]!.id]); // ♠6：1 种花色 → 摸 1
     expect(r2.ok && r2.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(true);
-    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(9); // 9 − 1 + 1
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8); // 8 − 1 + 1
+    assertConserved(engine);
+  });
+
+  it('苗条技：王能并进已出现花色时只算 1 种，并不进时仍按两种颜色计 1 种（不双计）', () => {
+    const hands = {
+      p0: [deck[2]!, deck[1]!, deck[53]!], // ♠5 ♠4 大王（♥♦）
+      p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
+    };
+    pad(hands, { p0: 8, p1: 4 }, [109, 159]);
+    const engine = mkEngine(hands, { p0: miaoTiao });
+    expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    // 对 55（大王当 ♥5）：王只取一种花色，♠ + ♥ = 2 种 → 摸 2（旧「王双计」会摸 3）
+    const r = engine.playCards('p0', [hands.p0[2]!.id, hands.p0[0]!.id]);
+    expect(r.ok).toBe(true);
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8); // 8 − 2 + 2
     assertConserved(engine);
   });
 

@@ -8,8 +8,30 @@
 
 ## 待办
 
+- [x] 【UI】删掉大厅「构建于 …」时间戳（2026-12-06 用户「能不能把你那个构建于什么时候给删了 太丑了」，确认先出牌后询问已修好）：移除 Lobby 的展示、strings.lobby.build、.lobby-build 样式、vite define __BUILD_AT__ 与 client/src/env.d.ts；client tsc 0、重建 bundle 回到 index-XkZquTWw.js / index-DKXSpdvG.css；**未推送**
+- [x] 【修复】「先出牌、后询问」的真正根因（2026-12-06 用户 m02154「是别人出了牌以后我才能触发技能 你就让他先出出来再弹我的技能啊」）：引擎 `suspendedOk()` 返回 `events: []`，把触发技能那手牌的 `cards:played` 扣到询问结算后才广播 → 被问者永远先看到询问、桌上看不到那张牌。修法：`server/src/room.ts` 的 `afterAction` 在 `r.suspended` 时先 `engine.drainEvents()` 广播挂起前事件，再 `syncSnapshots()` + `handlePendingAsk()`；`server/src/room.test.ts` 楠王用例加顺序断言（cards:played 下标 < skill-ask 下标）；528 测试 + 烟测全过、服务以托管后台任务重启（job pwsh-e1b72cbc23024663）；docs/02/06/08 同步；用户已确认「这次对了」；**未推送**
+- [ ] 【验收】先出牌后询问（2026-12-06 第七轮）：触发技能时，对方刚打出的那手牌先出现在牌桌暂存区，约 1.1s 后才出现询问条；若节奏不合适调 `ASK_SHOW_DELAY_MS`
+- [x] 【UI】询问期间牌桌优先显示刚打出的牌（2026-12-06 用户红温「我让你先把别人出的牌显示出来 有那么难懂吗」）：`styles.css` 的 `game-asking` 规则（隐藏移动端记录条/牌堆行/预览条/整理条、暂存区 `flex:1; max-height:none; min-height:96px`、小屏收紧询问条）+ `GameTable.tsx` 最新一手 `scrollIntoView` 与 resize 重对齐；client tsc 0、build（index-XkZquTWw.js / index-DKXSpdvG.css）、静态对照页验证 390×844/360×640/360×560 均可见最新一手；**未推送**
+- [ ] 【验收】询问期间能看到刚打出的牌（2026-12-06）：硬刷新后确认——询问条出现时牌桌暂存区里别人刚打的那手完整可见（矮屏也要）；若仍不可见需要用户截屏定位
+- [x] 【UI】技能询问「先出牌、后询问」（2026-12-06 用户「我要在出牌的地方先看到他出的牌 再选择发不发动技能…是先后问题」）：`store.lastPlayAt` + AskPanel `shown` 闸门，刚出牌后 1.1s 才弹条；按用户「不要在询问条里弹出」移除条上/抽屉里的迷你牌面与真实牌面，牌面只留牌桌暂存区；`server/src/index.ts` 静态托管补缓存头（index.html no-store、assets 长缓存、缺失扩展名资源 404）解决「看不到改动」；client+server tsc 0、build（index-pdyZVxUm.js）、528 测试绿、服务重启后台任务；**未推送**
+- [ ] 【验收】询问先后顺序与「看不到改动」修复（2026-12-06）：硬刷新后确认——出牌后约 1.1s 才出现询问条、牌面只在牌桌；若节奏不合适调 `ASK_SHOW_DELAY_MS`
+- [x] 【修复】无名【插队】三 bug（2026-12-06 用户反馈「能同花色响应时没有每次都弹（有炸时）／第一次点错成不能响应的牌后卡死、点确定和放弃都提示没有待处理询问／自己出完牌也会触发抢先接牌」）：①引擎 cutIn 非法作答改为 `reaskCutIn`（保留询问、不推进轮次、返回原因）+ room.useSkill 失败时 `syncSnapshots()` ②cutter 过滤加 `p.id !== lastPlayPhysicalId`（归属改写后不接自己的牌）③删掉「本来就是下家则不询问」的短路，下家位也弹询问；patrick.test 17 例（含点错重选、亢奋归属改写、下家也询问），全套 528 测试 + 三包 tsc + build + 烟测全过，3000 重启（PID 53252）；docs/01:59 同步；**未推送**
+- [ ] 【验收】无名插队三修待用户实机验证（2026-12-06）：下家位也弹、点错牌后询问不消失可重选、归属改写（亢奋/再问）后不接自己刚打的牌
+- [x] 【UI】技能询问改版（2026-12-06 用户「每次技能询问时 我都还看不到别人出的牌……对技能的发动做一定的优化」，先给三方案、用户选「发光提示 + 可收起询问条」）：新增 AskPanel（牌桌下方折叠条 + 可收起底部抽屉，条上带「上一手：谁出的+牌型」、快捷应答、倒计时、🔔 提示音；抽屉只盖手牌/操作区，选目标可直接点座位），删除 SkillAskModal；顺带修 store.ts `game:ended` 误带 `skillAsk: null` 且缺 break 导致询问闪没；AskPanel 无客户端测试（client 目录没有 vitest 基建），靠 client tsc + build + 静态截图核对；全套 528 测试、三包 tsc、client build（index-CVJ9hCFh.js）、截图核对通过；client-only 无需重启 server；**未推送**
+- [ ] 【验收】技能询问条/抽屉待用户实机确认（2026-12-06）：条上直接应答 confirm/≤4 选项是否够用、抽屉高度与滚动、提示音开关、选座位类询问是否顺手
+- [ ] 【规则】王的花色全局口径待用户实机验证（2026-12-06 用户「凡是涉及花色的都要改」）：楠王大王判定成功、阿色再问王躲花色、骚骚王配同花、苗条取最少；实现见 cards.ts 助手，文档见 docs/04「王的花色」
+- [ ] 【UI】过气泡/终局 1.6s 延迟/座位下开发者小牌面待用户刷新后确认观感
+- [x] 【规则】王的花色全局改写（2026-12-06 用户需求「凡是涉及花色的都要改 不止这两个 所有的都要改」）：cards.ts 加 suitChoices/canShareSuit/distinctSuitsPossible/minSuitCount/forcedSuitOverlap；苗条范文、楠王判红桃、阿色再问、骚骚同花 4 处改用新口径；king-nan/captain 测试按新口径改写；526 测试 + 三包 tsc + build（index-BkbhfPhL.js）+ 烟测全过、3000 重启（PID 36152）；**未推送**
 - [x] 【功能】自定义摸牌开发者名单加「挂哥」（2026-10-08 用户需求「再加一个可以自定义摸牌的id」，AskUserQuestion 确认名字=挂哥）：server room.ts DEV_NAMES = ['Elm', '挂哥']，isDev 与 setDevDraw 校验改 includes；客户端零改动（开关按服务端 isDev 渲染）；room.test +1（40/40）；shared 463 + server 43 = 506 全绿、三包 tsc + build、烟测通过、3000 已重启；**已推送 GitHub**（2026-10-08 第十二次批准「推送」，8f49f11..b73fef5）
 - [ ] 【部署】蒲公英组网待用户实测验证（2026-12-06 用户方案：蒲公英给本机虚拟 IP 172.16.1.228，朋友装蒲公英访问端加入组网后访问 http://172.16.1.228:3000；免费版限 3 成员；防火墙若不通勾 Node.js 公用网络）；验证通过后补 docs/07 蒲公英节
+- [x] 【功能】人机策略增强（2026-12-06 用户「加强一下人机 现在的人机太蠢了」）：新增 server/src/bot.ts 启发式（贪心最少手数估价 + 留 X 死局罚分 + 保炸弹/2/王 + 对手手牌数威胁 + 战略过牌），room.ts botAct 与 reconnect.autoPlayFallback 接入；bench 1000 局对新旧对打胜率 78.9%（座位公平）；bot.test 18 用例；shared+server 525 全绿、三包 tsc + build、烟测通过、3000 已重启；**未推送 GitHub**（待用户批准）
+- [x] 【功能】开发者看牌（2026-12-06 用户「为了方便测试 我需要Elm可以直接看到其他人的手牌」）：engine.snapshotFor(id,{revealAll}) 全量下发手牌（辛歼手牌数不再 -1），room.ts viewOptsOf 按 DEV_NAMES 判定并用于 syncSnapshots/rejoin；客户端 PlayerSeat 座位下摊小牌面 + 点座位弹窗列手牌；room.test +1；真实 socket 联调验证 Elm 可见、普通玩家仍隐藏；525 测试、三包 tsc、build、烟测全过；3000 已用新代码重启；**未推送 GitHub**（待用户批准）
+- [ ] 【验收】新人机待用户实机试玩（2026-12-06）：观察是否保牌/该过就过/留炸弹、对手快出完才激进、起牌整条顺子不拆牌；仍不会主动发动角色技能（询问自动放弃）
+- [x] 【UI】过牌气泡修复（2026-12-06 用户「起牌的人下面会一直有一个过 真正过的人却闪了一下就没了」）：根因 passedAt 被整体清空导致 effect 早退、phase 停在 'in'；改为只删出牌者条目 + 条目消失即收起（client/src/store.ts、PlayerSeat.tsx）
+- [x] 【UI】终局弹窗延迟（2026-12-06 用户「最后一个人打完之后直接跳了获胜弹窗 看不到他出了什么」）：game:ended 保留 roundPlayLog，FinishedModal 延迟 1.6s（GameTable.tsx、store.ts）
+- [x] 【规则】苗条王花色口径（2026-12-06 用户「王体现哪种花色应灵活、利于技能发动者……苗条出牌含王时尽量少摸」）：miaoTiaoSuitCount 取最有利单花色（能并则并，否则算 1 种），原「王双计」作废；docs/01、04、08 同步，用例 11+1
+- [ ] 【验收】上述三项待用户刷新后实机确认（2026-12-06）
+- [ ] 【验收】开发者看牌待用户实机确认（2026-12-06）：刷新页面后 Elm 座位应直接看到对手/人机手牌小牌面，点任意座位弹窗里也有手牌；非开发者账号不可见
 - [ ] 【文档】docs/08-memory-summary.md 与记忆同步维护（2026-12-06 建立，用户为换工具/换 harness 要求汇总全部记忆）：订正记忆/docs 规则口径时同步更新该文件
 - [x] 【修复】杰杰一世仁德：对 2 可以被对 3 响应（2026-10-07 用户反馈「单2能被3响应 那对2不是一定能被对3响应吗」）：仁德钩子原只覆盖单牌 → 改同牌型单/对（任何人的 2，正倒序同构）；技能描述 + docs/01 订正；skywalker.test +1（9/9）；shared 463 + server 42 = 505 全绿、三包 tsc + build、15× 稳定、烟测通过、3000 已重启；**已推送 GitHub**（2026-10-07 第十一次批准「推送」，1ce18a6..5fe2f2f）
 - [x] 【修复】无名加牌 X——王按颜色双花色计入（2026-10-07 用户反馈「无名的王的点数没有按包含该颜色的两个花色来做」）：根因=matchSuitDrawX 与插队资格/校验用 !isJoker 把王整体排除（旧口径「王不参与」），与通用规则「王按颜色双花色（小王 ♠♣、大王 ♥♦）」不一致；修复=engine 新增 suitsOf/suitsMatch 助手，无名同花色判定统一走王双花色（X 按 combo.resolved 所当点数、插队资格与答案校验、三处 prevTableSuits 被压王双花色并入）；patrick 播报与文案同步；docs 01/04 订正「王不参与」作废；patrick.test +4（15/15）；shared 462 + server 42 = 504 全绿、三包 tsc + build、15× 稳定、烟测通过、3000 已重启；**已推送 GitHub**（2026-10-07 第十次批准「没毛病推送吧」，4efaa00..1ae08b7）
