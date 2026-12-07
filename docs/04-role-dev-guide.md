@@ -166,6 +166,7 @@ interface ActionMods {
   - `discardFromHand(playerId, cardIds)`（**公开弃置手牌**（2026-10-06 用户规则），海棠隐匿重铸等：从手牌移除进**弃牌暂存区**（快照 `stagedDiscards: {playerId, cards}[]`，谁弃的、弃了什么全场可见），轮末随桌面牌一起进弃牌堆；不发事件——快照与 announce 播报覆盖 UI；角色自行保证合法）
   - `curseNextRound(playerId)`（**下回合禁出**，橐驼地坛：目标陷入红楼梦——本回合标记（快照 `cursedPlayerIds` 立即可见），**回合结束时生效**：下一整回合（轮）内不能起牌/响应/插队/狂吠/补打（轮到自动过、照常摸牌、仍可被技能询问作答），再下一回合开始时解除；若目标在本回合获得牌权（轮末最后出牌者），**由诅咒施加者取而代之**：施加者摸牌 + 起新回合，目标不摸（round:ended 事件带 `ledBy`））
   - `banPlayThisRound(playerId)` / `isBannedThisRound(id)`（**本回合罚站**，陈正见习：目标当回合不得出牌（playCards 校验拒绝）、不被任何技能选为目标——引擎在 suspend 处对所有 ask 的 `targetCandidates` 统一过滤罚站者（快照 `roundBannedIds`）；罚站者自己的技能仍可用（useSkillAction 不拦）；轮末（新回合开始）自动解除。与地坛诅咒是两条平行机制：罚站只限本回合、诅咒限下一整回合）
+  - `forceNextLeader(targetPlayerId)`（**改下轮起牌者**，祥瑞强权：只记一个 `forcedLeaderId`，本轮轮末结算（`afterRoundEndDraw`）时优先取它、并立刻清空；若目标已淘汰则顺延到其下家；目标可以施放者自己。与 `curseNextRound` 的区别：诅咒是「目标禁出 + 施加者取代」，强权只是**把起牌权交给你指定的人**、无惩罚。每次 `startRound` 也会清空，保证只消费一次）
 
 未来需要新的改牌能力 = 在 ActionMods / facade 加一个字段，不动引擎核心。
 
@@ -238,6 +239,8 @@ export default zecheng;
 | false-skywalker.ts | 虚假的天空行者 | 蛋神 + 仁德 | beforePlay 蛋神（Q 视作无穷：单/对 Q 压一切 `allowAnyway`；非本人时若桌面归属是自己且单/对且 rank=12 → `{ok:false}` 谁都压不了；最后一张单/对 Q 收尾拒绝；单 3 压单 2 / 对 3 压对 2）+ `skillActions` 仁德（`when:'myTurn'` 发光按钮 → `onSkillAction` confirm → draw 2 → pickTarget → `randomTakeHand` 随机抽走自己 2 张给对方，每局 2×人数、弃权不消耗） |
 | starjolt.ts | 星劫 | 自信 + 水题 | `publicHand: true`（自信：手牌始终明牌）+ afterPlay 水题（prevTable 单牌 + `isExactFollow` + 归属非自己 → confirm → `revealTop(pointValue(played.rank))`，翻牌张数 = 所出单牌点数（2 记 2、A 记 1），与限次 X = 人数区分开 → `listPlayable` 最大张数 Y → rng 随机取 Y 张 `takeRevealed` → 剩余牌 `distribute` 分配面板，校验失败原样重问） |
 | ms-qiu.ts | 秋小姐 | 翩跹 + 共舞 | `deathrattleHooks: ['afterPlay']`；翩跹**不做按钮**：`onTurnStart` 里若 `table()` 为空（本轮还没人出牌，**谁起牌都算**——`runTurnStartHooks` 会对所有玩家的 `onTurnStart` 依次跑，秋小姐不是起牌者也会被问到）就复位 `piaoxian` 并返回 confirm 询问 → 确认后 `draw 1` 进入，标记跨轮累计 + afterPlay 标记（`lastPlayPhysicalId` 自己且已进入翩跹 → marks++）+ onRoundEnd 重铸（pickTarget 选人 → 立即 `rng` 随机抽目标一张 `discardFromHand` + `draw` 1 张，被指定者不能自选，最多 3 个；**询问带 `declineAllowed: true`**，客户端据此给「放弃」按钮，放弃后 `spent = 3` 本轮不再问）+ 共舞（**限定技、非锁定**：`skillActions` 声明 `anyTime: true` 的主动技按钮，按钮就绪时客户端发光；`onSkillAction` 首次返回 confirm「是否发动」→ 确认后全场含自己均分；**亡语** 另给时机：任何人打光（手牌+扣置全空）都问一次、打光者重新拿到牌、不算赢；`danceDone` 整局一次；扣置 `takeHeldBackOf` 收回算手牌的扣置，饼不动；**余数处理**：`dancePool/danceReceivers/danceBase/danceExtra` + `kind:'distribute'` 分配面板（只定每人多拿几张，分错原样重问，弃权/超时按顺序 +1）；座位徽章读 `roleState.marks`） |
+| xiang-rui.ts | 祥瑞 | 引吭 + 强权 | afterPlay 引吭（`played.cards.length >= 3`（含自己打的那手）→ 候选 = 手牌里与这手牌**花色全都不撞**的牌（`suitChoices` 展开，王算两色、两色都得避开）→ 无候选不问 → `pickCards` min/max 1 且 `declineAllowed: true` → `discardFromHand` 公开弃置 + announce；纯弃牌无额外收益）+ onRoundEnd 强权（**轮末自动 confirm**，不是按钮技：`used >= X−1` 直接不问 → 确认后返回 `pickTarget`（候选**含自己**、不可放弃；第一拍不改状态）→ 收到目标才 `used++` + `draw 1` + `ctx.game.forceNextLeader(target)`；每局 X−1 次，X = 人数、至少 1；牌权与轮末摸牌一起转给新起牌者） |
+| jing-zai.ts | 静仔 | 懵懂 + 妄灾 | afterPlay 记 `playedThisRound`（`lastPlayPhysicalId === self`）+ onRoundEnd 懵懂（本轮没出过牌 → confirm（提示 N/X）→ `draw 1` + `marks++`；标记不是手牌，跨轮累计）+ `skillActions` 妄灾（`{ skillId:'wang-zai', when:'myTurn', anyTime:true }`，`marks >= 人数` 才可点 → confirm → 逐人记 `{n, ids}` → 全部 `discardFromHand` 弃光 → 各 `draw(原张数 + 1)`（**额外 1 张全场每人都有**）→ `marks -= 人数`（只扣这次发动需要的 X 个，多余的留着，2026-12-07 用户定稿）→ announce） |
 
 
 ## 新增角色的流程（每个角色照此执行）

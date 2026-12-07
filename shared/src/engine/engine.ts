@@ -110,6 +110,8 @@ export class GameEngine {
   private prevTableCombo: Combo | null = null;
   private turnPlayerId: string | null = null;
   private roundLeaderId = '';
+  /** 强权（祥瑞）：下一轮起牌权被强制改到该玩家；轮末结算时消费一次 */
+  private forcedLeaderId: string | null = null;
   private passCount = 0;
   private roundLastPlayerId: string | null = null;
   private winnerId: string | null = null;
@@ -719,6 +721,7 @@ export class GameEngine {
       this.provisionalLeadId = null;
       this.pancakeNoPassId = null;
       this.roundLeaderId = leaderId;
+      this.forcedLeaderId = null; // 强权：轮末结算已消费，这里兜底清空（防御重复生效）
       this.aftermathMode = 'normal';
       this.cutInVictimId = null;
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
@@ -1768,7 +1771,11 @@ export class GameEngine {
     // 地坛取而代之：被诅咒者本回合轮末获得牌权 → 诅咒者代替摸牌并起新回合
     const seizedBy = this.pendingBan.get(lastId)!;
     const takenOver = !!seizedBy && !this.eliminated.has(seizedBy);
-    const drawId = takenOver ? seizedBy : lastId;
+    const natural = takenOver ? seizedBy : lastId;
+    // 强权（祥瑞）：轮末指定了新的起牌者 → 牌权与「轮末摸牌」一起转给他（谁起牌谁摸牌，2026-12-07 用户定稿）
+    let drawId = this.forcedLeaderId ?? natural;
+    this.forcedLeaderId = null;
+    if (this.eliminated.has(drawId)) drawId = this.nextSeat(drawId);
     if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
       // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
       if (drawId === this.mysticPlayerId) {
@@ -1784,35 +1791,33 @@ export class GameEngine {
             const n = answer.choice === '摸 2 张' ? 2 : 1;
             const drew = this.drawCards(drawId, n);
             if (this.phase !== 'playing') return;
-            this.afterRoundEndDraw(lastId, takenOver, drew);
+            this.afterRoundEndDraw(lastId, drew, drawId);
           }
         );
         return;
       }
       const drew = this.drawCards(drawId, this.cfg.roundEnd.drawCount);
       if (this.phase !== 'playing') return;
-      this.afterRoundEndDraw(lastId, takenOver, drew);
+      this.afterRoundEndDraw(lastId, drew, drawId);
       return;
     }
     if (this.phase !== 'playing') return;
-    this.afterRoundEndDraw(lastId, takenOver, 0);
+    this.afterRoundEndDraw(lastId, 0, drawId);
   }
 
-  /** 轮末摸牌后的收尾：诅咒轮更 → 起新回合 */
-  private afterRoundEndDraw(lastId: string, takenOver: boolean, drew: number): void {
-    const seizedBy = this.pendingBan.get(lastId)!;
-    const drawId = takenOver ? seizedBy : lastId;
+  /** 轮末摸牌后的收尾：诅咒轮更 → 起新回合（起牌者已在上一步定好，摸牌的也是他） */
+  private afterRoundEndDraw(lastId: string, drew: number, leaderId: string): void {
     // 轮更：本轮判定成功的诅咒下一轮生效
     this.activeBan = new Set(this.pendingBan.keys());
     this.pendingBan.clear();
-    let leader = drawId;
+    let leader = leaderId;
     if (this.eliminated.has(leader)) leader = this.nextSeat(leader);
     // 防御：被诅咒者不得到牌权就跳过（取而代之者被淘汰等边缘），起牌者绝不能是禁出玩家
     if (this.activeBan.has(leader) && !this.bpProtected(leader)) {
       const alt = this.players.find((p) => !this.eliminated.has(p.id) && !this.activeBan.has(p.id));
       if (alt) leader = alt.id;
     }
-    this.emit({ type: 'round:ended', lastPlayerId: lastId, drew, ledBy: takenOver ? seizedBy : undefined });
+    this.emit({ type: 'round:ended', lastPlayerId: lastId, drew, ledBy: leader !== lastId ? leader : undefined });
     this.startRound(leader);
   }
 
@@ -2297,6 +2302,7 @@ export class GameEngine {
       discardFromHand: (id, cardIds) => engine.discardFromHand(id, cardIds),
       retagTable: (rank) => engine.retagTable(rank),
       curseNextRound: (targetId) => engine.curseNextRound(playerId, targetId),
+      forceNextLeader: (targetId) => engine.forceNextLeader(targetId),
       peekHand: (targetId) => engine.peekHand(playerId, targetId),
       banPlayThisRound: (targetId) => {
         // 见习（陈正）：目标本回合罚站（不得出牌、不被技能选为目标；自己的技能仍可用）
@@ -2385,6 +2391,15 @@ export class GameEngine {
     const target = this.players.find((p) => p.id === targetId);
     if (!target || this.eliminated.has(targetId)) return;
     this.pendingBan.set(targetId, bannerId);
+  }
+
+  /** 强权（祥瑞）：把下一轮的起牌权强制改到指定玩家（可以指定自己）。
+   *  生效点是本轮轮末结算（finishRoundEnd），消费一次后清空；**摸牌也跟着走**——谁起牌谁摸牌。
+   *  目标已淘汰则顺延下家。 */
+  private forceNextLeader(targetId: string): void {
+    const target = this.players.find((p) => p.id === targetId);
+    if (!target) return;
+    this.forcedLeaderId = this.eliminated.has(targetId) ? this.nextSeat(targetId) : targetId;
   }
 
   /** 手牌指定牌 → 弃牌暂存区（2026-10-06 用户规则：本回合公开可见——谁弃了什么全场都看得到，轮末进弃牌堆） */

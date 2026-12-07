@@ -202,6 +202,14 @@ export const STR = {
     marksDetailRule:
       '每弃 1 个标记，指定一名其他玩家随机重铸一张手牌（随机弃他一张、再摸一张）；每轮最多弃 3 个。',
     marksDetailClose: '知道了',
+    /** 静仔【懵懂】的「Jing」标记（座位徽章 + 操作区小圆标） */
+    jingBadge: '🌪️{n}',
+    jingTitle: '「Jing」标记：静仔一轮没出牌时轮末得 1 个，攒够 X（人数）个可发动【妄灾】',
+    jingDetailTitle: '「Jing」标记 × {n}',
+    jingDetailLine: '攒够 {x} 个可发动【妄灾】（还差 {left} 个）',
+    jingDetailRule:
+      '【妄灾】令全场每人弃光手牌、摸回同样张数后再各摸 1 张；发动后「Jing」清零。【懵懂】一轮内没出牌，轮末可以摸 1 张并累计 1 个。',
+    jingDetailClose: '知道了',
     heldViewTitle: '【尖叫】扣置牌',
     heldViewHint: '点击查看/收回扣置牌',
     heldTakeBack: '收回',

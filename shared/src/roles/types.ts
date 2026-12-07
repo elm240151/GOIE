@@ -195,6 +195,8 @@ export interface EngineFacade {
   retagTable(rank: number): void;
   /** 地坛（橐驼）：诅咒目标玩家下一轮不得出牌；若其本回合轮末获得牌权，由技能所有者取而代之 */
   curseNextRound(targetPlayerId: string): void;
+  /** 强权（祥瑞）：把下一轮起牌权强制改到指定玩家（可指定自己、含原起牌者）；轮末结算时消费一次 */
+  forceNextLeader(targetPlayerId: string): void;
   /** 窃笑（轴承）：私密查看目标玩家手牌（skill:peek 私发查看者、skill:peeked 私发目标） */
   peekHand(targetPlayerId: string): void;
   /** 见习（陈正）：目标玩家本回合罚站——不得出牌、不能被技能选为目标；自己的技能仍可用 */

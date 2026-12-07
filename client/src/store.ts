@@ -691,17 +691,18 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       case 'round:ended': {
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
-        // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、弃牌暂存区
+        // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌
         // 轮末保留「过」气泡：由各自 2.6s 计时自然淡出（2026-12-06 用户反馈：
         // 整体清空会让真正过牌的人闪一下就没）
         // 手牌「刚摸到」高亮只保留一回合（2026-12-07 用户）：轮末清空；
         // 轮末赢家摸的那张会在随后快照的手牌差集里重新标上
+        // 弃牌暂存区不清（2026-12-07 用户反馈：重铸弃的牌要马上看到）——
+        // 它完全跟随快照：下一轮 startRound 把牌收进弃牌堆后，快照里自然为空
         set({
           tablePlayerId: null,
           roundPlayLog: [],
           judgedCards: [],
           tableSideCards: [],
-          stagedDiscards: [],
           freshCardIds: [],
         });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);

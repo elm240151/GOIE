@@ -94,6 +94,9 @@ export default function GameTable() {
     me?.roleId === 'ms-qiu'
       ? (me.roleState as { marks?: number; spent?: number; piaoxian?: boolean } | undefined)
       : undefined;
+  // 静仔（29）的「Jing」标记：和秋标记同一套「小圆标 + 点开详情」，图标用龙卷风
+  const jingState =
+    me?.roleId === 'jing-zai' ? (me.roleState as { marks?: number } | undefined) : undefined;
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
   const opponents = players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
@@ -276,6 +279,7 @@ export default function GameTable() {
   const [organizeSel, setOrganizeSel] = useState<number | null>(null);
   // 秋小姐「秋」标记详情弹窗（小徽章点开）
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
+  const [jingDetailOpen, setJingDetailOpen] = useState(false);
   const onOrganizeTap = (cardId: number) => {
     if (organizeSel === null) setOrganizeSel(cardId);
     else if (organizeSel === cardId) setOrganizeSel(null);
@@ -448,23 +452,25 @@ export default function GameTable() {
                     </div>
                   </div>
                 )}
-                {stagedDiscards.length > 0 && (
-                  <div className="table-pile-judged" title={STR.game.discardStageTitle}>
-                    <span className="table-pile-name">{STR.game.discardStageLabel}</span>
-                    {stagedDiscards.map((e) => (
-                      <div className="table-pile-discard" key={e.cards[0]!.id}>
-                        <span className="table-pile-discard-owner">
-                          {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
-                        </span>
-                        <div className="table-pile-cards">
-                          {e.cards.map((c) => (
-                            <Card key={c.id} card={c} />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+              </div>
+            )}
+            {/* 公开弃置的牌不等「有桌面牌」才显示（2026-12-07 用户反馈：重铸弃的牌要立刻看到）：
+                轮末重铸时桌面已经清空，所以这块放在 snap.table 判断之外 */}
+            {stagedDiscards.length > 0 && (
+              <div className="table-pile-judged" title={STR.game.discardStageTitle}>
+                <span className="table-pile-name">{STR.game.discardStageLabel}</span>
+                {stagedDiscards.map((e) => (
+                  <div className="table-pile-discard" key={e.cards[0]!.id}>
+                    <span className="table-pile-discard-owner">
+                      {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
+                    </span>
+                    <div className="table-pile-cards">
+                      {e.cards.map((c) => (
+                        <Card key={c.id} card={c} />
+                      ))}
+                    </div>
                   </div>
-                )}
+                ))}
               </div>
             )}
             {canFlip && (
@@ -599,6 +605,17 @@ export default function GameTable() {
             {autoPass ? '⚡' : '💤'}
             {STR.game.autoPass}
           </button>
+          {jingState && (
+            <button
+              type="button"
+              className={`game-qiu-chip${(jingState.marks ?? 0) >= players.length ? ' is-on' : ''}`}
+              title={STR.game.jingTitle}
+              onClick={() => setJingDetailOpen(true)}
+            >
+              <span className="game-qiu-chip-icon">🌪️</span>
+              <b>{jingState.marks ?? 0}</b>
+            </button>
+          )}
           {qiuState && (
             <button
               type="button"
@@ -711,6 +728,13 @@ export default function GameTable() {
         onClose={() => setQiuDetailOpen(false)}
       />
 
+      <JingMarksModal
+        open={jingDetailOpen}
+        marks={jingState?.marks ?? 0}
+        threshold={players.length}
+        onClose={() => setJingDetailOpen(false)}
+      />
+
       <HeldViewModal open={heldViewOpen} onClose={() => setHeldViewOpen(false)} />
 
       {!connected && (
@@ -747,6 +771,37 @@ function QiuMarksModal({
         <p className="qiu-marks-note">{STR.game.marksDetailRule}</p>
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {STR.game.marksDetailClose}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 静仔「Jing」标记详情（点操作区小圆标打开）：数量、还差几个、规则说明 */
+function JingMarksModal({
+  open,
+  marks,
+  threshold,
+  onClose,
+}: {
+  open: boolean;
+  marks: number;
+  threshold: number;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div className="modal-overlay overlay-in" onClick={onClose}>
+      <div className="modal modal-in qiu-marks-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">🌪️ {STR.game.jingDetailTitle.replace('{n}', String(marks))}</h2>
+        <p className="qiu-marks-line">
+          {STR.game.jingDetailLine
+            .replace('{x}', String(Math.max(1, threshold)))
+            .replace('{left}', String(Math.max(0, Math.max(1, threshold) - marks)))}
+        </p>
+        <p className="qiu-marks-note">{STR.game.jingDetailRule}</p>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {STR.game.jingDetailClose}
         </button>
       </div>
     </div>

@@ -91,9 +91,9 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
   const curseActive = !player.eliminated && curseActiveIds.includes(player.id);
   const cursePending =
     !player.eliminated && !curseActive && (snap?.cursedPlayerIds.includes(player.id) ?? false);
-  // 「秋」标记（秋小姐【翩跹】）：roleState 里带 marks，给所有人看
-  const marksCount =
-    player.roleId === 'ms-qiu' ? ((player.roleState as { marks?: number } | undefined)?.marks ?? 0) : 0;
+  // 「秋」标记（秋小姐【翩跹】）/「Jing」标记（静仔【懵懂】）：roleState 里带 marks，给所有人看
+  const marksCount = (player.roleState as { marks?: number } | undefined)?.marks ?? 0;
+  const marksRole = player.roleId === 'ms-qiu' || player.roleId === 'jing-zai' ? player.roleId : null;
   const title = onView ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜') : directionTitle;
 
   return (
@@ -152,9 +152,12 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
             🪧×{player.heldCount}
           </span>
         )}
-        {!player.eliminated && player.roleId === 'ms-qiu' && (
-          <span className="seat-marks" title={STR.game.marksTitle}>
-            {STR.game.marksBadge.replace('{n}', String(marksCount))}
+        {!player.eliminated && marksRole && (
+          <span className="seat-marks" title={marksRole === 'ms-qiu' ? STR.game.marksTitle : STR.game.jingTitle}>
+            {(marksRole === 'ms-qiu' ? STR.game.marksBadge : STR.game.jingBadge).replace(
+              '{n}',
+              String(marksCount),
+            )}
           </span>
         )}
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
