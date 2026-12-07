@@ -74,7 +74,7 @@ type HookResult =
 ```ts
 interface SkillAsk {
   askId?: string;             // 引擎自动生成，角色不填
-  kind: 'confirm' | 'suit' | 'choice' | 'pickCards' | 'pickTarget' | 'cutIn';
+  kind: 'confirm' | 'suit' | 'choice' | 'pickCards' | 'pickTarget' | 'cutIn' | 'distribute';
   prompt: string;             // 中文提示
   options?: string[];         // suit / choice 的候选项（答案 = 所选选项文本）
   cards?: Card[];             // pickCards 的可选牌（自己/目标手牌或展示牌）
@@ -90,12 +90,32 @@ interface SkillAsk {
                               //  a.choice==='decline' 提前返回），客户端隐藏「放弃」按钮。
                               // 用于「对别人产生的效果不能弃权」类询问（法音弃牌/讲题惩罚/处分等，
                               // 2026-10-06 用户确认）；技能所有者本人的确认类询问照常允许弃权
+                              // ★ pickTarget / distribute 两类默认**不给**放弃按钮（怕误点把技能变成免费用），
+                              //   确实想让人能放弃时显式写 `declineAllowed: true`（秋小姐轮末弃标记，2026-12-07）
 }
 ```
 
 **纯度契约（★ 最重要）**：返回 `ask` 之前**不得改动任何状态**（不摸牌、不翻牌、不记 state）——回答后引擎会带着 `ctx.answer` 重跑钩子，改过状态就会重复生效。状态只写在"拿到 answer 之后"的分支里。
 
 **多阶段询问**（骚骚 5 段 / 观股大跌 2 段 / 观股大涨依次自选 / 阿色开局抽你 2 段）：钩子按 `ctx.answer` 分派。**依次问别人**用 `askPlayerId` 定向 + 私有状态队列（观股大涨范式）：state 存 `{ pool: Card[]; boom: { ids: string[]; next: number } }`，确认后 `revealTop` 存入 pool、返回指向队列首位的 pickCards；每次回答（含弃权/超时）处理当前位 → 指向下一位重新返回 ask（此时 `askPlayerId` 指向别人，重跑时 `ctx.self` 仍是技能所有者）；队列走完 discard 余牌收尾。注意弃权路径也必须能走完队列并清空展示池（守恒断言）。
+
+**分配面板 `distribute`（2026-12-07 新增，星劫【水题】范式）**：**只决定「每个其他玩家几张」，不下发牌面**（2026-12-07 用户定稿：「只能决定数量，不能每张明着给」）。`cardCount` = 要分出去的总张数，`targetCandidates` = 可选目标；客户端渲染成每个目标一行「− N ＋」的计数器，另有「平均分」快捷按钮，凑满总张数才允许提交；答案在 `AskAnswer.allocation`（`Record<playerId, number>`）。具体哪张牌给谁由角色用 `ctx.rng()` 打乱后按张数切片决定（不能由玩家挑牌）。引擎不会自动校验业务规则——角色拿到 `allocation` 后自己校验（目标合法、张数是非负整数、总和等于 `cardCount`），不合法就把同一个 ask 原样返回（**保留 pendingAsk，不吞询问**）并给出具体原因。`distribute` 不能弃权，客户端不显示「放弃」；超时按「逐张随机分给其他玩家」兜底，避免把对局卡死。快照里的 `pendingAsk` 只有摘要，完整 ask（cardCount/targetCandidates）随 `ActionResult.pendingAsk` 与 `game:skill-ask` 事件下发。
+
+**`RoleDef.publicHand`（2026-12-07，星劫【自信】）**：置 true 时 `snapshotFor` 对该玩家**始终下发真实手牌**（与开发者 `revealAll` 同一通道，`publicHandFor`），用于「手牌始终明牌」的锁定技；客户端手牌区标题/座位牌面 title 会按 `role.publicHand` 切成「公开」文案。
+
+**受控取出扣置牌 `takeHeldBackOf` / 查扣置组 `heldGroupsOf`（2026-12-07，秋小姐【共舞】）**：`heldGroupsOf(id)` 返回该玩家的扣置组（kind + cards，尖叫/范文）；`takeHeldBackOf(id)` 把该玩家全部扣置牌收回手牌（clear held + emit `cards:heldBack`）并返回这些牌——用于「把算手牌的扣置牌也纳入均分池」这类需要先实体化的效果。注意：饼（pancake）不属于手牌，不要拿它进池。
+
+**亡语 ≠ 锁定技 ≠ 自动触发（2026-12-07 用户纠正）**：`deathrattleHooks` 只表示「这个钩子允许在有人打光手牌那一刻继续跑」；技能是否发动永远由本人选择。像秋小姐【共舞】这种本身随时能用的技能，亡语只是**多给一个时机**（打光那一刻）。凡是「限定技 / 可发动」都别写 `locked: true`。
+
+**标记类状态一律不算手牌（2026-12-07 用户口径）**：翩跹的「秋」标记、静仔的 Jing 之类都只是计数，不进 `handOf`、不参与手牌数/上限/空手判胜；只有技能原文特别说明的**扣置牌**（苗条【范文】、【尖叫鸡】）才算手牌（口径见 `heldGroupsOf` / `takeHeldBackOf`）。
+
+**主动技的「发光 + 点了再确认」范式（2026-12-07 用户要求）**：能随时发动 / 常在的技能用 `skillActions` 声明按钮（`anyTime: true` 表示不限自己回合；`remaining` 标次数，动作没写就回落到 `skills[].remaining`），客户端在按钮可发动时加 `skill-ready` 呼吸金光（`.skill-actions .btn.skill-ready`），**不要自动弹询问框**；玩家点按钮后才由 `onSkillAction` 返回 confirm 询问，确认再结算——避免技能提示框频繁打断。
+
+**按钮还是弹框？判定标准（2026-12-07 用户确认的范式边界）**：
+- **自己回合内任何时候都能做的决定 → 按钮**（`skillActions` + `onSkillAction`）：仁德、共舞、苗条收回扣置、骚骚、茄汤、陈正的见习/反力矩。这些技能的结算与「在哪一刻发动」无关，弹框只会打断。
+- **必须在某个固定时刻决定的 → 弹框**（在对应钩子里直接 `return { ok: true, ask }`）：翩跹（**只能在一轮的开头发动：本轮还没人出牌，谁起牌都行**——做成按钮会让玩家看完别人出的牌再决定，属于信息优势，2026-12-07 用户定稿）、抽你、温柔、观股、黑脸等。
+- **必须发生在某个固定时刻 → 仍用弹框**（`onRoundEnd` / `onTurnStart` 里返回 ask）：抽你（整备阶段、必须在出牌前指定）、温柔（回合开始、必须先标宝贝）、观股/黑脸（轮末拥有牌权时的摸牌替代）、隐匿（轮末未出过牌）、再问/旺旺/法音/地坛/尖叫/讲题/天使/巨石/水题（别人的动作触发）。把它们改成常驻按钮会改变规则窗口（比如「出牌后再指定响应者」），所以保留即时询问。
+
 
 **一次性时机钩子**（只在特定时刻发动一次，如阿色开局整备）的多阶段询问：置位守卫（如 `startPhaseDone`）必须排在 `ctx.answer` 分派**之后**——首次运行置位并发问，回答重跑时先走 answer 分派，否则守卫会把重跑提前拦下、第二段询问发不出来（captain.ts onTurnStart 范式：`stage==='pick'` → `ctx.answer` → 守卫 → 首次询问）。
 
@@ -215,6 +235,10 @@ export default zecheng;
 | miao-tiao.ts | 苗条 | 苗条 + 尖叫 | afterPlay 锁定苗条技（roundLastPlayerId 自己且未淘汰：打出 n 种花色摸 n，王取对其最有利的单花色 `miaoTiaoSuitCount`——能并进已出现花色就并，否则算 1 种，2026-12-06 用户修正）+ onTurnStart ask(尖叫：每局 X+2 次扣置——choice 范文 ≤4 异花色 / 尖叫鸡 ≤3 同花色 → pickCards；扣置后手牌 ≥1；**成功扣置才消耗次数**——弃权/非法提交不消耗、非法提交提示重发 pickCards 询问；**已有扣置牌（heldGroups 非空）不再询问**，扣置牌跨回合保留；**选牌阶段放弃 → 重发 choice 类型选择**（可改选另一种），类型选择「放弃」才结束) + heldGroups 引擎级扣置区（takeHeldBack 收回/putHeld 扣置/checkHeldCards 触发匹配；扣置牌也算手牌——checkHandLimit 与空手判胜同口径手牌+扣置；**快照 heldGroups 公开类型+张数（所有人可见）、held 牌面只对本人可见**）+ onPlayInterrupt 亡语尖叫（物理出牌者 lastPlayPhysicalId 打出被扣花色（范文，一次几种摸几张）或点数（尖叫鸡，一次发完）→ 摸回对应扣置牌发给实际打出者；苗条打光实体手牌不算打光——扣置仍在则不判胜、苗条技照常摸牌，2026-10-06 用户修正：旧「自动收回全部扣置」方案作废）+ skillActions anyTime 收回扣置牌（**hidden：按钮行不渲染**，客户端查看弹窗的收回按钮走它） |
 | sha-sha.ts | 煞蔱 | 约等 + 直播 | afterPlay 约等（每回合限一次 yueDengUsed、弃权不消耗——触发 A：roundLastPlayerId 自己且 prevTableOwnerId 非自己非空（归属改写后不触发）→ confirm 询问；触发 B：onRoundEnd 拥有牌权（lastId 自己，摸牌前结算 = 出了 0 张牌不用摸牌，2026-10-06 用户确认）→ confirm 询问；yes → pickTarget 选人（候选：其他未淘汰、非血压保护玩家；2026-10-07 用户修正：由煞蔱选人、不再随机；选人阶段弃权/超时 = 约等放弃不消耗）→ 障目门控 → `modify.yueDeng {targetId}` 引擎 afterPlayCommitted（获胜判定前）消费 yueDengRevert：收回刚打一手 + 桌面回退上一手（**被压那手从弃牌堆移回桌面**——commitPlay 已弃置，不移回双重计数破坏守恒，2026-10-06 修复）+ 桌旁随弃 + 与选定角色均分（她 ⌊X/2⌋）+ 从下家继续接牌/桌面空重新起牌（**牌权仍归煞蔱**——roundLastPlayerId = ownerId，全过 → 煞蔱起牌，2026-10-07 用户反馈：旧实现归回退手主人 = 对面牌权 bug））+ onPlayInterrupt 直播（prevTableOwnerId 自己且那手 ≥2 张且有人压（roundLastPlayerId 非自己）→ 障目门控 → choice 给一张牌（手牌 ≥2 才有）/令对方摸 2 张，可放弃不限次；血压全挡；**约等/直播均非亡语——打光压出最后一手直接获胜、不再询问（2026-10-06 用户裁定）**) |
 | xin-jian.ts | 辛歼 | 神秘 + 障目 | **纯标志角色**：mystic（引擎级：独立 54 张牌堆摸空洗回、独立弃牌堆按 id 路由、初始手牌自选 5-7/4-6、摸牌 1-2、手牌数隐藏 -1、留 2 豁免）+ zhangMu（引擎级 zhangMuCheck 障目门控：指向性技能目标为辛歼先猜手牌数——猜错失效不扣次数且本回合不能再对他人发动（对辛歼重试可再猜）、猜中照常 + 辛歼摸 1-3（**技能先生效、再摸 1-3**：摸牌挂账 zhangMuDrawQueue、动作收尾 ok() 统一兑现——窃笑偷看须看到旧手牌、约等均分不含新摸的牌，2026-10-07 用户反馈）；pending/passed/blocked 每轮清空、血压守卫）。其他角色按插桩纪律接入（st.gate 标记 + `'ask' in g` 清残留；封锁返回 {ok:true} 静默跳过、不出牌否决） |
+| false-skywalker.ts | 虚假的天空行者 | 蛋神 + 仁德 | beforePlay 蛋神（Q 视作无穷：单/对 Q 压一切 `allowAnyway`；非本人时若桌面归属是自己且单/对且 rank=12 → `{ok:false}` 谁都压不了；最后一张单/对 Q 收尾拒绝；单 3 压单 2 / 对 3 压对 2）+ `skillActions` 仁德（`when:'myTurn'` 发光按钮 → `onSkillAction` confirm → draw 2 → pickTarget → `randomTakeHand` 随机抽走自己 2 张给对方，每局 2×人数、弃权不消耗） |
+| starjolt.ts | 星劫 | 自信 + 水题 | `publicHand: true`（自信：手牌始终明牌）+ afterPlay 水题（prevTable 单牌 + `isExactFollow` + 归属非自己 → confirm → `revealTop(pointValue(played.rank))`，翻牌张数 = 所出单牌点数（2 记 2、A 记 1），与限次 X = 人数区分开 → `listPlayable` 最大张数 Y → rng 随机取 Y 张 `takeRevealed` → 剩余牌 `distribute` 分配面板，校验失败原样重问） |
+| ms-qiu.ts | 秋小姐 | 翩跹 + 共舞 | `deathrattleHooks: ['afterPlay']`；翩跹**不做按钮**：`onTurnStart` 里若 `table()` 为空（本轮还没人出牌，**谁起牌都算**——`runTurnStartHooks` 会对所有玩家的 `onTurnStart` 依次跑，秋小姐不是起牌者也会被问到）就复位 `piaoxian` 并返回 confirm 询问 → 确认后 `draw 1` 进入，标记跨轮累计 + afterPlay 标记（`lastPlayPhysicalId` 自己且已进入翩跹 → marks++）+ onRoundEnd 重铸（pickTarget 选人 → 立即 `rng` 随机抽目标一张 `discardFromHand` + `draw` 1 张，被指定者不能自选，最多 3 个；**询问带 `declineAllowed: true`**，客户端据此给「放弃」按钮，放弃后 `spent = 3` 本轮不再问）+ 共舞（**限定技、非锁定**：`skillActions` 声明 `anyTime: true` 的主动技按钮，按钮就绪时客户端发光；`onSkillAction` 首次返回 confirm「是否发动」→ 确认后全场含自己均分；**亡语** 另给时机：任何人打光（手牌+扣置全空）都问一次、打光者重新拿到牌、不算赢；`danceDone` 整局一次；扣置 `takeHeldBackOf` 收回算手牌的扣置，饼不动；**余数处理**：`dancePool/danceReceivers/danceBase/danceExtra` + `kind:'distribute'` 分配面板（只定每人多拿几张，分错原样重问，弃权/超时按顺序 +1）；座位徽章读 `roleState.marks`） |
+
 
 ## 新增角色的流程（每个角色照此执行）
 

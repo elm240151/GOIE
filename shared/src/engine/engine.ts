@@ -580,7 +580,10 @@ export class GameEngine {
           !revealAll && p.id !== viewerId && p.id === this.mysticPlayerId
             ? -1
             : this.hands.get(p.id)?.length ?? 0,
-        hand: p.id === viewerId || revealAll ? [...(this.hands.get(p.id) ?? [])] : null,
+        hand:
+          p.id === viewerId || revealAll || this.publicHandFor(p.id)
+            ? [...(this.hands.get(p.id) ?? [])]
+            : null,
         connected: true,
         eliminated: this.eliminated.has(p.id),
         roleState: this.roleStates.get(p.id),
@@ -654,6 +657,12 @@ export class GameEngine {
   soloJokerAllowed(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     return !!p && !!this.roles.get(p.roleId)?.soloJoker;
+  }
+
+  /** 自信（星劫）：该玩家手牌是否对所有人公开（快照下发真实手牌） */
+  private publicHandFor(playerId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !!this.roles.get(p.roleId)?.publicHand;
   }
 
   /** 两倍（玊）：该玩家的发牌/摸牌/手牌上限均翻倍 */
@@ -2308,6 +2317,8 @@ export class GameEngine {
       holdCards: (kind, cardIds) => engine.holdCards(playerId, kind, cardIds),
       takeHeldBack: (cardIds) => engine.takeHeldBack(playerId, cardIds),
       heldGroups: () => engine.held.get(playerId) ?? [],
+      heldGroupsOf: (id) => engine.held.get(id) ?? [],
+      takeHeldBackOf: (id) => engine.takeHeldBackCollect(id),
       giveHeldTo: (toId, cardIds) => engine.giveHeldTo(playerId, toId, cardIds),
       zhangMuCheck: (casterId, targetId, skillId, cont) =>
         engine.zhangMuCheck(casterId, targetId, skillId, cont, opts?.answer),
@@ -2440,6 +2451,18 @@ export class GameEngine {
     this.held.set(playerId, next);
     if (back === 0) return;
     this.emit({ type: 'cards:heldBack', playerId, count: back });
+  }
+
+  /** 共舞（秋小姐）：把某玩家的扣置牌全部收回手牌并返回这些牌（均分池用；牌总数不变） */
+  private takeHeldBackCollect(playerId: string): Card[] {
+    const groups = this.held.get(playerId) ?? [];
+    if (groups.length === 0) return [];
+    const cards = groups.flatMap((g) => g.cards);
+    this.held.set(playerId, []);
+    const hand = this.hands.get(playerId);
+    if (hand) hand.push(...cards);
+    this.emit({ type: 'cards:heldBack', playerId, count: cards.length });
+    return cards;
   }
 
   /** 把指定扣置牌发给打出者（范文按花色逐张、尖叫鸡一次发完）；接收者照常受手牌上限约束 */

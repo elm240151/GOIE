@@ -2610,11 +2610,22 @@ body {
 }
 @media (min-width: 700px) {
   .ask-bar {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
     max-width: 720px;
+    border-radius: 14px;
   }
+  /* 宽屏：抽屉改成居中浮动卡片（原先 left/right:0 + 仅 max-width，宽度仍是 auto，
+     定宽居中不生效 → 贴在屏幕左侧，用户 2026-12-07 反馈「技能弹窗不居中 有点丑」） */
   .ask-sheet {
-    margin: 0 auto;
-    max-width: 720px;
+    width: min(560px, calc(100% - 32px));
+    bottom: 16px;
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+    border-radius: 18px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
   }
 }
 
@@ -2657,4 +2668,166 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* ── 星劫【水题】分配面板（2026-12-07 用户定稿）──────────────────
+   只决定「每个人几张」：牌面不展示、具体哪张随机；每行一个玩家 + 加减按钮 */
+.ask-distribute {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.ask-alloc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.ask-alloc-rest {
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.ask-alloc-ok {
+  font-weight: 800;
+  color: #4f7a45;
+}
+.ask-alloc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--card-face);
+  border: 1px solid var(--card-face-line);
+  border-radius: 12px;
+}
+.ask-alloc-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+.ask-alloc-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask-alloc-ctrl .btn {
+  min-width: 34px;
+  padding: 2px 8px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.ask-alloc-count {
+  min-width: 24px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 可发动的主动技按钮：呼吸金光（2026-12-07 用户要求：技能发光提示可发动，点了再弹确认） */
+.skill-actions .btn.skill-ready {
+  position: relative;
+  box-shadow: 0 0 0 0 rgba(201, 164, 74, 0.55);
+  animation: skill-ready-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes skill-ready-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 164, 74, 0.55); }
+  50% { box-shadow: 0 0 10px 3px rgba(201, 164, 74, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-actions .btn.skill-ready { animation: none; }
+}
+
+/* ── 手牌「刚摸到」高亮（2026-12-07 用户反馈：摸牌太快，看不出哪些是新加的）──
+   摸进手牌后描一圈金边并脉冲两次；打出去/被换走自然消失，不干扰排序与整理顺序 */
+.hand-slot-fresh .card {
+  outline: 2px solid rgba(201, 164, 74, 0.95);
+  outline-offset: 1px;
+  animation: hand-fresh-pulse 1.1s ease-out 2;
+}
+@keyframes hand-fresh-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(201, 164, 74, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(201, 164, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(201, 164, 74, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand-slot-fresh .card {
+    animation: none;
+  }
+}
+
+/* 询问条可点区域（点标题/提示展开抽屉，2026-12-07） */
+.ask-bar-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* 秋小姐【翩跹】「秋」标记数（座位徽章） */
+.seat-marks {
+  color: var(--gold-dark);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(201, 164, 74, 0.12);
+}
+
+/* ms-qiu autumn marks: small badge in the action bar, click to see details */
+.game-qiu-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(201, 164, 74, 0.16);
+  border: 1px solid rgba(201, 164, 74, 0.5);
+  color: var(--gold-dark);
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.game-qiu-chip b {
+  font-size: 14px;
+}
+.game-qiu-chip.is-on {
+  background: rgba(201, 164, 74, 0.3);
+  box-shadow: 0 0 0 2px rgba(201, 164, 74, 0.18);
+}
+.game-qiu-chip-icon {
+  font-size: 12px;
+}
+.qiu-marks-modal {
+  max-width: 320px;
+  text-align: left;
+}
+.qiu-marks-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.qiu-marks-line {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.qiu-marks-note {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--ink-70);
+  line-height: 1.6;
 }

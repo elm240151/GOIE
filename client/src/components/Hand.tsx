@@ -21,9 +21,11 @@ interface Props {
   order?: number[] | null;
   /** 新摸入本手的牌 id（入场动画：从上方飞入） */
   enteredIds?: readonly number[];
+  /** 刚摸进来还没打出去的牌 id（高亮描边，一局内直到打出/换走） */
+  freshIds?: readonly number[];
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds }: Props) {
+export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds }: Props) {
   const sorted = order
     ? order
         .map((id) => cards.find((c) => c.id === id))
@@ -32,6 +34,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds }
   // 入场顺序错开（多张同时摸入时逐张飞入，封顶 6 张）
   const enteredIndex = new Map<number, number>();
   (enteredIds ?? []).forEach((id, i) => enteredIndex.set(id, i));
+  const freshSet = new Set(freshIds ?? []);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -76,7 +79,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds }
         return (
           <div
             key={c.id}
-            className="hand-slot hand-slot-flip"
+            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}`}
             ref={(el) => {
               if (el) slotRefs.current.set(c.id, el);
               else slotRefs.current.delete(c.id);

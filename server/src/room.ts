@@ -17,6 +17,21 @@ import {
 import { autoPlayFallback, generatePlayerSecret } from './reconnect';
 import { planBotTurn, viewFromSnapshot } from './bot';
 import type { ScoreStore } from './scoreStore';
+import type { AskAnswer } from '@gdys/shared';
+
+/** 客户端询问答案 → 引擎答案；**逐字段映射，新增字段必须同步**（漏字段 = 答案被当成超时/弃权） */
+export function toAskAnswer(req: SkillUsePayload): AskAnswer {
+  return {
+    askId: req.askId ?? '',
+    choice: req.choice,
+    cardIds: req.cardIds,
+    targetPlayerId: req.targetPlayerId,
+    guess: req.guess,
+    swapSpec: req.swapSpec,
+    // 分配面板（星劫【水题】）：目标玩家 id → 张数；漏传会让分配答案被当成「超时随机分」
+    allocation: req.allocation,
+  };
+}
 
 /** 房间对 socket 的最小依赖（Socket.IO 的 Socket 结构上满足；测试用假 socket） */
 export interface RoomSocket {
@@ -306,16 +321,7 @@ export class Room {
     const engine = this.requireEngine();
     let r: ActionResult;
     try {
-      r = req.askId
-        ? engine.resolveAsk(playerId, {
-            askId: req.askId,
-            choice: req.choice,
-            cardIds: req.cardIds,
-            targetPlayerId: req.targetPlayerId,
-            guess: req.guess,
-            swapSpec: req.swapSpec,
-          })
-        : engine.useSkillAction(playerId, { skillId: req.skillId ?? '' });
+      r = req.askId ? engine.resolveAsk(playerId, toAskAnswer(req)) : engine.useSkillAction(playerId, { skillId: req.skillId ?? '' });
     } catch (e) {
       this.abortGame(e);
       return;

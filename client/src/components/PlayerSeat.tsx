@@ -91,6 +91,9 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
   const curseActive = !player.eliminated && curseActiveIds.includes(player.id);
   const cursePending =
     !player.eliminated && !curseActive && (snap?.cursedPlayerIds.includes(player.id) ?? false);
+  // 「秋」标记（秋小姐【翩跹】）：roleState 里带 marks，给所有人看
+  const marksCount =
+    player.roleId === 'ms-qiu' ? ((player.roleState as { marks?: number } | undefined)?.marks ?? 0) : 0;
   const title = onView ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜') : directionTitle;
 
   return (
@@ -149,15 +152,22 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
             🪧×{player.heldCount}
           </span>
         )}
+        {!player.eliminated && player.roleId === 'ms-qiu' && (
+          <span className="seat-marks" title={STR.game.marksTitle}>
+            {STR.game.marksBadge.replace('{n}', String(marksCount))}
+          </span>
+        )}
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
         {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
       </div>
       {/* 牌背堆：直观显示手牌张数（最多叠 8 张，其余看 ×N；辛歼神秘手牌数 -1 不显示）。
-          开发者账号（Elm / 挂哥）快照里带全手牌 → 直接摊开牌面，方便测试 */}
+          开发者账号（Elm / 挂哥）或公开手牌角色（星劫【自信】）快照里带全手牌 → 直接摊开牌面 */}
       {!player.eliminated && !isMe && player.hand ? (
         <div
           className="seat-hand-chips"
-          title={STR.game.devHandTitle.replace('{name}', player.name).replace('{n}', String(player.hand.length))}
+          title={(getRole(player.roleId)?.publicHand ? STR.game.publicHandTitle : STR.game.devHandTitle)
+            .replace('{name}', player.name)
+            .replace('{n}', String(player.hand.length))}
         >
           {player.hand.map((c) => (
             <span key={c.id} className={`seat-hand-chip ${c.suit === 1 || c.suit === 3 ? 'is-red' : ''}`}>

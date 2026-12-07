@@ -18,7 +18,6 @@ import {
 import { useStore } from '../store';
 import { STR } from '../strings';
 import Card from './Card';
-import ComboBadge from './ComboBadge';
 
 /** 自定义摸牌（Elm）选牌网格：4 花色 × 3~2 全部点数 + 大小王（虚拟牌面，仅用于展示与选择） */
 const DEV_SWAP_GRID: DevCardSpec[] = [
@@ -145,7 +144,6 @@ export default function AskPanel() {
   const snap = useStore((s) => s.snap);
   const myId = useStore((s) => s.myId);
   const answerSkill = useStore((s) => s.answerSkill);
-  const roundPlayLog = useStore((s) => s.roundPlayLog);
   const left = useAskCountdown(ask);
 
   // 退场两阶段：淡出期间继续渲染最后一份询问（last），0.25s 后卸载
@@ -180,6 +178,8 @@ export default function AskPanel() {
 
   const myHand = useMemo(() => snap?.players.find((p) => p.id === myId)?.hand ?? [], [snap, myId]);
   const [picked, setPicked] = useState<number[]>([]);
+  /** 分配面板（星劫【水题】）：目标玩家 id → 分给他几张（只定数量，哪张随机） */
+  const [alloc, setAlloc] = useState<Record<string, number>>({});
   const [expanded, setExpanded] = useState(false);
   const [soundOn, setSoundOn] = useState(readSoundOn);
   const soundRef = useRef(soundOn);
@@ -189,6 +189,7 @@ export default function AskPanel() {
   const askKey = ask?.askId ?? '';
   useEffect(() => {
     setPicked([]);
+    setAlloc({});
     setExpanded(false);
     if (!askKey) return;
     if (soundRef.current) playDing();
@@ -205,22 +206,17 @@ export default function AskPanel() {
     targetPlayerId?: string;
     guess?: number;
     swapSpec?: DevCardSpec;
+    allocation?: Record<string, number>;
   }) => void answerSkill({ askId: last.askId, ...payload });
 
   const tag = skillTagOf(last.prompt);
   const title = tag ? `【${tag}】` : STR.game.askGenericSkill;
 
-  // 上一手：谁出的、什么牌型 + 牌面（与出牌记录条同一数据源；答疑改点后按新点数展示）
-  const lastEntry = roundPlayLog[roundPlayLog.length - 1];
-  const lastOwnerId = lastEntry?.playerId ?? snap?.tableOwnerId ?? null;
-  const lastPlayer = lastOwnerId ? snap?.players.find((p) => p.id === lastOwnerId) : undefined;
-  const retagged = !!lastEntry && !!snap?.tableRankNote;
-  // 回合首手时 roundPlayLog 还是空的，用快照的当前桌面兜底——保证「刚打出的牌」永远看得到
-  const lastCombo = lastEntry?.combo ?? snap?.table ?? null;
-  const lastName = lastPlayer?.name ?? '';
 
   let body: React.ReactNode;
   let canSubmit = false;
+  /** 分配面板还剩几张没分（>0 时「确定」按钮直接写出还差多少，避免点了没反应） */
+  let distRest = 0;
   switch (last.kind) {
     case 'confirm':
       body = null;
@@ -259,6 +255,70 @@ export default function AskPanel() {
         </div>
       );
       break;
+    case 'distribute': {
+      // 星劫【水题】：只决定「每个人几张」，牌面不展示、具体哪张随机（2026-12-07 用户定稿）
+      const total = last.cardCount ?? 0;
+      const targets = last.targetCandidates ?? [];
+      const assigned = targets.reduce((sum, pid) => sum + (alloc[pid] ?? 0), 0);
+      const rest = total - assigned;
+      // 平均分：基础张数平分，余数依次给前面的人（2 人局一点即完）
+      const evenOut = () => {
+        const base = Math.floor(total / targets.length);
+        let extra = total % targets.length;
+        const next: Record<string, number> = {};
+        for (const pid of targets) {
+          const n = base + (extra > 0 ? 1 : 0);
+          if (extra > 0) extra--;
+          next[pid] = n;
+        }
+        setAlloc(next);
+      };
+      body = (
+        <div className="ask-distribute">
+          <div className="ask-alloc-head">
+            <span className={rest === 0 ? 'ask-alloc-ok' : 'ask-alloc-rest'}>
+              {STR.game.distributeLeft.replace('{n}', String(rest))}
+            </span>
+            <button type="button" className="btn btn-small btn-secondary" onClick={evenOut}>
+              {STR.game.distributeEven}
+            </button>
+          </div>
+          {targets.map((pid) => {
+            const p = snap?.players.find((x) => x.id === pid);
+            const n = alloc[pid] ?? 0;
+            return (
+              <div key={pid} className="ask-alloc-row">
+                <span className="ask-alloc-name">{p?.name ?? pid}</span>
+                <div className="ask-alloc-ctrl">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={n <= 0}
+                    aria-label={STR.game.distributeMinus}
+                    onClick={() => setAlloc((a) => ({ ...a, [pid]: n - 1 }))}
+                  >
+                    −
+                  </button>
+                  <span className="ask-alloc-count">{n}</span>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-secondary"
+                    disabled={rest <= 0}
+                    aria-label={STR.game.distributePlus}
+                    onClick={() => setAlloc((a) => ({ ...a, [pid]: n + 1 }))}
+                  >
+                    ＋
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+      canSubmit = total > 0 && rest === 0;
+      distRest = Math.max(0, rest);
+      break;
+    }
     case 'guess':
       // 障目（辛歼）：猜对方手牌数 1-20，点数字直接提交（超时服务端按猜错处理）
       body = (
@@ -308,7 +368,10 @@ export default function AskPanel() {
 
   // pickTarget 无弃权按钮（历史行为）；declineAllowed: false 的询问（讲题惩罚、法音弃牌、处分等
   // 对别人产生的效果）不可弃权——服务端同样按默认作答兜底（2026-10-06 用户确认）
-  const showDecline = last.kind !== 'pickTarget' && last.declineAllowed !== false;
+  // 例外：角色显式声明 declineAllowed: true（如秋小姐轮末「弃标记」可以放弃，2026-12-07 用户要求）
+  const showDecline =
+    last.declineAllowed === true ||
+    (last.kind !== 'pickTarget' && last.kind !== 'distribute' && last.declineAllowed !== false);
   const urgent = left !== null && left <= 5;
   const quickOptions = last.kind === 'suit' || last.kind === 'choice' ? (last.options ?? []) : [];
   const quickSimple = last.kind === 'confirm' || (quickOptions.length > 0 && quickOptions.length <= 4);
@@ -328,19 +391,14 @@ export default function AskPanel() {
         role="status"
         aria-live="polite"
       >
-        <span className="ask-bar-title">⚡ {title}</span>
-        <span className="ask-bar-prompt" title={last.prompt}>
-          {last.prompt}
-        </span>
-        <span className="ask-bar-last">
-          {lastCombo && lastName ? (
-            <>
-              <span className="ask-bar-last-name">{STR.game.askLastPlay.replace('{name}', lastName)}</span>
-              <ComboBadge combo={retagged && snap?.table ? snap.table : lastCombo} small retagged={retagged} />
-            </>
-          ) : (
-            STR.game.askNoPlay
-          )}
+        {/* 点标题/提示也能展开（很多人点了整条没反应，2026-12-07 用户反馈） */}
+        <span
+          className="ask-bar-main"
+          onClick={() => setExpanded(true)}
+          title={last.prompt}
+        >
+          <span className="ask-bar-title">⚡ {title}</span>
+          <span className="ask-bar-prompt">{last.prompt}</span>
         </span>
         {left !== null && (
           <span className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}>
@@ -394,9 +452,6 @@ export default function AskPanel() {
           <div className="ask-sheet" role="dialog" aria-label={STR.game.askBarTitle}>
             <div className="ask-sheet-head">
               <span className="ask-title">⚡ {title}</span>
-              {lastCombo && lastName && (
-                <span className="ask-sheet-last">{STR.game.askLastPlay.replace('{name}', lastName)}</span>
-              )}
               {left !== null && (
                 <span className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}>
                   {urgent ? STR.game.askTimeoutSoon : `${left}s`}
@@ -422,6 +477,7 @@ export default function AskPanel() {
                 </p>
               )}
               {last.kind === 'devSwap' && <p className="ask-hint">{STR.game.devSwapHint}</p>}
+              {last.kind === 'distribute' && <p className="ask-hint">{STR.game.distributeHint}</p>}
               {body}
             </div>
             <div className="ask-sheet-foot ask-actions">
@@ -443,6 +499,11 @@ export default function AskPanel() {
               {last.kind === 'pickCards' && (
                 <button className="btn btn-primary" disabled={!canSubmit} onClick={() => answer({ cardIds: picked })}>
                   {STR.game.submit}
+                </button>
+              )}
+              {last.kind === 'distribute' && (
+                <button className="btn btn-primary" disabled={!canSubmit} onClick={() => answer({ allocation: alloc })}>
+                  {distRest > 0 ? STR.game.distributeSubmitRest.replace('{n}', String(distRest)) : STR.game.submit}
                 </button>
               )}
               {last.kind === 'devSwap' && (

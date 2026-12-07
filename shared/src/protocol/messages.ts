@@ -88,6 +88,8 @@ export interface SkillUsePayload {
   guess?: number;
   /** 自定义摸牌（Elm 开发者账号）：刚摸到的牌换成这张（devSwap 询问回答） */
   swapSpec?: DevCardSpec;
+  /** 分配面板（星劫【水题】）：目标玩家 id → 分给他几张，一次分完 */
+  allocation?: Record<string, number>;
 }
 
 /** 大厅/房间公开状态（所有成员可见，广播用） */

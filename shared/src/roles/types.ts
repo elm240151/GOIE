@@ -44,7 +44,10 @@ export type AskKind =
   | 'selfFollow'
   | 'proxyPlay'
   | 'guess'
-  | 'devSwap';
+  | 'devSwap'
+  /** 分配面板（星劫【水题】）：只决定「每个其他玩家几张」（SkillAsk.cardCount 为总张数），
+   *  答案见 AskAnswer.allocation；牌面不展示、逐张归属由角色用 rng 随机决定 */
+  | 'distribute';
 
 /** 自定义摸牌（Elm 开发者账号）指定的一张牌：花色×点数 或 王 */
 export type DevCardSpec = { suit: Suit; rank: number } | { joker: number };
@@ -76,6 +79,9 @@ export interface SkillAsk {
   swapIndex?: number;
   /** devSwap：本次要逐张决定的总张数 */
   swapTotal?: number;
+  /** distribute（分配面板）：要分出去的**总张数**。面板只问「每个人几张」，不展示牌面、不逐张指定
+   *  （2026-12-07 用户定稿：星劫只能决定数量，谁拿到哪张由系统随机） */
+  cardCount?: number;
 }
 
 /** 客户端对询问的回答（game:useSkill 载荷） */
@@ -89,6 +95,8 @@ export interface AskAnswer {
   guess?: number;
   /** devSwap（Elm 自定义摸牌）：刚摸到的牌换成这张（不传 = 保持这张） */
   swapSpec?: DevCardSpec;
+  /** distribute（分配面板）：目标玩家 id → 分给他几张（所有张数之和必须等于 SkillAsk.cardCount） */
+  allocation?: Record<string, number>;
 }
 
 /** 主动技动作请求（game:useSkill → onSkillAction） */
@@ -217,6 +225,10 @@ export interface EngineFacade {
   takeHeldBack(cardIds?: number[]): void;
   /** 尖叫（苗条）：查看自己的扣置牌 */
   heldGroups(): HeldGroup[];
+  /** 共舞（秋小姐）：查看任意玩家的扣置牌（范文/尖叫鸡；饼不在扣置表里） */
+  heldGroupsOf(playerId: string): HeldGroup[];
+  /** 共舞（秋小姐）：把某玩家的扣置牌全部收回手牌，返回收回的牌（供均分池使用） */
+  takeHeldBackOf(playerId: string): Card[];
   /** 尖叫（苗条）：把指定扣置牌发给玩家（范文/尖叫鸡触发：打出者摸回） */
   giveHeldTo(playerId: string, cardIds: number[]): void;
   /** 障目（辛歼）门控：非锁定指向性技能锁定辛歼时，由技能在目标确定后、生效前调用。
@@ -427,6 +439,11 @@ export interface RoleDef {
    * 门控由引擎提供（facade zhangMuCheck），各非锁定指向性技能在目标确定后调用。
    */
   zhangMu?: boolean;
+  /**
+   * 自信（星劫，锁定技）：手牌始终明牌——引擎快照对所有人下发其真实手牌
+   * （2026-12-07 用户定稿：25-35.txt「你的手牌始终为明牌」）。
+   */
+  publicHand?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

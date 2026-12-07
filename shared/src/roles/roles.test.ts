@@ -45,15 +45,18 @@ const ROLE_IDS = [
   'doggie',
   'duo-ge',
   'elm-yao',
+  'false-skywalker',
   'fishy',
   'flashpoint',
   'guo-tt',
   'king-nan',
   'miao-tiao',
+  'ms-qiu',
   'patrick',
   'rf',
   'sha-sha',
   'skywalker',
+  'starjolt',
   'su',
   'unhumanity',
   'xiao-yan',
@@ -104,6 +107,9 @@ describe('席位排序（seatOrder）', () => {
     'cs-champion',
     'patrick',
     'zecheng',
+    'starjolt',
+    'ms-qiu',
+    'false-skywalker',
     'amo',
     'bao-guo',
     'button',
@@ -206,7 +212,7 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部 19 个角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(24);
+    expect(listRoles()).toHaveLength(27);
     expect(await loadAllRoles()).toEqual([]); // 重复加载不重复注册
   });
 
@@ -234,6 +240,6 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual(ROLE_IDS);
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(24);
+    expect(listRoles()).toHaveLength(27);
   });
 });

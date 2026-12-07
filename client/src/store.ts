@@ -124,8 +124,12 @@ interface AppStore {
   handOrderFor: string;
   /** 整理手牌模式（点两张牌交换位置） */
   organize: boolean;
+  /** 自动过牌：轮到我且手里管不上时，延迟 1-2 秒自动过（持久化 localStorage `gdys.autoPass`） */
+  autoPass: boolean;
   /** 新摸入我手牌的牌 id（入场动画标记；只增不删，跨局清空——每局牌 id 重新编号） */
   enteredCardIds: number[];
+  /** 刚摸进我手牌、还没打出去的牌 id（手牌高亮：新版摸牌太快看不清哪些是新加的，2026-12-07 用户反馈） */
+  freshCardIds: number[];
   /** 回合序号（turn:started 事件自增）：同一玩家连续两轮持牌权时驱动倒计时重置 */
   turnSeq: number;
   /** 最近谁摸了牌（值为摸牌时间戳，座位手牌数 pop 动画用） */
@@ -177,6 +181,8 @@ interface AppStore {
 
   // 手牌整理
   toggleOrganize(): void;
+  /** 自动过牌开关（写 localStorage，跨局保持） */
+  toggleAutoPass(): void;
   sortHand(mode: HandSortMode): void;
   swapHand(aId: number, bId: number): void;
 
@@ -259,7 +265,9 @@ export const useStore = create<AppStore>((set, get) => ({
   handOrder: null,
   handOrderFor: '',
   organize: false,
+  autoPass: localStorage.getItem('gdys.autoPass') === '1',
   enteredCardIds: [],
+  freshCardIds: [],
   turnSeq: 0,
   drawnAt: {},
   curseActiveIds: [],
@@ -366,6 +374,7 @@ export const useStore = create<AppStore>((set, get) => ({
       roundPlayLog: [],
       judgedCards: [],
       enteredCardIds: [],
+      freshCardIds: [],
       turnSeq: 0,
       flippedCardId: null,
       peekedHand: null,
@@ -469,6 +478,18 @@ export const useStore = create<AppStore>((set, get) => ({
     set((s) => ({ organize: !s.organize }));
   },
 
+  toggleAutoPass() {
+    set((s) => {
+      const next = !s.autoPass;
+      try {
+        localStorage.setItem('gdys.autoPass', next ? '1' : '0');
+      } catch {
+        // 隐私模式/禁用存储：只在本次会话生效
+      }
+      return { autoPass: next };
+    });
+  },
+
   sortHand(mode) {
     const { snap, myId } = get();
     const hand = snap?.players.find((p) => p.id === myId)?.hand ?? [];
@@ -533,6 +554,7 @@ export const useStore = create<AppStore>((set, get) => ({
         selectedCardIds: [],
         organize: false,
         enteredCardIds: [],
+        freshCardIds: [],
         turnSeq: 0,
         drawnAt: {},
         curseActiveIds: [],
@@ -557,6 +579,7 @@ export const useStore = create<AppStore>((set, get) => ({
       revealed,
       snap: prevSnap,
       enteredCardIds,
+      freshCardIds,
       curseActiveIds,
       curseBaselineLeader,
     } = get();
@@ -569,11 +592,16 @@ export const useStore = create<AppStore>((set, get) => ({
 
     // 新摸入我手牌的牌 id（旧快照手牌差集）；首局初始快照跳过——发牌不播入场动画
     let entered = enteredCardIds;
+    // 手牌高亮：摸进来还没打出去的牌（打出去/换走自动消失；封顶 12 张防止越积越多）
+    let freshIds = freshCardIds.filter((id) => myHandIds.has(id));
     const prevHand = prevSnap?.players.find((p) => p.id === myId)?.hand;
     if (prevHand) {
       const prevIds = new Set(prevHand.map((c) => c.id));
       const fresh = myHand.filter((c) => !prevIds.has(c.id)).map((c) => c.id);
-      if (fresh.length > 0) entered = [...entered, ...fresh].slice(-12);
+      if (fresh.length > 0) {
+        entered = [...entered, ...fresh].slice(-12);
+        freshIds = [...freshIds, ...fresh].slice(-12);
+      }
     }
 
     // 手牌顺序：换房间重载持久化顺序；旧顺序里不在手中的剔除，新摸到的牌按默认排序追加在末尾
@@ -615,6 +643,7 @@ export const useStore = create<AppStore>((set, get) => ({
       handOrder: order,
       handOrderFor: myId,
       enteredCardIds: entered,
+      freshCardIds: freshIds,
       curseActiveIds: curActive,
       curseBaselineLeader: snap.roundLeaderId,
     });
@@ -665,7 +694,16 @@ export const useStore = create<AppStore>((set, get) => ({
         // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、弃牌暂存区
         // 轮末保留「过」气泡：由各自 2.6s 计时自然淡出（2026-12-06 用户反馈：
         // 整体清空会让真正过牌的人闪一下就没）
-        set({ tablePlayerId: null, roundPlayLog: [], judgedCards: [], tableSideCards: [], stagedDiscards: [] });
+        // 手牌「刚摸到」高亮只保留一回合（2026-12-07 用户）：轮末清空；
+        // 轮末赢家摸的那张会在随后快照的手牌差集里重新标上
+        set({
+          tablePlayerId: null,
+          roundPlayLog: [],
+          judgedCards: [],
+          tableSideCards: [],
+          stagedDiscards: [],
+          freshCardIds: [],
+        });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         const last = room?.players.find((p) => p.id === e.lastPlayerId);
         if (e.ledBy && e.ledBy !== e.lastPlayerId) {

@@ -1,6 +1,6 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { defaultRules, getRole, isJoker, ouYaCovers, parseCombo, rankLabel, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { defaultRules, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -48,6 +48,7 @@ export default function GameTable() {
   const clearSelection = useStore((s) => s.clearSelection);
   const toast = useStore((s) => s.toast);
   const enteredCardIds = useStore((s) => s.enteredCardIds);
+  const freshCardIds = useStore((s) => s.freshCardIds);
   const flippedCardId = useStore((s) => s.flippedCardId);
   const toggleFlipSelect = useStore((s) => s.toggleFlipSelect);
   const turnSeq = useStore((s) => s.turnSeq);
@@ -88,6 +89,11 @@ export default function GameTable() {
 
   const players = snap?.players ?? [];
   const me = players.find((p) => p.id === myId);
+  // 秋小姐【翩跹】的「秋」标记：操作区常驻显示（座位徽章太小，用户反馈看不到）
+  const qiuState =
+    me?.roleId === 'ms-qiu'
+      ? (me.roleState as { marks?: number; spent?: number; piaoxian?: boolean } | undefined)
+      : undefined;
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
   const opponents = players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
@@ -213,17 +219,51 @@ export default function GameTable() {
   const noPass = snap?.pancakeNoPass === true; // 吐饼（R.F）：吃过饼后轮到自己不能过
   const turnPlayer = snap?.turnPlayerId ? players.find((p) => p.id === snap.turnPlayerId) : null;
 
+  // 自动过牌：轮到我、桌面有牌、手里没有任何能管的组合时才自动过（随机 1.2–2s，避免对手用速度读牌）
+  const autoPass = useStore((s) => s.autoPass);
+  const toggleAutoPass = useStore((s) => s.toggleAutoPass);
+  const noResponse = useMemo(() => {
+    if (!autoPass || !myTurn || finished || !!skillAsk) return false;
+    if (!snap?.table || noPass) return false;
+    if (myHand.length === 0) return false;
+    return (
+      listPlayable(
+        myHand,
+        snap.table,
+        defaultRules,
+        rev,
+        myRole?.soloJoker ?? false,
+        myRole?.mystic ?? false
+      ).length === 0
+    );
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole]);
+  const autoPassing = useRef(false);
+  useEffect(() => {
+    if (!noResponse || selectedCardIds.length > 0) return;
+    const wait = 1200 + Math.random() * 800;
+    const timer = setTimeout(() => {
+      if (autoPassing.current) return;
+      autoPassing.current = true;
+      void pass().finally(() => {
+        autoPassing.current = false;
+      });
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [noResponse, selectedCardIds.length, snap?.turnPlayerId, snap?.table?.label, pass]);
+
   // 主动技按钮（角色声明 skillActions，通用渲染）
   const skillActions = useMemo(() => {
     if (!me || finished) return [];
     return (getRole(me.roleId)?.skillActions ?? []).filter((a) => {
       // hidden：不在按钮行渲染（苗条查看/收回扣置牌走手牌上方扣置区弹窗）
       if (a.hidden) return false;
+      // anyTime：不限于自己回合（共舞/尖叫收回），只要没有挂起询问就能点
+      if (a.anyTime) return !skillAsk;
       // 见习/反力矩（陈正）：仅拥有牌权（起牌回合）时显示
       if (a.onlyWhenLeader && snap?.roundLeaderId !== me.id) return false;
       return a.when === 'myTurn' ? myTurn : myTurn && snap?.table !== null;
     });
-  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId]);
+  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, skillAsk]);
 
   // 我的技能说明（点开可读；当前可发动的高亮）
   const activeSkillIds = useMemo(() => new Set(skillActions.map((a) => a.skillId)), [skillActions]);
@@ -234,6 +274,8 @@ export default function GameTable() {
 
   // 整理手牌模式：点第一张选中，点第二张交换
   const [organizeSel, setOrganizeSel] = useState<number | null>(null);
+  // 秋小姐「秋」标记详情弹窗（小徽章点开）
+  const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const onOrganizeTap = (cardId: number) => {
     if (organizeSel === null) setOrganizeSel(cardId);
     else if (organizeSel === cardId) setOrganizeSel(null);
@@ -546,6 +588,28 @@ export default function GameTable() {
           >
             🃏{STR.game.organize}
           </button>
+          {/* 自动过牌：管不上时延迟 1-2 秒自动过（防止对手按出牌速度判断「要不起」） */}
+          <button
+            type="button"
+            className={`btn btn-ghost btn-small ${autoPass ? 'organize-on' : ''}`}
+            title={STR.game.autoPassHint}
+            aria-pressed={autoPass}
+            onClick={toggleAutoPass}
+          >
+            {autoPass ? '⚡' : '💤'}
+            {STR.game.autoPass}
+          </button>
+          {qiuState && (
+            <button
+              type="button"
+              className={`game-qiu-chip${qiuState.piaoxian ? ' is-on' : ''}`}
+              title={STR.game.marksTitle}
+              onClick={() => setQiuDetailOpen(true)}
+            >
+              <span className="game-qiu-chip-icon">🍂</span>
+              <b>{qiuState.marks ?? 0}</b>
+            </button>
+          )}
           {organize && (
             <>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => sortHand('rank')}>
@@ -583,6 +647,7 @@ export default function GameTable() {
           selectedIds={organize && organizeSel !== null ? [organizeSel] : selectedCardIds}
           onToggle={myTurn && !finished && !skillAsk ? (organize ? onOrganizeTap : toggleSelect) : undefined}
           enteredIds={enteredCardIds}
+          freshIds={freshCardIds}
         />
 
         <div className="game-actions">
@@ -612,12 +677,15 @@ export default function GameTable() {
           <div className="skill-actions">
             {skillActions.map((a) => {
               // 次数类技能（2026-10-07 用户反馈）：按钮直接标剩余次数；用尽灰显
-              const remaining = a.remaining ? a.remaining(me!.roleState, players.length) : null;
+              // 动作本身没写 remaining 时，回落到技能定义上的 remaining（如虚假的天空行者【仁德】）
+              const skillDef = getRole(me!.roleId)?.skills.find((s) => s.id === a.skillId);
+              const remainingFn = a.remaining ?? skillDef?.remaining;
+              const remaining = remainingFn ? remainingFn(me!.roleState, players.length) : null;
               const exhausted = remaining === 0;
               return (
                 <button
                   key={a.skillId}
-                  className="btn btn-gold"
+                  className={`btn btn-gold${exhausted ? '' : ' skill-ready'}`}
                   disabled={exhausted}
                   title={exhausted ? STR.game.skillUsedUp : undefined}
                   onClick={() => void useSkillAction(a.skillId)}
@@ -637,6 +705,12 @@ export default function GameTable() {
 
       <RoleViewModal playerId={roleViewPlayer} onClose={() => setRoleViewPlayer(null)} />
 
+      <QiuMarksModal
+        open={qiuDetailOpen}
+        state={qiuState}
+        onClose={() => setQiuDetailOpen(false)}
+      />
+
       <HeldViewModal open={heldViewOpen} onClose={() => setHeldViewOpen(false)} />
 
       {!connected && (
@@ -644,6 +718,37 @@ export default function GameTable() {
           <div className="reconnect-box">{STR.game.reconnect}</div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 秋小姐「秋」标记详情（点操作区小徽章打开）：数量、本轮可用数、规则说明 */
+function QiuMarksModal({
+  open,
+  state,
+  onClose,
+}: {
+  open: boolean;
+  state: { marks?: number; spent?: number; piaoxian?: boolean } | undefined;
+  onClose: () => void;
+}) {
+  if (!open || !state) return null;
+  const marks = state.marks ?? 0;
+  const left = Math.max(0, 3 - (state.spent ?? 0));
+  return (
+    <div className="modal-overlay overlay-in" onClick={onClose}>
+      <div className="modal modal-in qiu-marks-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">🍂 {STR.game.marksDetailTitle.replace('{n}', String(marks))}</h2>
+        <p className="qiu-marks-line">
+          {state.piaoxian
+            ? STR.game.marksDetailIn.replace('{n}', String(left))
+            : STR.game.marksDetailOut}
+        </p>
+        <p className="qiu-marks-note">{STR.game.marksDetailRule}</p>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {STR.game.marksDetailClose}
+        </button>
+      </div>
     </div>
   );
 }
@@ -709,10 +814,10 @@ function RoleViewModal({ playerId, onClose }: { playerId: string | null; onClose
             <div className="role-desc">{s.description}</div>
           </div>
         ))}
-        {/* 开发者账号（Elm / 挂哥）：快照带全手牌，弹窗里直接看牌（测试便利） */}
+        {/* 开发者账号（Elm / 挂哥）或公开手牌角色（星劫【自信】）：快照带全手牌，弹窗里直接看牌 */}
         {player.hand && player.hand.length > 0 && (
           <div className="role-skill-block">
-            <div className="role-skill">{STR.game.devHandSection}</div>
+            <div className="role-skill">{role.publicHand ? STR.game.publicHandSection : STR.game.devHandSection}</div>
             <div className="peek-cards">
               {player.hand.map((c) => (
                 <Card key={c.id} card={c} />
