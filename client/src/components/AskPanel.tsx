@@ -1,20 +1,24 @@
 // 技能询问：折叠条 + 底部应答抽屉（2026-12-06 用户反馈：询问不能挡住别人刚出的牌）。
-// 折叠条贴在牌桌下方、不遮挡牌桌中央；简单询问（确认/选花色/选项）可在条上直接应答，
-// 复杂询问点「展开应答」出底部抽屉。询问到达时座位/技能条发光 + 短提示音（可静音）。
+// 简单询问（确认）在条上直接应答；需要选择/多步的询问**自动展开**抽屉（2026-12-08 用户反馈：
+// 「展开应答」这一步很多余），抽屉可以收起再看牌桌。询问到达时座位/技能条发光 + 短提示音（可静音）。
 // 先后顺序（用户定稿）：先在牌桌出牌区看到刚打出的牌，1.1s 后才出现询问条（见 ASK_SHOW_DELAY_MS）。
 // 询问完整载荷由服务端定向发送（game:skill-ask），超时服务端自动按弃权处理。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getRole,
   JOKER_BIG,
   JOKER_SMALL,
   RANK_2,
   RANK_3,
+  suitChoices,
   type Card as CardT,
   type CardRank,
+  type Combo,
   type DevCardSpec,
   type SkillAsk,
   type Suit,
 } from '@gdys/shared';
+import { playableWithWild } from '../wild';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import Card from './Card';
@@ -193,7 +197,7 @@ export default function AskPanel() {
   const soundRef = useRef(soundOn);
   soundRef.current = soundOn;
 
-  // 每次新询问：重置选择、收回抽屉、滴一声
+  // 每次新询问：重置选择、**始终先弹窄条**（不自动展开——展开会盖住自己的手牌，2026-12-08 用户反馈）
   const askKey = ask?.askId ?? '';
   useEffect(() => {
     setPicked([]);
@@ -204,7 +208,23 @@ export default function AskPanel() {
     setExpanded(false);
     if (!askKey) return;
     if (soundRef.current) playDing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askKey]);
+
+  // 无名【插队】：直接把「能接的组合」列成按钮，一点即接（原来要先展开、再点牌、再点确定）
+  const me = snap?.players.find((p) => p.id === myId);
+  const myRole = getRole(me?.roleId ?? '');
+  const rev = snap?.orderReversed ?? false;
+  const table = snap?.table ?? null;
+  const cutInCombos = useMemo<Combo[]>(() => {
+    if (last?.kind !== 'cutIn' || !table) return [];
+    const tableSuits = new Set<number>();
+    for (const c of table.cards) for (const s of suitChoices(c)) tableSuits.add(s);
+    return playableWithWild(myHand, table, rev, myRole?.soloJoker ?? false, myRole?.mystic ?? false, myRole?.wildRanks)
+      .filter((c) => c.cards.some((card) => suitChoices(card).some((s) => tableSuits.has(s))))
+      .slice(0, 12);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.askId, table, myHand, rev, myRole]);
 
   if (!last || last.askId === '' || !shown) return null;
 
@@ -261,7 +281,16 @@ export default function AskPanel() {
       break;
     case 'pickCards': {
       const cards = last.cards ?? myHand;
-      body = <PickGrid cards={cards} picked={picked} onToggle={toggle} hidden={last.hidden} />;
+      // 只选 1 张的询问（引吭弃牌、隐匿换牌、观股选牌…）：点一张直接提交，省掉「确定」
+      const single = min === 1 && max === 1;
+      body = (
+        <PickGrid
+          cards={cards}
+          picked={single ? [] : picked}
+          onToggle={(id) => (single ? answer({ cardIds: [id] }) : toggle(id))}
+          hidden={last.hidden}
+        />
+      );
       canSubmit = picked.length >= min && picked.length <= max;
       break;
     }
@@ -487,7 +516,29 @@ export default function AskPanel() {
       );
       break;
     case 'cutIn':
-      body = <PickGrid cards={myHand} picked={picked} onToggle={toggle} />;
+      // 直接列「能接的组合」，一点即接（2026-12-08 用户反馈：先展开、再挑牌、再确定太麻烦）
+      body = (
+        <div className="ask-cutin">
+          {cutInCombos.length > 0 ? (
+            <>
+              <p className="ask-hint">{STR.game.cutInQuick}</p>
+              <div className="ask-cutin-list">
+                {cutInCombos.map((c) => (
+                  <button
+                    key={c.cards.map((x) => x.id).join('-')}
+                    className="btn btn-primary ask-cutin-btn"
+                    onClick={() => answer({ choice: 'yes', cardIds: c.cards.map((x) => x.id) })}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <p className="ask-hint">{STR.game.cutInManual}</p>
+            </>
+          ) : null}
+          <PickGrid cards={myHand} picked={picked} onToggle={toggle} />
+        </div>
+      );
       canSubmit = picked.length > 0;
       break;
     case 'selfFollow':
@@ -566,6 +617,9 @@ export default function AskPanel() {
           <span className="ask-bar-title">⚡ {giveDragMode ? `${title} · ${giveProgressText}` : title}</span>
           <span className={`ask-bar-prompt${giveDragMode ? ' ask-bar-prompt-give' : ''}`}>
             {giveDragMode ? giveText : last.prompt}
+            {!giveDragMode && !quickSimple && !expanded && (
+              <span className="ask-bar-more">{STR.game.askOpenHint}</span>
+            )}
           </span>
         </span>
         {left !== null && (
@@ -610,13 +664,9 @@ export default function AskPanel() {
                   </button>
                 ))}
               {!quickSimple && declineButton('btn btn-secondary')}
-              {expanded ? (
+              {expanded && (
                 <button className="btn btn-secondary" onClick={() => setExpanded(false)}>
                   {STR.game.askCollapse}
-                </button>
-              ) : (
-                <button className="btn btn-primary" onClick={() => setExpanded(true)}>
-                  {STR.game.askExpand}
                 </button>
               )}
             </>

@@ -31,17 +31,15 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 开局整备询问（首回合抽你：先手阿色开局即问）：弃权（或指定 target 走完整两段） */
+/** 开局整备询问（首回合抽你：先手阿色开局即问）：一步式——直接指定目标，或弃权 */
 function startAsk(engine: GameEngine, target?: string): void {
   const ask = engine.snapshotFor('p0').pendingAsk;
   expect(ask).not.toBeNull();
+  expect(ask!.kind).toBe('pickTarget');
   if (target) {
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId, choice: 'yes' });
-    const pick = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(pick?.kind).toBe('pickTarget');
-    expect(engine.resolveAsk('p0', { askId: pick!.askId!, targetPlayerId: target }).ok).toBe(true);
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: target }).ok).toBe(true);
   } else {
-    expect(engine.resolveAsk('p0', { askId: ask!.askId, choice: 'decline' }).ok).toBe(true);
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'decline' }).ok).toBe(true);
   }
 }
 
@@ -65,15 +63,12 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p2').ok).toBe(true);
     const r = engine.pass('p3');
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
-    expect(ask?.kind).toBe('confirm');
+    expect(ask?.kind).toBe('pickTarget');
     expect(ask?.prompt).toContain('6');
-    // 确认 → 选目标：候选不含自己
-    const a1 = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = a1.ok ? (a1.pendingAsk as SkillAsk) : null;
-    expect(pickAsk?.kind).toBe('pickTarget');
-    expect(pickAsk?.targetCandidates).toEqual(['p1', 'p2', 'p3']);
+    // 候选不含自己
+    expect(ask?.targetCandidates).toEqual(['p1', 'p2', 'p3']);
     // 指定 p1 → 正常摸牌、阿色起新轮
-    const a2 = engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' });
+    const a2 = engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' });
     expect(a2.ok).toBe(true);
     expect(a2.ok && a2.events.some((e) => e.type === 'skill:triggered' && /指定/.test(e.text))).toBe(true);
     expect(a2.ok && a2.events.some((e) => e.type === 'round:ended' && e.drew === 1)).toBe(true);
@@ -91,7 +86,7 @@ describe('阿色（抽你/再问）', () => {
     // p3 过 → 全过轮末，阿色仍有牌权，再次询问（已用 1 次）
     const r2 = engine.pass('p3');
     const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    expect(ask2?.kind).toBe('confirm');
+    expect(ask2?.kind).toBe('pickTarget');
     expect(ask2?.prompt).toContain('5');
     expect(engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'decline' }).ok).toBe(true);
   });
@@ -105,10 +100,8 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r = engine.pass('p2');
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pick = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(pick?.kind).toBe('pickTarget');
-    const done = engine.resolveAsk('p0', { askId: pick!.askId!, targetPlayerId: 'p1' });
+    expect(ask?.kind).toBe('pickTarget');
+    const done = engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' });
     expect(done.ok).toBe(true);
     // 新轮：阿色出单3 → p1（被指定者）压4 合法 → 触发再问（阿色弃权）→ 限制解除
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
@@ -137,27 +130,23 @@ describe('阿色（抽你/再问）', () => {
     // R1：弃权 → 不消耗
     let r = roundEnd();
     let ask = askOf(r);
-    expect(ask?.kind).toBe('confirm');
+    expect(ask?.kind).toBe('pickTarget');
     expect(ask?.prompt).toContain('5');
     expect(engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'decline' }).ok).toBe(true);
     // R2：次数仍是 5；指定自己（恶意答案）→ 不消耗
     r = roundEnd();
     ask = askOf(r);
     expect(ask?.prompt).toContain('5');
-    const yes2 = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk2 = yes2.ok ? (yes2.pendingAsk as SkillAsk) : null;
-    expect(pickAsk2?.targetCandidates).toEqual(['p1', 'p2']);
-    expect(engine.resolveAsk('p0', { askId: pickAsk2!.askId!, targetPlayerId: 'p0' }).ok).toBe(true);
+    expect(ask?.targetCandidates).toEqual(['p1', 'p2']);
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p0' }).ok).toBe(true);
     // R3：仍未消耗
     r = roundEnd();
     ask = askOf(r);
     expect(ask?.prompt).toContain('5');
     // 依次消耗 5 次（R3~R7）
     for (let i = 5; i >= 1; i--) {
-      const y = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-      const pask = y.ok ? (y.pendingAsk as SkillAsk) : null;
-      expect(pask?.kind).toBe('pickTarget');
-      expect(engine.resolveAsk('p0', { askId: pask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+      expect(ask?.kind).toBe('pickTarget');
+      expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
       if (i > 1) {
         r = roundEnd();
         ask = askOf(r);
@@ -177,14 +166,10 @@ describe('阿色（抽你/再问）', () => {
     const engine = mkEngine(hands, { p0: captain });
     // 开局即挂起抽你询问（先手阿色，首回合无摸牌但有整备阶段）
     const ask = engine.snapshotFor('p0').pendingAsk;
-    expect(ask?.kind).toBe('confirm');
+    expect(ask?.kind).toBe('pickTarget');
     expect(ask?.prompt).toContain('5');
-    // 确认 → 选目标 → 指定 p1：首轮阿色起牌即受限
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId, choice: 'yes' });
-    const pick = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(pick?.kind).toBe('pickTarget');
-    expect(pick?.targetCandidates).toEqual(['p1', 'p2']);
-    const done = engine.resolveAsk('p0', { askId: pick!.askId!, targetPlayerId: 'p1' });
+    // 直接指定 p1：首轮阿色起牌即受限（快照的 pendingAsk 不带 targetCandidates，候选此处不断言）
+    const done = engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' });
     expect(done.ok).toBe(true);
     expect(done.ok && done.events.some((e) => e.type === 'skill:triggered' && /指定/.test(e.text))).toBe(true);
     // 首轮：阿色出3 → p1 过 → p2 想压5 被拦
@@ -209,7 +194,7 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r = engine.pass('p2');
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
-    expect(ask?.kind).toBe('confirm');
+    expect(ask?.kind).toBe('pickTarget');
     expect(ask?.prompt).toContain('5');
     expect(engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'decline' }).ok).toBe(true);
     // 轮2：阿色起牌 → 不再重复问（轮末整备已问过），可直接出牌
@@ -328,7 +313,7 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r2 = engine.pass('p2');
     const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    expect(ask2?.kind).toBe('confirm');
+    expect(ask2?.kind).toBe('pickTarget');
     expect(ask2?.prompt).toContain('5');
     // 弃权后正常补摸
     const d2 = engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'decline' });
@@ -350,9 +335,8 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r1 = engine.pass('p2');
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+    expect(ask?.kind).toBe('pickTarget');
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 新轮：阿色出3 → p1（被指定者）压4♥ → 再问 → p1 打不出 → 归属阿色
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
     const r2 = engine.playCards('p1', [hands.p1[0]!.id]);
@@ -385,9 +369,8 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r1 = engine.pass('p2');
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+    expect(ask?.kind).toBe('pickTarget');
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 新轮：阿色出3 → p1 压4♥ → 再问打不出 → 归属阿色（限制照旧：只能 p1 响应）
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
     const r2 = engine.playCards('p1', [hands.p1[0]!.id]);
@@ -403,7 +386,7 @@ describe('阿色（抽你/再问）', () => {
     // p2 过 → 全过 → 牌权归阿色（整备再问挂起，回答后补摸）
     const r3 = engine.pass('p2');
     const ask3 = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
-    expect(ask3?.kind).toBe('confirm');
+    expect(ask3?.kind).toBe('pickTarget');
     const d3 = engine.resolveAsk('p0', { askId: ask3!.askId!, choice: 'decline' });
     expect(d3.ok && d3.events.some((e) => e.type === 'round:ended' && e.lastPlayerId === 'p0')).toBe(true);
   });
@@ -425,9 +408,8 @@ describe('阿色（抽你/再问）', () => {
     expect(engine.pass('p1').ok).toBe(true);
     const r1 = engine.pass('p2');
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+    expect(ask?.kind).toBe('pickTarget');
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 新轮：阿色出3 → 插队被限制跳过，直接轮到 p1
     const r2 = engine.playCards('p0', [hands.p0[1]!.id]);
     expect(r2.ok).toBe(true);

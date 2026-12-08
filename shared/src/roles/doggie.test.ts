@@ -290,7 +290,7 @@ describe('修勾（答疑）', () => {
     const e2 = mkEngine(h2, { p0: doggie, p1: duoGe });
     const r2 = e2.playCards('p0', [h2.p0[0]!.id, h2.p0[1]!.id]);
     const fask = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    expect(fask?.kind).toBe('confirm'); // 打出那一刻已归属 → 法音（按惰戈出的牌判定）先问
+    expect(fask?.kind).toBe('pickTarget'); // 打出那一刻已归属 → 法音（按惰戈出的牌判定）直接问目标
     const d2 = e2.resolveAsk('p1', { askId: fask!.askId!, choice: 'decline' }); // 弃权法音
     const ask2 = d2.ok ? (d2.pendingAsk as SkillAsk) : null;
     expect(ask2?.kind).toBe('choice'); // 答疑接着问

@@ -178,7 +178,7 @@ describe('苗条：苗条技 + 尖叫', () => {
     const snap = engine.snapshotFor('p0');
     expect(snap.phase).toBe('playing'); // 亡语：摸回后手牌非空，不获胜
     expect(snap.winnerId).toBeNull();
-    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(3);
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(4); // 摸回 1 + 新一轮起牌摸 1
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(0);
     assertConserved(engine);
   });

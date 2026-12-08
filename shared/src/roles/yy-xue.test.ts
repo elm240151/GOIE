@@ -94,6 +94,7 @@ describe('第五席 雪灾天使（巨石）', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id]); // 出单2
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
     const ask2 = confirmAndSuit(engine, 'p1', ask!.askId!);
+    const before = engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount;
     const a = engine.resolveAsk('p1', { askId: ask2.askId!, choice: '♣' }); // 判定 ♣2 命中
     expect(a.ok).toBe(true);
     const events = a.ok ? a.events : [];
@@ -104,6 +105,8 @@ describe('第五席 雪灾天使（巨石）', () => {
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(true);
     expect(snap.table).toBeNull();
     expect(snap.turnPlayerId).toBe('p1'); // 巨石起牌
+    // 夺权 = 新回合正常起牌：起牌者先摸 1 张（2026-12-08 用户反馈）
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(before + 1);
     // 牌守恒：手牌 + 桌面 + 牌堆 + 弃牌堆 = 162
     const handCards = snap.players.reduce((x, p) => x + p.handCount, 0);
     expect(handCards + snap.deckCount + snap.discardCount).toBe(162);

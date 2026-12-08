@@ -8,7 +8,7 @@
 //   压牌者已打出最后一张牌时不再问（谁打完谁赢，引擎收尾直接判其获胜）。
 import { forcedSuitOverlap, isJoker, jokerSuits, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookContext, HookResult, RoleDef } from './types';
+import type { HookContext, HookResult, RoleDef, SkillAsk } from './types';
 
 export { jokerSuits }; // 兼容旧导入（王的包含花色已上收至 cards.ts，2026-10-03）
 
@@ -38,6 +38,19 @@ function chouNiEffect(ctx: HookContext, st: CaptainState, t: string): HookResult
   ctx.game.announce('captain', 'chou-ni', `指定 ${name}：本回合只有 TA 能响应`);
 }
 
+/** 抽你：直接给出「指定一人」询问（一步到位 —— 点目标即发动，放弃=不发动；2026-12-08 用户反馈） */
+function chouNiAsk(ctx: HookContext, prompt: string): SkillAsk {
+  return {
+    kind: 'pickTarget',
+    prompt,
+    targetCandidates: ctx.game
+      .players()
+      .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
+      .map((p) => p.id),
+    declineAllowed: true,
+  };
+}
+
 /** 抽你询问流（开局整备与轮末整备共用）：确认 → 选目标；阶段由 st.stage 分派 */
 function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
   const a = ctx.answer;
@@ -57,8 +70,13 @@ function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
   }
   if (st.stage === 'pick') {
     // 选目标阶段（pickTarget 超时自动弃权，答案可能没有目标）
-    st.stage = null;
     const t = a?.targetPlayerId;
+    if (!t && a?.choice === 'yes') {
+      // 兼容两段式答案（先答 yes 再选人）：就地把目标询问再发一次，不丢询问
+      st.stage = 'pick';
+      return { ok: true, ask: chouNiAsk(ctx, '【抽你】指定一人：本回合只能由其响应你的牌') };
+    }
+    st.stage = null;
     if (t && t !== ctx.self.id && !ctx.game.eliminated(t)) {
       // 障目门控（指向性：选定辛歼须先猜手牌数）
       st.gate = { skillId: 'chou-ni', targetId: t };
@@ -80,22 +98,25 @@ function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
     st.designated = null;
     return;
   }
+  const askTarget = (prompt: string): HookResult => {
+    st.stage = 'pick';
+    return { ok: true, ask: chouNiAsk(ctx, prompt) };
+  };
   if (!a) {
-    return { ok: true, ask: { kind: 'confirm', prompt: `是否发动【抽你】？（本局还可发动 ${st.uses} 次）` } };
+    // 一步到位（2026-12-08 用户反馈：确认→选人两拍太麻烦）：直接问目标，点目标即发动
+    return askTarget(
+      `【抽你】指定一人（本局还可发动 ${st.uses} 次）：本回合只能由其响应你的牌；点目标即发动，放弃=不发动`
+    );
   }
-  if (a.choice === 'decline') {
+  // 兼容两段式答案（choice=yes 没带目标）：仍回到选目标
+  if (a.choice === 'yes' && !a.targetPlayerId) return askTarget('【抽你】指定一人：本回合只能由其响应你的牌');
+  if (a.choice === 'decline' || !a.targetPlayerId) {
+    st.stage = null;
     st.designated = null;
     return;
   }
-  st.stage = 'pick';
-  const others = ctx.game
-    .players()
-    .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-    .map((p) => p.id);
-  return {
-    ok: true,
-    ask: { kind: 'pickTarget', prompt: '【抽你】指定一人：本回合只能由其响应你的牌', targetCandidates: others },
-  };
+  st.stage = null;
+  return chouNiEffect(ctx, st, a.targetPlayerId);
 }
 
 /** 再问阶段二询问（障目门控通过后执行）：压牌者补打一张同点数或同花色的牌 */

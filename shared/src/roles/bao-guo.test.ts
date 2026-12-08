@@ -426,7 +426,7 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     let snap = engine.snapshotFor('p0');
     expect(snap.phase).toBe('playing'); // 摸 1 张 → 手牌非空，不立即获胜
     expect(snap.winnerId).toBeNull();
-    expect(snap.players[0]!.handCount).toBe(1); // hands 顺序 [p1, p0, p2]：players[0] = p1
+    expect(snap.players[0]!.handCount).toBe(2); // hands 顺序 [p1, p0, p2]：players[0] = p1；摸回 1 + 新一轮起牌摸 1
     expect(snap.turnPlayerId).toBe('p0');
     // 含自己（陈正打光）：yes 摸 1 继续；decline 直接获胜
     const engine2 = mkEngine({ p0: straight5, p1: byRank(10, 5), p2: byRank(11, 5) }, { p0: baoGuo });
@@ -436,8 +436,8 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     expect(engine2.resolveAsk('p0', { askId: ask2!.askId!, choice: 'yes' }).ok).toBe(true);
     snap = engine2.snapshotFor('p0');
     expect(snap.phase).toBe('playing');
-    expect(snap.players[0]!.handCount).toBe(1);
-    expect(snap.turnPlayerId).toBe('p1');
+    expect(snap.players[0]!.handCount).toBe(2); // 摸回 1 + 新一轮起牌摸 1（hands 顺序 [p0,p1,p2]，players[0] = p0）
+    expect(snap.turnPlayerId).toBe('p1'); // 收轮后陈正摸到两张王、无法起牌 → 死锁守卫把牌权顺延下家
     const engine3 = mkEngine({ p0: straight5, p1: byRank(10, 5), p2: byRank(11, 5) }, { p0: baoGuo });
     const r3 = engine3.playCards('p0', straight5.map((c) => c.id));
     const ask3 = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
@@ -551,7 +551,7 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     expect(a.ok && !a.pendingAsk).toBe(true);
     const snap = engine.snapshotFor('p0');
     expect(snap.phase).toBe('playing'); // 五连鞭摸 1 张 → 打光者手牌非空，不获胜
-    expect(snap.players[2]!.handCount).toBe(1);
+    expect(snap.players[2]!.handCount).toBe(2); // 摸回 1 + 新一轮起牌摸 1
     expect(snap.turnPlayerId).toBe('p3');
     expect(total(engine)).toBe(162);
   });

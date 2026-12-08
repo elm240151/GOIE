@@ -139,7 +139,7 @@ interface AppStore {
   /** 诅咒基线所属的起牌者：turn:started 置空，下一次快照按当前 cursedPlayerIds 重取基线 */
   curseBaselineLeader: string;
   /** 顶部大事件横幅（终局/淘汰，2.6s 自消） */
-  banner: { kind: 'win' | 'draw' | 'eliminated'; text: string } | null;
+  banner: { kind: 'win' | 'draw' | 'eliminated' | 'skill'; text: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
   /** 端庄（轴承）翻面：选中的翻面牌 id（须是当前桌面一手牌中的牌；快照桌面变化自动清空） */
@@ -793,7 +793,9 @@ export const useStore = create<AppStore>((set, get) => ({
         let text = e.text as string;
         const prefix = `【${skillName}】`;
         if (text.startsWith(prefix)) text = text.slice(prefix.length);
-        toast('skill', STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text));
+        const toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
+        toast('skill', toastText);
+        if (e.banner) set({ banner: { kind: 'skill', text: `【${skillName}】${text}` } });
         break;
       }
       case 'deck:recycled': {

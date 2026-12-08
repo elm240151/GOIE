@@ -20,7 +20,8 @@ export type GameEventData =
   | { type: 'deck:recycled'; count: number }
   | { type: 'player:eliminated'; playerId: string; reason: string }
   | { type: 'player:petrified'; playerId: string; rounds: number }
-  | { type: 'skill:triggered'; playerId: string; roleId: string; skillId: string; text: string; privateTo?: string }
+  | { type: 'cards:sleepHouse'; playerId: string; cards: Card[] }
+  | { type: 'skill:triggered'; playerId: string; roleId: string; skillId: string; text: string; privateTo?: string; banner?: boolean }
   | { type: 'skill:peek'; viewerId: string; targetId: string; cards: Card[] }
   | { type: 'skill:peeked'; viewerId: string; targetId: string }
   | { type: 'game:error'; playerId: string; reason: string }

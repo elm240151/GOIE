@@ -17,9 +17,19 @@ interface Props {
   giveTarget?: boolean;
   /** 拖拽中当前悬停在这个座位上 */
   giveOver?: boolean;
+  /** 点「睡眠之家」徽章：明置区，所有人都能看（修普诺斯） */
+  onSleepHouseView?: () => void;
 }
 
-export default function PlayerSeat({ player, isMe, turnLeft, onView, giveTarget, giveOver }: Props) {
+export default function PlayerSeat({
+  player,
+  isMe,
+  turnLeft,
+  onView,
+  giveTarget,
+  giveOver,
+  onSleepHouseView,
+}: Props) {
   const snap = useStore((s) => s.snap);
   const passedAt = useStore((s) => s.passedAt);
   const myId = useStore((s) => s.myId);
@@ -166,6 +176,27 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView, giveTarget,
             {STR.game.petrifyBadge}
           </span>
         )}
+        {!player.eliminated && (snap?.asleepIds?.includes(player.id) ?? false) && (
+          <span className="seat-sleep" title={STR.game.sleepTitle}>
+            {STR.game.sleepBadge}
+          </span>
+        )}
+        {!player.eliminated &&
+          (snap?.sleepHouses?.find((h) => h.playerId === player.id)?.cards.length ?? 0) > 0 && (
+            <span
+              className="seat-sleep-house seat-sleep-house-click"
+              title={STR.game.sleepHouseTitle}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onSleepHouseView?.();
+              }}
+            >
+              {STR.game.sleepHouseBadge.replace(
+                '{n}',
+                String(snap?.sleepHouses?.find((h) => h.playerId === player.id)?.cards.length ?? 0),
+              )}
+            </span>
+          )}
         {!player.eliminated && player.heldCount > 0 && (
           <span
             className="seat-held"

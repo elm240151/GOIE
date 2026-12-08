@@ -92,22 +92,14 @@ const duoGe: RoleDef = {
       }
       if (suits.size < 2) return;
       const a = ctx.answer;
-      if (!a) {
-        return {
-          ok: true,
-          ask: {
-            kind: 'confirm',
-            prompt: '是否发动【法音】？选择一位角色弃置一张牌（被弃者自选弃哪张；你手牌 ≤3 时不能选自己）',
-          },
-        };
-      }
-      if (a.choice === 'decline') {
+      // 一步到位（2026-12-08 用户反馈）：不再先问「是否发动」，直接让玩家点目标，放弃=不发动
+      if (a?.choice === 'decline') {
         st.target = null; // 弃权/超时：无事发生（法音无次数限制；重置阶段二残留，防污染下次询问）
         return;
       }
       if (!st.target) {
         // 阶段二：选目标（含自己；自己手牌 ≤3 时不可选自己）
-        const t = a.targetPlayerId;
+        const t = a?.targetPlayerId;
         if (t) {
           const th = ctx.game.handOf(t);
           const okT =
@@ -136,12 +128,14 @@ const duoGe: RoleDef = {
             ok: true,
             ask: {
               kind: 'pickTarget',
-              prompt: '【法音】选择一位角色弃置一张牌（被弃者自选弃哪张）',
+              prompt: '【法音】选一位角色弃一张牌（被弃者自选弃哪张）；点目标即发动，放弃=不发动',
               targetCandidates: candidates,
+              declineAllowed: true,
             },
           };
         }
       }
+      if (!a) return;
       // 阶段三：被弃者自选一张弃（目标是自己则问自己；弃权/超时自动弃第一张）
       if (!a.cardIds) {
         return faYinAskDiscard(ctx, st, st.target!);

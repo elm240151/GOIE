@@ -90,10 +90,10 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     const snap = engine.snapshotFor('p0');
     expect(snap.phase).toBe('playing'); // 没有获胜
     expect(snap.winnerId).toBeNull();
-    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(3); // 进入成功班 +3
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(4); // 进入成功班 +3，随后收轮、新一轮起牌摸 1
     expect(snap.revealed).toHaveLength(0); // 判定牌一律弃置
-    expect(snap.turnPlayerId).toBe('p2'); // 正常轮转
-    expect(snap.table?.rank).toBe(10); // 桌面仍是 ♠10
+    expect(snap.turnPlayerId).toBe('p1'); // 亡语救回后本轮立即收轮，由打光者（本轮最后出牌者）起新一轮
+    expect(snap.table).toBeNull(); // 收轮后桌面清空
     assertConserved(engine);
   });
 
@@ -142,7 +142,7 @@ describe('楠王：旺旺（亡语）+ 回味', () => {
     expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'wang-wang' && /成功/.test(e.text))).toBe(true);
     const snap = engine.snapshotFor('p0');
     expect(snap.phase).not.toBe('finished'); // 成功班：打光也不立即获胜
-    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(3); // 0 + 3
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(4); // 0 + 3，随后收轮、新一轮起牌摸 1
   });
 
   it('弃权不消耗：同轮下一次被压仍询问，判定成功 +3', () => {

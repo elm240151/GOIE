@@ -99,6 +99,9 @@ export default function GameTable() {
   // 静仔（29）的「Jing」标记：和秋标记同一套「小圆标 + 点开详情」，图标用龙卷风
   const jingState =
     me?.roleId === 'jing-zai' ? (me.roleState as { marks?: number } | undefined) : undefined;
+  // 修普诺斯【眠龙】的睡眠之家（明置）：操作区小圆标，点开看牌面
+  const asleepMe = !!me && (snap?.asleepIds?.includes(me.id) ?? false);
+  const mySleepHouse = me ? (snap?.sleepHouses?.find((h) => h.playerId === me.id)?.cards ?? null) : null;
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
   const opponents = players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
@@ -380,6 +383,9 @@ export default function GameTable() {
   // 秋小姐「秋」标记详情弹窗（小徽章点开）
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const [jingDetailOpen, setJingDetailOpen] = useState(false);
+  const [sleepDetailOpen, setSleepDetailOpen] = useState(false);
+  /** 点别人的睡眠之家徽章：只读查看他明置的牌（明置区，所有人都能看） */
+  const [peekSleepHouse, setPeekSleepHouse] = useState<string | null>(null);
   // 巨渊【暂信】：选好牌后点「暂信」，挑一张盖下并声明点数
   const [zanXinOpen, setZanXinOpen] = useState(false);
   const [zanXinCardId, setZanXinCardId] = useState<number | null>(null);
@@ -455,6 +461,7 @@ export default function GameTable() {
                 if (Date.now() < suppressViewUntil.current) return;
                 setRoleViewPlayer(p.id);
               }}
+              onSleepHouseView={() => setPeekSleepHouse(p.id)}
             />
           );
         })}
@@ -740,6 +747,19 @@ export default function GameTable() {
               <b>{qiuState.marks ?? 0}</b>
             </button>
           )}
+          {mySleepHouse && (
+            <button
+              type="button"
+              className={`game-qiu-chip${asleepMe ? ' is-on' : ''}`}
+              title={STR.game.sleepHouseTitle}
+              onClick={() => setSleepDetailOpen(true)}
+            >
+              <span className="game-qiu-chip-icon">🏠</span>
+              <b>
+                {mySleepHouse.length}/{SLEEP_HOUSE_MAX}
+              </b>
+            </button>
+          )}
           {organize && (
             <>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => sortHand('rank')}>
@@ -878,6 +898,22 @@ export default function GameTable() {
 
       <HeldViewModal open={heldViewOpen} onClose={() => setHeldViewOpen(false)} />
 
+      <SleepHouseModal
+        open={sleepDetailOpen}
+        cards={mySleepHouse ?? []}
+        asleep={asleepMe}
+        onClose={() => setSleepDetailOpen(false)}
+      />
+
+      {/* 查看别人的睡眠之家（明置区，点座位上的 🏠 徽章） */}
+      <SleepHouseModal
+        open={!!peekSleepHouse}
+        name={peekSleepHouse ? players.find((p) => p.id === peekSleepHouse)?.name : undefined}
+        cards={snap?.sleepHouses?.find((h) => h.playerId === peekSleepHouse)?.cards ?? []}
+        asleep={!!peekSleepHouse && (snap?.asleepIds?.includes(peekSleepHouse) ?? false)}
+        onClose={() => setPeekSleepHouse(null)}
+      />
+
       <ZanXinModal
         open={zanXinOpen}
         cards={myHand.filter((c) => selectedCardIds.includes(c.id))}
@@ -958,6 +994,52 @@ function JingMarksModal({
         <p className="qiu-marks-note">{STR.game.jingDetailRule}</p>
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {STR.game.jingDetailClose}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 修普诺斯「睡眠之家」详情（点操作区小圆标打开）：明置的牌面、状态与规则说明 */
+const SLEEP_HOUSE_MAX = 6;
+
+function SleepHouseModal({
+  open,
+  name,
+  cards,
+  asleep,
+  onClose,
+}: {
+  open: boolean;
+  /** 看别人的睡眠之家时显示名字；自己的不传 */
+  name?: string;
+  cards: readonly CardT[];
+  asleep: boolean;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  const title = name
+    ? STR.game.sleepHousePeekTitle.replace('{name}', name).replace('{n}', String(cards.length))
+    : STR.game.sleepHouseDetailTitle.replace('{n}', String(cards.length));
+  return (
+    <div className="modal-overlay overlay-in" onClick={onClose}>
+      <div className="modal modal-in qiu-marks-modal sleep-house-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">🏠 {title}</h2>
+        {name ? null : (
+          <p className="qiu-marks-line">{asleep ? STR.game.sleepHouseDetailIn : STR.game.sleepHouseDetailOut}</p>
+        )}
+        {cards.length > 0 ? (
+          <div className="sleep-house-cards">
+            {cards.map((c) => (
+              <Card key={c.id} card={c} />
+            ))}
+          </div>
+        ) : (
+          <p className="qiu-marks-note">{STR.game.sleepHouseEmpty}</p>
+        )}
+        <p className="qiu-marks-note">{STR.game.sleepHouseDetailRule}</p>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {STR.game.marksDetailClose}
         </button>
       </div>
     </div>

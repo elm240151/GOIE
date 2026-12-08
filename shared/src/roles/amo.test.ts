@@ -142,7 +142,7 @@ describe('阿摩（贪婪/耀武）', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id]);
     expect(r.ok).toBe(true);
     const ask = r.ok ? (r.pendingAsk as SkillAsk | null) : null;
-    expect(ask?.kind).toBe('confirm'); // 法音照常询问（对10 两花色）
+    expect(ask?.kind).toBe('pickTarget'); // 法音直接问目标（对10 两花色）
     expect(handOf(engine, 'p0')).toBe(1); // 归属改写 → 贪婪不摸
     expect(deckOf(engine)).toBe(162 - 13); // 只少了打出的 2 张（进了桌面），没摸
     const declined = engine.resolveAsk('p2', { askId: ask!.askId!, choice: 'decline' });

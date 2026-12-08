@@ -122,7 +122,7 @@ describe('惰戈（亢奋/法音）', () => {
     const rK = eK.playCards('p1', [hK[0]!.id, hK[1]!.id]);
     expect(rK.ok).toBe(true);
     const askK = askOf(rK);
-    expect(askK?.kind).toBe('confirm');
+    expect(askK?.kind).toBe('pickTarget');
     expect(askK?.prompt).toContain('法音');
     // 挂起时事件缓冲，恢复后随最终结果一起返回：弃权法音后断言归属事件
     const a1K = eK.resolveAsk('p0', { askId: askK!.askId!, choice: 'decline' });

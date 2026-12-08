@@ -107,6 +107,8 @@ interface SkillAsk {
 
 **亡语 ≠ 锁定技 ≠ 自动触发（2026-12-07 用户纠正）**：`deathrattleHooks` 只表示「这个钩子允许在有人打光手牌那一刻继续跑」；技能是否发动永远由本人选择。像秋小姐【共舞】这种本身随时能用的技能，亡语只是**多给一个时机**（打光那一刻）。凡是「限定技 / 可发动」都别写 `locked: true`。
 
+**亡语救回后本轮立即收轮（2026-12-08 用户定稿，★ 写亡语必读）**：亡语把打光者救回来（他有牌了）且当场没人获胜时，这一轮**立刻结束**，不再问其他人过不过、也不给别人再压这一手的机会——引擎在 `afterPlayCommitted` 里用 `finishingThisPlay`（出牌时记录「本手曾打光」）+ `endRound()` 实现，位置在胜利判定之后、`afterPlayTail` 之前。因此写亡语钩子时：**不要**指望「救完之后还有人能接着接牌/过牌」来完成后续结算；需要多步询问的（如秋小姐重分后余数分配）要在同一个钩子返回的 ask 链里走完，收轮发生在钩子链结束之后。
+
 **标记类状态一律不算手牌（2026-12-07 用户口径）**：翩跹的「秋」标记、静仔的 Jing 之类都只是计数，不进 `handOf`、不参与手牌数/上限/空手判胜；只有技能原文特别说明的**扣置牌**（苗条【范文】、【尖叫鸡】）才算手牌（口径见 `heldGroupsOf` / `takeHeldBackOf`）。
 
 **逐张指定 `distribute` + `assignCards`（2026-12-07 首版 / 2026-12-08 改一步式，公主【大风】）**：和「只定数量」的分配面板相反，`assignCards: true` 表示**每张牌都要单独指定给谁**（可以几个人分）。ask 里带 `cards`（这里是**她的整副手牌**，供客户端选牌）+ `min/max = 3` + `cardCount` + `targetCandidates`，**答案同时带 `AskAnswer.cardIds`（选哪 3 张）与 `distribution`（`Record<cardId, playerId>`）**——选牌与分配在同一个询问里完成，客户端不需要两段确认。角色自己校验「3 张、都在手牌、每张目标合法」，不合法原样重问（不吞询问）；`declineAllowed: true` 时放弃/超时按取消处理，**不要写成 `declineAllowed:false` 还指望原样重问**（超时会被引擎回成 `decline` → 无限重问）。注意：**服务端 `server/src/room.ts` 的 `toAskAnswer` 必须把 `distribution` 透传**，否则客户端点了没反应（2026-12-07 星劫踩过同样的坑）。
@@ -148,7 +150,7 @@ interface ActionMods {
   suppressDraw?: boolean;    // 跳过本轮结束的自动摸牌（角色自行摸牌，如黑脸/观股）
   endTurn?: boolean;         // 技能动作结束后立即轮到下家（换牌类技能，如骚骚）
   eliminate?: string[];      // 淘汰指定玩家（手牌进弃牌堆、记 −1，仅剩一人时其直接获胜）
-  seizeLead?: boolean;       // 桌面作废，由技能所有者重新起牌（如巨石驱逐成功）
+  seizeLead?: boolean;       // 桌面作废，由技能所有者重新起牌（如巨石驱逐成功）；引擎会先按轮末口径给夺权者摸 1 张（「谁起牌谁摸牌」，2026-12-08 用户定稿）
 }
 ```
 
@@ -173,8 +175,21 @@ interface ActionMods {
   - `banPlayThisRound(playerId)` / `isBannedThisRound(id)`（**本回合罚站**，陈正见习：目标当回合不得出牌（playCards 校验拒绝）、不被任何技能选为目标——引擎在 suspend 处对所有 ask 的 `targetCandidates` 统一过滤罚站者（快照 `roundBannedIds`）；罚站者自己的技能仍可用（useSkillAction 不拦）；轮末（新回合开始）自动解除。与地坛诅咒是两条平行机制：罚站只限本回合、诅咒限下一整回合）
   - `forceNextLeader(targetPlayerId)`（**改下轮起牌者**，祥瑞强权：只记一个 `forcedLeaderId`，本轮轮末结算（`afterRoundEndDraw`）时优先取它、并立刻清空；若目标已淘汰则顺延到其下家；目标可以施放者自己。与 `curseNextRound` 的区别：诅咒是「目标禁出 + 施加者取代」，强权只是**把起牌权交给你指定的人**、无惩罚。每次 `startRound` 也会清空，保证只消费一次）
   - `setDeferredResponder(playerId | null)`（**延迟接牌者**，公主楼兰的「始终最后一个接牌」：置位后，本手所有其他玩家都过完（`passCount >= activeCount() - 2`）时**先不结束本轮**，把回合交给该玩家接牌一次（`deferConsumed` 只生效一次；非他回合的 `advanceTurn` 会跳过他一圈）；每次新起牌（`resetPassCount`）自动清空，目标淘汰则清空。注意它只影响「谁接这手牌」，不影响出牌顺序规则本身）
+  - `setAsleep/isAsleep`、`sleepAdd(playerId, n=1)`、`sleepTake(playerId, cardIds)`、`sleepClear(playerId)`（**睡眠态与睡眠之家**，修普诺斯：睡眠中不能出牌/响应、也不能被别人的技能指定；睡眠之家是明置公共区，至多 6 张、**不算手牌**，快照 `asleepIds`/`sleepHouses`）
+  - `forceWin(playerId)`（**直接判胜**，修普诺斯【不合时宜】① 摸到王：内部 `finishGame(playerId)`，`phase !== 'playing'` 时忽略）
 
 未来需要新的改牌能力 = 在 ActionMods / facade 加一个字段，不动引擎核心。
+
+**「谁起牌谁摸牌」检查清单（2026-12-08 用户定稿，加任何「换牌权」技能都要对着核）**：
+
+| 拿到牌权的路径 | 引擎位置 | 摸牌行为 |
+|---|---|---|
+| 轮末正常起牌（含诅咒取代、强权/黑肘指定） | `finishRoundEnd` | 起牌者 `drawCards(drawId, roundEnd.drawCount)`，正确 |
+| 巨石驱逐夺权（`seizeLead`） | `afterPlayCommitted` | 引擎在 `startRound` 前给夺权者补摸 1 张（2026-12-08 修复：之前漏了） |
+| 起牌者放弃/无法起牌 → 顺延下家 | `finishSkillAction` / `runTurnStartHooks` / 死锁守卫 | **不摸**：这是同一轮内的顺序推移，本轮的起牌摸牌已经发生 |
+| 煞蔱【约等】收回自己刚打的牌、桌面空了重新起牌 | `yueDengRevert` | **不摸**：牌是原样收回，属于同一轮重开，不是新回合 |
+
+新增技能若要「把牌权给某人」，优先用 `forceNextLeader`（轮末消费、自动带摸牌）；要在回合中途夺权则用 `seizeLead`（引擎已带摸牌）。**不要**自己 `startRound`——那是引擎内部方法，角色层不可见。
 
 **倒序下的技能管牌判定**：角色钩子里做 canBeat/listPlayable 判定时一律传当前牌序 `ctx.game.orderReversed()`（flashpoint.ts 即此范式）；桌面 `table()` 的 rank 已按当前牌序解析，跨序混用约定会判错（引擎在切换者出牌后自动重解析桌面，普通出牌不重解析以免覆盖技能改写过的 combo——**带 flipsOrderOnPlay 的角色不要再用 modify 改写 combo**）。
 
@@ -251,6 +266,16 @@ export default zecheng;
 | queen.ts | 党委 | 博学 + 闪击 | `wildRanks: [3]`（3 可当王）+ beforePlay 闪击（自己打出的 2 被别人的 3 压：`table.rank===15 && combo.rank===3 && tableOwnerId===self && !rev` → `allowAnyway`）+ onRoundEnd 博学（`choice` 选摸 1..人数 → 记 `drafted` → 一屏 `distribute{assignCards:true, assignOptional:true}` 逐张点「给谁」就换一张（对方随机还一张）→ 一次提交 `cardIds`+`distribution`；结束 `modify:{suppressDraw:true}`） |
 | juyuan.ts | 巨渊 | 暂信 + 晋升 | **无钩子、纯声明**：`declaration: { minRank: 3, maxRank: 15 }`——引擎 `playCards(..., declared)` 走 `playDeclared`：盖一张牌声明点数、发动 `kind:'ballot'` 同时投票（`voters` + `declaredRank`，`declineAllowed:false`），超时算暂信；无人质疑按声明点数照常打出；质疑属实 → 亮牌照样打出 + 质疑者各摸 1；撒谎 → 亮牌 + **只收回盖下的那张** + 巨渊摸 1 + 本次不出、回合保留；`hand.length >= 7` 走【晋升】跳过 ballot 直接结算。**注意：角色有 roleState 就必须写 `setup()`**（引擎只在 `setup` 存在时初始化 `ctx.state`，否则钩子里读属性会抛异常被 `runHook` 静默吞掉） |
 | conquer.ts | 幻·乐山 | 大佛 + 黑肘 | `setup()` 返回 `{usedThisRound, usedHeiZhou}`；afterPlay 大佛（`prevTableOwnerId()===self` 或 `played.type==='bomb'`，每轮一次 → confirm → `revealTop(1)` → 黑（♠♣、小王算黑）`ctx.game.petrify(id, 2)` 石化两个整轮；红 → `takeRevealed` 摸回判定牌）+ onRoundEnd 黑肘（**祥瑞【强权】同款**：一轮结束、下一轮开始前自动 confirm，限定技每局一次；第一拍不改状态；确认后除自己外逐人判定（黑 `petrify` 两轮 / 红 `draw(3)`）→ `ctx.game.forceNextLeader(self)`，下一轮由他摸牌后起牌；弃权不消耗、不再问）。石化引擎侧：`isPetrified/petrify/tickPetrify` 在 `beginTurn`（跳过）、`orderedHooks`（不跑钩子）、`playGateBlocked`、`legalResponses`、`moveRevealedToHand`（判定牌直接弃）、`rawDraw`（摸 0）、`discardFromHand`（弃不掉）、门面 `giveTo`（给他 = 直接弃）、`useSkillAction`（不能用技能）、`finishRoundEnd`（每轮 −1，起牌者顺延）共 9 处生效 |
+| sleepyhead.ts | 修普诺斯 | 眠龙 + 出世 + 不合时宜 | `setup()` 返回 `{usedBuhe}`（**代词用「他」**）；`deathrattleHooks:['afterPlay']`；`skillActions` 只有两条：`mian-long`（`when:'myTurn'`）与 `chu-shi`（`when:'myTurn', anyTime:true`，一个按钮两用：睡着走醒来、醒着走替换——**不能单列第三条 `ti-huan`**，`registerRole` 会因「技能动作引用了不存在的技能」抛错）；`enterSleep`/`replaceCard` 返回 `{ok:true, modify:{endTurn:true}}`（`forcePass` 只在 `beginTurn` 被消费，回合中途无效）；`enterSleep` 是两拍（先入睡 + announce，睡眠之家未满 6 时给 confirm「是否顺手摸 1 张进睡眠之家？」——**这一拍必须先于「已经在睡眠中」的拦截**，否则会被自己拦掉、只在事件里冒 `game:error`）；`replaceCard` 是两段 `pickCards`（先弃 1 张手牌、可放弃 → 再从睡眠之家**自选** 1 张、`declineAllowed:false`，用 `replaceStage: 'hand'|'house'` 记阶段）；`onTurnStart` 睡眠中给 confirm 摸 1 进睡眠之家，然后一律 `modify:{forcePass:[self]}`；`onSkillAction` 两处（`wakeUp`/`replaceCard`，**`replaceCard` 必须先处理 `ctx.answer?.choice === 'decline'` 返回 `{ok:true}`**，否则放弃后会原样重问、看起来像卡死）；`afterPlay` 不合时宜①（`lastPlayPhysicalId() ?? self` 打光 → `usedBuhe` → 给他摸 1，`isJoker` 则 `forceWin`）；`onEliminate` 不合时宜②（`sleepClear` + 弃光手牌 + `draw 5`，返回 `{ok:false}` 阻止淘汰） |
+
+
+## 睡眠态（asleep）与睡眠之家（sleepHouse，2026-12-08）
+
+- `EngineFacade.setAsleep/isAsleep`：睡眠中 `playGateBlocked` 拒绝出牌、`legalResponses` 返回空、`suspend()` 的 `targetCandidates` 过滤掉他（不能被别人的技能指定）；`snapshotFor` 带 `asleepIds`。
+- `sleepAdd(playerId, n = 1)`：从牌堆尾摸牌**明置**进「睡眠之家」（`sleepHouse` Map，**上限 6 张**，`recycleDiscard` 后取牌），emit `cards:sleepHouse`；`sleepTake` 移回手牌、`sleepClear` 全部进弃牌堆；快照 `sleepHouses: { playerId, cards }[]`。睡眠之家**不算手牌**（不进 `handOf`/手牌上限/空手判胜）。
+- `EngineFacade.forceWin(playerId)`：直接 `finishGame(playerId)`（修普诺斯摸到王获胜）。
+- `runTurnStartHooks` 的强制过分支新增：起牌者 `tableCombo === null` 且无法起牌 → `startRound(nextSeat(id))`（牌权顺延）；`finishSkillAction` 的 `endTurn` 修正为「自己是牌权拥有者且还有手牌 → `startRound(nextSeat)`，否则 `advanceTurn()`」（保住见习等 mod 的语义）。
+- `RoleHooks.onEliminate(ctx, { playerId, reason })`（在 `HOOK_NAMES` 里）：`eliminate()` 在真正淘汰前回调**被淘汰者自己**的钩子，返回 `{ok:false}`（veto）即取消淘汰——修普诺斯【不合时宜】② 的救场口。
 
 
 ## 同时投票（ballot）与声明点数（declaration，2026-12-08）

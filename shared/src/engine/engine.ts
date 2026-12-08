@@ -130,6 +130,9 @@ export class GameEngine {
   private deferRoundEnd = false;
   /** round:ended 的 byDeferred 标记（轮末结算可能被神秘等挂起，留到真正广播时用） */
   private roundEndByDeferred = false;
+  /** 本次出牌打光了手牌（亡语可能把他救回来）——没判胜就立即收轮，不再给别人响应机会
+   *  （2026-12-08 用户定稿：亡语触发时「该回合已经算结束了），直接进下一轮摸牌） */
+  private finishingThisPlay = false;
   private roundLastPlayerId: string | null = null;
   private winnerId: string | null = null;
   private scores: Record<string, number>;
@@ -201,6 +204,10 @@ export class GameEngine {
   private petrified = new Map<string, number>();
   /** 暂信（巨渊）：本轮已经用过【暂信】的玩家（每轮限一次，startRound 重置） */
   private declareUsedRound = new Set<string>();
+  /** 眠龙（修普诺斯）：处于睡眠状态的玩家（不能出牌/响应、不能被技能指定） */
+  private asleep = new Set<string>();
+  /** 眠龙（修普诺斯）：睡眠之家——明置的私人区（至多 6 张、不算手牌、全场可见） */
+  private sleepHouse = new Map<string, Card[]>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
    *  blocked = 本回合已猜错（不能对其他人发动，对辛歼重试可再猜） */
   private zhangMuPending = new Map<string, 'guess' | 'draw'>();
@@ -773,6 +780,10 @@ export class GameEngine {
       /** 血压（硝烟）：受高血压保护的玩家（手牌 ≥8，其余人的技能不能对其生效；界面展示标记） */
       bpProtectedIds: this.players.filter((p) => this.bpProtected(p.id)).map((p) => p.id),
       petrifiedIds: this.players.filter((p) => this.isPetrified(p.id)).map((p) => p.id),
+      asleepIds: this.players.filter((p) => this.isAsleep(p.id)).map((p) => p.id),
+      sleepHouses: this.players
+        .map((p) => ({ playerId: p.id, cards: [...(this.sleepHouse.get(p.id) ?? [])] }))
+        .filter((h) => h.cards.length > 0),
       deckCount: this.deck.length,
       discardCount: this.discarded.length,
       /** 神秘（辛歼）：独立牌堆/弃牌堆张数只对自己可见 */
@@ -932,6 +943,7 @@ export class GameEngine {
 
   private startRound(leaderId: string, visited: Set<string> = new Set([leaderId])): void {
     this.startRoundDepth++;
+    this.finishingThisPlay = false;
     if (this.startRoundDepth > this.players.length + 1) throw new Error('起牌死锁（异常牌局）');
     try {
       // 判定牌豁免只持续一轮（"本回合"）：上一轮的豁免移入 prev 并到期重查
@@ -1065,6 +1077,11 @@ export class GameEngine {
     // 罚站（见习）不自动过：轮到其出牌但被拒，可过牌、可用自己的技能（2026-10-06 回归修复）
     if ((this.forcedPass.has(id) || this.activeBan.has(id)) && !this.bpProtected(id) || pancakeForcedPass) {
       this.forcedPass.delete(id);
+      // 起牌者无法出牌（睡眠【眠龙】/禁打）：桌面没有牌可接，这一轮直接顺延下家重开
+      if (this.tableCombo === null) {
+        this.startRound(this.nextSeat(id));
+        return;
+      }
       this.emit({ type: 'passed', playerId: id });
       this.passCount++;
       if (this.passCount >= this.activeCount() - 1) this.endRound();
@@ -1190,6 +1207,7 @@ export class GameEngine {
     this.lastPlayWasCutIn = false;
     this.emit({ type: 'cards:played', playerId, combo });
     if (effOwner) this.attributeTable(effOwner); // 归属惰戈：轮转从其下家、判定对其生效（发出 table:attributed）
+    this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -1235,6 +1253,7 @@ export class GameEngine {
     this.lastPlayWasCutIn = false;
     this.emit({ type: 'cards:played', playerId, combo });
     if (effOwner) this.attributeTable(effOwner); // 亢奋：翻面接归属惰戈
+    this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -1401,7 +1420,12 @@ export class GameEngine {
           this.tableRankNote = null;
           this.aftermathMode = 'normal';
           this.cutInVictimId = null;
-          this.startRound(p.id);
+          // 夺权即「新回合正常起牌」：谁起牌谁摸牌（2026-12-08 用户反馈：巨石驱逐出牌者后没摸牌就起牌）
+          // 与轮末摸牌同口径（roundEnd.lastPlayerDraws + drawCount），走 drawCards 以保留 drawBonus/双倍等钩子
+          if (this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
+            this.drawCards(p.id, this.cfg.roundEnd.drawCount);
+          }
+          if (this.phase === 'playing') this.startRound(p.id);
         }
         return this.ok();
       }
@@ -1434,6 +1458,13 @@ export class GameEngine {
     // 空手获胜：手牌+扣置全空 → 不看来因立即判胜（法音弃置/给别人牌等路径；2026-10-06 用户定稿）。
     // 亡语已先结算（尖叫收回扣置后手牌非空则不满足）。
     if (this.checkEmptyHandWin()) return this.ok();
+    // 亡语把他救回来了（打光手牌 → 亡语给牌 → 没判胜）：这一手已经是「打完牌」的收尾，
+    // 本轮直接结束、进下一轮摸牌，不再给别人压牌/过牌机会（2026-12-08 用户定稿）
+    if (this.finishingThisPlay) {
+      this.finishingThisPlay = false;
+      this.endRound();
+      return this.ok();
+    }
     // 贪婪（阿摩）：每次普通主动出牌后摸 1 张（从牌堆）。归属改写（亢奋：桌面视作惰戈打出）不摸；
     // 再问补打走 playSideCard 不经此流程；出完即胜已在上面先判（获胜不摸）。
     // 摸牌可能触发耀武立即获胜或超上限淘汰 → 终局则跳过后续询问。
@@ -2262,6 +2293,13 @@ export class GameEngine {
   /** 淘汰：手牌进弃牌堆、记 −1、座位保留但跳过；仅剩一人时其直接获胜 */
   private eliminate(playerId: string, reason: string): void {
     if (this.eliminated.has(playerId) || this.phase === 'finished') return;
+    // 不合时宜（修普诺斯）：淘汰前给本人一次自救机会——{ok:false} = 阻止本次淘汰（2026-12-08 口径：
+    // 任何形式的淘汰都能救，每局一次）。只跑被淘汰者自己的钩子。
+    for (const entry of this.orderedHooks('onEliminate')) {
+      if (entry.playerId !== playerId) continue;
+      const r = this.runHook(entry, [{ playerId, reason }]);
+      if (r.vetoed) return;
+    }
     this.eliminated.add(playerId);
     // 桌面一手牌的主人被淘汰：其响应限制随之解除（手牌仍留在桌上等别人压）
     if (this.tableOwnerId === playerId) this.tableResponderRestrict = null;
@@ -2549,8 +2587,16 @@ export class GameEngine {
         engine.checkHandLimit(id);
         if (engine.phase === 'playing') engine.checkYaoWu(); // 耀武（阿摩）：别人给牌（骚骚换牌等）后立即判定
       },
-      announce: (roleId, skillId, text) => {
-        if (!opts?.dryRun) engine.emit({ type: 'skill:triggered', playerId, roleId, skillId, text });
+      announce: (roleId, skillId, text, aopts) => {
+        if (!opts?.dryRun)
+          engine.emit({
+            type: 'skill:triggered',
+            playerId,
+            roleId,
+            skillId,
+            text,
+            ...(aopts?.banner ? { banner: true } : {}),
+          });
       },
       revealTop: (n, purpose) => {
         const cards = engine.revealTop(n);
@@ -2608,6 +2654,16 @@ export class GameEngine {
       playGateBlocked: (id) => engine.playGateBlocked(id),
       isPetrified: (id) => engine.isPetrified(id),
       petrify: (id, rounds) => engine.petrify(id, rounds),
+      isAsleep: (id) => engine.isAsleep(id),
+      setAsleep: (id, asleep) => engine.setAsleep(id, asleep),
+      sleepHouseOf: (id) => engine.sleepHouseOf(id),
+      sleepAdd: (id, n) => engine.sleepAdd(id, n),
+      sleepTake: (id, cardIds) => engine.sleepTake(id, cardIds),
+      sleepClear: (id) => engine.sleepClear(id),
+      forceWin: (id) => {
+        if (engine.phase !== 'playing') return;
+        engine.finishGame(id);
+      },
       bpProtected: (id) => engine.bpProtected(id),
       markBaby: (id) => {
         engine.babies.add(id);
@@ -2815,7 +2871,9 @@ export class GameEngine {
     // 见习（陈正）罚站：被罚站的玩家不能被任何技能选为目标（2026-10-05 用户确认：不得被技能响应）
     // 血压（硝烟）：手牌 ≥8 的保护者同样不能被技能选为目标（2026-10-06 用户确认：全挡含增益）
     if (ask.targetCandidates) {
-      ask.targetCandidates = ask.targetCandidates.filter((id) => !this.roundBanned.has(id) && !this.bpProtected(id));
+      ask.targetCandidates = ask.targetCandidates.filter(
+        (id) => !this.roundBanned.has(id) && !this.bpProtected(id) && !this.asleep.has(id)
+      );
     }
     // 被询问者缺省为技能所有者（playerId）；「依次自选」/讲题代打类技能经 ask.askPlayerId 指向其他人
     // 讲题（硝烟）proxyPlay 询问可从任意提问钩子（回合开始）挂起：按 ask.kind 自动识别调度标签，
@@ -3164,8 +3222,13 @@ export class GameEngine {
           if (this.passCount >= this.activeCount() - 1) this.endRound();
           else this.advanceTurn();
         } else {
-          // 无桌面牌（起牌者的 myTurn 技能）：仅换轮
-          this.advanceTurn();
+          // 无桌面牌（起牌者的 myTurn 技能）：起牌者本人放弃牌权 → 牌权顺延下家重开一轮。
+          // 例外：本人已被技能淘汰（见习私摸超上限）时只换轮，保持本轮的罚站等状态不被新轮清掉。
+          if (this.roundLeaderId === playerId && !this.eliminated.has(playerId) && this.handHeldTotal(playerId) > 0) {
+            this.startRound(this.nextSeat(playerId));
+          } else {
+            this.advanceTurn();
+          }
         }
       }
     }
@@ -3259,6 +3322,60 @@ export class GameEngine {
     return this.activeBan.has(playerId) || this.roundBanned.has(playerId);
   }
 
+  // ── 眠龙（修普诺斯）：睡眠态 + 明置的「睡眠之家」 ──
+
+  private isAsleep(playerId: string): boolean {
+    return this.asleep.has(playerId);
+  }
+
+  private setAsleep(playerId: string, asleep: boolean): void {
+    if (this.eliminated.has(playerId)) return;
+    if (asleep) this.asleep.add(playerId);
+    else this.asleep.delete(playerId);
+  }
+
+  private sleepHouseOf(playerId: string): readonly Card[] {
+    return this.sleepHouse.get(playerId) ?? [];
+  }
+
+  /** 从牌堆摸 n 张明置进睡眠之家（至多 6 张，满了不再加），返回实际放进去的牌 */
+  private sleepAdd(playerId: string, n = 1): Card[] {
+    const house = this.sleepHouse.get(playerId) ?? [];
+    this.sleepHouse.set(playerId, house);
+    const room = Math.max(0, 6 - house.length);
+    if (room === 0 || n <= 0) return [];
+    this.recycleDiscard();
+    const take = Math.min(n, room, this.deck.length);
+    if (take === 0) return [];
+    const cards = this.deck.splice(this.deck.length - take, take);
+    house.push(...cards);
+    this.emit({ type: 'cards:sleepHouse', playerId, cards: [...cards] });
+    return [...cards];
+  }
+
+  /** 睡眠之家的指定牌收回手牌 */
+  private sleepTake(playerId: string, cardIds: number[]): void {
+    const house = this.sleepHouse.get(playerId);
+    const hand = this.hands.get(playerId);
+    if (!house || !hand) return;
+    const ids = new Set(cardIds);
+    const picked = house.filter((c) => ids.has(c.id));
+    if (picked.length === 0) return;
+    this.sleepHouse.set(
+      playerId,
+      house.filter((c) => !ids.has(c.id))
+    );
+    hand.push(...picked);
+  }
+
+  /** 清空睡眠之家（全部进弃牌堆，牌守恒） */
+  private sleepClear(playerId: string): void {
+    const house = this.sleepHouse.get(playerId) ?? [];
+    if (house.length === 0) return;
+    this.sleepHouse.set(playerId, []);
+    this.discardCards([...house]);
+  }
+
   // ── 石化（幻·乐山）：被踢掉两个整轮，轮到他直接跳过；不能出/弃/摸/获得手牌、不能用技能、不被询问 ──
 
   private isPetrified(playerId: string): boolean {
@@ -3293,6 +3410,7 @@ export class GameEngine {
    */
   private playGateBlocked(playerId: string): string | null {
     if (this.isPetrified(playerId)) return '【石化】被石化，本轮无法行动';
+    if (this.isAsleep(playerId)) return '【眠龙】睡眠中无法出牌';
     if (this.playBanned(playerId)) return this.banReason(playerId);
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
       const d = this.players.find((p) => p.id === this.tableResponderRestrict);
@@ -3315,6 +3433,8 @@ export class GameEngine {
   private legalResponses(playerId: string): Combo[] {
     // 石化（幻·乐山）：被踢两轮，不能响应
     if (this.isPetrified(playerId)) return [];
+    // 眠龙（修普诺斯）：睡眠中不得做出任何响应
+    if (this.isAsleep(playerId)) return [];
     // 见习（陈正）罚站：不得出牌 → 视为无牌可管（允许过）
     if (this.playBanned(playerId)) return [];
     // 温柔（组长）：宝贝对组长的桌面视为无牌可管（允许过）

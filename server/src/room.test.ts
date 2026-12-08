@@ -445,7 +445,7 @@ function mkCaptainSetup(opts: { extraValid?: boolean; hasFive?: boolean } = {}):
 /** 开局整备询问（先手阿色首回合抽你）：弃权，恢复出牌 */
 function declineStartAsk(s: ReturnType<typeof mkCaptainSetup>): void {
   const ask = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-  expect(ask.kind).toBe('confirm');
+  expect(ask.kind).toBe('pickTarget'); // 2026-12-08：抽你一步到位，直接问目标
   expect(ask.prompt).toContain('5');
   s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, choice: 'decline' });
   expect(lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!.pendingAsk).toBeNull();
@@ -472,14 +472,11 @@ describe('技能询问（阿色）', () => {
     s.manager.startGame(s.sockets[0]!.id);
     // 开局即问先手阿色（首回合无摸牌但有整备阶段）
     const ask = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-    expect(ask.kind).toBe('confirm');
+    expect(ask.kind).toBe('pickTarget');
     expect(ask.prompt).toContain('5');
-    // 确认 → 选目标 p1
-    s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, choice: 'yes' });
-    const pickAsk = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-    expect(pickAsk.kind).toBe('pickTarget');
-    expect(pickAsk.targetCandidates).toEqual([s.ids[1], s.ids[2]]);
-    s.manager.useSkill(s.sockets[0]!.id, { askId: pickAsk.askId!, targetPlayerId: s.ids[1] });
+    // 一步到位：直接指定 p1（不再先确认）
+    expect(ask.targetCandidates).toEqual([s.ids[1], s.ids[2]]);
+    s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, targetPlayerId: s.ids[1] });
     const after = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(after.pendingAsk).toBeNull();
     expect(after.turnPlayerId).toBe(s.ids[0]);
@@ -502,13 +499,10 @@ describe('技能询问（阿色）', () => {
   it('抽你：确认→选目标（不含自己）→新轮只有指定者能响应', () => {
     const s = mkCaptainSetup({ hasFive: true });
     const ask = playToChouNiAsk(s);
-    expect(ask.kind).toBe('confirm');
+    expect(ask.kind).toBe('pickTarget');
     expect(ask.prompt).toContain('5');
-    s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, choice: 'yes' });
-    const pickAsk = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-    expect(pickAsk.kind).toBe('pickTarget');
-    expect(pickAsk.targetCandidates).toEqual([s.ids[1], s.ids[2]]);
-    s.manager.useSkill(s.sockets[0]!.id, { askId: pickAsk.askId!, targetPlayerId: s.ids[1] });
+    expect(ask.targetCandidates).toEqual([s.ids[1], s.ids[2]]);
+    s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, targetPlayerId: s.ids[1] });
     const after = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(after.pendingAsk).toBeNull();
     expect(after.turnPlayerId).toBe(s.ids[0]);
@@ -954,7 +948,7 @@ describe('技能询问（橐驼）', () => {
 });
 
 describe('技能询问（楠王）', () => {
-  it('旺旺亡语阻止获胜（打光手牌者判定摸 3 张）+ 回味压牌自动加牌广播', () => {
+  it('旺旺亡语阻止获胜（打光手牌者判定摸 3 张），救回后本轮立即收轮', () => {
     // 3 人局：楠王 [♠9,♠J,大王]；玩家2 [♠10] 打光；牌堆顶 = 160 小王（非红桃）
     const s = mkGuoSetup([[6, 8, 161], [7], []], [5, 1, 5], 118, 0, 'king-nan');
     s.manager.startGame(s.sockets[0]!.id);
@@ -982,15 +976,13 @@ describe('技能询问（楠王）', () => {
     let snap = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(snap.phase).toBe('playing'); // 无人获胜
     expect(snap.winnerId).toBeNull();
-    expect(snap.players.find((p) => p.id === s.ids[1])!.handCount).toBe(3); // 成功班 +3
+    expect(snap.players.find((p) => p.id === s.ids[1])!.handCount).toBe(4); // 成功班 +3；随后本轮立即收轮，新一轮起牌摸 1
     expect(snap.revealed).toHaveLength(0); // 判定牌弃置
-    // 玩家3 过 → 楠王 ♠J 压 ♠10 → 回味自动 +1（|J−10| = 1），不询问
-    s.manager.pass(s.sockets[2]!.id);
-    s.manager.play(s.sockets[0]!.id, [8]);
-    expect(emittedEvents(s.sockets[1]!).some((e) => e.type === 'skill:triggered' && e.skillId === 'hui-wei' && /摸 1 张/.test(e.text))).toBe(true);
-    snap = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
-    expect(snap.players.find((p) => p.id === s.ids[1])!.handCount).toBe(4); // 3 + 1
-    expect(snap.pendingAsk).toBeNull(); // 回味锁定技不询问
+    // 亡语救回后本轮立即收轮（2026-12-08 定稿）：不再给别人过牌/压牌的机会，
+    // 直接由本轮最后出牌者（刚被打光的人）摸牌起下一轮。
+    expect(snap.table).toBeNull();
+    expect(snap.turnPlayerId).toBe(s.ids[1]);
+    expect(snap.pendingAsk).toBeNull();
   });
 });
 

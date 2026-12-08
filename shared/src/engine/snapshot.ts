@@ -74,6 +74,10 @@ export interface GameSnapshot {
   bpProtectedIds: string[];
   /** 石化（幻·乐山）：处于石化的玩家 id（被踢掉两轮，轮到他直接跳过；界面展示标记） */
   petrifiedIds: string[];
+  /** 眠龙（修普诺斯）：处于睡眠的玩家 id（不能出牌/响应、不能被技能指定；界面展示标记） */
+  asleepIds: string[];
+  /** 眠龙（修普诺斯）：各玩家的睡眠之家（明置，全场可见；至多 6 张、不算手牌） */
+  sleepHouses: { playerId: string; cards: Card[] }[];
   turnPlayerId: string | null;
   roundLeaderId: string;
   winnerId: string | null;

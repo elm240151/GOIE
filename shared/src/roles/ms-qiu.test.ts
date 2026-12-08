@@ -215,7 +215,7 @@ describe('秋小姐 —— 共舞', () => {
     expect(snap.phase).toBe('playing');
     expect(handOf(engine, 'p1')).toBeGreaterThan(0);
     const rest = handOf(engine, 'p0') + handOf(engine, 'p1') + handOf(engine, 'p2');
-    expect(rest).toBe(pool); // 牌守恒：三人分摊全部
+    expect(rest).toBe(pool + 1); // 牌守恒：三人分摊全部，另加新一轮起牌摸的 1 张
     expect(Math.abs(handOf(engine, 'p0') - handOf(engine, 'p2'))).toBeLessThanOrEqual(1);
   });
 
@@ -235,7 +235,7 @@ describe('秋小姐 —— 共舞', () => {
     finishDance(engine, 'p1', r.ok ? ((r.pendingAsk ?? null) as unknown as SkillAsk | null) : null);
     expect(engine.snapshotFor('p0').winnerId).toBeNull();
     expect(handOf(engine, 'p0')).toBeGreaterThan(0); // 刚打光的人又拿到牌
-    expect(handOf(engine, 'p0') + handOf(engine, 'p1')).toBe(3);
+    expect(handOf(engine, 'p0') + handOf(engine, 'p1')).toBe(4); // 原有 3 张 + 新一轮起牌摸 1
   });
 
   it('共舞可以不打：选「不发动」则不重分手牌', () => {

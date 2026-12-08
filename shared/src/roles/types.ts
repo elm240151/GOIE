@@ -175,8 +175,8 @@ export interface EngineFacade {
   giveFrom(playerId: string, cardIds: number[]): void;
   /** 给某人塞牌（必须配合 giveFrom 使用，角色作者自己保证来源合法） */
   giveTo(playerId: string, cards: Card[]): void;
-  /** 广播技能播报 */
-  announce(roleId: string, skillId: string, text: string): void;
+  /** 广播技能播报；opts.banner = 同时弹顶部大事件横幅（重要时刻用，别滥用） */
+  announce(roleId: string, skillId: string, text: string, opts?: { banner?: boolean }): void;
   /** 翻牌堆顶 n 张到展示区（不直接进手牌，需 takeRevealed/discardRevealed 收尾）；purpose 会随 cards:revealed 事件广播给所有人 */
   revealTop(n: number, purpose?: string): Card[];
   /** 展示区指定牌 → 某玩家手牌（判定牌，本回合不计入手牌上限） */
@@ -273,6 +273,20 @@ export interface EngineFacade {
   privateDeckCount(): number;
   /** 辛歼（神秘）：独立弃牌堆张数 */
   privateDiscardCount(): number;
+  /** 眠龙（修普诺斯）：该玩家是否处于睡眠（不能出牌/响应、不能被技能指定） */
+  isAsleep(playerId: string): boolean;
+  /** 眠龙（修普诺斯）：设置睡眠状态 */
+  setAsleep(playerId: string, asleep: boolean): void;
+  /** 眠龙（修普诺斯）：某玩家的睡眠之家（明置、至多 6 张、不算手牌） */
+  sleepHouseOf(playerId: string): readonly Card[];
+  /** 眠龙（修普诺斯）：从牌堆摸 n 张明置进睡眠之家（满 6 张不再加），返回实际放入的牌 */
+  sleepAdd(playerId: string, n?: number): Card[];
+  /** 眠龙（修普诺斯）：把睡眠之家里的指定牌收回手牌 */
+  sleepTake(playerId: string, cardIds: number[]): void;
+  /** 眠龙（修普诺斯）：清空睡眠之家（全部进弃牌堆） */
+  sleepClear(playerId: string): void;
+  /** 不合时宜（修普诺斯）：直接宣布某玩家获胜（摸到王直接获胜） */
+  forceWin(playerId: string): void;
 }
 
 /** 尖叫（苗条）扣置组：范文 = 至多 4 张花色互不同；尖叫鸡 = 至多 3 张同花色 */
@@ -320,6 +334,9 @@ export interface RoleHooks {
   onGameEnd?(ctx: HookContext, winnerId: string): HookResult | void;
   /** 主动技动作（game:useSkill 触发，如茄汤/骚骚）。可返回 ask 做多阶段交互 */
   onSkillAction?(ctx: HookContext, req: SkillActionRequest): HookResult | void;
+  /** 即将被淘汰（手牌超限/技能淘汰）：返回 {ok:false} 可阻止淘汰（不合时宜）。
+   *  只会执行「被淘汰者自己」的钩子；不要在这里返回 ask */
+  onEliminate?(ctx: HookContext, info: { playerId: string; reason: string }): HookResult | void;
 }
 
 export const HOOK_NAMES = [
@@ -333,6 +350,7 @@ export const HOOK_NAMES = [
   'onRoundEnd',
   'onGameEnd',
   'onSkillAction',
+  'onEliminate',
 ] as const;
 
 /** 单个技能（一名角色可有 1-4 个；陈正为四技能角色） */

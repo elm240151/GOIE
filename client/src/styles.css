@@ -2098,6 +2098,11 @@ body {
   border: 1px solid #e8a48c;
   box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35), 0 0 18px rgba(192, 57, 43, 0.4);
 }
+.banner-skill {
+  background: linear-gradient(135deg, rgba(58, 96, 120, 0.96), rgba(30, 56, 74, 0.96));
+  border: 1px solid #9fc4d8;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35), 0 0 18px rgba(90, 150, 190, 0.45);
+}
 .game-banner-closing {
   opacity: 0;
 }
@@ -2968,3 +2973,58 @@ body.is-card-dragging {
 .zanxin-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 /* Petrified seat badge */
 .seat-petrify { background: #6a6a6a; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: 800; }
+/* ===== Sleepyhead: sleep state / sleep house (25-35 #31) ===== */
+.seat-sleep,
+.seat-sleep-house {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4d3b1d;
+  background: rgba(120, 132, 176, 0.28);
+}
+.seat-sleep-house {
+  background: rgba(201, 164, 74, 0.26);
+}
+.sleep-house-modal {
+  max-width: 340px;
+}
+.sleep-house-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 8px 0 10px;
+}
+.sleep-house-cards .card {
+  transform: scale(0.9);
+  transform-origin: center;
+}.seat-sleep-house-click {
+  cursor: pointer;
+}
+.seat-sleep-house-click:hover {
+  background: rgba(201, 164, 74, 0.45);
+}
+/* cutIn quick combos: one tap to cut in (2026-12-08) */
+.ask-cutin-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.ask-cutin-btn {
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 12px;
+}
+/* ask bar: inline "tap to pick" hint for complex asks (2026-12-08) */
+.ask-bar-more {
+  margin-left: 6px;
+  color: var(--gold-deep, #a8822f);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ask-bar-main:hover .ask-bar-more { text-decoration: underline; }
