@@ -112,7 +112,7 @@
 - **障目 zhangMuCheck**：指向性技能对辛歼先猜手牌数（见辛歼）
 - 插桩纪律（角色中断钩子接障目门控）：st.gate 设目标 → `if (st.gate && !('ask' in g)) st.gate = null; return g;`；`{ok:true}` 无 ask = 技能跳过、出牌不否决；封锁分支返回 `{ok:true}` 静默跳过 + 播报（返回 {ok:false} 会连带否决触发技能的那次出牌——已修 bug）
 
-## 三、24 个角色速查
+## 三、33 个角色速查
 
 > 全量技能文本与逐条定稿见 docs/01；以下为讨论中确认的口径浓缩。加角色 = 在 shared/src/roles/ 丢一个文件（流程见 docs/04）。
 
@@ -149,6 +149,9 @@
 | 静仔（懵懂/妄灾） | 懵懂：`afterPlay` 记 `playedThisRound=true`（`lastPlayPhysicalId === self`）；`onRoundEnd` 无 answer 时先读后清零 → 本轮出过牌就 return → 否则 confirm（提示当前 N/X）→ yes 摸 1 + `marks++`。妄灾：`skillActions` `{ skillId:'wang-zai', when:'myTurn', anyTime:true }`，阈值 X = 人数（`Math.max(1, players().length)`）——`onSkillAction` 先查 `marks < X` → `{ok:false}`；confirm → yes → 记每人 `{n, ids}` → 逐个弃光 → 逐个 `draw(id, n+1)`（**额外 1 张是全场每人都摸**）→ `marks -= 人数`（只扣发动需要的 X 个，多余的留着；2026-12-07 用户定稿，不是清零）→ announce。标记 = 计数、不是手牌；座位「🌪️N」小徽章 + 操作区 🌪️ 小圆标（够了高亮）点开看详情，和「秋」标记同一套范式 |
 | 公主（大风/楼兰） | 大风：`afterPlay`（压了别人、手牌 ≥4）与 `onRoundEnd`（成为下一轮起牌者、手牌 ≥4）都触发；**一步式** `daFengStep`——confirm（第一拍不改状态）→ `distribute{assignCards:true, min/max:3, cards:整副手牌}`，**答案同时带 `cardIds` + `distribution`** → 按目标分组 `giveFrom/giveTo` + `draw(4−X)`；客户端默认「3 张都给一个人」、可展开逐张、点目标即提交（2026-12-08 用户「不该两步」）。轮末那次**只有真的给出牌**才返回 `modify:{suppressDraw:true}`；拒绝/放弃/超时照常摸牌。楼兰：`afterPlay`（自己压牌）/ `onPlayInterrupt`（自己牌被黑色或杂色压，`suitChoices` 判黑/红、杂色只要求黑红都有）→ `cursed=true` + `setDeferredResponder(self)`；`onSkillAction` 楼兰（`anyTime` 主动技，`visible: cursed`——只控制显示、**不要写成 remaining**，否则按钮旁会冒出「（剩 1）」，2026-12-08 用户反馈）→ `draw 2` 解除 + `setDeferredResponder(null)`；延迟接牌由引擎 `pass()` 在 `passCount >= activeCount()-2` 时把回合交给 defer 一次，`deferConsumed/resetPassCount` 控制只生效一次；**她接上这最后一手就直接收轮**（`deferRoundEnd` → `afterPlayTail` 里 `endRound()`，不在绕一圈、`round:ended.byDeferred` 让客户端不播「无人能管」，2026-12-08 用户定稿） |
 | 党委（博学/闪击） | `wildRanks: [3]`：引擎 `wildIdsOf` 把该角色手牌的 3 当 `wildIds` 传 `parseCombo/listPlayable`，`parseForPlayer` 普通解析失败再按王解析、`playableOf` 取并集——**两种解释都保留**（别改 `isWild` 本尊）。**客户端也必须带同一套解释**：`client/src/wild.ts` 的 `parseComboWithWild`/`playableWithWild` 用于出牌预览与自动过牌，否则「3 当王」在服务端合法、在界面却是灰色。闪击：`beforePlay` 里 `tableOwnerId===self && table.rank===15 && combo.rank===3 && !rev` → `allowAnyway`（只对她自己的 2 开口）。博学（2026-12-08 简化）：`onRoundEnd`（她是下一轮起牌者）→ `choice` 摸 1..人数 → 记 `drafted`（摸前 id 差集）→ **一屏** `distribute{assignCards:true, assignOptional:true}`：刚摸到的牌逐张点「给谁」就换一张（对方 `ctx.rng()` 随机还一张）、点「换完了」提交 → 结束 `modify:{suppressDraw:true}`。**`toAskAnswer` 与 socket 层都必须透传 `distribution`/`allocation`** |
+
+| 巨渊（暂信/晋升） | **无钩子、纯声明**：`declaration: { minRank: 3, maxRank: 15 }`；`playCards(..., declared)` → 引擎 `playDeclared`：声明牌按声明点数参与牌型（任何牌型都行、一手只盖一张、**王不能声明**）→ `kind:'ballot'` **同时投票**（`voters` + `declaredRank`，选项 `challenge`/`accept`，超时算暂信，互不可见）→ 无人质疑：按声明点数照常打出（盖牌不公开）；质疑属实：`cards:revealed` 亮牌 + 这手照样打出 + 每个质疑者摸 1；撒谎：亮牌 + **只收回盖下的那张** + 巨渊摸 1 + 本次不出（回合保留）。【晋升】`hand.length >= 7` 跳过 ballot 直接结算。服务端 `handlePendingAsk` 逐个 voters 发问 + 空闲超时 `expireBallot()` |
+| 幻·乐山（大佛/黑肘） | `setup()` 返回 `{usedThisRound, usedHeiZhou}`（**有 roleState 就必须写 setup**，否则 `ctx.state` 是 undefined、钩子抛异常被静默吞掉）。大佛：`afterPlay`（`prevTableOwnerId()===self` 或 `played.type==='bomb'`，每轮一次）→ confirm → `revealTop(1)` → 黑（♠♣，**小王算黑**）`ctx.game.petrify(id, 2)` 石化两整轮；红（♥♦，**大王算红**）→ `takeRevealed` 摸回判定牌。黑肘：**轮末自动询问**（祥瑞【强权】同款，2026-12-08 用户定稿，不是按钮技）→ confirm → 除自己外逐人判定（黑石化 / 红 `draw(3)`）→ `ctx.game.forceNextLeader(self)`：**下一轮由他摸牌后起牌**（牌权与摸牌一起走，别用 `seizeLead`——那是「桌面作废、当场起一轮、不摸牌」）。石化 = 被踢两个整轮（`isPetrified/petrify/tickPetrify` 在 beginTurn/orderedHooks/playGateBlocked/legalResponses/moveRevealedToHand/rawDraw/discardFromHand/门面 giveTo/useSkillAction/finishRoundEnd 生效，快照 `petrifiedIds` 画徽章） |
 
 ## 四、系统机制
 
@@ -213,9 +216,9 @@
 17. **能「直接做」就别让玩家「先选再确认」**（2026-12-08 用户要求）：多步询问要合并成一步；「把牌给谁」这类操作优先做**拖牌到座位**（pointer 拖拽，HTML5 DnD 触屏不可用），拖满自动提交 + 短暂撤销窗口，点选面板只作兜底
 18. **`remaining` 是次数、`visible` 是显隐**（2026-12-08 教训）：`skillActions[].remaining` 只用于「还能用几次」，会渲染成「（剩 n）」；**纯状态门槛（有诅咒才显示、攒够标记才显示）必须用 `visible`**，否则会出现「解除诅咒（剩 1）」这种莫名其妙的计数（公主【楼兰】踩过）。另外：技能把「本轮谁最后一手」改写时，要把「该轮何时结束」一并想清楚——公主接上最后一手就该直接收轮，而不是再绕一圈（用 `round:ended` 的附加字段让客户端别播误导播报）。
 
-## 七、当前状态快照（2026-12-07）
+## 七、当前状态快照（2026-12-08）
 
-- **31 个角色全部实现完毕，待用户逐个实机验收**（组长/硝烟已二玩认可部分修复；煞蔱/辛歼待试玩；2026-12-07 新增 25-35.txt 第一批：虚假的天空行者/星劫/秋小姐；第二批：祥瑞/静仔；第三批：公主/党委；**2026-12-08 公主【大风】分配改一步式 + 拖牌到座位，并修「轮末拒绝白丢摸牌」与 socket 丢答案字段的根因；同日修「解除诅咒显示剩 1」（改用 visible）与「诅咒中接上最后一手直接收轮」；党委【闪击】3 当王补上客户端同口径（新增 client/src/wild.ts）、【博学】换牌改一屏一次提交，598 测试全绿、烟测通过**，待实机）
+- **33 个角色全部实现完毕，待用户逐个实机验收**（组长/硝烟已二玩认可部分修复；煞蔱/辛歼待试玩；2026-12-07 新增 25-35.txt 第一批：虚假的天空行者/星劫/秋小姐；第二批：祥瑞/静仔；第三批：公主/党委；**第四批（2026-12-08）：巨渊（暂信/晋升，新增 `kind:'ballot'` 同时投票 + `RoleDef.declaration`）、幻·乐山（大佛/黑肘，新增引擎级「石化」`petrify`）——607 测试全绿、烟测通过，待实机**）
 - 待办（详见 dev-log/todos.md）：Elm 开发者 ID 私密化待复验、客户端座位徽章（babyIds 宝贝 / bpProtectedIds 高血压）、服务端 autoPass/掉线兜底宝贝守卫检查、Replit 待用户实操验证、房间链接分享 `?room=`、音效（用户未提则不动）、约 17 个角色待用户逐个提供技能
 - 蒲公英组网联机方案待用户实测（验证后补 docs/07 节）
 - 推送状态：已批准 13 次（最近 2026-12-06 推送 `313f59c` + 记录提交 `bb2c773` 到 `ssh://git@ssh.github.com:443/elm240151/GOIE.git` main）；2026-12-07 这批（三角色 + 文档）**未推送**，等用户确认

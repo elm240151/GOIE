@@ -90,7 +90,8 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView, giveTarget,
   }, [snap, myId, player.id]);
 
   const isLeader = snap?.roundLeaderId === player.id && snap?.phase === 'playing' && !player.eliminated;
-  const isAsked = snap?.pendingAsk?.playerId === player.id;
+  const isAsked =
+    snap?.pendingAsk?.playerId === player.id || (snap?.pendingAsk?.voters?.includes(player.id) ?? false);
   // 诅咒两级标：本回合生效实标、下一轮生效半透明（基线区分逻辑见 store.applySnapshot）
   const curseActive = !player.eliminated && curseActiveIds.includes(player.id);
   const cursePending =
@@ -158,6 +159,11 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView, giveTarget,
         {loulanCursed && (
           <span className="seat-loulan" title={STR.game.loulanTitle}>
             {STR.game.loulanBadge}
+          </span>
+        )}
+        {!player.eliminated && (snap?.petrifiedIds?.includes(player.id) ?? false) && (
+          <span className="seat-petrify" title={STR.game.petrifyTitle}>
+            {STR.game.petrifyBadge}
           </span>
         )}
         {!player.eliminated && player.heldCount > 0 && (

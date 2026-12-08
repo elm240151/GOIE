@@ -2959,3 +2959,12 @@ body.is-card-dragging {
     transition: none;
   }
 }
+
+/* Zan Xin (Ju Yuan) declaration modal */
+.zanxin-modal { max-width: 360px; }
+.zanxin-label { font-size: 13px; color: var(--ink-soft, #6b5c44); margin: 10px 0 6px; font-weight: 700; }
+.zanxin-cards, .zanxin-ranks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.zanxin-ranks .btn { min-width: 40px; padding: 4px 8px; font-size: 13px; }
+.zanxin-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+/* Petrified seat badge */
+.seat-petrify { background: #6a6a6a; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: 800; }

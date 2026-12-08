@@ -5,7 +5,7 @@
 // - 技能优先：每个判定点 = 基础规则校验 → 角色钩子覆写（allowAnyway 放行 / ok:false 否决）
 // - 角色只能通过 EngineFacade + ActionMods 有界改牌，无法破坏引擎不变量
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
-import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type Rank } from '../cards';
+import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
 import { canBeat, comboKey, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
@@ -80,6 +80,12 @@ interface PendingAsk {
   resume: (outcome: HookOutcome) => void;
   /** kind='engine' 时的答复处理（直接拿 AskAnswer，不经钩子） */
   onResolve?: (answer: AskAnswer) => void;
+  /** 同步投票（巨渊【暂信】）：玩家 → 票（challenge 质疑 / accept 暂信） */
+  votes?: Map<string, 'challenge' | 'accept'>;
+  /** 同步投票：还没投的玩家（票齐即结算） */
+  pendingVoters?: string[];
+  /** 同步投票：票齐后的结算（拿最终票型） */
+  onVotes?: (votes: Map<string, 'challenge' | 'accept'>) => void;
 }
 
 export class GameEngine {
@@ -191,6 +197,10 @@ export class GameEngine {
   private privateCardIds = new Set<number>();
   /** 神秘（辛歼）玩家 id（房间至多一人） */
   private mysticPlayerId: string | null = null;
+  /** 石化（幻·乐山）：玩家 → 剩余整轮数（被踢掉两轮，轮到他直接跳过；两轮后自动回来） */
+  private petrified = new Map<string, number>();
+  /** 暂信（巨渊）：本轮已经用过【暂信】的玩家（每轮限一次，startRound 重置） */
+  private declareUsedRound = new Set<string>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
    *  blocked = 本回合已猜错（不能对其他人发动，对辛歼重试可再猜） */
   private zhangMuPending = new Map<string, 'guess' | 'draw'>();
@@ -314,8 +324,14 @@ export class GameEngine {
     this.startRound(this.startPlayerId);
   }
 
-  /** 出牌（基础规则校验 → beforePlay 钩子覆写 → 执行 → afterPlay/打断钩子）；flippedCardId = 端庄翻面（轴承） */
-  playCards(playerId: string, cardIds: number[], flippedCardId?: number): ActionResult {
+  /** 出牌（基础规则校验 → beforePlay 钩子覆写 → 执行 → afterPlay/打断钩子）；flippedCardId = 端庄翻面（轴承）；
+   *  declared = 巨渊【暂信】（其中一张盖下并声明点数，其余人同时选择质疑/暂信） */
+  playCards(
+    playerId: string,
+    cardIds: number[],
+    flippedCardId?: number,
+    declared?: { cardId: number; rank: number }
+  ): ActionResult {
     if (this.phase !== 'playing') return fail('游戏已结束');
     if (this.pendingAsk) return fail('等待技能响应');
     if (playerId !== this.turnPlayerId) return fail('不是你的回合');
@@ -334,6 +350,7 @@ export class GameEngine {
     }
     const rev = this.orderReversed();
     if (flippedCardId !== undefined) return this.playFlipResponse(playerId, cards, flippedCardId, rev);
+    if (declared) return this.playDeclared(playerId, cards, declared, rev);
     const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return fail('这不是合法牌型（王不能单独打出）');
     const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
@@ -365,7 +382,94 @@ export class GameEngine {
     return this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal) && !finishSpecial, 0, false, finishSpecial);
   }
 
-  /** 端庄（轴承）翻面接牌：翻面一张桌面牌后按规则响应（合法剩余走正常管牌、非法剩余走后继或炸弹） */
+  /** 暂信（巨渊）：盖下一张牌并声明点数，其余人同时选择「质疑 / 暂信」 */
+  private playDeclared(playerId: string, cards: Card[], declared: { cardId: number; rank: number }, rev: boolean): ActionResult {
+    const me = this.players.find((p) => p.id === playerId)!;
+    const def = this.roles.get(me.roleId);
+    const rule = def?.declaration;
+    if (!rule) return fail('你没有【暂信】技能');
+    const real = cards.find((c) => c.id === declared.cardId);
+    if (!real) return fail('要盖下的牌必须在这次要打出的牌里');
+    if (isJoker(real)) return fail('【暂信】王不能作为盖下的牌');
+    if (!isRank(declared.rank as CardRank) || declared.rank < rule.minRank || declared.rank > rule.maxRank) {
+      return fail('【暂信】声明的点数不合法');
+    }
+    const claimed = declared.rank as CardRank;
+    if (this.declareUsedRound.has(playerId)) return fail('【暂信】每轮限一次');
+    const hand = this.hands.get(playerId)!;
+    // 按「声明点数」解析：把盖下那张换成声明点数的副本（id / 花色保留，花色类技能照常生效）
+    const subst = cards.map((c) => (c.id === declared.cardId ? ({ ...c, rank: claimed } as Card) : c));
+    const combo = this.parseForPlayer(playerId, subst);
+    if (!combo) return fail('按声明的点数也凑不出合法牌型');
+    const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
+    const ouYaLegal = !!def.ouYa && ouYaCovers(combo, this.tableCombo);
+    const finishSpecial =
+      !this.liu2ExemptFor(playerId) &&
+      cards.length === hand.length &&
+      (combo.type === 'single' || combo.type === 'pair') &&
+      combo.rank === (rev ? RANK_3 : RANK_2);
+    const play = (): ActionResult =>
+      this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal) && !finishSpecial, 0, false, finishSpecial);
+    this.declareUsedRound.add(playerId);
+    // 【晋升】：手牌 ≥7 时盖下的牌不能被质疑
+    if (hand.length >= 7) return play();
+    const voters = this.players.filter((p) => p.id !== playerId && !this.eliminated.has(p.id) && !this.isPetrified(p.id));
+    if (voters.length === 0) return play();
+    const ask: SkillAsk = {
+      kind: 'ballot',
+      prompt: `【暂信】${me.name} 盖下一张牌并声称它是「${rankLabel(claimed)}」，你要质疑吗？`,
+      options: ['challenge', 'accept'],
+      voters: voters.map((v) => v.id),
+      declaredRank: declared.rank,
+      declineAllowed: false,
+    };
+    ask.askId = this.newAskId();
+    ask.timeoutMs = this.cfg.timeout.skillAskMs;
+    this.pendingAsk = {
+      ask,
+      playerId: voters[0]!.id,
+      kind: 'engine',
+      entry: null,
+      hookName: null,
+      args: [],
+      resume: () => {},
+      votes: new Map(),
+      pendingVoters: voters.map((v) => v.id),
+      onVotes: (votes) => {
+        const challengers = [...votes.entries()].filter(([, v]) => v === 'challenge').map(([id]) => id);
+        const truth = real.rank === claimed;
+        const nameOf = (id: string) => this.players.find((p) => p.id === id)?.name ?? id;
+        if (challengers.length === 0) {
+          this.requeue(play());
+          return;
+        }
+        this.emit({ type: 'cards:revealed', playerId, cards: [real], purpose: '【暂信】亮牌' });
+        if (truth) {
+          this.emit({
+            type: 'skill:triggered',
+            playerId,
+            roleId: me.roleId,
+            skillId: 'zan-xin',
+            text: `【暂信】属实（${this.cardFaceLabel(real)}）：${challengers.map(nameOf).join('、')} 质疑失败，各摸 1 张`,
+          });
+          for (const id of challengers) this.drawCards(id, 1);
+          this.requeue(play());
+        } else {
+          this.emit({
+            type: 'skill:triggered',
+            playerId,
+            roleId: me.roleId,
+            skillId: 'zan-xin',
+            text: `【暂信】被识破：声称「${rankLabel(claimed)}」、实际是 ${this.cardFaceLabel(real)}——收回这张牌并摸 1 张`,
+          });
+          this.drawCards(playerId, 1);
+        }
+      },
+    };
+    return this.suspendedOk();
+  }
+
+
   private playFlipResponse(playerId: string, cards: Card[], flippedCardId: number, rev: boolean): ActionResult {
     const myRole = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     if (!myRole?.canFlipResponse) return fail('你没有【端庄】技能');
@@ -451,6 +555,8 @@ export class GameEngine {
   useSkillAction(playerId: string, req: SkillActionRequest): ActionResult {
     if (this.phase !== 'playing') return fail('游戏已结束');
     if (this.pendingAsk) return fail('等待技能响应');
+    // 石化（幻·乐山）：被石化的人无法使用技能
+    if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
     const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     const action = role?.skillActions?.find((a) => a.skillId === req.skillId);
     if (!role || !action) return fail('技能不存在');
@@ -492,6 +598,22 @@ export class GameEngine {
   resolveAsk(playerId: string, answer: AskAnswer): ActionResult {
     const p = this.pendingAsk;
     if (!p) return fail('没有待处理的技能询问');
+    // 同步投票（巨渊【暂信】）：任一待投玩家都可作答，票齐才结算；投票过程互不可见
+    if (p.votes && p.pendingVoters) {
+      if (p.ask.askId !== answer.askId) return fail('询问已失效');
+      if (!p.pendingVoters.includes(playerId)) return fail('你已经投过票了');
+      p.votes.set(playerId, answer.choice === 'challenge' ? 'challenge' : 'accept');
+      p.pendingVoters = p.pendingVoters.filter((id) => id !== playerId);
+      if (p.pendingVoters.length > 0) {
+        p.playerId = p.pendingVoters[0]!;
+        return this.suspendedOk();
+      }
+      const onVotes = p.onVotes!;
+      const votes = p.votes;
+      this.pendingAsk = null;
+      onVotes(votes);
+      return this.ok();
+    }
     // 引擎级询问（神秘初始手牌等）在发牌期即可作答
     if (this.phase !== 'playing' && p.kind !== 'engine') return fail('游戏已结束');
     if (p.playerId !== playerId) return fail('不是你的技能询问');
@@ -579,13 +701,34 @@ export class GameEngine {
   /** 当前挂起的完整询问（服务端重连时重发给被询问者；非本人返回 null） */
   currentAsk(playerId: string): SkillAsk | null {
     const p = this.pendingAsk;
-    if (!p || p.playerId !== playerId) return null;
+    if (!p) return null;
+    // 同步投票（暂信）：所有待投玩家都要拿到这份询问
+    const isVoter = !!p.pendingVoters?.includes(playerId);
+    if (p.playerId !== playerId && !isVoter) return null;
     // 盲抽（hidden pickCards）：只暴露牌背——id 保留供回传，牌面字段掩码，杜绝偷看
     if (p.ask.hidden && p.ask.cards) {
       const masked = p.ask.cards.map((c) => ({ id: c.id, rank: 0, suit: 0 }) as unknown as Card);
       return { ...p.ask, cards: masked };
     }
     return p.ask;
+  }
+
+  /** 同步投票的待投玩家（服务端按人广播暂信询问）；非投票询问返回 null */
+  get pendingBallotVoters(): string[] | null {
+    return this.pendingAsk?.pendingVoters ?? null;
+  }
+
+  /** 同步投票超时：未投票的按「暂信」处理（不质疑）后结算 */
+  expireBallot(): ActionResult {
+    const p = this.pendingAsk;
+    if (!p || !p.votes || !p.pendingVoters) return fail('没有待处理的投票');
+    for (const id of p.pendingVoters) p.votes.set(id, 'accept');
+    p.pendingVoters = [];
+    const onVotes = p.onVotes!;
+    const votes = p.votes;
+    this.pendingAsk = null;
+    onVotes(votes);
+    return this.ok();
   }
 
   /** 当前挂起询问的玩家 id（无则 null） */
@@ -629,6 +772,7 @@ export class GameEngine {
       babyOwnerId: this.babyOwnerId,
       /** 血压（硝烟）：受高血压保护的玩家（手牌 ≥8，其余人的技能不能对其生效；界面展示标记） */
       bpProtectedIds: this.players.filter((p) => this.bpProtected(p.id)).map((p) => p.id),
+      petrifiedIds: this.players.filter((p) => this.isPetrified(p.id)).map((p) => p.id),
       deckCount: this.deck.length,
       discardCount: this.discarded.length,
       /** 神秘（辛歼）：独立牌堆/弃牌堆张数只对自己可见 */
@@ -672,6 +816,8 @@ export class GameEngine {
               kind: this.pendingAsk.ask.kind,
               prompt: this.pendingAsk.ask.prompt,
               timeoutMs: this.pendingAsk.ask.timeoutMs!,
+              // 同步投票：把还没投票的人一起带出去，客户端据此让每个投票者都能看到询问/画「询问中」
+              ...(this.pendingAsk.pendingVoters ? { voters: [...this.pendingAsk.pendingVoters] } : {}),
             }
           : null,
     };
@@ -822,6 +968,7 @@ export class GameEngine {
       this.aftermathMode = 'normal';
       this.cutInVictimId = null;
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
+      this.declareUsedRound.clear(); // 暂信（巨渊）：每轮限一次
       this.babies.clear(); // 温柔（组长）：宝贝只持续本回合，新一轮开始解除
       this.babyOwnerId = null;
       this.zhangMuPending.clear(); // 障目（辛歼）：门控状态只持续本回合
@@ -855,7 +1002,27 @@ export class GameEngine {
       this.advanceTurn();
       return;
     }
-    const id = this.turnPlayerId!;
+    let id = this.turnPlayerId!;
+    // 石化（幻·乐山）：被踢两轮 —— 轮到他直接跳到下家（响应位顺手记一次过牌），全员石化则收轮
+    let guard = 0;
+    while (this.isPetrified(id) && guard++ < this.players.length) {
+      if (this.tableCombo) {
+        this.emit({ type: 'passed', playerId: id });
+        this.passCount++;
+        // 石化者的「过」也算一圈：凑够人数就直接收轮，不能让上家多拿一次过牌机会
+        // （2026-12-08 用户反馈：有人石化时自己能多过一次牌）
+        if (this.passCount >= this.activeCount() - 1) {
+          this.endRound();
+          return;
+        }
+      }
+      id = this.nextSeat(id);
+      this.turnPlayerId = id;
+    }
+    if (this.isPetrified(id)) {
+      this.endRound();
+      return;
+    }
     this.emit({ type: 'turn:started', playerId: id });
     this.runTurnStartHooks(id, 0);
   }
@@ -1873,6 +2040,8 @@ export class GameEngine {
     }
 
     if (mods && Object.keys(mods).length === 0) this.pendingMods.delete(lastId);
+    // 石化（幻·乐山）：一轮结束 → 石化剩余整轮数 −1（到期解除）
+    this.tickPetrify();
     // 地坛取而代之：被诅咒者本回合轮末获得牌权 → 诅咒者代替摸牌并起新回合
     const seizedBy = this.pendingBan.get(lastId)!;
     const takenOver = !!seizedBy && !this.eliminated.has(seizedBy);
@@ -1881,6 +2050,9 @@ export class GameEngine {
     let drawId = this.forcedLeaderId ?? natural;
     this.forcedLeaderId = null;
     if (this.eliminated.has(drawId)) drawId = this.nextSeat(drawId);
+    // 石化者不能起新轮 → 顺延下家（2026-12-08 口径：石化者若获得牌权，牌权顺延至下家）
+    let petrifyGuard = 0;
+    while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
     if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
       // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
       if (drawId === this.mysticPlayerId) {
@@ -1998,6 +2170,7 @@ export class GameEngine {
    *  拿回特定牌与别人给牌走 takeRevealed/giveRevealed，不翻倍——2026-10-04 用户确认） */
   private rawDraw(playerId: string, n: number): number {
     if (n <= 0) return 0;
+    if (this.isPetrified(playerId)) return 0; // 石化（幻·乐山）：被石化的人拿不到任何牌
     // 神秘（辛歼）：一切从牌堆摸的牌都从独立牌堆摸（摸空时独立弃牌堆洗回；两堆都空则摸不到）
     if (playerId === this.mysticPlayerId) return this.privateDraw(playerId, n);
     this.recycleDiscard(); // 牌堆耗尽洗回（2026-10-05 用户确认）：牌堆空时弃牌堆洗回当新牌堆
@@ -2238,7 +2411,8 @@ export class GameEngine {
     if (taken.length === 0) return;
     this.revealedPool = this.revealedPool.filter((c) => !ids.has(c.id));
     const hand = this.hands.get(playerId);
-    if (!hand) {
+    // 石化（幻·乐山）：被石化的人不能获得任何牌 → 直接进弃牌堆
+    if (!hand || this.isPetrified(playerId)) {
       this.discardCards(taken);
       return;
     }
@@ -2266,6 +2440,7 @@ export class GameEngine {
     const entries: HookEntry[] = [];
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
+      if (this.isPetrified(p.id)) continue; // 石化（幻·乐山）：被踢两轮，不跑任何被动钩子
       const role = this.roles.get(p.roleId);
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
@@ -2364,6 +2539,11 @@ export class GameEngine {
       },
       giveTo: (id, cards) => {
         const hand = engine.hands.get(id);
+        // 石化（幻·乐山）：被石化的人不能获得手牌 → 收到的牌直接进弃牌堆
+        if (engine.isPetrified(id)) {
+          engine.discardCards([...cards]);
+          return;
+        }
         if (!hand || cards.length === 0) return;
         hand.push(...cards);
         engine.checkHandLimit(id);
@@ -2426,6 +2606,8 @@ export class GameEngine {
       discardCount: () => engine.discarded.length,
       playBanned: (id) => engine.playBanned(id),
       playGateBlocked: (id) => engine.playGateBlocked(id),
+      isPetrified: (id) => engine.isPetrified(id),
+      petrify: (id, rounds) => engine.petrify(id, rounds),
       bpProtected: (id) => engine.bpProtected(id),
       markBaby: (id) => {
         engine.babies.add(id);
@@ -2518,6 +2700,8 @@ export class GameEngine {
 
   /** 手牌指定牌 → 弃牌暂存区（2026-10-06 用户规则：本回合公开可见——谁弃了什么全场都看得到，轮末进弃牌堆） */
   private discardFromHand(playerId: string, cardIds: number[]): void {
+    // 石化（幻·乐山）：被石化的人不能弃置手牌
+    if (this.isPetrified(playerId)) return;
     const hand = this.hands.get(playerId);
     if (!hand) return;
     const ids = new Set(cardIds);
@@ -3075,6 +3259,32 @@ export class GameEngine {
     return this.activeBan.has(playerId) || this.roundBanned.has(playerId);
   }
 
+  // ── 石化（幻·乐山）：被踢掉两个整轮，轮到他直接跳过；不能出/弃/摸/获得手牌、不能用技能、不被询问 ──
+
+  private isPetrified(playerId: string): boolean {
+    return (this.petrified.get(playerId) ?? 0) > 0;
+  }
+
+  /** 石化一个玩家（默认两个整轮）：轮到他直接跳过，两轮后自动回来（手牌保留） */
+  private petrify(playerId: string, rounds = 2): void {
+    if (this.eliminated.has(playerId) || this.petrified.get(playerId) === rounds) return;
+    this.petrified.set(playerId, rounds);
+    this.emit({ type: 'player:petrified', playerId, rounds });
+  }
+
+  /** 每轮结束：石化剩余整轮 −1，到期解除 */
+  private tickPetrify(): void {
+    for (const [id, rounds] of [...this.petrified]) {
+      const next = rounds - 1;
+      if (next <= 0) {
+        this.petrified.delete(id);
+        this.emit({ type: 'player:petrified', playerId: id, rounds: 0 });
+      } else {
+        this.petrified.set(id, next);
+      }
+    }
+  }
+
   /**
    * 出牌门控：该玩家此刻能否正常出牌（领出或响应桌面牌）。null = 可正常出牌。
    * 禁打（罚站/诅咒，血压豁免）→ 抽你响应限制 → 宝贝守卫（温柔）。
@@ -3082,6 +3292,7 @@ export class GameEngine {
    * 硝烟本人被技能影响不允许出牌则讲题不能发动）。
    */
   private playGateBlocked(playerId: string): string | null {
+    if (this.isPetrified(playerId)) return '【石化】被石化，本轮无法行动';
     if (this.playBanned(playerId)) return this.banReason(playerId);
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
       const d = this.players.find((p) => p.id === this.tableResponderRestrict);
@@ -3102,6 +3313,8 @@ export class GameEngine {
 
   /** 可合法响应的组合：基础可管且未被 beforePlay 干跑否决（技能否决后允许过） */
   private legalResponses(playerId: string): Combo[] {
+    // 石化（幻·乐山）：被踢两轮，不能响应
+    if (this.isPetrified(playerId)) return [];
     // 见习（陈正）罚站：不得出牌 → 视为无牌可管（允许过）
     if (this.playBanned(playerId)) return [];
     // 温柔（组长）：宝贝对组长的桌面视为无牌可管（允许过）

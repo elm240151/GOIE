@@ -246,6 +246,19 @@ export default function AskPanel() {
         </div>
       );
       break;
+    case 'ballot':
+      // 暂信（巨渊）：全场同时投票，两个大按钮直接提交，不需要额外确认
+      body = (
+        <div className="ask-options">
+          <button className="btn btn-primary ask-option" onClick={() => answer({ choice: 'challenge' })}>
+            {STR.game.ballotChallenge}
+          </button>
+          <button className="btn btn-secondary ask-option" onClick={() => answer({ choice: 'accept' })}>
+            {STR.game.ballotAccept}
+          </button>
+        </div>
+      );
+      break;
     case 'pickCards': {
       const cards = last.cards ?? myHand;
       body = <PickGrid cards={cards} picked={picked} onToggle={toggle} hidden={last.hidden} />;

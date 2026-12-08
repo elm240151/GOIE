@@ -15,7 +15,7 @@ import {
   type SkillUsePayload,
 } from '@gdys/shared';
 import { autoPlayFallback, generatePlayerSecret } from './reconnect';
-import { planBotTurn, viewFromSnapshot } from './bot';
+import { botBallotVote, planBotTurn, viewFromSnapshot } from './bot';
 import type { ScoreStore } from './scoreStore';
 import type { AskAnswer } from '@gdys/shared';
 
@@ -286,11 +286,11 @@ export class Room {
 
   // ---------- 对局 ----------
 
-  play(playerId: string, cardIds: number[], flippedCardId?: number): void {
+  play(playerId: string, cardIds: number[], flippedCardId?: number, declared?: { cardId: number; rank: number }): void {
     const engine = this.requireEngine(); // 大厅/终局动作照常抛「游戏不在进行中」
     let r: ActionResult;
     try {
-      r = engine.playCards(playerId, cardIds, flippedCardId);
+      r = engine.playCards(playerId, cardIds, flippedCardId, declared);
     } catch (e) {
       this.abortGame(e);
       return;
@@ -443,6 +443,38 @@ export class Room {
     this.cancelAskTimer();
     const engine = this.engine;
     if (!engine || this.phase !== 'playing') return;
+    // 同步投票（巨渊【暂信】）：同一份询问发给每个还没投票的人（互不可见）；超时按「暂信」处理
+    const voters = engine.pendingBallotVoters;
+    if (voters && voters.length > 0) {
+      const ask = engine.currentAsk(voters[0]!);
+      if (!ask) return;
+      for (const id of voters) this.sendTo(id, SERVER_EVENTS.skillAsk, ask);
+      // 人机投票：先让「还没投票的人机」按策略投一票（否则要干等 15 秒超时）
+      const botVoter = voters.find((id) => this.seats.find((s) => s.id === id)?.isBot);
+      const waitMs = botVoter ? this.botAskMs : ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
+      this.askTimer = setTimeout(() => {
+        this.askTimer = null;
+        try {
+          if (this.phase !== 'playing') return;
+          if (botVoter) {
+            const cur = this.engine!.currentAsk(botVoter);
+            if (cur) {
+              const r = this.engine!.resolveAsk(botVoter, {
+                askId: cur.askId!,
+                choice: botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0),
+              });
+              if (r.ok) this.afterAction(r);
+              return;
+            }
+          }
+          const r = this.engine!.expireBallot();
+          if (r.ok) this.afterAction(r);
+        } catch (e) {
+          this.abortGame(e);
+        }
+      }, waitMs);
+      return;
+    }
     const askedId = engine.pendingAskPlayerId;
     if (!askedId) return;
     const ask = engine.currentAsk(askedId);

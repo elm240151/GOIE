@@ -1,7 +1,7 @@
 // 人机策略单测（server/src/bot.ts）：手牌估价、死局识别、保牌/激进/过牌决策。
 import { describe, expect, it } from 'vitest';
 import { defaultRules, parseCombo, type Card, type CardRank, type Combo } from '@gdys/shared';
-import { evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
+import { botBallotVote, evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
 
 let seq = 1;
 function card(rank: CardRank): Card {
@@ -135,5 +135,20 @@ describe('planBotTurn：出牌决策', () => {
   it('起牌先出 2、把 3 留到最后（避免收不了尾）', () => {
     const plan = planBotTurn(view(hand(15, 3)));
     expect(plan.plays[0]!.rank).toBe(15);
+  });
+});
+
+describe('botBallotVote：巨渊【暂信】同步投票的人机选择', () => {
+  it('同一 askId + 座位结果稳定（确定性，不依赖 Math.random）', () => {
+    const a = botBallotVote('ask-1', 'p1', 9);
+    const b = botBallotVote('ask-1', 'p1', 9);
+    expect(a).toBe(b);
+  });
+
+  it('不同询问/不同座位会产生质疑与暂信两种结果（不会永远一边倒）', () => {
+    const votes = new Set<string>();
+    for (let i = 0; i < 40; i++) votes.add(botBallotVote(`ask-${i}`, 'p2', 15));
+    expect(votes.has('challenge')).toBe(true);
+    expect(votes.has('accept')).toBe(true);
   });
 });

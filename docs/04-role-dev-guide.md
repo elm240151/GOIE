@@ -249,6 +249,23 @@ export default zecheng;
 | jing-zai.ts | 静仔 | 懵懂 + 妄灾 | afterPlay 记 `playedThisRound`（`lastPlayPhysicalId === self`）+ onRoundEnd 懵懂（本轮没出过牌 → confirm（提示 N/X）→ `draw 1` + `marks++`；标记不是手牌，跨轮累计）+ `skillActions` 妄灾（`{ skillId:'wang-zai', when:'myTurn', anyTime:true }`，`marks >= 人数` 才可点 → confirm → 逐人记 `{n, ids}` → 全部 `discardFromHand` 弃光 → 各 `draw(原张数 + 1)`（**额外 1 张全场每人都有**）→ `marks -= 人数`（只扣这次发动需要的 X 个，多余的留着，2026-12-07 用户定稿）→ announce） |
 | princess.ts | 公主 | 大风 + 楼兰 | 大风**一步式** `daFengStep`（confirm → `distribute{assignCards:true, min/max:3, cards:整副手牌}`，答案同时带 `cardIds`+`distribution` → 按目标分组 `giveFrom/giveTo` + `draw(4−X)`；第一拍不改状态；少指定/漏目标原样重问；放弃/超时 = 取消）+ afterPlay（压别人 → 得诅咒 + `setDeferredResponder(self)`；手牌 ≥4 → 起大风 beat 模式）+ onPlayInterrupt（牌被黑色/杂色压 → 得诅咒；用 `suitChoices` 判黑/红）+ onRoundEnd（成为下一轮起牌者且手牌 ≥4 → 起大风 roundEnd 模式，**只有真的给出牌才** `modify:{suppressDraw:true}` 取代默认摸牌；拒绝/放弃/超时照常摸）+ onSkillAction 楼兰（`anyTime` 主动技，`visible: cursed`——只控制显示、**不写 remaining**，2026-12-08 用户反馈「解除诅咒按钮旁边不该出现剩 1」：`draw 2` + 解除诅咒 + `setDeferredResponder(null)`）；**诅咒状态下她接上最后一手就直接结束本轮**（`deferRoundEnd` → `afterPlayTail` 里 `endRound()`，`round:ended` 带 `byDeferred` 让客户端不播「无人能管」） |
 | queen.ts | 党委 | 博学 + 闪击 | `wildRanks: [3]`（3 可当王）+ beforePlay 闪击（自己打出的 2 被别人的 3 压：`table.rank===15 && combo.rank===3 && tableOwnerId===self && !rev` → `allowAnyway`）+ onRoundEnd 博学（`choice` 选摸 1..人数 → 记 `drafted` → 一屏 `distribute{assignCards:true, assignOptional:true}` 逐张点「给谁」就换一张（对方随机还一张）→ 一次提交 `cardIds`+`distribution`；结束 `modify:{suppressDraw:true}`） |
+| juyuan.ts | 巨渊 | 暂信 + 晋升 | **无钩子、纯声明**：`declaration: { minRank: 3, maxRank: 15 }`——引擎 `playCards(..., declared)` 走 `playDeclared`：盖一张牌声明点数、发动 `kind:'ballot'` 同时投票（`voters` + `declaredRank`，`declineAllowed:false`），超时算暂信；无人质疑按声明点数照常打出；质疑属实 → 亮牌照样打出 + 质疑者各摸 1；撒谎 → 亮牌 + **只收回盖下的那张** + 巨渊摸 1 + 本次不出、回合保留；`hand.length >= 7` 走【晋升】跳过 ballot 直接结算。**注意：角色有 roleState 就必须写 `setup()`**（引擎只在 `setup` 存在时初始化 `ctx.state`，否则钩子里读属性会抛异常被 `runHook` 静默吞掉） |
+| conquer.ts | 幻·乐山 | 大佛 + 黑肘 | `setup()` 返回 `{usedThisRound, usedHeiZhou}`；afterPlay 大佛（`prevTableOwnerId()===self` 或 `played.type==='bomb'`，每轮一次 → confirm → `revealTop(1)` → 黑（♠♣、小王算黑）`ctx.game.petrify(id, 2)` 石化两个整轮；红 → `takeRevealed` 摸回判定牌）+ onRoundEnd 黑肘（**祥瑞【强权】同款**：一轮结束、下一轮开始前自动 confirm，限定技每局一次；第一拍不改状态；确认后除自己外逐人判定（黑 `petrify` 两轮 / 红 `draw(3)`）→ `ctx.game.forceNextLeader(self)`，下一轮由他摸牌后起牌；弃权不消耗、不再问）。石化引擎侧：`isPetrified/petrify/tickPetrify` 在 `beginTurn`（跳过）、`orderedHooks`（不跑钩子）、`playGateBlocked`、`legalResponses`、`moveRevealedToHand`（判定牌直接弃）、`rawDraw`（摸 0）、`discardFromHand`（弃不掉）、门面 `giveTo`（给他 = 直接弃）、`useSkillAction`（不能用技能）、`finishRoundEnd`（每轮 −1，起牌者顺延）共 9 处生效 |
+
+
+## 同时投票（ballot）与声明点数（declaration，2026-12-08）
+
+- `RoleDef.declaration?: { minRank: number; maxRank: number }`：角色可以「盖一张手牌、声明一个点数」出牌（巨渊【暂信】）。客户端据此显示 ⚡暂信 按钮，`playCards(playerId, cardIds, flippedCardId?, declared?)` 的 `declared = { cardId, rank }`。
+- 引擎 `playDeclared`：把声明牌的点数替换成声明值后解析牌型（任何牌型都行，一手只盖一张，**王不能声明**），合法性照常走 `canBeat`/留 X/吐饼；`hand.length >= 7` 直接结算（巨渊【晋升】免质疑）。
+- 否则发起 `kind:'ballot'` 询问：`voters: string[]` 列出所有待投者、`declaredRank` 是声明点数、选项 `'challenge' | 'accept'`，**同时下发、互不可见**，超时算 `'accept'`；`AskAnswer.choice` 逐个回收，全部收齐才结算。
+- 结算：无人质疑 → 照常打出（盖牌留在桌上不公开）；质疑属实 → `cards:revealed` 亮牌 + 这手照样打出 + 每个质疑者摸 1；撒谎 → 亮牌 + **只把盖下的那张收回手牌** + 巨渊摸 1 + 本次不出（回合仍在他手上）。
+- 服务端 `handlePendingAsk` 必须对 `voters` 逐个发 `game:skill-ask` 并各自超时，空闲超时调 `expireBallot()`（把剩余人记成暂信后结算）。
+
+## 石化（petrify，2026-12-08）
+
+- `EngineFacade.petrify(playerId, rounds = 2)`：把某人「踢两个整轮」——`beginTurn` 直接跳过（起牌者顺延）、`orderedHooks` 不跑他的被动钩子、`playGateBlocked`/`legalResponses`/`useSkillAction` 全关、`rawDraw` 摸 0、`discardFromHand` 弃不掉、`moveRevealedToHand` 的判定牌直接进弃牌堆、门面 `giveTo` 给他的牌直接弃掉。
+- `finishRoundEnd` 每轮 `tickPetrify()` 减 1，归零自动解除（快照 `petrifiedIds` 给客户端画徽章，事件 `player:petrified`）。
+- 幻·乐山【大佛】/【黑肘】是范例；判定颜色：黑（♠♣，**小王算黑**）、红（♥♦，**大王算红**）。
 
 
 ## 新增角色的流程（每个角色照此执行）

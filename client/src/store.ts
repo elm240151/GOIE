@@ -173,7 +173,8 @@ interface AppStore {
   toggleSelect(cardId: number): void;
   clearSelection(): void;
   toggleFlipSelect(cardId: number): void;
-  play(): Promise<void>;
+  /** 出牌；declared = 暂信（巨渊）：把其中一张盖下并声明点数 */
+  play(declared?: { cardId: number; rank: number }): Promise<void>;
   pass(): Promise<void>;
   closePeek(): void;
 
@@ -460,11 +461,14 @@ export const useStore = create<AppStore>((set, get) => ({
     set((s) => ({ flippedCardId: s.flippedCardId === cardId ? null : cardId }));
   },
 
-  async play() {
+  async play(declared?: { cardId: number; rank: number }) {
     const { selectedCardIds, flippedCardId } = get();
     if (selectedCardIds.length === 0) return;
-    const payload: { cardIds: number[]; flippedCardId?: number } = { cardIds: selectedCardIds };
+    const payload: { cardIds: number[]; flippedCardId?: number; declared?: { cardId: number; rank: number } } = {
+      cardIds: selectedCardIds,
+    };
     if (flippedCardId != null) payload.flippedCardId = flippedCardId;
+    if (declared) payload.declared = declared;
     const res = await emitAck(CLIENT_EVENTS.gamePlay, payload);
     if (res.ok) set({ selectedCardIds: [], flippedCardId: null });
     else get().toast('error', (res as { error: string }).error);
@@ -688,7 +692,9 @@ export const useStore = create<AppStore>((set, get) => ({
     // 诅咒生效时机（地坛）：turn:started 事件已把基线置空 → 新回合首快照按当前
     // cursedPlayerIds 重取基线（= 本回合生效集）；同一回合内新增的被诅咒者下一轮生效
     const curActive = curseBaselineLeader === snap.roundLeaderId ? curseActiveIds : snap.cursedPlayerIds;
-    const nextAsk = snap.pendingAsk?.playerId === myId ? get().skillAsk : null;
+    const askedMe =
+      snap.pendingAsk?.playerId === myId || (snap.pendingAsk?.voters?.includes(myId) ?? false);
+    const nextAsk = askedMe ? get().skillAsk : null;
     // 询问结束（快照里不再有指向我的询问）：撤掉拖拽分牌的残留进度与待发送定时器
     if (!nextAsk) get().giveReset();
     set({

@@ -47,7 +47,10 @@ export type AskKind =
   | 'devSwap'
   /** 分配面板（星劫【水题】）：只决定「每个其他玩家几张」（SkillAsk.cardCount 为总张数），
    *  答案见 AskAnswer.allocation；牌面不展示、逐张归属由角色用 rng 随机决定 */
-  | 'distribute';
+  | 'distribute'
+  /** 同步投票（巨渊【暂信】）：除出牌者外所有人同时收到同一个询问（voters 列出待投者），
+   *  选项「质疑」/「暂信」；票齐才结算。答案走 AskAnswer.choice（'challenge' | 'accept'） */
+  | 'ballot';
 
 /** 自定义摸牌（Elm 开发者账号）指定的一张牌：花色×点数 或 王 */
 export type DevCardSpec = { suit: Suit; rank: number } | { joker: number };
@@ -87,6 +90,10 @@ export interface SkillAsk {
   assignCards?: boolean;
   /** 逐张指定（assignCards）的「可选」变体：不必把每张都指定，客户端给「完成」按钮随时提交（党委【博学】） */
   assignOptional?: boolean;
+  /** ballot（同步投票，巨渊【暂信】）：待投票的玩家 id 列表（除出牌者外的所有人） */
+  voters?: string[];
+  /** ballot：出牌者声明的点数（客户端展示「他声称这张是 X」） */
+  declaredRank?: number;
 }
 
 /** 客户端对询问的回答（game:useSkill 载荷） */
@@ -223,6 +230,10 @@ export interface EngineFacade {
   discardCount(): number;
   /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免）——讲题（硝烟）自查能否发动 */
   playBanned(playerId: string): boolean;
+  /** 石化（幻·乐山）：该玩家是否处于石化（被踢掉两轮：不能出牌/弃牌/摸牌/获得牌/用技能/被询问） */
+  isPetrified(playerId: string): boolean;
+  /** 石化（幻·乐山）：让一名玩家石化（默认两个整轮；轮到他直接跳过，两轮后自动回来） */
+  petrify(playerId: string, rounds?: number): void;
   /** 出牌门控：该玩家此刻能否正常出牌（领出或响应桌面牌），null = 可出。
    *  禁打（血压豁免）→ 抽你响应限制 → 宝贝守卫（温柔）。
    *  讲题（硝烟）发动门控与代打（resolveProxyPlay 归属门控）共用：讲题本质是硝烟出牌（2026-10-06 用户确认） */
@@ -468,6 +479,11 @@ export interface RoleDef {
    * 不合法/压不过时再按「这些牌是王」解析一次（见 engine.parseForPlayer / playableOf）。
    */
   wildRanks?: Rank[];
+  /**
+   * 暂信（巨渊）：可以在出牌时**盖下其中一张**并声明其点数，其余人同时选择质疑/暂信。
+   * 引擎侧实现：playCards 的 declared 参数 + 同步投票（ballot），详见 engine.beginDeclareBallot。
+   */
+  declaration?: { minRank: number; maxRank: number };
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

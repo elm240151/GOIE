@@ -332,3 +332,19 @@ export function viewFromSnapshot(
       .map((p) => ({ id: p.id, handCount: p.handCount, eliminated: p.eliminated })),
   };
 }
+
+/**
+ * 人机对「同步投票」（巨渊【暂信】）的选择：按 askId + 座位做确定性伪随机，
+ * 让人机有时质疑、有时暂信（对 2 / A 这类高价值声明更愿意质疑）。
+ */
+export function botBallotVote(askId: string, seatId: string, declaredRank: number): 'challenge' | 'accept' {
+  let h = 2166136261;
+  const key = `${askId}:${seatId}`;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const roll = Math.abs(h) % 100;
+  const threshold = declaredRank >= 15 ? 50 : declaredRank >= 14 ? 40 : 30;
+  return roll < threshold ? 'challenge' : 'accept';
+}

@@ -77,9 +77,9 @@ export class RoomManager {
     room.startGame(playerId);
   }
 
-  play(socketId: string, cardIds: number[], flippedCardId?: number): void {
+  play(socketId: string, cardIds: number[], flippedCardId?: number, declared?: { cardId: number; rank: number }): void {
     const { room, playerId } = this.locate(socketId);
-    room.play(playerId, cardIds, flippedCardId);
+    room.play(playerId, cardIds, flippedCardId, declared);
   }
 
   pass(socketId: string): void {

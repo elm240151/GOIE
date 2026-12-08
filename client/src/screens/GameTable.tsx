@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { defaultRules, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { defaultRules, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -380,6 +380,10 @@ export default function GameTable() {
   // 秋小姐「秋」标记详情弹窗（小徽章点开）
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const [jingDetailOpen, setJingDetailOpen] = useState(false);
+  // 巨渊【暂信】：选好牌后点「暂信」，挑一张盖下并声明点数
+  const [zanXinOpen, setZanXinOpen] = useState(false);
+  const [zanXinCardId, setZanXinCardId] = useState<number | null>(null);
+  const [zanXinRank, setZanXinRank] = useState<number>(3);
   const onOrganizeTap = (cardId: number) => {
     if (organizeSel === null) setOrganizeSel(cardId);
     else if (organizeSel === cardId) setOrganizeSel(null);
@@ -802,6 +806,22 @@ export default function GameTable() {
                   ? STR.game.passConfirm
                   : STR.game.pass}
           </button>
+          {myRole?.declaration && myTurn && !finished && !skillAsk && selectedCardIds.length > 0 && (
+            <button
+              className="btn btn-big btn-gold"
+              onClick={() => {
+                const first = selectedCardIds.find((id) => {
+                  const c = myHand.find((x) => x.id === id);
+                  return c && !isJoker(c);
+                });
+                setZanXinCardId(first ?? null);
+                setZanXinRank((preview.combo?.rank as number | undefined) ?? 3);
+                setZanXinOpen(true);
+              }}
+            >
+              ⚡{STR.game.zanXin}
+            </button>
+          )}
         </div>
 
         {skillActions.length > 0 && (
@@ -857,6 +877,21 @@ export default function GameTable() {
       />
 
       <HeldViewModal open={heldViewOpen} onClose={() => setHeldViewOpen(false)} />
+
+      <ZanXinModal
+        open={zanXinOpen}
+        cards={myHand.filter((c) => selectedCardIds.includes(c.id))}
+        cardId={zanXinCardId}
+        rank={zanXinRank}
+        onPickCard={setZanXinCardId}
+        onPickRank={setZanXinRank}
+        onCancel={() => setZanXinOpen(false)}
+        onConfirm={() => {
+          if (zanXinCardId == null) return;
+          setZanXinOpen(false);
+          void play({ cardId: zanXinCardId, rank: zanXinRank });
+        }}
+      />
 
       {!connected && (
         <div className="reconnect-overlay">
@@ -924,6 +959,75 @@ function JingMarksModal({
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {STR.game.jingDetailClose}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** 巨渊【暂信】：挑一张盖下、声明点数（其余人同时选择质疑/暂信） */
+const ZAN_XIN_RANKS: number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+function ZanXinModal({
+  open,
+  cards,
+  cardId,
+  rank,
+  onPickCard,
+  onPickRank,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  cards: CardT[];
+  cardId: number | null;
+  rank: number;
+  onPickCard: (id: number) => void;
+  onPickRank: (rank: number) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!open) return null;
+  const pickable = cards.filter((c) => !isJoker(c));
+  return (
+    <div className="modal-overlay overlay-in" onClick={onCancel}>
+      <div className="modal modal-in qiu-marks-modal zanxin-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">⚡ {STR.game.zanXinTitle}</h2>
+        <p className="qiu-marks-note">{STR.game.zanXinHint}</p>
+        <p className="zanxin-label">{STR.game.zanXinPickCard}</p>
+        <div className="zanxin-cards">
+          {pickable.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`btn btn-small ${c.id === cardId ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onPickCard(c.id)}
+            >
+              {rankLabel(c.rank)}
+              {SUITS[c.suit]}
+            </button>
+          ))}
+        </div>
+        <p className="zanxin-label">{STR.game.zanXinPickRank}</p>
+        <div className="zanxin-ranks">
+          {ZAN_XIN_RANKS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className={`btn btn-small ${r === rank ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onPickRank(r)}
+            >
+              {rankLabel(r as Rank)}
+            </button>
+          ))}
+        </div>
+        <div className="zanxin-actions">
+          <button type="button" className="btn btn-primary" disabled={cardId == null} onClick={onConfirm}>
+            {STR.game.zanXinConfirm}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            {STR.game.zanXinCancel}
+          </button>
+        </div>
       </div>
     </div>
   );

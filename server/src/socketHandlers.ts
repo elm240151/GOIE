@@ -120,7 +120,12 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
         const cardIds = Array.isArray(payload?.cardIds) ? payload!.cardIds.map(Number) : [];
         const flippedCardId =
           typeof payload?.flippedCardId === 'number' ? payload.flippedCardId : undefined;
-        rooms.play(socket.id, cardIds, flippedCardId);
+        // 暂信（巨渊）：把其中一张盖下并声明点数
+        const declared =
+          payload?.declared && typeof payload.declared.cardId === 'number' && typeof payload.declared.rank === 'number'
+            ? { cardId: payload.declared.cardId, rank: payload.declared.rank }
+            : undefined;
+        rooms.play(socket.id, cardIds, flippedCardId, declared);
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });

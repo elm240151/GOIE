@@ -31,6 +31,8 @@ export interface PendingAskInfo {
   kind: AskKind;
   prompt: string;
   timeoutMs: number;
+  /** 同步投票（巨渊【暂信】）：这一问同时发给哪些人（还没投票的）；其他询问为空 */
+  voters?: string[];
 }
 
 export interface GameSnapshot {
@@ -70,6 +72,8 @@ export interface GameSnapshot {
   babyOwnerId: string | null;
   /** 血压（硝烟）：受高血压保护的玩家 id（手牌 ≥8，其余人的技能不能对其生效；界面展示标记） */
   bpProtectedIds: string[];
+  /** 石化（幻·乐山）：处于石化的玩家 id（被踢掉两轮，轮到他直接跳过；界面展示标记） */
+  petrifiedIds: string[];
   turnPlayerId: string | null;
   roundLeaderId: string;
   winnerId: string | null;

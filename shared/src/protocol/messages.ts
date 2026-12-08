@@ -75,6 +75,8 @@ export interface PlayPayload {
   cardIds: number[];
   /** 端庄（轴承）翻面：翻面的桌面牌 id（缺省 = 普通出牌） */
   flippedCardId?: number;
+  /** 暂信（巨渊）：把 cardId 这张盖下、声明成 rank 点数 */
+  declared?: { cardId: number; rank: number };
 }
 
 /** 主动技 / 技能询问回答（有 askId = 回答询问；否则 = 发动主动技） */
