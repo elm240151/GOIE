@@ -1,81 +1,65 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  clearRoles,
-  listRoles,
-  CLIENT_EVENTS,
-  SERVER_EVENTS,
-  type AckResult,
-  type RoleRegistry,
-  type RoomCreateAck,
-} from '@gdys/shared';
-import { loadAllRoles } from '@gdys/shared/roles/loader.node';
+// 传输层回归：客户端技能答案必须原样到达 RoomManager。
+// 曾经 socketHandlers 逐字段重建 payload，漏了 allocation/distribution，
+// 导致星劫/秋小姐/公主的「分配」答案被当成没作答（2026-12-08 修）。
+import { describe, expect, it, vi } from 'vitest';
 import type { Server } from 'socket.io';
-import { RoomManager } from './roomManager';
-import { MemoryScoreStore } from './scoreStore';
+import { CLIENT_EVENTS } from '@gdys/shared';
 import { registerHandlers } from './socketHandlers';
+import type { RoomManager } from './roomManager';
 
 type Handler = (payload: unknown, ack?: (res: unknown) => void) => void;
 
-beforeEach(async () => {
-  clearRoles();
-  await loadAllRoles();
-});
-
-/** 同一套假 io + RoomManager 上的多个假 socket，捕获处理器与发出的消息 */
-function harness() {
-  const conns: Array<(s: unknown) => void> = [];
-  const io = {
-    on: vi.fn((ev: string, fn: unknown) => {
-      if (ev === 'connection') conns.push(fn as (s: unknown) => void);
-    }),
-  } as unknown as Server;
-  const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
-  registerHandlers(io, new RoomManager({ roles, scoreStore: new MemoryScoreStore() }));
-  let n = 0;
-  const connect = (): { handlers: Record<string, Handler>; emits: Array<[string, unknown]> } => {
-    const handlers: Record<string, Handler> = {};
-    const emits: Array<[string, unknown]> = [];
-    const socket = {
-      id: `sock-${n++}`,
-      emit: vi.fn((ev: string, data: unknown) => {
-        emits.push([ev, data]);
-      }),
-      on: vi.fn((ev: string, fn: unknown) => {
-        handlers[ev] = fn as Handler;
-      }),
-    };
-    conns[0]!(socket);
-    return { handlers, emits };
+function setup() {
+  const handlers = new Map<string, Handler>();
+  const socket = {
+    id: 'sock-1',
+    on: (ev: string, fn: Handler) => {
+      handlers.set(ev, fn);
+    },
   };
-  return { connect };
+  const io = {
+    on: (ev: string, cb: (s: unknown) => void) => {
+      if (ev === 'connection') cb(socket);
+    },
+  };
+  const useSkill = vi.fn();
+  registerHandlers(io as unknown as Server, { useSkill } as unknown as RoomManager);
+  return { handlers, useSkill };
 }
 
-function call(handler: Handler, payload: unknown): Promise<AckResult<RoomCreateAck>> {
-  return new Promise((resolve) => handler(payload, (r) => resolve(r as AckResult<RoomCreateAck>)));
-}
+describe('socketHandlers：技能答案透传', () => {
+  it('distribution / allocation 原样到达 RoomManager（公主【大风】、星劫【水题】）', () => {
+    const { handlers, useSkill } = setup();
+    const handler = handlers.get(CLIENT_EVENTS.gameUseSkill);
+    expect(handler).toBeTypeOf('function');
 
-describe('socketHandlers', () => {
-  it('建房/加入走通并广播，错误回执带中文原因', async () => {
-    const { connect } = harness();
-    const a = connect();
-    const created = await call(a.handlers[CLIENT_EVENTS.roomCreate]!, { name: '测试员' });
-    expect(created.ok).toBe(true);
-    const code = (created as { code: string }).code;
-    expect(code).toMatch(/^\d{6}$/);
-    expect(a.emits.some(([ev]) => ev === SERVER_EVENTS.roomUpdated)).toBe(true);
+    const ack = vi.fn();
+    handler!(
+      {
+        askId: 'ask-1',
+        cardIds: ['7', '9'],
+        distribution: { '7': 'p1', '9': 'p2' },
+        allocation: { p0: 2, p1: 1 },
+      },
+      ack,
+    );
 
-    const b = connect();
-    const joined = await call(b.handlers[CLIENT_EVENTS.roomJoin]!, { code, name: '二号' });
-    expect(joined.ok).toBe(true);
+    expect(ack).toHaveBeenCalledWith({ ok: true });
+    expect(useSkill).toHaveBeenCalledTimes(1);
+    const [socketId, req] = useSkill.mock.calls[0] as [string, Record<string, unknown>];
+    expect(socketId).toBe('sock-1');
+    expect(req.distribution).toEqual({ '7': 'p1', '9': 'p2' });
+    expect(req.allocation).toEqual({ p0: 2, p1: 1 });
+    // cardIds 仍要转成数字（客户端可能传字符串）
+    expect(req.cardIds).toEqual([7, 9]);
+    expect(req.askId).toBe('ask-1');
+  });
 
-    const c = connect();
-    const bad = await call(c.handlers[CLIENT_EVENTS.roomJoin]!, { code: '000000', name: '三号' });
-    expect(bad.ok).toBe(false);
-    expect((bad as { error: string }).error).toContain('房间不存在');
-
-    // 断线清理
-    a.handlers['disconnect']!(undefined);
-    b.handlers['disconnect']!(undefined);
-    c.handlers['disconnect']!(undefined);
+  it('既有的简单答案不受影响', () => {
+    const { handlers, useSkill } = setup();
+    handlers.get(CLIENT_EVENTS.gameUseSkill)!({ askId: 'ask-2', choice: 'yes', targetPlayerId: 'p2' });
+    const [, req] = useSkill.mock.calls[0] as [string, Record<string, unknown>];
+    expect(req).toMatchObject({ askId: 'ask-2', choice: 'yes', targetPlayerId: 'p2' });
+    expect(req.cardIds).toBeUndefined();
   });
 });

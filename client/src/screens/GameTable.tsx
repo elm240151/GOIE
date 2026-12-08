@@ -1,9 +1,11 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { defaultRules, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
+import { parseComboWithWild, playableWithWild } from '../wild';
 import Banner from '../components/Banner';
 import Card from '../components/Card';
 import ComboBadge from '../components/ComboBadge';
@@ -115,6 +117,100 @@ export default function GameTable() {
     return () => clearTimeout(t);
   }, [finished]);
 
+  // ── 公主【大风】：把 3 张手牌直接拖到其他玩家座位上（2026-12-08 用户要求，面板点选太繁琐）──
+  const giveAsk =
+    skillAsk && skillAsk.kind === 'distribute' && skillAsk.assignCards && !skillAsk.assignOptional ? skillAsk : null;
+  const giveGiven = useStore((s) => s.giveGiven);
+  const giveDrop = useStore((s) => s.giveDrop);
+  const [drag, setDrag] = useState<{ cardId: number; x: number; y: number; over: string | null } | null>(null);
+  /** 拖拽落点后短时间内屏蔽座位点击（否则松手顺便弹出「查看技能」） */
+  const suppressViewUntil = useRef(0);
+  const dragActive = useRef(false);
+  const dragCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragCleanup.current?.(), []);
+  // 离开拖拽模式（询问结束/被替换）时立刻清掉幽灵牌
+  useEffect(() => {
+    if (!giveAsk) dragCleanup.current?.();
+  }, [giveAsk]);
+
+  const seatAt = (x: number, y: number): string | null => {
+    const el = document.elementFromPoint(x, y) as Element | null;
+    const seat = el?.closest('[data-give-seat]') as HTMLElement | null;
+    return seat?.dataset.giveSeat ?? null;
+  };
+
+  /** 按下手牌：鼠标看位移、触屏看长按（长按 200ms 起拖，滑动超过 10px 判定为误触） */
+  const onCardPointerDown = (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!giveAsk || dragActive.current) return;
+    if (giveGiven.some((g) => g.cardId === cardId)) return;
+    const startX = ev.clientX;
+    const startY = ev.clientY;
+    const isTouch = ev.pointerType !== 'mouse';
+    let started = false;
+    let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const begin = (x: number, y: number) => {
+      started = true;
+      dragActive.current = true;
+      setDrag({ cardId, x, y, over: seatAt(x, y) });
+      document.body.classList.add('is-card-dragging');
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      dragActive.current = false;
+      document.body.classList.remove('is-card-dragging');
+      setDrag(null);
+      dragCleanup.current = null;
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+      if (!started) {
+        if (dist > (isTouch ? 10 : 6)) {
+          if (isTouch) {
+            cleanup(); // 触屏上这是滑动，不是拖牌
+            return;
+          }
+          begin(e.clientX, e.clientY);
+        }
+        if (!started) return;
+      }
+      const over = seatAt(e.clientX, e.clientY);
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, over } : d));
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const target = started ? seatAt(e.clientX, e.clientY) : null;
+      cleanup();
+      if (target) {
+        giveDrop(cardId, target);
+        suppressViewUntil.current = Date.now() + 350;
+      }
+    };
+
+    const onCancel = () => cleanup();
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    if (isTouch) {
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!started) begin(startX, startY);
+      }, 200);
+    }
+    dragCleanup.current = cleanup;
+  };
+
+  const dragCard = drag ? myHand.find((c) => c.id === drag.cardId) : undefined;
+
   // 中央暂存区（线下打牌感）：本回合所有打过的牌（含刚出的当前一手）+ 判定牌；
   // 回合结束统一弃置（roundPlayLog/judgedCards 随 round:ended 清空）；
   // 重连首快照日志为空时补当前桌面一手（谁出的由出牌记录条展示，暂存区不标名字）
@@ -178,7 +274,8 @@ export default function GameTable() {
       return { selected, combo: res.combo, hint: null };
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
-    const combo = parseCombo(selected, defaultRules, rev, myRole?.soloJoker);
+    // 党委【闪击】：3 可当王用（与服务端 parseForPlayer 同口径，两种解释都试）
+    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     const finish = finishHint(combo, myHand.length, rev);
     const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
@@ -230,13 +327,14 @@ export default function GameTable() {
     if (!snap?.table || noPass) return false;
     if (myHand.length === 0) return false;
     return (
-      listPlayable(
+      // 党委【闪击】：13 张里包含视作王的 3 时，别把她能出的牌算成「要不起」
+      playableWithWild(
         myHand,
         snap.table,
-        defaultRules,
         rev,
         myRole?.soloJoker ?? false,
-        myRole?.mystic ?? false
+        myRole?.mystic ?? false,
+        myRole?.wildRanks
       ).length === 0
     );
   }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole]);
@@ -260,6 +358,8 @@ export default function GameTable() {
     return (getRole(me.roleId)?.skillActions ?? []).filter((a) => {
       // hidden：不在按钮行渲染（苗条查看/收回扣置牌走手牌上方扣置区弹窗）
       if (a.hidden) return false;
+      // visible：状态门槛（如公主【楼兰】只有中诅咒时才出现按钮）——不是次数，不能拿 remaining 代替
+      if (a.visible && !a.visible(me.roleState, players.length)) return false;
       // anyTime：不限于自己回合（共舞/尖叫收回），只要没有挂起询问就能点
       if (a.anyTime) return !skillAsk;
       // 见习/反力矩（陈正）：仅拥有牌权（起牌回合）时显示
@@ -334,17 +434,26 @@ export default function GameTable() {
         </span>
       </header>
 
-      {/* 对手座位（点击可查看其角色技能） */}
+      {/* 对手座位（点击可查看其角色技能；公主【大风】拖牌时是落点） */}
       <div className="game-opponents">
-        {opponents.map((p) => (
-          <PlayerSeat
-            key={p.id}
-            player={p}
-            isMe={false}
-            turnLeft={snap?.turnPlayerId === p.id ? turnLeft : null}
-            onView={() => setRoleViewPlayer(p.id)}
-          />
-        ))}
+        {opponents.map((p) => {
+          const giveTarget = !!giveAsk && !p.eliminated && (giveAsk.targetCandidates ?? []).includes(p.id);
+          return (
+            <PlayerSeat
+              key={p.id}
+              player={p}
+              isMe={false}
+              turnLeft={snap?.turnPlayerId === p.id ? turnLeft : null}
+              giveTarget={giveTarget}
+              giveOver={giveTarget && drag?.over === p.id}
+              onView={() => {
+                // 拖拽落点后紧接着的 click 不要弹出技能查看
+                if (Date.now() < suppressViewUntil.current) return;
+                setRoleViewPlayer(p.id);
+              }}
+            />
+          );
+        })}
       </div>
 
       <div className="game-table">
@@ -662,7 +771,12 @@ export default function GameTable() {
           cards={myHand}
           order={handOrder}
           selectedIds={organize && organizeSel !== null ? [organizeSel] : selectedCardIds}
-          onToggle={myTurn && !finished && !skillAsk ? (organize ? onOrganizeTap : toggleSelect) : undefined}
+          onToggle={
+            giveAsk ? undefined : myTurn && !finished && !skillAsk ? (organize ? onOrganizeTap : toggleSelect) : undefined
+          }
+          onCardPointerDown={giveAsk ? onCardPointerDown : undefined}
+          givenIds={giveGiven.map((g) => g.cardId)}
+          giveMode={!!giveAsk}
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
         />
@@ -717,6 +831,13 @@ export default function GameTable() {
       </div>
 
       {finished && room && showFinishModal && <FinishedModal />}
+
+      {/* 拖拽中的幽灵牌：跟手，pointer-events:none 不影响 elementFromPoint 落点判定 */}
+      {drag && dragCard && (
+        <div className={`card-drag-ghost${drag.over ? ' is-over' : ''}`} style={{ left: drag.x, top: drag.y }}>
+          <Card card={dragCard} />
+        </div>
+      )}
 
       <PeekModal />
 

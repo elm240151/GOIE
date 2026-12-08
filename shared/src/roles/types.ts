@@ -1,4 +1,4 @@
-import type { Card, Suit } from '../cards';
+import type { Card, Rank, Suit } from '../cards';
 import type { RuleConfig } from '../config';
 import type { Combo } from '../engine/combos';
 import type { GameEvent } from '../engine/events';
@@ -82,6 +82,11 @@ export interface SkillAsk {
   /** distribute（分配面板）：要分出去的**总张数**。面板只问「每个人几张」，不展示牌面、不逐张指定
    *  （2026-12-07 用户定稿：星劫只能决定数量，谁拿到哪张由系统随机） */
   cardCount?: number;
+  /** distribute 的变体（公主【大风】）：true = 逐张指定归属，客户端对每张牌给目标按钮，
+   *  答案走 AskAnswer.distribution（牌 id → 玩家 id）；缺省 = 只定数量（星劫【水题】） */
+  assignCards?: boolean;
+  /** 逐张指定（assignCards）的「可选」变体：不必把每张都指定，客户端给「完成」按钮随时提交（党委【博学】） */
+  assignOptional?: boolean;
 }
 
 /** 客户端对询问的回答（game:useSkill 载荷） */
@@ -97,6 +102,8 @@ export interface AskAnswer {
   swapSpec?: DevCardSpec;
   /** distribute（分配面板）：目标玩家 id → 分给他几张（所有张数之和必须等于 SkillAsk.cardCount） */
   allocation?: Record<string, number>;
+  /** distribute + assignCards（公主【大风】）：牌 id → 目标玩家 id（每张牌各自指定归属） */
+  distribution?: Record<string, string>;
 }
 
 /** 主动技动作请求（game:useSkill → onSkillAction） */
@@ -120,6 +127,12 @@ export interface SkillActionDef {
   hidden?: boolean;
   /** 剩余次数（2026-10-07 用户反馈：按钮直接标次数）：null = 不显示；0 = 灰显禁用；n>0 = 「（剩 n）」 */
   remaining?: (state: unknown, playerCount: number) => number | null;
+  /**
+   * 按钮是否出现（2026-12-08 用户反馈：楼兰「解除诅咒」旁边不该出现「剩 1」——
+   * 那是状态门槛、不是每局次数）。返回 false 时该按钮不渲染；不写 = 总是渲染。
+   * 注意：它只控制「显示」，不控制次数；状态门槛别用 remaining（否则会被标成「剩 n」）。
+   */
+  visible?: (state: unknown, playerCount: number) => boolean;
   label: string;
 }
 
@@ -197,6 +210,9 @@ export interface EngineFacade {
   curseNextRound(targetPlayerId: string): void;
   /** 强权（祥瑞）：把下一轮起牌权强制改到指定玩家（可指定自己、含原起牌者）；轮末结算时消费一次 */
   forceNextLeader(targetPlayerId: string): void;
+  /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
+   *  传 null 解除（诅咒被摸两张解掉、他出局时） */
+  setDeferredResponder(playerId: string | null): void;
   /** 窃笑（轴承）：私密查看目标玩家手牌（skill:peek 私发查看者、skill:peeked 私发目标） */
   peekHand(targetPlayerId: string): void;
   /** 见习（陈正）：目标玩家本回合罚站——不得出牌、不能被技能选为目标；自己的技能仍可用 */
@@ -446,6 +462,12 @@ export interface RoleDef {
    * （2026-12-07 用户定稿：25-35.txt「你的手牌始终为明牌」）。
    */
   publicHand?: boolean;
+  /**
+   * 视作王（党委【闪击】）：这些点数的牌在她手里既能当普通牌、也能当王补牌
+   * （2026-12-07 用户定稿「可自由选择」）。引擎对这类玩家做双解释解析：先按普通牌型解析，
+   * 不合法/压不过时再按「这些牌是王」解析一次（见 engine.parseForPlayer / playableOf）。
+   */
+  wildRanks?: Rank[];
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

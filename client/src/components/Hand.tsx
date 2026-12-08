@@ -2,6 +2,7 @@
 // FLIP 重排：牌 id 序列变化（出牌移除/摸牌/整理换位）时量新旧位置，反转变换再平滑归零；
 // 只依赖 id 序列，选牌不测量；外层 .hand-slot 跑 FLIP、内层跑飞入、牌面跑选中上浮，三层互不干扰。
 import { useLayoutEffect, useRef } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { isJoker, type Card as CardT } from '@gdys/shared';
 import Card from './Card';
 
@@ -23,9 +24,15 @@ interface Props {
   enteredIds?: readonly number[];
   /** 刚摸进来还没打出去的牌 id（高亮描边，一局内直到打出/换走） */
   freshIds?: readonly number[];
+  /** 按下某张牌就开始拖拽（公主【大风】拖牌到座位） */
+  onCardPointerDown?: (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => void;
+  /** 已经拖给别人的牌（变暗、不能再拖） */
+  givenIds?: readonly number[];
+  /** 拖拽分牌模式（容器加 class：禁掉页面滚动与长按选择） */
+  giveMode?: boolean;
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds }: Props) {
+export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, giveMode }: Props) {
   const sorted = order
     ? order
         .map((id) => cards.find((c) => c.id === id))
@@ -35,6 +42,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
   const enteredIndex = new Map<number, number>();
   (enteredIds ?? []).forEach((id, i) => enteredIndex.set(id, i));
   const freshSet = new Set(freshIds ?? []);
+  const givenSet = new Set(givenIds ?? []);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -73,13 +81,13 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
   }, [idsKey]);
 
   return (
-    <div className="hand">
+    <div className={`hand${giveMode ? ' hand-give' : ''}`}>
       {sorted.map((c) => {
         const enteredIdx = enteredIndex.get(c.id);
         return (
           <div
             key={c.id}
-            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}`}
+            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${givenSet.has(c.id) ? ' hand-slot-given' : ''}`}
             ref={(el) => {
               if (el) slotRefs.current.set(c.id, el);
               else slotRefs.current.delete(c.id);
@@ -93,7 +101,9 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
               <Card
                 card={c}
                 selected={selectedIds.includes(c.id)}
+                dimmed={givenSet.has(c.id)}
                 onClick={onToggle ? () => onToggle(c.id) : undefined}
+                onPointerDown={onCardPointerDown ? (ev) => onCardPointerDown(c.id, ev) : undefined}
               />
             </div>
           </div>

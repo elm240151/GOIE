@@ -144,6 +144,8 @@ export default function AskPanel() {
   const snap = useStore((s) => s.snap);
   const myId = useStore((s) => s.myId);
   const answerSkill = useStore((s) => s.answerSkill);
+  const giveGiven = useStore((s) => s.giveGiven);
+  const giveUndo = useStore((s) => s.giveUndo);
   const left = useAskCountdown(ask);
 
   // 退场两阶段：淡出期间继续渲染最后一份询问（last），0.25s 后卸载
@@ -180,6 +182,12 @@ export default function AskPanel() {
   const [picked, setPicked] = useState<number[]>([]);
   /** 分配面板（星劫【水题】）：目标玩家 id → 分给他几张（只定数量，哪张随机） */
   const [alloc, setAlloc] = useState<Record<string, number>>({});
+  /** 逐张指定面板（公主【大风】）：牌 id → 目标玩家 id */
+  const [dist, setDist] = useState<Record<number, string>>({});
+  /** 【大风】是否展开「分开给」：默认一键全给一个人 */
+  const [split, setSplit] = useState(false);
+  /** 【大风】拖拽模式的兜底：改用点选面板 */
+  const [usePanel, setUsePanel] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [soundOn, setSoundOn] = useState(readSoundOn);
   const soundRef = useRef(soundOn);
@@ -190,6 +198,9 @@ export default function AskPanel() {
   useEffect(() => {
     setPicked([]);
     setAlloc({});
+    setDist({});
+    setSplit(false);
+    setUsePanel(false);
     setExpanded(false);
     if (!askKey) return;
     if (soundRef.current) playDing();
@@ -207,6 +218,7 @@ export default function AskPanel() {
     guess?: number;
     swapSpec?: DevCardSpec;
     allocation?: Record<string, number>;
+    distribution?: Record<string, string>;
   }) => void answerSkill({ askId: last.askId, ...payload });
 
   const tag = skillTagOf(last.prompt);
@@ -256,7 +268,137 @@ export default function AskPanel() {
       );
       break;
     case 'distribute': {
-      // 星劫【水题】：只决定「每个人几张」，牌面不展示、具体哪张随机（2026-12-07 用户定稿）
+      // 两种变体：
+      //  · 星劫【水题】：只决定「每个人几张」，牌面不展示、具体哪张随机（2026-12-07 用户定稿）
+      //  · 公主【大风】assignCards：逐张指定这张给谁（牌面展示，答案走 distribution）
+      if (last.assignCards) {
+        // 党委【博学】assignOptional（2026-12-08 用户「交换牌有点繁琐，简化一下」）：
+        // 一张一屏：刚摸到的牌逐行列出，点「给谁」就换一张，换完点「换完了」——不再一问一答循环。
+        if (last.assignOptional) {
+          const cards = last.cards ?? [];
+          const targets = last.targetCandidates ?? [];
+          const assignedCards = cards.filter((c) => !!dist[c.id]);
+          body = (
+            <div className="ask-assign">
+              <p className="ask-assign-count">{STR.game.exchangePicked.replace('{n}', String(assignedCards.length))}</p>
+              <div className="ask-assign-split">
+                {cards.map((c) => (
+                  <div key={c.id} className="ask-assign-row">
+                    <Card card={c} />
+                    <div className="ask-assign-pills">
+                      {targets.map((pid) => {
+                        const p = snap?.players.find((x) => x.id === pid);
+                        const on = dist[c.id] === pid;
+                        return (
+                          <button
+                            key={pid}
+                            type="button"
+                            className={`btn btn-small ${on ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() =>
+                              setDist((d) => {
+                                const next = { ...d };
+                                if (next[c.id] === pid) delete next[c.id];
+                                else next[c.id] = pid;
+                                return next;
+                              })
+                            }
+                          >
+                            {p?.name ?? pid}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+          break;
+        }
+        // 一步式：点选 3 张 → 点目标就发出去（不换页、不再点「确定」）
+        const cards = last.cards ?? myHand;
+        const targets = last.targetCandidates ?? [];
+        const pickedCards = picked
+          .map((id) => cards.find((c) => c.id === id))
+          .filter((c): c is CardT => !!c);
+        const assignedCount = new Set(picked.filter((id) => dist[id]).map((id) => dist[id]!)).size;
+        const pickOne = (id: number) =>
+          setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 3 ? p : [...p, id]));
+        /** 一键全给：3 张都给同一个人，点了直接提交 */
+        const giveAllTo = (pid: string) => {
+          const distribution: Record<string, string> = {};
+          for (const id of picked) distribution[String(id)] = pid;
+          answer({ cardIds: picked, distribution });
+        };
+        /** 分开给：指定一张；三张都指定完就自动提交 */
+        const giveOneTo = (id: number, pid: string) => {
+          const next = { ...dist, [id]: pid };
+          setDist(next);
+          if (picked.length === 3 && picked.every((x) => next[x])) {
+            const distribution: Record<string, string> = {};
+            for (const x of picked) distribution[String(x)] = next[x]!;
+            answer({ cardIds: picked, distribution });
+          }
+        };
+        body = (
+          <div className="ask-assign">
+            <p className="ask-assign-count">
+              {STR.game.assignPicked.replace('{n}', String(picked.length))}
+              {picked.length < 3
+                ? ` · ${STR.game.assignPickMore.replace('{n}', String(3 - picked.length))}`
+                : split && assignedCount > 0
+                  ? ` · ${STR.game.assignDrawHint.replace('{x}', String(assignedCount)).replace('{n}', String(Math.max(0, 4 - assignedCount)))}`
+                  : ''}
+            </p>
+            <PickGrid cards={cards} picked={picked} onToggle={pickOne} />
+            {picked.length === 3 &&
+              (split ? (
+                <div className="ask-assign-split">
+                  {pickedCards.map((c) => (
+                    <div key={c.id} className="ask-assign-row">
+                      <Card card={c} />
+                      <div className="ask-assign-pills">
+                        {targets.map((pid) => {
+                          const p = snap?.players.find((x) => x.id === pid);
+                          const on = dist[c.id] === pid;
+                          return (
+                            <button
+                              key={pid}
+                              type="button"
+                              className={`btn btn-small ${on ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={() => giveOneTo(c.id, pid)}
+                            >
+                              {p?.name ?? pid}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="ask-assign-quick">
+                  <span className="ask-assign-quick-label">{STR.game.assignAllToPrefix}</span>
+                  {targets.map((pid) => {
+                    const p = snap?.players.find((x) => x.id === pid);
+                    return (
+                      <button key={pid} type="button" className="btn btn-primary btn-small" onClick={() => giveAllTo(pid)}>
+                        {STR.game.assignAllTo.replace('{name}', p?.name ?? pid)}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            {picked.length === 3 && (
+              <button type="button" className="btn btn-secondary btn-small ask-assign-toggle" onClick={() => setSplit((v) => !v)}>
+                {split ? STR.game.assignMerge : STR.game.assignSplit}
+              </button>
+            )}
+          </div>
+        );
+        canSubmit = false; // 这个变体没有「确定」按钮，点目标即提交
+        break;
+      }
       const total = last.cardCount ?? 0;
       const targets = last.targetCandidates ?? [];
       const assigned = targets.reduce((sum, pid) => sum + (alloc[pid] ?? 0), 0);
@@ -383,6 +525,14 @@ export default function AskPanel() {
       </button>
     ) : null;
 
+  // 公主【大风】：默认走「拖牌到座位」，条上只显示进度与撤销；点「改用点选」才切回面板
+  // 党委【博学】assignOptional 不走拖拽：它是一屏「逐张点目标」+ 随时「换完了」，牌可以只换一部分
+  const isGive = !!last.assignCards && !last.assignOptional;
+  const giveDragMode = isGive && !usePanel;
+  const giveProgressText = STR.game.giveProgress.replace('{n}', String(giveGiven.length));
+  const giveFull = giveGiven.length >= 3;
+  const giveText = giveFull ? STR.game.giveFull : STR.game.giveDragTip;
+
   return (
     <>
       {/* 折叠条：贴在牌桌下方，不遮挡中央牌桌 */}
@@ -394,11 +544,16 @@ export default function AskPanel() {
         {/* 点标题/提示也能展开（很多人点了整条没反应，2026-12-07 用户反馈） */}
         <span
           className="ask-bar-main"
-          onClick={() => setExpanded(true)}
-          title={last.prompt}
+          onClick={() => {
+            if (giveDragMode) return; // 拖拽模式下别展开抽屉，否则会盖住手牌
+            setExpanded(true);
+          }}
+          title={giveDragMode ? giveText : last.prompt}
         >
-          <span className="ask-bar-title">⚡ {title}</span>
-          <span className="ask-bar-prompt">{last.prompt}</span>
+          <span className="ask-bar-title">⚡ {giveDragMode ? `${title} · ${giveProgressText}` : title}</span>
+          <span className={`ask-bar-prompt${giveDragMode ? ' ask-bar-prompt-give' : ''}`}>
+            {giveDragMode ? giveText : last.prompt}
+          </span>
         </span>
         {left !== null && (
           <span className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}>
@@ -406,30 +561,52 @@ export default function AskPanel() {
           </span>
         )}
         <span className="ask-bar-actions">
-          {quickSimple && !expanded && last.kind === 'confirm' && (
+          {giveDragMode ? (
             <>
-              <button className="btn btn-primary" onClick={() => answer({ choice: 'yes' })}>
-                {STR.game.confirm}
+              {giveGiven.length > 0 && (
+                <button className="btn btn-secondary" onClick={giveUndo} title={STR.game.giveUndoTip}>
+                  {STR.game.giveUndo}
+                </button>
+              )}
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setUsePanel(true);
+                  setExpanded(true);
+                }}
+              >
+                {STR.game.giveUsePanel}
               </button>
               {declineButton('btn btn-secondary')}
             </>
-          )}
-          {quickSimple &&
-            !expanded &&
-            quickOptions.map((o) => (
-              <button key={o} className="btn btn-gold ask-quick-option" onClick={() => answer({ choice: o })}>
-                {o}
-              </button>
-            ))}
-          {!quickSimple && declineButton('btn btn-secondary')}
-          {expanded ? (
-            <button className="btn btn-secondary" onClick={() => setExpanded(false)}>
-              {STR.game.askCollapse}
-            </button>
           ) : (
-            <button className="btn btn-primary" onClick={() => setExpanded(true)}>
-              {STR.game.askExpand}
-            </button>
+            <>
+              {quickSimple && !expanded && last.kind === 'confirm' && (
+                <>
+                  <button className="btn btn-primary" onClick={() => answer({ choice: 'yes' })}>
+                    {STR.game.confirm}
+                  </button>
+                  {declineButton('btn btn-secondary')}
+                </>
+              )}
+              {quickSimple &&
+                !expanded &&
+                quickOptions.map((o) => (
+                  <button key={o} className="btn btn-gold ask-quick-option" onClick={() => answer({ choice: o })}>
+                    {o}
+                  </button>
+                ))}
+              {!quickSimple && declineButton('btn btn-secondary')}
+              {expanded ? (
+                <button className="btn btn-secondary" onClick={() => setExpanded(false)}>
+                  {STR.game.askCollapse}
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => setExpanded(true)}>
+                  {STR.game.askExpand}
+                </button>
+              )}
+            </>
           )}
           <button
             className="btn btn-ghost ask-sound-btn"
@@ -477,7 +654,9 @@ export default function AskPanel() {
                 </p>
               )}
               {last.kind === 'devSwap' && <p className="ask-hint">{STR.game.devSwapHint}</p>}
-              {last.kind === 'distribute' && <p className="ask-hint">{STR.game.distributeHint}</p>}
+              {last.kind === 'distribute' && (
+                <p className="ask-hint">{last.assignCards ? STR.game.assignHint : STR.game.distributeHint}</p>
+              )}
               {body}
             </div>
             <div className="ask-sheet-foot ask-actions">
@@ -501,9 +680,26 @@ export default function AskPanel() {
                   {STR.game.submit}
                 </button>
               )}
-              {last.kind === 'distribute' && (
-                <button className="btn btn-primary" disabled={!canSubmit} onClick={() => answer({ allocation: alloc })}>
+              {last.kind === 'distribute' && !last.assignCards && (
+                <button
+                  className="btn btn-primary"
+                  disabled={!canSubmit}
+                  onClick={() => answer({ allocation: alloc })}
+                >
                   {distRest > 0 ? STR.game.distributeSubmitRest.replace('{n}', String(distRest)) : STR.game.submit}
+                </button>
+              )}
+              {last.kind === 'distribute' && last.assignCards && last.assignOptional && (
+                <button
+                  className="btn btn-primary"
+                  onClick={() =>
+                    answer({
+                      cardIds: Object.keys(dist).map(Number),
+                      distribution: { ...dist },
+                    })
+                  }
+                >
+                  {STR.game.exchangeDone}
                 </button>
               )}
               {last.kind === 'devSwap' && (

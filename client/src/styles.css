@@ -559,6 +559,14 @@ body {
   opacity: 0.5;
   animation: none;
 }
+/* 公主【楼兰】干尸的诅咒：紫调小标，和地坛「红楼梦」区分 */
+.seat-loulan {
+  color: #7a4b8f;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-size: 11px;
+}
 /* 见习罚站（陈正）：与红楼梦区分颜色（青调），其余同诅咒标 */
 .seat-jianxi {
   color: var(--accent);
@@ -2830,4 +2838,124 @@ body {
   font-size: 12.5px;
   color: var(--ink-70);
   line-height: 1.6;
+}
+
+/* ----- 公主【大风】一步式分配（2026-12-08 用户要求：不要两步、一屏做完） ----- */
+.ask-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ask-assign-count {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-70);
+}
+.ask-assign-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ask-assign-quick-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-70);
+}
+.ask-assign-toggle {
+  align-self: flex-start;
+}
+.ask-assign-split {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.ask-assign-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--card-face);
+  border: 1px solid var(--card-face-line);
+  border-radius: 12px;
+}
+.ask-assign-row .card {
+  transform: scale(0.8);
+  flex: 0 0 auto;
+}
+.ask-assign-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ask-assign-pills .btn {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+/* ── 公主【大风】拖牌到座位（2026-12-08）────────────────────────────── */
+/* 拖拽中的幽灵牌：跟手、不吃指针事件（elementFromPoint 要能穿过去找座位） */
+.card-drag-ghost {
+  position: fixed;
+  z-index: calc(var(--z-modal) + 2);
+  transform: translate(-50%, -50%) scale(1.08) rotate(3deg);
+  pointer-events: none;
+  filter: drop-shadow(0 10px 18px rgba(60, 45, 20, 0.35));
+  transition: transform 0.12s ease;
+}
+.card-drag-ghost.is-over {
+  transform: translate(-50%, -50%) scale(1.14) rotate(0deg);
+  filter: drop-shadow(0 12px 22px rgba(201, 164, 74, 0.55));
+}
+.card-drag-ghost .card {
+  cursor: grabbing;
+}
+body.is-card-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 手牌在拖拽模式下不参与页面滚动/长按选择 */
+.hand-give .card {
+  touch-action: none;
+  cursor: grab;
+}
+.hand-slot-given .card {
+  opacity: 0.45;
+  filter: grayscale(0.45);
+}
+/* 可接牌的座位：金色虚线圈 + 提示（只在拖拽询问期间出现） */
+.seat-give-target {
+  outline: 2px dashed rgba(201, 164, 74, 0.85);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+.seat-give-over {
+  outline: 2px solid var(--gold, #c9a44a);
+  outline-offset: 5px;
+  background: rgba(201, 164, 74, 0.14);
+  transform: scale(1.03);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.seat-give-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a6a22;
+}
+/* 条上的拖拽提示别太长：单行省略，露出进度与按钮 */
+.ask-bar-prompt-give {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-drag-ghost,
+  .card-drag-ghost.is-over,
+  .seat-give-over {
+    transform: none;
+    transition: none;
+  }
 }

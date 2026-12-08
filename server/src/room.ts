@@ -30,6 +30,8 @@ export function toAskAnswer(req: SkillUsePayload): AskAnswer {
     swapSpec: req.swapSpec,
     // 分配面板（星劫【水题】）：目标玩家 id → 张数；漏传会让分配答案被当成「超时随机分」
     allocation: req.allocation,
+    // 逐张指定（公主【大风】）：牌 id → 目标玩家 id；漏传会让「给谁」被丢弃
+    distribution: req.distribution,
   };
 }
 

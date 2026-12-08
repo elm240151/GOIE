@@ -138,14 +138,13 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
 
     socket.on(CLIENT_EVENTS.gameUseSkill, (payload: SkillUsePayload | undefined, ack?: (res: AckResult) => void) => {
       try {
+        // 整体透传：这一层只做类型清洗，字段白名单在 room.ts 的 toAskAnswer。
+        // 曾经在这里逐字段重建，结果新增的 allocation/distribution 被丢掉——
+        // 星劫【水题】、秋小姐【共舞】、公主【大风】的分配答案全部变成「没作答」。
         rooms.useSkill(socket.id, {
+          ...payload,
           askId: payload?.askId,
-          skillId: payload?.skillId,
-          choice: payload?.choice,
           cardIds: Array.isArray(payload?.cardIds) ? payload!.cardIds.map(Number) : undefined,
-          targetPlayerId: payload?.targetPlayerId,
-          guess: payload?.guess,
-          swapSpec: payload?.swapSpec,
         });
         ack?.({ ok: true });
       } catch (e) {

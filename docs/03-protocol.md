@@ -50,6 +50,8 @@
 
 ## 约定
 
+- **`game:useSkill` 的 payload 整包透传**：`server/src/socketHandlers.ts` 只做 `askId` 存在性与 `cardIds` 数字化，其余字段整体交给 `rooms.useSkill` → `toAskAnswer`（`server/src/room.ts`）逐字段映射进 `AskAnswer`。**新增答案字段必须同时改 `toAskAnswer`**；反例（2026-12-08 事故）：socket 层曾按白名单逐字段重建 payload，`allocation` / `distribution` 被静默丢弃，表现为「已经分配了但发不出去」。
+- 分配类字段：`allocation: Record<playerId, number>`（星劫【水题】/ 秋小姐【共舞】：每人几张）；`distribution: Record<cardId, playerId>`（公主【大风】：每张牌给谁，配合 `cardIds` 一次提交）。
 - ack 统一 `{ok:true, ...数据} | {ok:false, error}`（`AckResult<T>`），错误文案中文、直接可展示
 - 每次动作后服务端：`game:event` 广播 → `game:snapshot` 广播 → `room:updated` 广播（顺序固定）
 - 客户端状态一律由广播驱动；ack 仅用于即时反馈（出错 Toast）

@@ -13,9 +13,13 @@ interface Props {
   turnLeft?: number | null;
   /** 点击座位查看该玩家的角色技能（缺省不可点） */
   onView?: () => void;
+  /** 公主【大风】拖拽分牌：这个座位可以接牌（高亮虚线圈） */
+  giveTarget?: boolean;
+  /** 拖拽中当前悬停在这个座位上 */
+  giveOver?: boolean;
 }
 
-export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
+export default function PlayerSeat({ player, isMe, turnLeft, onView, giveTarget, giveOver }: Props) {
   const snap = useStore((s) => s.snap);
   const passedAt = useStore((s) => s.passedAt);
   const myId = useStore((s) => s.myId);
@@ -94,11 +98,22 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
   // 「秋」标记（秋小姐【翩跹】）/「Jing」标记（静仔【懵懂】）：roleState 里带 marks，给所有人看
   const marksCount = (player.roleState as { marks?: number } | undefined)?.marks ?? 0;
   const marksRole = player.roleId === 'ms-qiu' || player.roleId === 'jing-zai' ? player.roleId : null;
-  const title = onView ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜') : directionTitle;
+  // 公主【楼兰】干尸的诅咒：始终最后一个接牌（和地坛诅咒不是一回事，单独一枚徽章）
+  const loulanCursed =
+    player.roleId === 'princess' &&
+    !player.eliminated &&
+    ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
+  const title = giveTarget
+    ? STR.game.giveTargetTitle.replace('{name}', player.name)
+    : onView
+      ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜')
+      : directionTitle;
 
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''}`}
+      // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
+      data-give-seat={giveTarget ? player.id : undefined}
       title={title}
       onClick={onView}
     >
@@ -140,6 +155,11 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
             {STR.game.pancakeBadge.replace('{n}', String(player.pancakeCount))}
           </span>
         )}
+        {loulanCursed && (
+          <span className="seat-loulan" title={STR.game.loulanTitle}>
+            {STR.game.loulanBadge}
+          </span>
+        )}
         {!player.eliminated && player.heldCount > 0 && (
           <span
             className="seat-held"
@@ -163,6 +183,7 @@ export default function PlayerSeat({ player, isMe, turnLeft, onView }: Props) {
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
         {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
       </div>
+      {giveTarget && <div className="seat-give-hint">{STR.game.giveDropHint}</div>}
       {/* 牌背堆：直观显示手牌张数（最多叠 8 张，其余看 ×N；辛歼神秘手牌数 -1 不显示）。
           开发者账号（Elm / 挂哥）或公开手牌角色（星劫【自信】）快照里带全手牌 → 直接摊开牌面 */}
       {!player.eliminated && !isMe && player.hand ? (

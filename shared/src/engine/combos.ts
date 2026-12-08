@@ -40,11 +40,13 @@ interface HandInfo {
   totalJokers: number;
 }
 
-function analyzeHand(hand: readonly Card[]): HandInfo {
+function analyzeHand(hand: readonly Card[], wildIds?: ReadonlySet<number>): HandInfo {
   const realByRank = new Map<Rank, Card[]>();
   const jokers: Card[] = [];
   for (const c of [...hand].sort((a, b) => a.id - b.id)) {
-    if (isJoker(c)) jokers.push(c);
+    // wildIds = 被视作王的牌（党委【闪击】：她的 3 可当王用；2026-12-07 用户定稿「可自由选择」——
+    // 所以引擎是「按普通解释解析失败/压不过时，再按王解释解析一次」，见 engine.parseForPlayer）
+    if (isJoker(c) || wildIds?.has(c.id)) jokers.push(c);
     else if (isRank(c.rank)) {
       const arr = realByRank.get(c.rank) ?? [];
       arr.push(c);
@@ -76,11 +78,12 @@ export function parseCombo(
   cards: readonly Card[],
   cfg: RuleConfig,
   rev = false,
-  allowSoloJoker = false
+  allowSoloJoker = false,
+  wildIds?: ReadonlySet<number>
 ): Combo | null {
   if (cards.length === 0) return null;
   const sorted = [...cards].sort((a, b) => a.id - b.id);
-  const info = analyzeHand(sorted);
+  const info = analyzeHand(sorted, wildIds);
   if (sorted.length - info.totalJokers < cfg.jokers.minRealCardsInCombo) {
     if (allowSoloJoker && sorted.length === 1 && info.totalJokers === 1) return soloJokerOf(sorted[0]!);
     if (allowSoloJoker && sorted.length === 2 && info.totalJokers === 2) return jokerPairOf(sorted);
@@ -408,10 +411,14 @@ export function listPlayable(
   cfg: RuleConfig,
   rev = false,
   allowSoloJoker = false,
-  liu2Exempt = false // 留 2 禁止收尾豁免（辛歼【神秘】）：单 2/对 2（倒序单 3/对 3）可打完手牌
+  liu2Exempt = false, // 留 2 禁止收尾豁免（辛歼【神秘】）：单 2/对 2（倒序单 3/对 3）可打完手牌
+  wildIds?: ReadonlySet<number> // 视作王的牌（党委【闪击】）
 ): Combo[] {
-  const info = analyzeHand(hand);
-  const out = table === null ? listLeading(info, cfg, rev, allowSoloJoker) : listFollowing(info, table, cfg, rev, allowSoloJoker);
+  const info = analyzeHand(hand, wildIds);
+  const out =
+    table === null
+      ? listLeading(info, cfg, rev, allowSoloJoker, wildIds)
+      : listFollowing(info, table, cfg, rev, allowSoloJoker, wildIds);
   const finishRank = rev ? RANK_3 : RANK_2;
   return out.filter(
     (c) =>
@@ -527,13 +534,25 @@ function cpMissing(s: number, pairs: number, info: HandInfo, rev: boolean): numb
 }
 
 /** 枚举出的候选必须能被解析器回验为同一规范形（王牌歧义下与解析器保持一致） */
-function verified(combo: Combo, cfg: RuleConfig, rev: boolean, allowSoloJoker: boolean): Combo | null {
-  const re = parseCombo(combo.cards, cfg, rev, allowSoloJoker);
+function verified(
+  combo: Combo,
+  cfg: RuleConfig,
+  rev: boolean,
+  allowSoloJoker: boolean,
+  wildIds?: ReadonlySet<number>
+): Combo | null {
+  const re = parseCombo(combo.cards, cfg, rev, allowSoloJoker, wildIds);
   if (re === null || comboKey(re) !== comboKey(combo)) return null;
   return combo;
 }
 
-function listLeading(info: HandInfo, cfg: RuleConfig, rev: boolean, allowSoloJoker: boolean): Combo[] {
+function listLeading(
+  info: HandInfo,
+  cfg: RuleConfig,
+  rev: boolean,
+  allowSoloJoker: boolean,
+  wildIds?: ReadonlySet<number>
+): Combo[] {
   const out: Combo[] = [];
   const ranks = [...info.realByRank.keys()].sort((a, b) => a - b);
 
@@ -576,7 +595,7 @@ function listLeading(info: HandInfo, cfg: RuleConfig, rev: boolean, allowSoloJok
       if (cpMissing(s, p, info, rev) <= info.totalJokers) out.push(consecutivePairsOf(s, p, info, rev));
     }
   }
-  return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+  return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
 }
 
 function listFollowing(
@@ -584,7 +603,8 @@ function listFollowing(
   table: Combo,
   cfg: RuleConfig,
   rev: boolean,
-  allowSoloJoker: boolean
+  allowSoloJoker: boolean,
+  wildIds?: ReadonlySet<number>
 ): Combo[] {
   const out: Combo[] = [];
   const ranks = [...info.realByRank.keys()].sort((a, b) => a - b);
@@ -596,7 +616,7 @@ function listFollowing(
   if (table.type === 'singleJoker' || table.type === 'jokerPair' || table.type === 'gap') {
     // 只有炸弹能压王/对王（诅咒）与翻面接（端庄）：任意炸弹均可（无 length/rank 可比，不走炸弹比较分支）
     out.push(...allBombCombos(info, cfg));
-    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
   }
 
   if (table.type === 'bomb') {
@@ -610,7 +630,7 @@ function listFollowing(
       if (higher && table.length >= cfg.bomb.minSize && table.length <= maxLen)
         out.push(bombOf(cs, info.jokers, r, table.length));
     }
-    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
   }
 
   if (table.type === 'single') {
@@ -626,7 +646,7 @@ function listFollowing(
         out.push(singleOf(info.realByRank.get(RANK_2)![0]!));
     }
     out.push(...allBombCombos(info, cfg)); // 炸弹炸一切非炸弹桌面
-    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
   }
 
   if (table.type === 'pair') {
@@ -660,7 +680,7 @@ function listFollowing(
       }
     }
     out.push(...allBombCombos(info, cfg)); // 炸弹炸一切非炸弹桌面
-    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
   }
 
   if (table.type === 'straight') {
@@ -673,7 +693,7 @@ function listFollowing(
       if (straightMissing(s, len, info, rev) <= info.totalJokers) out.push(straightOf(s, len, info, rev));
     }
     out.push(...allBombCombos(info, cfg)); // 炸弹炸一切非炸弹桌面
-    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+    return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
   }
 
   // consecutivePairs
@@ -685,7 +705,7 @@ function listFollowing(
     if (cpMissing(s, pairs, info, rev) <= info.totalJokers) out.push(consecutivePairsOf(s, pairs, info, rev));
   }
   out.push(...allBombCombos(info, cfg)); // 炸弹炸一切非炸弹桌面
-  return out.filter((c) => verified(c, cfg, rev, allowSoloJoker) !== null);
+  return out.filter((c) => verified(c, cfg, rev, allowSoloJoker, wildIds) !== null);
 }
 
 // ---------- 端庄（轴承）：翻面接牌 ----------

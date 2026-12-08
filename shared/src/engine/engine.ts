@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, comboKey, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -51,6 +51,9 @@ export type ActionResult =
   | { ok: false; reason: string };
 
 type Phase = 'dealing' | 'playing' | 'finished';
+
+/** 空集常量：没有「视作王」技能时反复 new Set() 没必要 */
+const EMPTY_WILD: ReadonlySet<number> = new Set<number>();
 
 interface HookEntry {
   playerId: string;
@@ -113,6 +116,14 @@ export class GameEngine {
   /** 强权（祥瑞）：下一轮起牌权被强制改到该玩家；轮末结算时消费一次 */
   private forcedLeaderId: string | null = null;
   private passCount = 0;
+  /** 楼兰（公主）诅咒：他始终最后一个接牌——转到他时先跳过，等别人都过完再交给他 */
+  private deferredResponderId: string | null = null;
+  /** 本轮延迟接牌者是否已经轮过一次（每次有人出新牌就复位） */
+  private deferConsumed = false;
+  /** 楼兰：延迟接牌者（公主）接上最后一手 → 本轮直接收轮（afterPlayTail 消费，2026-12-08 用户定稿） */
+  private deferRoundEnd = false;
+  /** round:ended 的 byDeferred 标记（轮末结算可能被神秘等挂起，留到真正广播时用） */
+  private roundEndByDeferred = false;
   private roundLastPlayerId: string | null = null;
   private winnerId: string | null = null;
   private scores: Record<string, number>;
@@ -323,7 +334,7 @@ export class GameEngine {
     }
     const rev = this.orderReversed();
     if (flippedCardId !== undefined) return this.playFlipResponse(playerId, cards, flippedCardId, rev);
-    const combo = parseCombo(cards, this.cfg, rev, this.soloJokerAllowed(playerId));
+    const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return fail('这不是合法牌型（王不能单独打出）');
     const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
     // 呕哑（玊）：接牌时可打出包含桌面全部实际点数的任意合法牌型，无视管牌规则（单王/对王桌面不可发动）
@@ -416,6 +427,21 @@ export class GameEngine {
     if (this.checkEmptyHandWin()) return this.ok();
     this.emit({ type: 'passed', playerId });
     this.passCount++;
+    // 楼兰（公主）诅咒：别人都过完了，先把回合交给她「最后接一次」——她也不过，这一轮才结束
+    const defer = this.deferredResponderId;
+    if (
+      defer &&
+      !this.deferConsumed &&
+      !this.eliminated.has(defer) &&
+      defer !== this.tableOwnerId &&
+      defer !== playerId &&
+      this.passCount >= this.activeCount() - 2
+    ) {
+      this.deferConsumed = true;
+      this.turnPlayerId = defer;
+      this.beginTurn();
+      return this.ok();
+    }
     if (this.passCount >= this.activeCount() - 1) this.endRound();
     else this.advanceTurn();
     return this.ok();
@@ -496,7 +522,7 @@ export class GameEngine {
         cards.push(c);
       }
       const rev = this.orderReversed();
-      const combo = parseCombo(cards, this.cfg, rev, this.soloJokerAllowed(playerId));
+      const combo = this.parseForPlayer(playerId, cards);
       if (!combo) return this.reaskCutIn(playerId, '这不是合法牌型');
       if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskCutIn(playerId, '压不过上家的牌');
       // 留 X 禁止收尾：插队同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
@@ -667,11 +693,81 @@ export class GameEngine {
     return !!p && !!this.roles.get(p.roleId)?.publicHand;
   }
 
+  /** 视作王（党委【闪击】）：该玩家手牌里「可当王用」的牌 id 集合（无此技能 → 空集） */
+  private wildIdsOf(playerId: string): ReadonlySet<number> {
+    const p = this.players.find((x) => x.id === playerId);
+    const ranks = p ? this.roles.get(p.roleId)?.wildRanks : undefined;
+    if (!ranks || ranks.length === 0) return EMPTY_WILD;
+    const hand = this.hands.get(playerId) ?? [];
+    return new Set(hand.filter((c) => isRank(c.rank) && ranks.includes(c.rank)).map((c) => c.id));
+  }
+
+  /**
+   * 出牌解析（含【闪击】双解释）：先按「这些牌就是它本来的点数」解析；解析不出、或解析出来压不过桌面时，
+   * 再按「这些牌是王」解析一次。用户口径（2026-12-07）：3 视作王是「可自由选择」，所以两种解释都要留路。
+   */
+  private parseForPlayer(playerId: string, cards: Card[]): Combo | null {
+    const rev = this.orderReversed();
+    const solo = this.soloJokerAllowed(playerId);
+    const plain = parseCombo(cards, this.cfg, rev, solo);
+    const wild = this.wildIdsOf(playerId);
+    if (wild.size === 0) return plain;
+    const alt = parseCombo(cards, this.cfg, rev, solo, wild);
+    if (!alt) return plain;
+    if (!plain) return alt;
+    if (this.tableCombo && !canBeat(plain, this.tableCombo, this.cfg, rev) && canBeat(alt, this.tableCombo, this.cfg, rev)) {
+      return alt;
+    }
+    return plain;
+  }
+
+  /** 可出牌组合（含【闪击】双解释）：两种解释的并集，按「牌 id 集合 + 牌型」去重 */
+  private playableOf(playerId: string, table: Combo | null, liu2Exempt: boolean): Combo[] {
+    const rev = this.orderReversed();
+    const solo = this.soloJokerAllowed(playerId);
+    const hand = this.hands.get(playerId)!;
+    const base = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt);
+    const wild = this.wildIdsOf(playerId);
+    if (wild.size === 0) return base;
+    const alt = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt, wild);
+    if (alt.length === 0) return base;
+    const seen = new Set(base.map((c) => `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`));
+    const out = [...base];
+    for (const c of alt) {
+      const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(c);
+    }
+    return out;
+  }
+
   /** 两倍（玊）：该玩家的发牌/摸牌/手牌上限均翻倍 */
   private doubleSupplyFor(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     return !!p && !!this.roles.get(p.roleId)?.doubleSupply;
   }
+
+  /** 起新一手：过牌计数清零，同时复位「最后的接牌者」是否已轮过 */
+  private resetPassCount(): void {
+    this.passCount = 0;
+    this.deferConsumed = false;
+    this.deferRoundEnd = false;
+  }
+
+  /** 楼兰（公主）：设置/清除「始终最后一个接牌」的玩家（诅咒中才有），门面调用 */
+  private setDeferredResponder(playerId: string | null): void {
+    if (playerId !== null && this.eliminated.has(playerId)) {
+      this.deferredResponderId = null;
+      return;
+    }
+    this.deferredResponderId = playerId;
+    if (playerId === null) {
+      this.deferConsumed = false;
+      this.deferRoundEnd = false;
+    }
+  }
+
 
   /** 神秘（辛歼）：留 2 豁免——可以以单 2/对 2（倒序单 3/对 3）打完手牌（含代打/翻面接等一切路径） */
   private liu2ExemptFor(playerId: string): boolean {
@@ -716,12 +812,13 @@ export class GameEngine {
       this.prevTableOwnerId = null;
       this.prevTableSuits = new Set();
       this.prevTableCombo = null;
-      this.passCount = 0;
+      this.resetPassCount();
       this.roundLastPlayerId = null;
       this.provisionalLeadId = null;
       this.pancakeNoPassId = null;
       this.roundLeaderId = leaderId;
       this.forcedLeaderId = null; // 强权：轮末结算已消费，这里兜底清空（防御重复生效）
+      this.roundEndByDeferred = false; // 楼兰：兜底——上一轮若直接终局没来得及清
       this.aftermathMode = 'normal';
       this.cutInVictimId = null;
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
@@ -820,6 +917,18 @@ export class GameEngine {
       if (Object.keys(mods).length === 0) this.pendingMods.delete(this.turnPlayerId!);
     }
     this.turnPlayerId = this.nextSeat(this.turnPlayerId!, skip);
+    // 楼兰（公主）诅咒：他永远最后一个接牌——把回合转到他时，只要还有别人没过完就先跳过
+    const defer = this.deferredResponderId;
+    if (
+      defer &&
+      !this.deferConsumed &&
+      this.turnPlayerId === defer &&
+      this.tableCombo &&
+      this.passCount < this.activeCount() - 2
+    ) {
+      this.turnPlayerId = this.nextSeat(this.turnPlayerId);
+      if (this.turnPlayerId === defer) this.turnPlayerId = this.nextSeat(this.turnPlayerId);
+    }
     this.beginTurn();
   }
 
@@ -903,7 +1012,12 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：实际打出者（归属改写前）
     this.roundLastPlayerId = playerId;
-    this.passCount = 0;
+    // 楼兰（公主）诅咒：她是本轮最后一个接牌的人（别人都已过完才轮到她）——她接上就直接收轮，
+    // 不再给其他人第二轮响应机会（2026-12-08 用户定稿：「接了牌就该轮直接结束」），见 afterPlayTail。
+    // 注意：必须在 resetPassCount 之前读 deferConsumed（它会把标记清掉）
+    const deferredDown = this.deferConsumed && this.deferredResponderId === playerId;
+    this.resetPassCount();
+    this.deferRoundEnd = deferredDown;
     this.provisionalLeadId = null; // 吐饼（R.F）：有人打出新牌，吃饼暂存的起牌权作废、牌权正常更迭
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
@@ -948,7 +1062,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：翻面接也是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
-    this.passCount = 0;
+    this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：同上，翻面接也是打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
@@ -1102,7 +1216,7 @@ export class GameEngine {
       this.startRound(ownerId);
       return;
     }
-    this.passCount = 0;
+    this.resetPassCount();
     this.turnPlayerId = this.nextSeat(ownerId);
     this.beginTurn();
   }
@@ -1170,6 +1284,14 @@ export class GameEngine {
   /** 出牌后的收尾尾部（吐饼询问恢复后从这里继续）：插队后续 → 无名加牌 → 狂吠问询 → 插队问询/轮到下家 */
   private afterPlayTail(): ActionResult {
     if (this.phase !== 'playing') return this.ok();
+    // 楼兰（公主）诅咒：她接上最后一手 → 本轮立刻收轮（她摸牌起新轮），
+    // 不再绕一圈让别人二次响应、也不要再播「无人能管」（2026-12-08 用户定稿）
+    if (this.deferRoundEnd) {
+      this.deferRoundEnd = false;
+      this.roundEndByDeferred = true;
+      this.endRound();
+      return this.ok();
+    }
     const ownerId = this.roundLastPlayerId!;
     // 插队后续（无名）：受害者摸 X 张，轮转从无名的下家继续（插队跳过了中间的人）；
     // 归属改写（亢奋）：桌面视作惰戈打出 → 无名技能不触发（与普通响应分支同口径，2026-10-06 用户实机 bug）
@@ -1248,14 +1370,7 @@ export class GameEngine {
       !this.eliminated.has(selfId) &&
       !this.playBanned(selfId) &&
       this.roles.get(this.players.find((p) => p.id === selfId)!.roleId)?.canSelfFollow &&
-      listPlayable(
-        this.hands.get(selfId)!,
-        this.tableCombo,
-        this.cfg,
-        this.orderReversed(),
-        this.soloJokerAllowed(selfId),
-        this.liu2ExemptFor(selfId)
-      ).length > 0
+      this.playableOf(selfId, this.tableCombo, this.liu2ExemptFor(selfId)).length > 0
     ) {
       this.suspend(selfId, null, null, [], () => {}, {
         kind: 'selfFollow',
@@ -1288,14 +1403,9 @@ export class GameEngine {
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) return [];
     const rev = this.orderReversed();
     const rk = rev ? RANK_3 : RANK_2;
-    return listPlayable(
-      this.hands.get(playerId)!,
-      this.tableCombo,
-      this.cfg,
-      rev,
-      this.soloJokerAllowed(playerId),
-      this.liu2ExemptFor(playerId)
-    ).filter((c) => c.type === 'bomb' || ((c.type === 'single' || c.type === 'pair') && c.rank === rk));
+    return this.playableOf(playerId, this.tableCombo, this.liu2ExemptFor(playerId)).filter(
+      (c) => c.type === 'bomb' || ((c.type === 'single' || c.type === 'pair') && c.rank === rk)
+    );
   }
 
   /** 吐饼问询：每次打出后最先问（先于狂吠/插队）。无 R费/无恰好接牌/特殊桌面/限制中 → 不挂起 */
@@ -1369,7 +1479,7 @@ export class GameEngine {
         return this.ok();
       }
       const rev = this.orderReversed();
-      const combo = parseCombo(cards, this.cfg, rev, this.soloJokerAllowed(rf));
+      const combo = this.parseForPlayer(rf, cards);
       if (!combo || !canBeat(combo, table, this.cfg, rev) || !isExactFollow(combo, table, rev)) {
         return this.reaskPancakeCombo(rf, '必须选择恰好接上桌面的一组牌');
       }
@@ -1437,7 +1547,7 @@ export class GameEngine {
     // 轮末牌权暂存给吃饼者（桌面归属不变）；吃过饼后本手轮到他不能再过
     this.provisionalLeadId = rf;
     this.pancakeNoPassId = rf;
-    this.passCount = 0;
+    this.resetPassCount();
     // 吐饼（R.F）：饼数 ≥ 手牌数 → 立即获胜（统一判定，2026-10-06 用户定稿）
     if (this.checkPancakeWin()) return this.ok();
     // 空手获胜：手牌+扣置全空 → 立即判胜（同上口径，2026-10-06 用户定稿）
@@ -1513,7 +1623,7 @@ export class GameEngine {
       cards.push(c);
     }
     const rev = this.orderReversed();
-    const combo = parseCombo(cards, this.cfg, rev);
+    const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return this.reaskSelfFollow(playerId, '这不是合法牌型');
     if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskSelfFollow(playerId, '压不过自己的牌');
     // 留 X 禁止收尾：狂吠同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
@@ -1564,7 +1674,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：狂吠连压每一手都是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
-    this.passCount = 0;
+    this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：狂吠连压同样打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
@@ -1596,7 +1706,7 @@ export class GameEngine {
       cards.push(c);
     }
     const rev = this.orderReversed();
-    const combo = parseCombo(cards, this.cfg, rev, this.soloJokerAllowed(playerId));
+    const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return this.reaskProxyPlay(p, '这不是合法牌型');
     // 响应限制（抽你）：代打按正常管牌规则打——本回合只能由指定玩家响应
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
@@ -1671,14 +1781,9 @@ export class GameEngine {
       return this.ok();
     }
     const playedSuits = this.suitsOf(this.tableCombo.cards);
-    const qualifying = listPlayable(
-      this.hands.get(cutter.id)!,
-      this.tableCombo,
-      this.cfg,
-      this.orderReversed(),
-      this.soloJokerAllowed(cutter.id),
-      this.liu2ExemptFor(cutter.id)
-    ).some((c) => c.cards.some((card) => this.suitsMatch(playedSuits, card)));
+    const qualifying = this.playableOf(cutter.id, this.tableCombo, this.liu2ExemptFor(cutter.id)).some((c) =>
+      c.cards.some((card) => this.suitsMatch(playedSuits, card))
+    );
     if (!qualifying) {
       this.advanceTurn();
       return this.ok();
@@ -1706,7 +1811,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：插队也是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
-    this.passCount = 0;
+    this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：插队打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = true;
@@ -1817,7 +1922,15 @@ export class GameEngine {
       const alt = this.players.find((p) => !this.eliminated.has(p.id) && !this.activeBan.has(p.id));
       if (alt) leader = alt.id;
     }
-    this.emit({ type: 'round:ended', lastPlayerId: lastId, drew, ledBy: leader !== lastId ? leader : undefined });
+    const byDeferred = this.roundEndByDeferred;
+    this.roundEndByDeferred = false;
+    this.emit({
+      type: 'round:ended',
+      lastPlayerId: lastId,
+      drew,
+      ledBy: leader !== lastId ? leader : undefined,
+      byDeferred: byDeferred || undefined,
+    });
     this.startRound(leader);
   }
 
@@ -2303,6 +2416,7 @@ export class GameEngine {
       retagTable: (rank) => engine.retagTable(rank),
       curseNextRound: (targetId) => engine.curseNextRound(playerId, targetId),
       forceNextLeader: (targetId) => engine.forceNextLeader(targetId),
+      setDeferredResponder: (id) => engine.setDeferredResponder(id),
       peekHand: (targetId) => engine.peekHand(playerId, targetId),
       banPlayThisRound: (targetId) => {
         // 见习（陈正）：目标本回合罚站（不得出牌、不被技能选为目标；自己的技能仍可用）
@@ -2941,17 +3055,7 @@ export class GameEngine {
 
   /** 起牌死锁守卫：可起牌的合法组合（beforePlay 干跑否决计为不可起） */
   private legalLeadCombos(playerId: string): Combo[] {
-    return this.playableNotVetoed(
-      playerId,
-      listPlayable(
-        this.hands.get(playerId)!,
-        null,
-        this.cfg,
-        this.orderReversed(),
-        this.soloJokerAllowed(playerId),
-        this.liu2ExemptFor(playerId)
-      )
-    );
+    return this.playableNotVetoed(playerId, this.playableOf(playerId, null, this.liu2ExemptFor(playerId)));
   }
 
   // ---------- 血压（硝烟）与温柔（组长）守卫 ----------
@@ -3004,14 +3108,7 @@ export class GameEngine {
     if (this.babies.has(playerId) && this.tableOwnerId === this.babyOwnerId) return [];
     // 响应限制（抽你）：非指定玩家视为无牌可管（允许过）
     if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) return [];
-    let combos = listPlayable(
-      this.hands.get(playerId)!,
-      this.tableCombo,
-      this.cfg,
-      this.orderReversed(),
-      this.soloJokerAllowed(playerId),
-      this.liu2ExemptFor(playerId)
-    );
+    let combos = this.playableOf(playerId, this.tableCombo, this.liu2ExemptFor(playerId));
     // 吐饼（R.F）无牌权限制：响应他人时只有 2/炸弹可直接打出（有牌能管必须出牌判断同口径）
     const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     if (role?.pancake && this.tableCombo && this.tableOwnerId !== playerId) {

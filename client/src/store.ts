@@ -146,6 +146,8 @@ interface AppStore {
   flippedCardId: number | null;
   /** 窃笑（轴承）：私密查看到的手牌弹窗（服务端 skill:peek 定向发我） */
   peekedHand: { targetId: string; cards: Card[] } | null;
+  /** 公主【大风】拖拽分牌：已经拖给谁的牌（一次性交互状态，不进快照） */
+  giveGiven: { cardId: number; playerId: string }[];
 
   // 生命周期
   init(): void;
@@ -178,6 +180,10 @@ interface AppStore {
   // 技能
   useSkillAction(skillId: string): Promise<void>;
   answerSkill(answer: SkillUsePayload): Promise<void>;
+  /** 公主【大风】：把一张牌拖给某个玩家（满 3 张自动提交，带 0.6s 撤销窗口） */
+  giveDrop(cardId: number, playerId: string): void;
+  giveUndo(): void;
+  giveReset(): void;
 
   // 手牌整理
   toggleOrganize(): void;
@@ -193,6 +199,18 @@ interface AppStore {
 }
 
 let toastSeq = 0;
+
+/** 拖拽分牌一次给的张数（公主【大风】固定 3 张） */
+const GIVE_SLOTS = 3;
+/** 满 3 张后的撤销窗口：拖错最后一张还能收手，超时才真发出去 */
+const GIVE_COMMIT_MS = 600;
+let giveTimer: ReturnType<typeof setTimeout> | null = null;
+function stopGiveTimer(): void {
+  if (giveTimer) {
+    clearTimeout(giveTimer);
+    giveTimer = null;
+  }
+}
 
 /** 手牌上限（与引擎 checkHandLimit 同口径：贪婪 30 → 两倍 40 → 默认 20） */
 export function handLimitOf(roleId: string): number {
@@ -276,6 +294,7 @@ export const useStore = create<AppStore>((set, get) => ({
   eliminatedAt: {},
   flippedCardId: null,
   peekedHand: null,
+  giveGiven: [],
 
   init() {
     loadAllRolesClient();
@@ -307,6 +326,8 @@ export const useStore = create<AppStore>((set, get) => ({
       get().applyEvent(e);
     });
     socket.on(SERVER_EVENTS.skillAsk, (ask: SkillAsk) => {
+      // 新询问 = 新一轮分牌，旧的拖拽进度一律作废
+      get().giveReset();
       set({ skillAsk: ask });
     });
     socket.on(SERVER_EVENTS.error, (msg: unknown) => {
@@ -474,6 +495,41 @@ export const useStore = create<AppStore>((set, get) => ({
     if (!res.ok) get().toast('error', (res as { error: string }).error);
   },
 
+  giveDrop(cardId, playerId) {
+    const { skillAsk, giveGiven } = get();
+    if (!skillAsk || skillAsk.kind !== 'distribute' || !skillAsk.assignCards) return;
+    // 党委【博学】的「逐张换」是可选的、也不走拖拽：这里直接拒绝，避免误触自动提交
+    if (skillAsk.assignOptional) return;
+    if (!(skillAsk.targetCandidates ?? []).includes(playerId)) return;
+    if (giveGiven.some((g) => g.cardId === cardId)) return;
+    const next = [...giveGiven, { cardId, playerId }];
+    set({ giveGiven: next });
+    if (next.length < GIVE_SLOTS) return;
+    // 满 3 张：留一个撤销窗口再自动提交，避免最后一张拖错直接发出去
+    stopGiveTimer();
+    const askId = skillAsk.askId;
+    giveTimer = setTimeout(() => {
+      giveTimer = null;
+      const s = get();
+      if (!s.skillAsk || s.skillAsk.askId !== askId || s.giveGiven.length !== GIVE_SLOTS) return;
+      const cardIds = s.giveGiven.map((g) => g.cardId);
+      const distribution: Record<string, string> = {};
+      for (const g of s.giveGiven) distribution[String(g.cardId)] = g.playerId;
+      s.giveReset();
+      void s.answerSkill({ askId, cardIds, distribution });
+    }, GIVE_COMMIT_MS);
+  },
+
+  giveUndo() {
+    stopGiveTimer();
+    set((s) => ({ giveGiven: s.giveGiven.slice(0, -1) }));
+  },
+
+  giveReset() {
+    stopGiveTimer();
+    if (get().giveGiven.length > 0) set({ giveGiven: [] });
+  },
+
   toggleOrganize() {
     set((s) => ({ organize: !s.organize }));
   },
@@ -632,13 +688,16 @@ export const useStore = create<AppStore>((set, get) => ({
     // 诅咒生效时机（地坛）：turn:started 事件已把基线置空 → 新回合首快照按当前
     // cursedPlayerIds 重取基线（= 本回合生效集）；同一回合内新增的被诅咒者下一轮生效
     const curActive = curseBaselineLeader === snap.roundLeaderId ? curseActiveIds : snap.cursedPlayerIds;
+    const nextAsk = snap.pendingAsk?.playerId === myId ? get().skillAsk : null;
+    // 询问结束（快照里不再有指向我的询问）：撤掉拖拽分牌的残留进度与待发送定时器
+    if (!nextAsk) get().giveReset();
     set({
       snap,
       tableSideCards: snap.tableSide,
       stagedDiscards: snap.stagedDiscards,
       selectedCardIds: selectedCardIds.filter((id) => myHandIds.has(id)),
       flippedCardId: flipped,
-      skillAsk: snap.pendingAsk?.playerId === myId ? get().skillAsk : null,
+      skillAsk: nextAsk,
       revealed: revealedNext,
       handOrder: order,
       handOrderFor: myId,
@@ -707,7 +766,9 @@ export const useStore = create<AppStore>((set, get) => ({
         });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         const last = room?.players.find((p) => p.id === e.lastPlayerId);
-        if (e.ledBy && e.ledBy !== e.lastPlayerId) {
+        if (e.byDeferred) {
+          // 楼兰（公主）诅咒：她接上最后一手就直接收轮——不是「无人能管」，别播那句播报
+        } else if (e.ledBy && e.ledBy !== e.lastPlayerId) {
           // 地坛取而代之：诅咒目标获得牌权，由橐驼摸牌起牌
           const banner = room?.players.find((p) => p.id === e.ledBy);
           if (banner) toast('info', STR.game.curseTakeover.replace('{name}', banner.name).replace('{n}', String(e.drew)));
