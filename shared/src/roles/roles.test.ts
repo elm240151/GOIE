@@ -35,7 +35,7 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 全部 38 个角色 id（loader 按文件名排序注册） */
+/** 全部 40 个角色 id（loader 按文件名排序注册） */
 const ROLE_IDS = [
   'aesh',
   'amo',
@@ -69,9 +69,11 @@ const ROLE_IDS = [
   'su',
   'toto',
   'unhumanity',
+  'unknown',
   'xiang-rui',
   'xiao-yan',
   'xin-jian',
+  'yicheng',
   'yy-xue',
   'zecheng',
   'zu-zhang',
@@ -145,8 +147,10 @@ describe('席位排序（seatOrder）', () => {
     'sha-sha',
     'su',
     'toto',
+    'unknown',
     'xiao-yan',
     'xin-jian',
+    'yicheng',
     'zu-zhang',
   ];
 
@@ -234,7 +238,7 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(38);
+    expect(listRoles()).toHaveLength(40);
     expect(await loadAllRoles()).toEqual([]); // 重复加载不重复注册
   });
 
@@ -262,6 +266,6 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual(ROLE_IDS);
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(38);
+    expect(listRoles()).toHaveLength(40);
   });
 });

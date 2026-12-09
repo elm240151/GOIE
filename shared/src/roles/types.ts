@@ -26,6 +26,8 @@ export interface ActionMods {
   seizeLead?: boolean;
   /** 约等（煞蔱）：收回她刚打的一手牌，与目标均分手牌——桌面回退上一手、从她下家继续接牌（每回合限一次） */
   yueDeng?: { targetId: string };
+  /** 迷雾（德育·常侍）弃置王：全场本回合不得出牌，直接结束本轮由常侍继续起下一轮 */
+  endRoundNow?: boolean;
 }
 
 export type HookResult =
@@ -241,6 +243,10 @@ export interface EngineFacade {
   disableSkillsThisRound(targetPlayerId: string): void;
   /** 该玩家当前是否失去技能（永久星枢空 或 本回合被滚出去封禁） */
   hasSkillsDisabled(playerId: string): boolean;
+  /** 迷雾（德育·常侍）：从手牌移除一张牌作为本轮公开迷雾牌（不直接进常规弃牌堆，轮末随桌面进弃牌堆） */
+  setFogCard(playerId: string, cardId: number): Card | null;
+  /** 密贱（凌星静夜）：用手中相同张数的牌交换桌面刚打出的实体牌，桌面判定牌型与归属不变（不影响后续接牌） */
+  swapTableCards(playerId: string, handCardIds: number[]): Card[];
   /** 弃牌堆张数（压腿：牌堆+弃牌堆都空则无牌可翻，不询问） */
   discardCount(): number;
   /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免）——讲题（硝烟）自查能否发动 */
@@ -434,6 +440,8 @@ export interface RoleDef {
   canFreeCutIn?: boolean;
   /** 固定初始手牌张数（古董【滚出去】固定 8 张，不分先后手） */
   initialHandCount?: number;
+  /** 无问（德育·常侍）：顺子视作均数大小（精确小数，按牌序 3..14）且同张数的炸弹 */
+  straightAsBomb?: boolean;
   /** 出牌后可立刻压自己打出的牌，可连压到放弃/压不了（修勾狂吠）——引擎提供机制，角色只挂标志 */
   canSelfFollow?: boolean;
   /** 每次出牌（含插队，按物理出牌者）切换一次牌序正↔倒（海棠洄游）；每轮开始恢复正序 */

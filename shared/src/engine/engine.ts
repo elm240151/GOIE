@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, comboKey, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, comboKey, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -238,6 +238,8 @@ export class GameEngine {
   private devPending = new Map<string, { cards: { card: Card; source: 'deck' | 'private' }[]; swapIndex: number }>();
   /** 当前正在运行的钩子条目（zhangMuCheck 续跑 applyOutcome 用） */
   private runningEntry: HookEntry | null = null;
+  /** 迷雾（德育·常侍）：本回合公开置入迷雾展示区的牌（全场可见；本轮禁止打出同花色/同点数牌，弃王直接结束本轮；轮末进弃牌堆） */
+  private roundFogCard: Card | null = null;
 
   constructor(cfg: RuleConfig, players: EnginePlayer[], opts: EngineOptions) {
     if (players.length < cfg.players.min || players.length > cfg.players.max)
@@ -380,6 +382,8 @@ export class GameEngine {
     if (declared) return this.playDeclared(playerId, cards, declared, rev);
     const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return fail('这不是合法牌型（王不能单独打出）');
+    const fogReason = this.fogBlockedReason(cards, combo.resolved);
+    if (fogReason) return fail(fogReason);
     const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
     // 呕哑（玊）：接牌时可打出包含桌面全部实际点数的任意合法牌型，无视管牌规则（单王/对王桌面不可发动）
     const role = this.players.find((p) => p.id === playerId);
@@ -428,6 +432,8 @@ export class GameEngine {
     const subst = cards.map((c) => (c.id === declared.cardId ? ({ ...c, rank: claimed } as Card) : c));
     const combo = this.parseForPlayer(playerId, subst);
     if (!combo) return fail('按声明的点数也凑不出合法牌型');
+    const fogReason = this.fogBlockedReason(subst, combo.resolved);
+    if (fogReason) return fail(fogReason);
     const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
     const ouYaLegal = !!def.ouYa && ouYaCovers(combo, this.tableCombo);
     const finishSpecial =
@@ -511,6 +517,8 @@ export class GameEngine {
       this.soloJokerAllowed(playerId)
     );
     if (!res.ok) return fail(res.reason);
+    const fogReason = this.fogBlockedReason(cards, res.combo.resolved);
+    if (fogReason) return fail(fogReason);
     // 留 X 禁止收尾同样适用于翻面接牌（后继 gap 牌型免于此限：多点数无法判定收尾；辛歼【神秘】豁免）
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
@@ -679,6 +687,8 @@ export class GameEngine {
       const rev = this.orderReversed();
       const combo = this.parseForPlayer(playerId, cards);
       if (!combo) return this.reaskCutIn(playerId, '这不是合法牌型');
+      const fogReason = this.fogBlockedReason(cards, combo.resolved);
+      if (fogReason) return this.reaskCutIn(playerId, fogReason);
       if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskCutIn(playerId, '压不过上家的牌');
       // 留 X 禁止收尾：插队同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
       if (
@@ -842,6 +852,8 @@ export class GameEngine {
       tableSideHidden: [...this.tableSideHidden],
       /** 弃牌暂存区：本回合公开弃置的牌（轮末进弃牌堆） */
       stagedDiscards: this.stagedDiscards.map((e) => ({ playerId: e.playerId, cards: [...e.cards] })),
+      /** 迷雾（德育·常侍）：本回合迷雾展示区公开的禁令牌（全场可见；轮末进弃牌堆） */
+      fogCard: this.roundFogCard ? { ...this.roundFogCard } : null,
       orderReversed: this.orderReversed(),
       tableRankNote: this.tableRankNote,
       /** 红楼梦（地坛）：被诅咒（含下一轮生效中）的玩家，界面展示标记 */
@@ -904,17 +916,50 @@ export class GameEngine {
     return new Set(hand.filter((c) => isRank(c.rank) && ranks.includes(c.rank)).map((c) => c.id));
   }
 
+  /** 无问（德育·常侍）：该玩家的顺子是否视作均数炸弹（被石化或失去技能时失效） */
+  private straightAsBombFor(playerId: string): boolean {
+    if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !!this.roles.get(p.roleId)?.straightAsBomb;
+  }
+
+  /** 迷雾（德育·常侍）：校验一手牌是否违反本回合迷雾禁令（同花色或同点数不得打出） */
+  private fogBlockedReason(cards: Card[], resolved?: { cardId: number; rank: CardRank }[]): string | null {
+    const fog = this.roundFogCard;
+    if (!fog) return null;
+    if (isJoker(fog)) return '【迷雾】本回合全场不得打出手牌';
+    const suitSym = ['♠', '♥', '♣', '♦'][fog.suit] ?? '';
+    for (const c of cards) {
+      if (!isJoker(c) && c.suit === fog.suit) {
+        return `【迷雾】本回合禁止打出花色 ${suitSym} 的牌`;
+      }
+      if (!isJoker(c) && c.rank === fog.rank) {
+        return `【迷雾】本回合禁止打出点数 ${rankLabel(fog.rank)} 的牌`;
+      }
+    }
+    if (resolved) {
+      for (const r of resolved) {
+        if (r.rank === fog.rank) {
+          return `【迷雾】本回合禁止打出点数 ${rankLabel(fog.rank)} 的牌`;
+        }
+      }
+    }
+    return null;
+  }
+
   /**
-   * 出牌解析（含【闪击】双解释）：先按「这些牌就是它本来的点数」解析；解析不出、或解析出来压不过桌面时，
-   * 再按「这些牌是王」解析一次。用户口径（2026-12-07）：3 视作王是「可自由选择」，所以两种解释都要留路。
+   * 出牌解析（含【闪击】双解释 + 【无问】顺子视作均数炸弹）：先按「这些牌就是它本来的点数」解析；
+   * 解析不出、或解析出来压不过桌面时，再按「这些牌是王」解析一次。
    */
   private parseForPlayer(playerId: string, cards: Card[]): Combo | null {
     const rev = this.orderReversed();
     const solo = this.soloJokerAllowed(playerId);
-    const plain = parseCombo(cards, this.cfg, rev, solo);
+    const asBomb = this.straightAsBombFor(playerId);
+    const wrap = (c: Combo | null): Combo | null => (c && asBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
+    const plain = wrap(parseCombo(cards, this.cfg, rev, solo));
     const wild = this.wildIdsOf(playerId);
     if (wild.size === 0) return plain;
-    const alt = parseCombo(cards, this.cfg, rev, solo, wild);
+    const alt = wrap(parseCombo(cards, this.cfg, rev, solo, wild));
     if (!alt) return plain;
     if (!plain) return alt;
     if (this.tableCombo && !canBeat(plain, this.tableCombo, this.cfg, rev) && canBeat(alt, this.tableCombo, this.cfg, rev)) {
@@ -923,23 +968,46 @@ export class GameEngine {
     return plain;
   }
 
-  /** 可出牌组合（含【闪击】双解释）：两种解释的并集，按「牌 id 集合 + 牌型」去重 */
+  /** 可出牌组合（含【闪击】双解释 + 【无问】顺子视作均数炸弹 + 【迷雾】封禁过滤） */
   private playableOf(playerId: string, table: Combo | null, liu2Exempt: boolean): Combo[] {
     const rev = this.orderReversed();
     const solo = this.soloJokerAllowed(playerId);
+    const asBomb = this.straightAsBombFor(playerId);
     const hand = this.hands.get(playerId)!;
     const base = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt);
     const wild = this.wildIdsOf(playerId);
-    if (wild.size === 0) return base;
-    const alt = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt, wild);
-    if (alt.length === 0) return base;
-    const seen = new Set(base.map((c) => `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`));
-    const out = [...base];
-    for (const c of alt) {
-      const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(c);
+    let out = [...base];
+    const seen = new Set(out.map((c) => `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`));
+    if (wild.size > 0) {
+      const alt = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt, wild);
+      for (const c of alt) {
+        const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(c);
+      }
+    }
+    if (asBomb) {
+      // 【无问】顺子一律视作均数炸弹：移除普通顺子条目，改为用均数炸弹口径重新判定能否领出/压牌
+      out = out.filter((c) => c.type !== 'straight');
+      const seenBomb = new Set(out.map((c) => `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`));
+      const leadStraights = listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt).filter((c) => c.type === 'straight');
+      if (wild.size > 0) {
+        for (const c of listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt, wild)) {
+          if (c.type === 'straight') leadStraights.push(c);
+        }
+      }
+      for (const s of leadStraights) {
+        const b = straightAsBombCombo(s);
+        if (!canBeat(b, table, this.cfg, rev)) continue;
+        const key = `${comboKey(b)}|${b.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+        if (seenBomb.has(key)) continue;
+        seenBomb.add(key);
+        out.push(b);
+      }
+    }
+    if (this.roundFogCard) {
+      out = out.filter((c) => !this.fogBlockedReason(c.cards, c.resolved));
     }
     return out;
   }
@@ -1005,6 +1073,11 @@ export class GameEngine {
       // 弃牌暂存区（2026-10-06 用户规则）：轮末与桌面牌一起进弃牌堆
       for (const e of this.stagedDiscards) this.discardCards(e.cards);
       this.stagedDiscards = [];
+      // 迷雾（德育·常侍）：迷雾展示区的禁令牌轮末进弃牌堆
+      if (this.roundFogCard) {
+        this.discardCards([this.roundFogCard]);
+        this.roundFogCard = null;
+      }
       this.tableCombo = null;
       this.tableSide = [];
       this.tableSideHidden = [];
@@ -1883,8 +1956,8 @@ export class GameEngine {
       {
         kind: 'pickCards',
         cards,
-        min: this.tableCombo!.cards.length,
-        max: this.tableCombo!.cards.length,
+        min: this.tableCombo!.length,
+        max: this.tableCombo!.length,
         prompt: '【吐饼】自选一组恰好接上桌面的牌公开亮出（亮出的牌留在手中）',
       },
       'pancake'
@@ -1932,6 +2005,8 @@ export class GameEngine {
     const rev = this.orderReversed();
     const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return this.reaskSelfFollow(playerId, '这不是合法牌型');
+    const fogReason = this.fogBlockedReason(cards, combo.resolved);
+    if (fogReason) return this.reaskSelfFollow(playerId, fogReason);
     if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskSelfFollow(playerId, '压不过自己的牌');
     // 留 X 禁止收尾：狂吠同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
     if (
@@ -2015,6 +2090,8 @@ export class GameEngine {
     const rev = this.orderReversed();
     const combo = this.parseForPlayer(playerId, cards);
     if (!combo) return this.reaskProxyPlay(p, '这不是合法牌型');
+    const fogReason = this.fogBlockedReason(cards, combo.resolved);
+    if (fogReason) return this.reaskProxyPlay(p, fogReason);
     // 响应限制（抽你）：代打按正常管牌规则打——本回合只能由指定玩家响应
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
       return this.reaskProxyPlay(p, '【抽你】本回合只能由指定玩家响应');
@@ -2436,6 +2513,7 @@ export class GameEngine {
     if (mods.skipNextPlayers) cur.skipNextPlayers = (cur.skipNextPlayers ?? 0) + mods.skipNextPlayers;
     if (mods.suppressDraw) cur.suppressDraw = true;
     if (mods.endTurn) cur.endTurn = true;
+    if (mods.endRoundNow) cur.endRoundNow = true;
     if (mods.seizeLead) cur.seizeLead = true;
     if (mods.yueDeng) cur.yueDeng = mods.yueDeng; // 约等（煞蔱）：afterPlayCommitted 消费
     if (Object.keys(cur).length === 0) this.pendingMods.delete(playerId);
@@ -2854,7 +2932,47 @@ export class GameEngine {
         engine.zhangMuCheck(casterId, targetId, skillId, cont, opts?.answer),
       privateDeckCount: () => engine.privateDeck.length,
       privateDiscardCount: () => engine.privateDiscard.length,
+      setFogCard: (id, cardId) => engine.setFogCard(id, cardId),
+      swapTableCards: (id, handCardIds) => engine.swapTableCards(id, handCardIds),
     };
+  }
+
+  /** 迷雾（德育·常侍）：将指定手牌公开置入本回合迷雾展示区（全场可见，轮末进弃牌堆） */
+  private setFogCard(playerId: string, cardId: number): Card | null {
+    const hand = this.hands.get(playerId);
+    if (!hand) return null;
+    const idx = hand.findIndex((c) => c.id === cardId);
+    if (idx < 0) return null;
+    const [card] = hand.splice(idx, 1);
+    if (!card) return null;
+    if (this.roundFogCard) this.discardCards([this.roundFogCard]);
+    this.roundFogCard = card;
+    return card;
+  }
+
+  /** 密贱（凌星静夜）：用手中相同张数的牌交换当前桌面打出的牌——
+   *  桌上牌进他手牌，他交出的牌公开置于牌桌弃牌暂存区（stagedDiscards，桌面可见、轮末进弃牌堆，牌守恒不变），
+   *  桌面当前判定牌型（type/rank/length/label）与归属保持原样不变（不影响后续接牌）。 */
+  private swapTableCards(playerId: string, handCardIds: number[]): Card[] {
+    if (!this.tableCombo) return [];
+    const hand = this.hands.get(playerId);
+    if (!hand || handCardIds.length !== this.tableCombo.cards.length) return [];
+    const given: Card[] = [];
+    for (const id of handCardIds) {
+      const c = hand.find((x) => x.id === id);
+      if (!c || given.includes(c)) return [];
+      given.push(c);
+    }
+    const taken = [...this.tableCombo.cards];
+    const givenIds = new Set(handCardIds);
+    this.hands.set(playerId, [...hand.filter((c) => !givenIds.has(c.id)), ...taken]);
+    // 交出的牌放到牌桌弃牌暂存区（全场桌面立即可见，轮末随弃牌暂存区进入弃牌堆，严格守恒）
+    this.stagedDiscards.push({ playerId, cards: given });
+    // 保留桌面原有判定牌型（type/rank/length/label 不变），实体牌已转入凌星静夜手牌故清空避免重复弃置
+    this.tableCombo = { ...this.tableCombo, cards: [], resolved: [] };
+    this.checkHandLimit(playerId);
+    if (this.phase === 'playing') this.checkYaoWu();
+    return taken;
   }
 
   /** 当前是否倒序（海棠洄游：本轮出牌切换计数为奇数） */
@@ -3384,6 +3502,15 @@ export class GameEngine {
     // 空手获胜：手牌+扣置全空 → 立即判胜（同上口径，2026-10-06 用户定稿）
     if (this.checkEmptyHandWin()) return;
     const mods = this.pendingMods.get(playerId);
+    if (mods?.endRoundNow) {
+      delete mods.endRoundNow;
+      if (Object.keys(mods).length === 0) this.pendingMods.delete(playerId);
+      if (this.phase === 'playing') {
+        this.roundLastPlayerId = playerId;
+        this.endRound();
+      }
+      return;
+    }
     if (mods?.endTurn) {
       delete mods.endTurn;
       if (Object.keys(mods).length === 0) this.pendingMods.delete(playerId);

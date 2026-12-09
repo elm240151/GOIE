@@ -4446,3 +4446,44 @@ body.is-card-dragging {
   background: var(--danger);
   border-color: var(--danger);
 }
+
+/* ── 德育·常侍【迷雾】牌桌公开禁令展示区（一整回合全场可见） ── */
+.table-fog-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 10px;
+  margin-top: 6px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(44, 38, 33, 0.78), rgba(62, 52, 43, 0.72));
+  border: 1px solid rgba(214, 179, 102, 0.45);
+  box-shadow: 0 6px 18px rgba(24, 18, 12, 0.28), inset 0 1px 0 rgba(255, 244, 214, 0.14);
+  backdrop-filter: blur(6px);
+}
+.table-fog-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+.table-fog-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f3d58d;
+  background: rgba(201, 164, 74, 0.2);
+  border: 1px solid rgba(214, 179, 102, 0.5);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.table-fog-rule {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f7efe0;
+}
+.table-fog-card {
+  transform: scale(0.76);
+  transform-origin: center right;
+  margin: -12px -6px -12px -4px;
+  pointer-events: none;
+}

@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { defaultRules, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { defaultRules, formatAvgRank, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -355,11 +355,11 @@ export default function GameTable() {
           const orderRev = snap?.orderReversed ?? false;
           if (inSelection) {
             const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null)) {
+            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb)) {
               void play();
             }
           } else {
-            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null);
+            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb);
             if (singleCombo) {
               useStore.setState({ selectedCardIds: [cardId] });
               void play();
@@ -459,6 +459,7 @@ export default function GameTable() {
     ouYa?: boolean;
     pancake?: boolean;
     danShen?: boolean;
+    wuWen?: boolean;
   } => {
     const selected = myHand.filter((c) => selectedCardIds.includes(c.id));
     // 温柔（组长）：我是宝贝且桌面是组长的牌 → 不能出（服务端同口径拒绝；预览提示、出牌按钮禁用）
@@ -484,9 +485,25 @@ export default function GameTable() {
       return { selected, combo: res.combo, hint: null };
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
-    // 党委【闪击】：3 可当王用（与服务端 parseForPlayer 同口径，两种解释都试）
-    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null);
+    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹（与服务端 parseForPlayer 同口径）
+    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
+    // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
+    const fog = snap?.fogCard ?? null;
+    if (fog) {
+      if (isJoker(fog)) return { selected, combo: null, hint: STR.game.fogJokerRule };
+      const fogSuit = SUITS[fog.suit] ?? '';
+      const fogRank = rankLabel(fog.rank);
+      if (selected.some((c) => !isJoker(c) && c.suit === fog.suit)) {
+        return { selected, combo: null, hint: STR.game.fogBlockedSuit.replace('{suit}', fogSuit) };
+      }
+      if (
+        selected.some((c) => !isJoker(c) && c.rank === fog.rank) ||
+        combo.resolved.some((r) => r.rank === fog.rank)
+      ) {
+        return { selected, combo: null, hint: STR.game.fogBlockedRank.replace('{rank}', fogRank) };
+      }
+    }
     const finish = finishHint(combo, myHand.length, rev);
     const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
     // 呕哑（玊）：接牌时包含桌面全部实际点数的任意合法牌型——无视管牌规则，「压不过」不再是警告
@@ -516,10 +533,19 @@ export default function GameTable() {
     ) {
       return { selected, combo, hint: STR.game.rfRestrict.replace('{rank}', rev ? '3' : '2'), pancake: true };
     }
+    // 无问（德育·常侍）：顺子视作均数炸弹——保留顺子原牌型与实际炸弹提示
+    if (!warn && myRole?.straightAsBomb && combo.type === 'bomb' && combo.label.includes('视作')) {
+      return {
+        selected,
+        combo,
+        hint: STR.game.wuWenHint.replace('{n}', String(combo.length)).replace('{avg}', formatAvgRank(combo.rank)),
+        wuWen: true,
+      };
+    }
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, rev, myRole, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -537,14 +563,15 @@ export default function GameTable() {
     if (!snap?.table || noPass) return false;
     if (myHand.length === 0) return false;
     return (
-      // 党委【闪击】：13 张里包含视作王的 3 时，别把她能出的牌算成「要不起」
+      // 党委【闪击】+ 德育·常侍【无问】：别把能出的牌算成「要不起」
       playableWithWild(
         myHand,
         snap.table,
         rev,
         myRole?.soloJoker ?? false,
         myRole?.mystic ?? false,
-        myRole?.wildRanks
+        myRole?.wildRanks,
+        myRole?.straightAsBomb
       ).length === 0
     );
   }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole]);
@@ -820,7 +847,7 @@ export default function GameTable() {
                   const latestRetagged = latest && !!snap.tableRankNote;
                   return (
                     <div
-                      key={entry.combo.cards[0]!.id}
+                      key={entry.combo.cards[0]?.id ?? i}
                       ref={latest ? latestItemRef : null}
                       className={
                         latest
@@ -911,6 +938,23 @@ export default function GameTable() {
           </>
         ) : (
           <div className="table-empty">{finished ? '' : STR.game.tableEmpty}</div>
+        )}
+        {!finished && snap?.fogCard && (
+          <div className="table-fog-zone" title={STR.game.fogTitle}>
+            <div className="table-fog-meta">
+              <span className="table-fog-badge">{STR.game.fogLabel}</span>
+              <span className="table-fog-rule">
+                {isJoker(snap.fogCard)
+                  ? STR.game.fogJokerRule
+                  : STR.game.fogBanRule
+                      .replace('{suit}', SUITS[snap.fogCard.suit] ?? '')
+                      .replace('{rank}', rankLabel(snap.fogCard.rank))}
+              </span>
+            </div>
+            <div className="table-fog-card">
+              <Card card={snap.fogCard} />
+            </div>
+          </div>
         )}
         {!finished && rev && (
           <div className="order-badge" title={STR.game.orderBadgeTitle}>{STR.game.orderReversed}</div>
@@ -1007,7 +1051,7 @@ export default function GameTable() {
             <>
               <ComboBadge combo={preview.combo} small />
               {preview.hint && (
-                <span className={preview.ouYa || preview.pancake || preview.danShen ? 'preview-ouya' : 'preview-warn'}>{preview.hint}</span>
+                <span className={preview.ouYa || preview.pancake || preview.danShen || preview.wuWen ? 'preview-ouya' : 'preview-warn'}>{preview.hint}</span>
               )}
             </>
           ) : preview.hint ? (

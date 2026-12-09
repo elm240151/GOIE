@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, defaultRules, listPlayable, parseCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, defaultRules, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -13,47 +13,69 @@ export function wildIdsOf(hand: readonly Card[], wildRanks?: readonly Rank[]): R
   return new Set(hand.filter((c) => ranks.includes(c.rank)).map((c) => c.id));
 }
 
-/** 出牌解析：先按本来的点数解析；解析不出、或解析出来压不过桌面时，再按「这些牌是王」解析一次 */
+/** 出牌解析：先按本来的点数解析；解析不出、或解析出来压不过桌面时，再按「这些牌是王」解析一次；
+ *  德育·常侍【无问】：顺子视作同张数均数炸弹（保留原顺子文字 + 炸弹口径）。 */
 export function parseComboWithWild(
   hand: readonly Card[],
   cards: readonly Card[],
   rev: boolean,
   soloJoker: boolean | undefined,
   wildRanks: readonly Rank[] | undefined,
-  table: Combo | null
+  table: Combo | null,
+  straightAsBomb?: boolean
 ): Combo | null {
-  const plain = parseCombo(cards, defaultRules, rev, soloJoker);
+  const wrap = (c: Combo | null): Combo | null => (c && straightAsBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
+  const plain = wrap(parseCombo(cards, defaultRules, rev, soloJoker));
   const wild = wildIdsOf(hand, wildRanks);
   if (wild.size === 0) return plain;
-  const alt = parseCombo(cards, defaultRules, rev, soloJoker, wild);
+  const alt = wrap(parseCombo(cards, defaultRules, rev, soloJoker, wild));
   if (!alt) return plain;
   if (!plain) return alt;
   if (table && !canBeat(plain, table, defaultRules, rev) && canBeat(alt, table, defaultRules, rev)) return alt;
   return plain;
 }
 
-/** 可出牌组合：两种解释的并集（按「牌型 + 牌 id 集合」去重） */
+/** 可出牌组合：两种解释的并集（按「牌型 + 牌 id 集合」去重），同步支持【无问】顺子视作均数炸弹 */
 export function playableWithWild(
   hand: readonly Card[],
   table: Combo | null,
   rev: boolean,
   soloJoker: boolean | undefined,
   liu2Exempt: boolean,
-  wildRanks: readonly Rank[] | undefined
+  wildRanks: readonly Rank[] | undefined,
+  straightAsBomb?: boolean
 ): Combo[] {
   const base = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt);
   const wild = wildIdsOf(hand, wildRanks);
-  if (wild.size === 0) return base;
-  const alt = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt, wild);
-  if (alt.length === 0) return base;
   const key = (c: Combo) => `${c.type}:${c.rank}:${c.length}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
-  const seen = new Set(base.map(key));
-  const out = [...base];
-  for (const c of alt) {
-    const k = key(c);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(c);
+  let out = [...base];
+  const seen = new Set(out.map(key));
+  if (wild.size > 0) {
+    const alt = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt, wild);
+    for (const c of alt) {
+      const k = key(c);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(c);
+    }
+  }
+  if (straightAsBomb) {
+    out = out.filter((c) => c.type !== 'straight');
+    const seenBomb = new Set(out.map(key));
+    const leadStraights = listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt).filter((c) => c.type === 'straight');
+    if (wild.size > 0) {
+      for (const c of listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt, wild)) {
+        if (c.type === 'straight') leadStraights.push(c);
+      }
+    }
+    for (const s of leadStraights) {
+      const b = straightAsBombCombo(s);
+      if (!canBeat(b, table, defaultRules, rev)) continue;
+      const k = key(b);
+      if (seenBomb.has(k)) continue;
+      seenBomb.add(k);
+      out.push(b);
+    }
   }
   return out;
 }

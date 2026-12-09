@@ -32,6 +32,37 @@ export interface Combo {
 
 export const comboKey = (c: Combo): string => `${c.type}:${c.rank}:${c.length}`;
 
+/** 格式化小数均数点数（德育·常侍【无问】：如 4 → "4"，4.5 → "4.5"，13 → "K"，11.5 → "J.5"） */
+export function formatAvgRank(avg: number): string {
+  if (Number.isInteger(avg)) return rankLabel(avg as Rank);
+  return `${rankLabel(Math.floor(avg) as Rank)}.5`;
+}
+
+/** 德育·常侍【无问】：将顺子视作「均数大小（精确小数，按牌序 3..14）且张数与顺子一致」的炸弹，保留原顺子牌面 */
+export function straightAsBombCombo(combo: Combo): Combo {
+  if (combo.type !== 'straight') return combo;
+  const avg = combo.resolved.reduce((sum, r) => sum + r.rank, 0) / combo.resolved.length;
+  const avgStr = formatAvgRank(avg);
+  return {
+    ...combo,
+    type: 'bomb',
+    rank: avg as Rank,
+    label: `${combo.label} · 视作${combo.length}炸(${avgStr})`,
+  };
+}
+
+/** 凌星静夜【圆规】：检查一张手牌能否与对方打出的非单牌组成一个新的合法牌型 */
+export function canFormComboWith(
+  tableCards: readonly Card[],
+  extraCard: Card,
+  cfg: RuleConfig,
+  rev = false,
+  allowSoloJoker = false,
+): Combo | null {
+  if (tableCards.length < 2) return null;
+  return parseCombo([...tableCards, extraCard], cfg, rev, allowSoloJoker);
+}
+
 // ---------- 内部工具 ----------
 
 interface HandInfo {

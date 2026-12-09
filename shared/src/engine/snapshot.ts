@@ -70,6 +70,8 @@ export interface GameSnapshot {
   roundPlayOnlyBannedIds: string[];
   /** 滚出去（古董）：本回合失去所有技能的玩家 id（界面展示标记） */
   roundSkillsDisabledIds: string[];
+  /** 迷雾（德育·常侍）：本回合公开展示的迷雾禁令牌（同花色/同点数禁出，王则全场禁出；轮末进弃牌堆） */
+  fogCard: Card | null;
   /** 温柔（组长）：本回合被标为「宝贝」的玩家 id（不得响应组长的出牌；界面展示标记） */
   babyIds: string[];
   /** 标宝贝者（组长本人）；宝贝响应桌面牌时与 tableOwnerId 同值即被拒 */
