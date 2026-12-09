@@ -67,8 +67,15 @@ export default function Card({ card, asRank, selected, onClick, disabled, faceDo
         </>
       ) : (
         <>
-          <span className="card-corner">{label}</span>
+          <span className="card-corner">
+            <span>{label}</span>
+            <span className="card-corner-suit">{SUITS[card.suit]}</span>
+          </span>
           <span className="card-center">{SUITS[card.suit]}</span>
+          <span className="card-corner card-corner-br" aria-hidden="true">
+            <span>{label}</span>
+            <span className="card-corner-suit">{SUITS[card.suit]}</span>
+          </span>
           {asRank !== undefined && <em className="card-as-rank">{STR.game.cardAsRank.replace('{label}', label)}</em>}
         </>
       )}

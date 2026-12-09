@@ -28,11 +28,13 @@ interface Props {
   onCardPointerDown?: (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => void;
   /** 已经拖给别人的牌（变暗、不能再拖） */
   givenIds?: readonly number[];
-  /** 拖拽分牌模式（容器加 class：禁掉页面滚动与长按选择） */
+  /** 技能选牌中不符合条件的牌（变暗、不可点/不可拖） */
+  disabledIds?: readonly number[];
+  /** 拖拽分牌/拖牌提交模式（容器加 class：禁掉页面滚动与长按选择） */
   giveMode?: boolean;
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, giveMode }: Props) {
+export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode }: Props) {
   const sorted = order
     ? order
         .map((id) => cards.find((c) => c.id === id))
@@ -43,6 +45,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
   (enteredIds ?? []).forEach((id, i) => enteredIndex.set(id, i));
   const freshSet = new Set(freshIds ?? []);
   const givenSet = new Set(givenIds ?? []);
+  const disabledSet = new Set(disabledIds ?? []);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -84,10 +87,12 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
     <div className={`hand${giveMode ? ' hand-give' : ''}`}>
       {sorted.map((c) => {
         const enteredIdx = enteredIndex.get(c.id);
+        const isDim = givenSet.has(c.id) || disabledSet.has(c.id);
+        const canInteract = !disabledSet.has(c.id) && !givenSet.has(c.id);
         return (
           <div
             key={c.id}
-            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${givenSet.has(c.id) ? ' hand-slot-given' : ''}`}
+            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${isDim ? ' hand-slot-given' : ''}`}
             ref={(el) => {
               if (el) slotRefs.current.set(c.id, el);
               else slotRefs.current.delete(c.id);
@@ -101,9 +106,10 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
               <Card
                 card={c}
                 selected={selectedIds.includes(c.id)}
-                dimmed={givenSet.has(c.id)}
-                onClick={onToggle ? () => onToggle(c.id) : undefined}
-                onPointerDown={onCardPointerDown ? (ev) => onCardPointerDown(c.id, ev) : undefined}
+                dimmed={isDim}
+                disabled={!canInteract}
+                onClick={canInteract && onToggle ? () => onToggle(c.id) : undefined}
+                onPointerDown={canInteract && onCardPointerDown ? (ev) => onCardPointerDown(c.id, ev) : undefined}
               />
             </div>
           </div>

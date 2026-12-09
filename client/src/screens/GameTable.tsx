@@ -13,7 +13,7 @@ import Hand from '../components/Hand';
 import PlayerSeat from '../components/PlayerSeat';
 import RevealPanel from '../components/RevealPanel';
 import RoundHistory from '../components/RoundHistory';
-import AskPanel from '../components/AskPanel';
+import AskPanel, { isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
 
 /** 按解析顺序还原一手牌的实体牌面（王标出所当点数，与 ComboBadge 同口径）——中央暂存区用真实牌面展示 */
@@ -56,6 +56,14 @@ export default function GameTable() {
   const turnSeq = useStore((s) => s.turnSeq);
   const setDevDraw = useStore((s) => s.setDevDraw);
   const skillAsk = useStore((s) => s.skillAsk);
+  const lastPlayAt = useStore((s) => s.lastPlayAt);
+  const answerSkill = useStore((s) => s.answerSkill);
+  const askPickedIds = useStore((s) => s.askPickedIds);
+  const toggleAskPick = useStore((s) => s.toggleAskPick);
+  const askAlloc = useStore((s) => s.askAlloc);
+  const allocStep = useStore((s) => s.allocStep);
+  const askExchange = useStore((s) => s.askExchange);
+  const setAskExchange = useStore((s) => s.setAskExchange);
 
   // 回合倒计时（以 turnSeq 为基准：同一玩家连续两轮持牌权也会重置；无轮次/终局清零）
   const [deadline, setDeadline] = useState(0);
@@ -123,21 +131,67 @@ export default function GameTable() {
     return () => clearTimeout(t);
   }, [finished]);
 
-  // ── 公主【大风】：把 3 张手牌直接拖到其他玩家座位上（2026-12-08 用户要求，面板点选太繁琐）──
+  // 先出牌、后询问（1.1s 闸门）：GameTable 的座位高亮/手牌直选与 AskPanel 同步显现
+  const [askShown, setAskShown] = useState(false);
+  const askId = skillAsk?.askId ?? '';
+  useEffect(() => {
+    if (!askId) {
+      setAskShown(false);
+      return;
+    }
+    const justPlayed = Date.now() - lastPlayAt < 1200;
+    if (!justPlayed) {
+      setAskShown(true);
+      return;
+    }
+    setAskShown(false);
+    const t = setTimeout(() => setAskShown(true), 1100);
+    return () => clearTimeout(t);
+  }, [askId, lastPlayAt]);
+
+  const activeAsk = askShown ? skillAsk : null;
+
+  // ── 统一直接操作模式判定（全部派生自 activeAsk，不改任何规则语义）──
   const giveAsk =
-    skillAsk && skillAsk.kind === 'distribute' && skillAsk.assignCards && !skillAsk.assignOptional ? skillAsk : null;
+    activeAsk && activeAsk.kind === 'distribute' && activeAsk.assignCards && !activeAsk.assignOptional ? activeAsk : null;
+  const exchangeAsk =
+    activeAsk && activeAsk.kind === 'distribute' && activeAsk.assignCards && activeAsk.assignOptional ? activeAsk : null;
+  const pickTargetAsk = activeAsk && activeAsk.kind === 'pickTarget' ? activeAsk : null;
+  const countDistAsk = activeAsk && activeAsk.kind === 'distribute' && !activeAsk.assignCards ? activeAsk : null;
+  const directHandPickAsk = isDirectHandPick(activeAsk, myHand) ? activeAsk : null;
+  const handComboAsk =
+    activeAsk && (activeAsk.kind === 'cutIn' || activeAsk.kind === 'selfFollow' || activeAsk.kind === 'proxyPlay')
+      ? activeAsk
+      : null;
+
   const giveGiven = useStore((s) => s.giveGiven);
   const giveDrop = useStore((s) => s.giveDrop);
-  const [drag, setDrag] = useState<{ cardId: number; x: number; y: number; over: string | null } | null>(null);
-  /** 拖拽落点后短时间内屏蔽座位点击（否则松手顺便弹出「查看技能」） */
-  const suppressViewUntil = useRef(0);
+  /** 点选兜底：公主大风选一张手牌再点座位 / 党委博学选一张刚摸到的牌再点座位 */
+  const [tapGiveCardId, setTapGiveCardId] = useState<number | null>(null);
+  const [selectedDraftId, setSelectedDraftId] = useState<number | null>(null);
+  useEffect(() => {
+    setTapGiveCardId(null);
+    setSelectedDraftId(null);
+  }, [askId]);
+
+  const [drag, setDrag] = useState<{
+    mode: 'seat' | 'table';
+    card: CardT;
+    extraCount: number;
+    dropLabel?: string;
+    x: number;
+    y: number;
+    overSeat: string | null;
+    overTable: boolean;
+  } | null>(null);
+  /** 拖拽落点后短时间内屏蔽 click（防止松手触发点座位查看技能或重复点牌） */
+  const suppressClickUntil = useRef(0);
   const dragActive = useRef(false);
   const dragCleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanup.current?.(), []);
-  // 离开拖拽模式（询问结束/被替换）时立刻清掉幽灵牌
   useEffect(() => {
-    if (!giveAsk) dragCleanup.current?.();
-  }, [giveAsk]);
+    if (!activeAsk) dragCleanup.current?.();
+  }, [activeAsk]);
 
   const seatAt = (x: number, y: number): string | null => {
     const el = document.elementFromPoint(x, y) as Element | null;
@@ -145,10 +199,23 @@ export default function GameTable() {
     return seat?.dataset.giveSeat ?? null;
   };
 
-  /** 按下手牌：鼠标看位移、触屏看长按（长按 200ms 起拖，滑动超过 10px 判定为误触） */
-  const onCardPointerDown = (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!giveAsk || dragActive.current) return;
-    if (giveGiven.some((g) => g.cardId === cardId)) return;
+  const isOverTableDrop = (x: number, y: number, startY: number): boolean => {
+    if (startY - y >= 56) return true;
+    const el = document.elementFromPoint(x, y) as Element | null;
+    return !!el?.closest('[data-table-drop]');
+  };
+
+  /** 通用卡片拖拽起手器：支持拖到座位（大风/博学）或向上拖到牌桌提交（技能/正常出牌） */
+  const startCardDrag = (
+    card: CardT,
+    mode: 'seat' | 'table',
+    ev: ReactPointerEvent<HTMLButtonElement>,
+    onDropSeat?: (seatId: string) => void,
+    onDropTable?: () => void,
+    extraCount = 0,
+    dropLabel?: string,
+  ) => {
+    if (dragActive.current) return;
     const startX = ev.clientX;
     const startY = ev.clientY;
     const isTouch = ev.pointerType !== 'mouse';
@@ -158,7 +225,16 @@ export default function GameTable() {
     const begin = (x: number, y: number) => {
       started = true;
       dragActive.current = true;
-      setDrag({ cardId, x, y, over: seatAt(x, y) });
+      setDrag({
+        mode,
+        card,
+        extraCount,
+        dropLabel,
+        x,
+        y,
+        overSeat: mode === 'seat' ? seatAt(x, y) : null,
+        overTable: mode === 'table' ? isOverTableDrop(x, y, startY) : false,
+      });
       document.body.classList.add('is-card-dragging');
     };
 
@@ -179,26 +255,38 @@ export default function GameTable() {
     const onMove = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
       if (!started) {
-        if (dist > (isTouch ? 10 : 6)) {
+        if (mode === 'table' && isTouch && startY - e.clientY > 18 && Math.abs(e.clientX - startX) < 32) {
+          begin(e.clientX, e.clientY);
+        } else if (dist > (isTouch ? 10 : 7)) {
           if (isTouch) {
-            cleanup(); // 触屏上这是滑动，不是拖牌
+            cleanup();
             return;
           }
           begin(e.clientX, e.clientY);
         }
         if (!started) return;
       }
-      const over = seatAt(e.clientX, e.clientY);
-      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY, over } : d));
+      setDrag((d) =>
+        d
+          ? {
+              ...d,
+              x: e.clientX,
+              y: e.clientY,
+              overSeat: mode === 'seat' ? seatAt(e.clientX, e.clientY) : null,
+              overTable: mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false,
+            }
+          : d,
+      );
     };
 
     const onUp = (e: PointerEvent) => {
-      const target = started ? seatAt(e.clientX, e.clientY) : null;
+      const didStart = started;
+      const targetSeat = didStart && mode === 'seat' ? seatAt(e.clientX, e.clientY) : null;
+      const hitTable = didStart && mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
       cleanup();
-      if (target) {
-        giveDrop(cardId, target);
-        suppressViewUntil.current = Date.now() + 350;
-      }
+      if (didStart) suppressClickUntil.current = Date.now() + 320;
+      if (targetSeat) onDropSeat?.(targetSeat);
+      else if (hitTable) onDropTable?.();
     };
 
     const onCancel = () => cleanup();
@@ -210,12 +298,128 @@ export default function GameTable() {
       holdTimer = setTimeout(() => {
         holdTimer = null;
         if (!started) begin(startX, startY);
-      }, 200);
+      }, 190);
     }
     dragCleanup.current = cleanup;
   };
 
-  const dragCard = drag ? myHand.find((c) => c.id === drag.cardId) : undefined;
+  /** 手牌指针按下：大风拖到座位 / 技能选牌或插队狂吠代打向上拖到牌桌提交 */
+  const onHandCardPointerDown = (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => {
+    const card = myHand.find((c) => c.id === cardId);
+    if (!card) return;
+    if (giveAsk) {
+      if (giveGiven.some((g) => g.cardId === cardId)) return;
+      startCardDrag(card, 'seat', ev, (seatId) => {
+        setTapGiveCardId(null);
+        giveDrop(cardId, seatId);
+      });
+      return;
+    }
+    if (directHandPickAsk) {
+      const min = directHandPickAsk.min ?? 1;
+      const max = directHandPickAsk.max ?? myHand.length;
+      startCardDrag(card, 'table', ev, undefined, () => {
+        const ids = askPickedIds.includes(cardId) ? askPickedIds : min === 1 ? [cardId] : [...askPickedIds, cardId];
+        if (ids.length >= min && ids.length <= max) {
+          void answerSkill({ askId: directHandPickAsk.askId, cardIds: ids });
+        }
+      });
+      return;
+    }
+    if (handComboAsk) {
+      const bundle = askPickedIds.includes(cardId) ? askPickedIds : [cardId];
+      startCardDrag(
+        card,
+        'table',
+        ev,
+        undefined,
+        () => {
+          if (bundle.length > 0) {
+            void answerSkill({ askId: handComboAsk.askId, choice: 'yes', cardIds: bundle });
+          }
+        },
+        Math.max(0, bundle.length - 1),
+      );
+      return;
+    }
+    // 正常轮到自己出牌：按住已选牌组（或单张）向上拖到牌桌即可丝滑打出
+    if (myTurn && !finished && !skillAsk && !organize) {
+      const inSelection = selectedCardIds.includes(cardId);
+      const bundle = inSelection ? selectedCardIds : [cardId];
+      startCardDrag(
+        card,
+        'table',
+        ev,
+        undefined,
+        () => {
+          const orderRev = snap?.orderReversed ?? false;
+          if (inSelection) {
+            const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
+            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null)) {
+              void play();
+            }
+          } else {
+            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null);
+            if (singleCombo) {
+              useStore.setState({ selectedCardIds: [cardId] });
+              void play();
+            }
+          }
+        },
+        Math.max(0, bundle.length - 1),
+        STR.game.playTableDropZone,
+      );
+    }
+  };
+
+  /** 党委【博学】刚摸到的牌拖到对手座位交换 */
+  const onDraftPointerDown = (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!exchangeAsk) return;
+    const card = (exchangeAsk.cards ?? []).find((c) => c.id === cardId);
+    if (!card) return;
+    startCardDrag(card, 'seat', ev, (seatId) => {
+      setSelectedDraftId(null);
+      setAskExchange(cardId, seatId);
+    });
+  };
+
+  /** 手牌点击：区分普通出牌、整理换位、技能直接选牌、公主大风点选兜底 */
+  const onHandToggle = (cardId: number) => {
+    if (Date.now() < suppressClickUntil.current) return;
+    if (giveAsk) {
+      if (giveGiven.some((g) => g.cardId === cardId)) return;
+      setTapGiveCardId((cur) => (cur === cardId ? null : cardId));
+      return;
+    }
+    if (directHandPickAsk) {
+      const min = directHandPickAsk.min ?? 1;
+      const max = directHandPickAsk.max ?? myHand.length;
+      if (min === 1 && max === 1) {
+        void answerSkill({ askId: directHandPickAsk.askId, cardIds: [cardId] });
+      } else {
+        toggleAskPick(cardId, max);
+      }
+      return;
+    }
+    if (handComboAsk) {
+      toggleAskPick(cardId);
+      return;
+    }
+    if (myTurn && !finished && !skillAsk) {
+      if (organize) onOrganizeTap(cardId);
+      else toggleSelect(cardId);
+    }
+  };
+
+  // 直接操作手牌时的禁用牌列表（如引吭/再问/尖叫只允许选部分手牌，其余变暗不可选）
+  const handDisabledIds = useMemo(() => {
+    if (!directHandPickAsk?.cards) return undefined;
+    const allowed = new Set(directHandPickAsk.cards.map((c) => c.id));
+    return myHand.filter((c) => !allowed.has(c.id)).map((c) => c.id);
+  }, [directHandPickAsk, myHand]);
+
+  const handInteractive =
+    !!giveAsk || !!directHandPickAsk || !!handComboAsk || (myTurn && !finished && !skillAsk);
 
   // 中央暂存区（线下打牌感）：本回合所有打过的牌（含刚出的当前一手）+ 判定牌；
   // 回合结束统一弃置（roundPlayLog/judgedCards 随 round:ended 清空）；
@@ -383,6 +587,15 @@ export default function GameTable() {
 
   // 整理手牌模式：点第一张选中，点第二张交换
   const [organizeSel, setOrganizeSel] = useState<number | null>(null);
+  const handSelectedIds: number[] = giveAsk
+    ? tapGiveCardId !== null
+      ? [tapGiveCardId]
+      : []
+    : directHandPickAsk || handComboAsk
+      ? askPickedIds
+      : organize && organizeSel !== null
+        ? [organizeSel]
+        : selectedCardIds;
   // 秋小姐「秋」标记详情弹窗（小徽章点开）
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const [jingDetailOpen, setJingDetailOpen] = useState(false);
@@ -403,6 +616,38 @@ export default function GameTable() {
       setOrganizeSel(null);
     }
   };
+
+  // Esc 快捷关闭信息弹窗或清空选牌（不干扰技能询问）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (zanXinOpen) { setZanXinOpen(false); return; }
+      if (roleViewPlayer) { setRoleViewPlayer(null); return; }
+      if (peekSleepHouse) { setPeekSleepHouse(null); return; }
+      if (heldViewOpen) { setHeldViewOpen(false); return; }
+      if (qiuDetailOpen) { setQiuDetailOpen(false); return; }
+      if (jingDetailOpen) { setJingDetailOpen(false); return; }
+      if (sleepDetailOpen) { setSleepDetailOpen(false); return; }
+      if (starDetailOpen) { setStarDetailOpen(false); return; }
+      if (expandedSkill) { setExpandedSkill(null); return; }
+      if (!skillAsk && selectedCardIds.length > 0) clearSelection();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    zanXinOpen,
+    roleViewPlayer,
+    peekSleepHouse,
+    heldViewOpen,
+    qiuDetailOpen,
+    jingDetailOpen,
+    sleepDetailOpen,
+    starDetailOpen,
+    expandedSkill,
+    skillAsk,
+    selectedCardIds.length,
+    clearSelection,
+  ]);
 
   // 过按钮防误触：已选牌时第一次点过只清选牌，3s 内再点才真正过牌
   const [passArmed, setPassArmed] = useState(false);
@@ -449,21 +694,58 @@ export default function GameTable() {
         </span>
       </header>
 
-      {/* 对手座位（点击可查看其角色技能；公主【大风】拖牌时是落点） */}
+      {/* 对手座位（点击查看技能；选目标/分牌/拖牌询问时高亮直接交互） */}
       <div className="game-opponents">
         {opponents.map((p) => {
-          const giveTarget = !!giveAsk && !p.eliminated && (giveAsk.targetCandidates ?? []).includes(p.id);
+          const seatDropTarget =
+            !p.eliminated &&
+            ((!!giveAsk && (giveAsk.targetCandidates ?? []).includes(p.id)) ||
+              (!!exchangeAsk && (exchangeAsk.targetCandidates ?? []).includes(p.id)));
+          const seatGiveCount = giveAsk
+            ? giveGiven.filter((g) => g.playerId === p.id).length
+            : exchangeAsk
+              ? Object.values(askExchange).filter((pid) => pid === p.id).length
+              : 0;
+          const isPickTarget =
+            !p.eliminated && !!pickTargetAsk && (pickTargetAsk.targetCandidates ?? []).includes(p.id);
+          const isCountDistTarget =
+            !p.eliminated && !!countDistAsk && (countDistAsk.targetCandidates ?? []).includes(p.id);
+          const tapGiveReady = seatDropTarget && (giveAsk ? tapGiveCardId !== null : selectedDraftId !== null);
           return (
             <PlayerSeat
               key={p.id}
               player={p}
               isMe={false}
               turnLeft={snap?.turnPlayerId === p.id ? turnLeft : null}
-              giveTarget={giveTarget}
-              giveOver={giveTarget && drag?.over === p.id}
+              giveTarget={seatDropTarget}
+              giveOver={seatDropTarget && drag?.mode === 'seat' && drag.overSeat === p.id}
+              giveCount={seatGiveCount}
+              pickTarget={isPickTarget || isCountDistTarget || tapGiveReady}
+              pickHint={
+                isCountDistTarget
+                  ? STR.game.askSeatAllocHint
+                  : STR.game.askSeatPickHint
+              }
+              allocCount={isCountDistTarget ? (askAlloc[p.id] ?? 0) : undefined}
+              onAllocMinus={
+                isCountDistTarget ? () => allocStep(p.id, -1, countDistAsk.cardCount ?? 0) : undefined
+              }
+              onPickTarget={() => {
+                if (Date.now() < suppressClickUntil.current) return;
+                if (isPickTarget && pickTargetAsk) {
+                  void answerSkill({ askId: pickTargetAsk.askId, targetPlayerId: p.id });
+                } else if (isCountDistTarget && countDistAsk) {
+                  allocStep(p.id, 1, countDistAsk.cardCount ?? 0);
+                } else if (giveAsk && tapGiveCardId !== null) {
+                  giveDrop(tapGiveCardId, p.id);
+                  setTapGiveCardId(null);
+                } else if (exchangeAsk && selectedDraftId !== null) {
+                  setAskExchange(selectedDraftId, p.id);
+                  setSelectedDraftId(null);
+                }
+              }}
               onView={() => {
-                // 拖拽落点后紧接着的 click 不要弹出技能查看
-                if (Date.now() < suppressViewUntil.current) return;
+                if (Date.now() < suppressClickUntil.current) return;
                 setRoleViewPlayer(p.id);
               }}
               onSleepHouseView={() => setPeekSleepHouse(p.id)}
@@ -472,7 +754,16 @@ export default function GameTable() {
         })}
       </div>
 
-      <div className="game-table">
+      <div
+        className={`game-table${drag?.mode === 'table' ? ' game-table-drop-active' : ''}${drag?.mode === 'table' && drag.overTable ? ' game-table-drop-over' : ''}`}
+        data-table-drop="1"
+      >
+        {drag?.mode === 'table' && (
+          <div className={`table-drop-banner${drag.overTable ? ' is-over' : ''}`}>
+            {drag.dropLabel ?? STR.game.askTableDropZone}
+            {drag.extraCount > 0 ? `（${drag.extraCount + 1} 张）` : ''}
+          </div>
+        )}
         {/* 本回合出牌记录条：每一手牌按时间序展示，回合结束统一弃置 */}
         <RoundHistory />
         {/* 中央牌堆：卡背叠（5 张封顶）+ 张数；顶部牌背随张数变化脉冲（摸牌反馈）；
@@ -531,17 +822,26 @@ export default function GameTable() {
                     <div
                       key={entry.combo.cards[0]!.id}
                       ref={latest ? latestItemRef : null}
-                      className={latest ? 'table-pile-item table-pile-item-latest' : 'table-pile-item'}
+                      className={
+                        latest
+                          ? `table-pile-item table-pile-item-latest${entry.combo.type === 'bomb' ? ' table-pile-item-bomb' : ''}`
+                          : 'table-pile-item'
+                      }
                     >
                       <div className="table-pile-cards">
-                        {comboFaces(entry.combo).map((f) => (
-                          <Card
+                        {comboFaces(entry.combo).map((f, ci) => (
+                          <span
                             key={f.card.id}
-                            card={f.card}
-                            asRank={f.asRank}
-                            onClick={latest && canFlip ? () => toggleFlipSelect(f.card.id) : undefined}
-                            faceDown={latest && flippedCardId === f.card.id}
-                          />
+                            className={latest ? 'table-card-deal' : undefined}
+                            style={latest ? { animationDelay: `${Math.min(ci, 7) * 38}ms` } : undefined}
+                          >
+                            <Card
+                              card={f.card}
+                              asRank={f.asRank}
+                              onClick={latest && canFlip ? () => toggleFlipSelect(f.card.id) : undefined}
+                              faceDown={latest && flippedCardId === f.card.id}
+                            />
+                          </span>
                         ))}
                         {latest && tableSideCards.length > 0 && (
                           <span className="table-side">
@@ -632,7 +932,7 @@ export default function GameTable() {
       {/* 出牌记录侧条：桌面端（≥1000px）右侧竖排；移动端隐藏（用牌桌顶部横条） */}
       <RoundHistory variant="side" />
 
-      <div className="game-bottom">
+      <div className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}`}>
         <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
           <span className="my-name">
             {me?.name}
@@ -644,6 +944,16 @@ export default function GameTable() {
           {(me?.pancakeCount ?? 0) > 0 && (
             <span className="my-pancake" title={STR.game.pancakeTitle}>
               {STR.game.pancakeBadge.replace('{n}', String(me?.pancakeCount ?? 0))}
+            </span>
+          )}
+          {me && !me.eliminated && (snap?.babyIds.includes(me.id) ?? false) && (
+            <span className="seat-baby" title={STR.game.babyTitle}>
+              {STR.game.babyBadge}
+            </span>
+          )}
+          {me && !me.eliminated && (snap?.bpProtectedIds.includes(me.id) ?? false) && (
+            <span className="seat-bp" title={STR.game.bpTitle}>
+              {STR.game.bpBadge}
             </span>
           )}
           {myTurn && turnLeft !== null && (
@@ -704,6 +1014,11 @@ export default function GameTable() {
             <span className="preview-error">{preview.hint}</span>
           ) : (
             <span className="preview-empty">{myTurn ? STR.game.handPickHint : ''}</span>
+          )}
+          {selectedCardIds.length > 0 && !organize && !skillAsk && (
+            <button type="button" className="btn btn-ghost btn-small preview-clear" onClick={clearSelection}>
+              {STR.game.clearPick}
+            </button>
           )}
         </div>
 
@@ -805,18 +1120,26 @@ export default function GameTable() {
           </div>
         )}
 
-        <AskPanel />
+        <AskPanel
+          shown={askShown}
+          onDraftPointerDown={exchangeAsk ? onDraftPointerDown : undefined}
+          selectedDraftId={selectedDraftId}
+          onSelectDraft={setSelectedDraftId}
+        />
 
         <Hand
           cards={myHand}
           order={handOrder}
-          selectedIds={organize && organizeSel !== null ? [organizeSel] : selectedCardIds}
-          onToggle={
-            giveAsk ? undefined : myTurn && !finished && !skillAsk ? (organize ? onOrganizeTap : toggleSelect) : undefined
+          selectedIds={handSelectedIds}
+          onToggle={handInteractive ? onHandToggle : undefined}
+          onCardPointerDown={
+            giveAsk || directHandPickAsk || handComboAsk || (myTurn && !finished && !skillAsk && !organize)
+              ? onHandCardPointerDown
+              : undefined
           }
-          onCardPointerDown={giveAsk ? onCardPointerDown : undefined}
           givenIds={giveGiven.map((g) => g.cardId)}
-          giveMode={!!giveAsk}
+          disabledIds={handDisabledIds}
+          giveMode={!!giveAsk || !!directHandPickAsk || !!handComboAsk}
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
         />
@@ -889,9 +1212,14 @@ export default function GameTable() {
       {finished && room && showFinishModal && <FinishedModal />}
 
       {/* 拖拽中的幽灵牌：跟手，pointer-events:none 不影响 elementFromPoint 落点判定 */}
-      {drag && dragCard && (
-        <div className={`card-drag-ghost${drag.over ? ' is-over' : ''}`} style={{ left: drag.x, top: drag.y }}>
-          <Card card={dragCard} />
+      {drag && (
+        <div
+          className={`card-drag-ghost${drag.overSeat || drag.overTable ? ' is-over' : ''}`}
+          style={{ left: drag.x, top: drag.y }}
+        >
+          {drag.extraCount > 0 && <span className="card-drag-stack-bg" aria-hidden="true" />}
+          <Card card={drag.card} />
+          {drag.extraCount > 0 && <span className="card-drag-count">×{drag.extraCount + 1}</span>}
         </div>
       )}
 

@@ -13,10 +13,22 @@ interface Props {
   turnLeft?: number | null;
   /** 点击座位查看该玩家的角色技能（缺省不可点） */
   onView?: () => void;
-  /** 公主【大风】拖拽分牌：这个座位可以接牌（高亮虚线圈） */
+  /** 公主【大风】/党委【博学】拖拽分牌：这个座位可以接牌（高亮虚线圈） */
   giveTarget?: boolean;
   /** 拖拽中当前悬停在这个座位上 */
   giveOver?: boolean;
+  /** 拖拽分牌已分配给该座位的张数（显示 +N 徽章） */
+  giveCount?: number;
+  /** 技能选目标/座位分牌：直接点座位即可选择或 +1 */
+  pickTarget?: boolean;
+  /** 选目标提示文字（如「点击选择」「点座位 +1」） */
+  pickHint?: string;
+  /** 直接点选该座位作为技能目标 */
+  onPickTarget?: () => void;
+  /** 分配数量模式（星劫水题/秋小姐共舞）当前分给该座位的张数 */
+  allocCount?: number;
+  /** 分配数量模式减少一张 */
+  onAllocMinus?: () => void;
   /** 点「睡眠之家」徽章：明置区，所有人都能看（修普诺斯） */
   onSleepHouseView?: () => void;
 }
@@ -28,6 +40,12 @@ export default function PlayerSeat({
   onView,
   giveTarget,
   giveOver,
+  giveCount,
+  pickTarget,
+  pickHint,
+  onPickTarget,
+  allocCount,
+  onAllocMinus,
   onSleepHouseView,
 }: Props) {
   const snap = useStore((s) => s.snap);
@@ -116,17 +134,27 @@ export default function PlayerSeat({
     ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
   const title = giveTarget
     ? STR.game.giveTargetTitle.replace('{name}', player.name)
-    : onView
-      ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜')
-      : directionTitle;
+    : pickTarget
+      ? `${pickHint ?? STR.game.askSeatPickHint}：${player.name}`
+      : onView
+        ? [directionTitle, STR.game.viewSkills].filter(Boolean).join('｜')
+        : directionTitle;
+
+  const handleClick = () => {
+    if (pickTarget && onPickTarget) {
+      onPickTarget();
+      return;
+    }
+    onView?.();
+  };
 
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       title={title}
-      onClick={onView}
+      onClick={handleClick}
     >
       <div className="seat-avatar">
         {player.eliminated ? '✕' : player.name.slice(0, 1)}
@@ -159,6 +187,16 @@ export default function PlayerSeat({
         {!player.eliminated && (snap?.roundBannedIds.includes(player.id) ?? false) && (
           <span className="seat-curse seat-jianxi" title={STR.game.jianxiTitle}>
             {STR.game.jianxiBadge}
+          </span>
+        )}
+        {!player.eliminated && (snap?.babyIds.includes(player.id) ?? false) && (
+          <span className="seat-baby" title={STR.game.babyTitle}>
+            {STR.game.babyBadge}
+          </span>
+        )}
+        {!player.eliminated && (snap?.bpProtectedIds.includes(player.id) ?? false) && (
+          <span className="seat-bp" title={STR.game.bpTitle}>
+            {STR.game.bpBadge}
           </span>
         )}
         {player.pancakeCount > 0 && (
@@ -228,7 +266,34 @@ export default function PlayerSeat({
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
         {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
       </div>
-      {giveTarget && <div className="seat-give-hint">{STR.game.giveDropHint}</div>}
+      {giveTarget && (
+        <div className="seat-give-hint">
+          {giveCount && giveCount > 0 ? `+${giveCount} · ${STR.game.giveDropHint}` : STR.game.giveDropHint}
+        </div>
+      )}
+      {pickTarget && !giveTarget && (
+        <div className="seat-pick-pill">
+          <span>{pickHint ?? STR.game.askSeatPickHint}</span>
+          {allocCount !== undefined && allocCount > 0 && (
+            <span className="seat-alloc-badge">
+              +{allocCount}
+              {onAllocMinus && (
+                <button
+                  type="button"
+                  className="seat-alloc-minus"
+                  aria-label={STR.game.distributeMinus}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    onAllocMinus();
+                  }}
+                >
+                  −
+                </button>
+              )}
+            </span>
+          )}
+        </div>
+      )}
       {/* 牌背堆：直观显示手牌张数（最多叠 8 张，其余看 ×N；辛歼神秘手牌数 -1 不显示）。
           开发者账号（Elm / 挂哥）或公开手牌角色（星劫【自信】）快照里带全手牌 → 直接摊开牌面 */}
       {!player.eliminated && !isMe && player.hand ? (

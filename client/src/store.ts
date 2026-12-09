@@ -148,6 +148,12 @@ interface AppStore {
   peekedHand: { targetId: string; cards: Card[] } | null;
   /** 公主【大风】拖拽分牌：已经拖给谁的牌（一次性交互状态，不进快照） */
   giveGiven: { cardId: number; playerId: string }[];
+  /** 直接在手牌区选中的技能用牌（pickCards/cutIn/selfFollow/proxyPlay，新询问自动清空） */
+  askPickedIds: number[];
+  /** 直接在座位/面板分配的数量（星劫水题/秋小姐共舞，新询问自动清空） */
+  askAlloc: Record<string, number>;
+  /** 党委【博学】拖牌/点选换牌映射（cardId -> targetPlayerId，新询问自动清空） */
+  askExchange: Record<number, string>;
 
   // 生命周期
   init(): void;
@@ -185,6 +191,12 @@ interface AppStore {
   giveDrop(cardId: number, playerId: string): void;
   giveUndo(): void;
   giveReset(): void;
+  toggleAskPick(cardId: number, max?: number): void;
+  clearAskPick(): void;
+  allocStep(playerId: string, delta: 1 | -1, total: number): void;
+  allocEven(targets: readonly string[], total: number): void;
+  setAskExchange(cardId: number, playerId: string | null): void;
+  askUiReset(): void;
 
   // 手牌整理
   toggleOrganize(): void;
@@ -296,6 +308,9 @@ export const useStore = create<AppStore>((set, get) => ({
   flippedCardId: null,
   peekedHand: null,
   giveGiven: [],
+  askPickedIds: [],
+  askAlloc: {},
+  askExchange: {},
 
   init() {
     loadAllRolesClient();
@@ -327,8 +342,8 @@ export const useStore = create<AppStore>((set, get) => ({
       get().applyEvent(e);
     });
     socket.on(SERVER_EVENTS.skillAsk, (ask: SkillAsk) => {
-      // 新询问 = 新一轮分牌，旧的拖拽进度一律作废
-      get().giveReset();
+      // 新询问 = 新一轮交互，旧的拖拽/手牌勾选/分配进度一律作废
+      get().askUiReset();
       set({ skillAsk: ask });
     });
     socket.on(SERVER_EVENTS.error, (msg: unknown) => {
@@ -534,6 +549,64 @@ export const useStore = create<AppStore>((set, get) => ({
     if (get().giveGiven.length > 0) set({ giveGiven: [] });
   },
 
+  toggleAskPick(cardId, max) {
+    set((s) => {
+      if (s.askPickedIds.includes(cardId)) {
+        return { askPickedIds: s.askPickedIds.filter((id) => id !== cardId) };
+      }
+      if (max !== undefined && s.askPickedIds.length >= max) {
+        if (max === 1) return { askPickedIds: [cardId] };
+        return s;
+      }
+      return { askPickedIds: [...s.askPickedIds, cardId] };
+    });
+  },
+
+  clearAskPick() {
+    if (get().askPickedIds.length > 0) set({ askPickedIds: [] });
+  },
+
+  allocStep(playerId, delta, total) {
+    set((s) => {
+      const cur = s.askAlloc[playerId] ?? 0;
+      const sum = Object.values(s.askAlloc).reduce((a, b) => a + b, 0);
+      if (delta > 0 && sum >= total) return s;
+      const nextVal = Math.max(0, cur + delta);
+      if (nextVal === cur) return s;
+      const next = { ...s.askAlloc };
+      if (nextVal === 0) delete next[playerId];
+      else next[playerId] = nextVal;
+      return { askAlloc: next };
+    });
+  },
+
+  allocEven(targets, total) {
+    if (targets.length === 0) return;
+    const base = Math.floor(total / targets.length);
+    let extra = total % targets.length;
+    const next: Record<string, number> = {};
+    for (const pid of targets) {
+      const n = base + (extra > 0 ? 1 : 0);
+      if (extra > 0) extra--;
+      if (n > 0) next[pid] = n;
+    }
+    set({ askAlloc: next });
+  },
+
+  setAskExchange(cardId, playerId) {
+    set((s) => {
+      const next = { ...s.askExchange };
+      if (!playerId || next[cardId] === playerId) delete next[cardId];
+      else next[cardId] = playerId;
+      return { askExchange: next };
+    });
+  },
+
+  askUiReset() {
+    stopGiveTimer();
+    set({ giveGiven: [], askPickedIds: [], askAlloc: {}, askExchange: {} });
+  },
+
   toggleOrganize() {
     set((s) => ({ organize: !s.organize }));
   },
@@ -695,8 +768,8 @@ export const useStore = create<AppStore>((set, get) => ({
     const askedMe =
       snap.pendingAsk?.playerId === myId || (snap.pendingAsk?.voters?.includes(myId) ?? false);
     const nextAsk = askedMe ? get().skillAsk : null;
-    // 询问结束（快照里不再有指向我的询问）：撤掉拖拽分牌的残留进度与待发送定时器
-    if (!nextAsk) get().giveReset();
+    // 询问结束（快照里不再有指向我的询问）：撤掉拖拽/手牌勾选/分配残留
+    if (!nextAsk) get().askUiReset();
     set({
       snap,
       tableSideCards: snap.tableSide,

@@ -28,6 +28,7 @@ export default function RoundHistory({ variant = 'strip' }: Props) {
 
   return (
     <div className={`round-history ${side ? 'round-history-side' : ''}`} ref={ref} title={STR.game.roundHistoryTitle}>
+      {side && <div className="round-history-head">{STR.game.roundHistoryHeader}</div>}
       {log.length === 0 && <span className="round-history-empty">{STR.game.roundHistoryEmpty}</span>}
       {log.map((entry, i) => {
         const name = players.find((p) => p.id === entry.playerId)?.name ?? STR.game.opponentFallback;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Card as CardT } from '@gdys/shared';
+import { STR } from '../strings';
 import Card from './Card';
 
 interface Props {
@@ -71,7 +72,9 @@ export default function DragSortCards({ cards, order, onChange, faceDown }: Prop
               data-drag-idx={idx}
               onPointerDown={(ev) => onDown(ev, id)}
             >
-              <span className="dragsort-idx">{idx + 1}</span>
+              <span className="dragsort-idx">
+                {idx === 0 ? `1 ${STR.game.dragSortFirst}` : idx === order.length - 1 ? `${idx + 1} ${STR.game.dragSortLast}` : idx + 1}
+              </span>
               <Card card={c} faceDown={faceDown} />
             </div>
           );
