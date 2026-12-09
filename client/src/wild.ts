@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, defaultRules, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -22,20 +22,28 @@ export function parseComboWithWild(
   soloJoker: boolean | undefined,
   wildRanks: readonly Rank[] | undefined,
   table: Combo | null,
-  straightAsBomb?: boolean
+  straightAsBomb?: boolean,
+  elmySplitResponse?: boolean
 ): Combo | null {
   const wrap = (c: Combo | null): Combo | null => (c && straightAsBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
   const plain = wrap(parseCombo(cards, defaultRules, rev, soloJoker));
   const wild = wildIdsOf(hand, wildRanks);
-  if (wild.size === 0) return plain;
-  const alt = wrap(parseCombo(cards, defaultRules, rev, soloJoker, wild));
-  if (!alt) return plain;
-  if (!plain) return alt;
-  if (table && !canBeat(plain, table, defaultRules, rev) && canBeat(alt, table, defaultRules, rev)) return alt;
-  return plain;
+  let best = plain;
+  if (wild.size > 0) {
+    const alt = wrap(parseCombo(cards, defaultRules, rev, soloJoker, wild));
+    if (alt) {
+      if (!best || (table && !canBeat(best, table, defaultRules, rev) && canBeat(alt, table, defaultRules, rev))) {
+        best = alt;
+      }
+    }
+  }
+  if (!best && elmySplitResponse && table && table.length >= 2 && cards.length === table.length) {
+    best = elmySplitResponseCombo(cards, table, defaultRules, rev, soloJoker);
+  }
+  return best;
 }
 
-/** 可出牌组合：两种解释的并集（按「牌型 + 牌 id 集合」去重），同步支持【无问】顺子视作均数炸弹 */
+/** 可出牌组合：两种解释的并集（按「牌型 + 牌 id 集合」去重），同步支持【无问】顺子视作均数炸弹与【巨能柱】分别响应 */
 export function playableWithWild(
   hand: readonly Card[],
   table: Combo | null,
@@ -43,7 +51,8 @@ export function playableWithWild(
   soloJoker: boolean | undefined,
   liu2Exempt: boolean,
   wildRanks: readonly Rank[] | undefined,
-  straightAsBomb?: boolean
+  straightAsBomb?: boolean,
+  elmySplitResponse?: boolean
 ): Combo[] {
   const base = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt);
   const wild = wildIdsOf(hand, wildRanks);
@@ -76,6 +85,10 @@ export function playableWithWild(
       seenBomb.add(k);
       out.push(b);
     }
+  }
+  if (elmySplitResponse && table && table.length >= 2) {
+    const split = findOneElmySplitCombo(hand, table, defaultRules, rev, soloJoker);
+    if (split && !seen.has(key(split))) out.push(split);
   }
   return out;
 }

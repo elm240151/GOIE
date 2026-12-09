@@ -42,6 +42,7 @@ function tryAskYuanGui(ctx: HookContext, st: YiChengState, played: Combo): HookR
       min: 1,
       max: 1,
       declineAllowed: true,
+      timeoutMs: 4500,
     },
   };
 }

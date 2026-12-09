@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { defaultRules, formatAvgRank, getRole, isJoker, listPlayable, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -355,11 +355,11 @@ export default function GameTable() {
           const orderRev = snap?.orderReversed ?? false;
           if (inSelection) {
             const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb)) {
+            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse)) {
               void play();
             }
           } else {
-            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb);
+            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse);
             if (singleCombo) {
               useStore.setState({ selectedCardIds: [cardId] });
               void play();
@@ -485,8 +485,8 @@ export default function GameTable() {
       return { selected, combo: res.combo, hint: null };
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
-    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹（与服务端 parseForPlayer 同口径）
-    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb);
+    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】：分别响应每一张牌
+    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -533,6 +533,15 @@ export default function GameTable() {
     ) {
       return { selected, combo, hint: STR.game.rfRestrict.replace('{rank}', rev ? '3' : '2'), pancake: true };
     }
+    // 界·柱神【巨能柱】：同牌型差 0/1 或多张逐一差 0/1 响应——「压不过」不再是警告
+    if (myRole?.elmySplitResponse && snap?.table && !finish) {
+      if (snap.table.length >= 2 && selected.length === snap.table.length && (combo.type === 'gap' || (warn && matchElementwiseDiff1(selected, snap.table, rev)))) {
+        return { selected, combo, hint: STR.game.elmySplitHint, wuWen: true };
+      }
+      if (warn && combo.type === snap.table.type && combo.length === snap.table.length && Math.abs(combo.rank - snap.table.rank) <= 1) {
+        return { selected, combo, hint: STR.game.elmyDiffHint, wuWen: true };
+      }
+    }
     // 无问（德育·常侍）：顺子视作均数炸弹——保留顺子原牌型与实际炸弹提示
     if (!warn && myRole?.straightAsBomb && combo.type === 'bomb' && combo.label.includes('视作')) {
       return {
@@ -563,7 +572,7 @@ export default function GameTable() {
     if (!snap?.table || noPass) return false;
     if (myHand.length === 0) return false;
     return (
-      // 党委【闪击】+ 德育·常侍【无问】：别把能出的牌算成「要不起」
+      // 党委【闪击】+ 德育·常侍【无问】+ 界·柱神【巨能柱】：别把能出的牌算成「要不起」
       playableWithWild(
         myHand,
         snap.table,
@@ -571,7 +580,8 @@ export default function GameTable() {
         myRole?.soloJoker ?? false,
         myRole?.mystic ?? false,
         myRole?.wildRanks,
-        myRole?.straightAsBomb
+        myRole?.straightAsBomb,
+        myRole?.elmySplitResponse
       ).length === 0
     );
   }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole]);
@@ -906,25 +916,6 @@ export default function GameTable() {
                 )}
               </div>
             )}
-            {/* 公开弃置的牌不等「有桌面牌」才显示（2026-12-07 用户反馈：重铸弃的牌要立刻看到）：
-                轮末重铸时桌面已经清空，所以这块放在 snap.table 判断之外 */}
-            {stagedDiscards.length > 0 && (
-              <div className="table-pile-judged" title={STR.game.discardStageTitle}>
-                <span className="table-pile-name">{STR.game.discardStageLabel}</span>
-                {stagedDiscards.map((e) => (
-                  <div className="table-pile-discard" key={e.cards[0]!.id}>
-                    <span className="table-pile-discard-owner">
-                      {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
-                    </span>
-                    <div className="table-pile-cards">
-                      {e.cards.map((c) => (
-                        <Card key={c.id} card={c} />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
             {canFlip && (
               <div className="flip-hint">
                 {flippedCardId != null
@@ -938,6 +929,24 @@ export default function GameTable() {
           </>
         ) : (
           <div className="table-empty">{finished ? '' : STR.game.tableEmpty}</div>
+        )}
+        {/* 公开弃置的牌（澜猜想替换的两牌、凌星静夜密贱、重铸等）放在 snap.table 之外，确保起牌前也立即可见 */}
+        {!finished && stagedDiscards.length > 0 && (
+          <div className="table-pile-judged" title={STR.game.discardStageTitle}>
+            <span className="table-pile-name">{STR.game.discardStageLabel}</span>
+            {stagedDiscards.map((e) => (
+              <div className="table-pile-discard" key={e.cards[0]!.id}>
+                <span className="table-pile-discard-owner">
+                  {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
+                </span>
+                <div className="table-pile-cards">
+                  {e.cards.map((c) => (
+                    <Card key={c.id} card={c} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
         {!finished && snap?.fogCard && (
           <div className="table-fog-zone" title={STR.game.fogTitle}>

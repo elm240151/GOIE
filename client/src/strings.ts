@@ -110,6 +110,8 @@ export const STR = {
     fogJokerRule: '本回合全场禁出',
     fogBlockedSuit: '【迷雾】本回合禁止打出花色 {suit} 的牌',
     fogBlockedRank: '【迷雾】本回合禁止打出点数 {rank} 的牌',
+    elmySplitHint: '【巨能柱】分别响应每一张牌',
+    elmyDiffHint: '【巨能柱】差 0/1 响应',
     retagTitleNote: '修勾答疑：按 {rank} 点判定（原 {label}）',
     seatHandTitle: '{name} 手牌 {n} 张',
     pickTargetLabel: '{name}（{n} 张）',

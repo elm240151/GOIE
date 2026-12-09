@@ -13,7 +13,7 @@
 // - 留 X 禁止收尾：正序单 2/对 2、倒序单 3/对 3（含王补），打出后手牌清空 → 不可出（listPlayable 直接排除）
 // - 翻面接（轴承端庄，type 'gap'）：剩余非法牌型被后继接出的桌面（如 345 翻 4 → 接 46）——不是可解析的牌型，
 //   只能由引擎经 validateFlipResponse 构造；只有炸弹能压（特殊技能例外），枚举（listPlayable）只给炸弹
-import { RANK_2, RANK_3, RANK_A, isJoker, isRank, rankLabel, type Card, type Rank } from '../cards';
+import { RANK_2, RANK_3, RANK_A, isJoker, isRank, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import type { RuleConfig } from '../config';
 
 export type ComboType = 'single' | 'pair' | 'straight' | 'consecutivePairs' | 'bomb' | 'singleJoker' | 'jokerPair' | 'gap';
@@ -823,4 +823,149 @@ export function validateFlipResponse(
     combo: buildCombo('gap', sorted, maxRank as Rank, resolved, label),
     pressedKind: 'top',
   };
+}
+
+
+/** 提取一手桌面牌逐张的判定点数列表（用于界·柱神【巨能柱】逐张差 0/1 响应） */
+function tableTargetRanks(table: Combo, rev: boolean): number[] | null {
+  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  if (table.resolved.length === table.length) {
+    return table.resolved.map((r) => r.rank);
+  }
+  if (table.type === 'single' || table.type === 'pair' || table.type === 'bomb') {
+    return Array.from({ length: table.length }, () => Math.round(table.rank));
+  }
+  if (table.type === 'straight') {
+    const start = rev ? table.rank - table.length + 1 : table.rank;
+    return Array.from({ length: table.length }, (_, i) => start + i);
+  }
+  if (table.type === 'consecutivePairs') {
+    const span = table.length / 2;
+    const start = rev ? table.rank - span + 1 : table.rank;
+    const out: number[] = [];
+    for (let i = 0; i < span; i++) out.push(start + i, start + i);
+    return out;
+  }
+  return null;
+}
+
+/**
+ * 界·柱神【巨能柱】逐张响应匹配：
+ * 当对方出牌张数 ≥2 时，判定选出的等张手牌（至少 1 张真牌，王可自由补位）
+ * 能否与对方每张牌的判定点数一一配对：每张可用相差 0 或 1 的牌响应，也可用 2（倒序用 3）响应任意单张。
+ * 成功返回每张牌的解析点数数组；失败返回 null。
+ */
+export function matchElementwiseDiff1(
+  cards: readonly Card[],
+  table: Combo | null,
+  rev = false,
+): { cardId: number; rank: Rank }[] | null {
+  if (!table || table.length < 2 || cards.length !== table.length) return null;
+  const targets = tableTargetRanks(table, rev);
+  if (!targets || targets.length !== cards.length) return null;
+
+  const superRank = rev ? RANK_3 : RANK_2;
+  const normalReals = cards.filter((c) => !isJoker(c) && c.rank !== superRank).sort((a, b) => a.rank - b.rank);
+  const superReals = cards.filter((c) => !isJoker(c) && c.rank === superRank);
+  const jokers = cards.filter((c) => isJoker(c));
+  if (normalReals.length + superReals.length === 0) return null;
+
+  const sortedTargets = [...targets].sort((a, b) => a - b);
+  let ti = 0;
+  const unmatchedTargets: number[] = [];
+  const resolved: { cardId: number; rank: Rank }[] = [];
+
+  for (const r of normalReals) {
+    while (ti < sortedTargets.length && sortedTargets[ti]! < r.rank - 1) {
+      unmatchedTargets.push(sortedTargets[ti]!);
+      ti++;
+    }
+    if (ti < sortedTargets.length && sortedTargets[ti]! <= r.rank + 1) {
+      resolved.push({ cardId: r.id, rank: r.rank as Rank });
+      ti++;
+    } else {
+      return null;
+    }
+  }
+  while (ti < sortedTargets.length) {
+    unmatchedTargets.push(sortedTargets[ti]!);
+    ti++;
+  }
+  if (unmatchedTargets.length !== superReals.length + jokers.length) return null;
+  // 2（倒序 3）可压任意单张，保留自身点数
+  for (const s of superReals) {
+    resolved.push({ cardId: s.id, rank: superRank });
+  }
+  // 王补剩余空位，取所补目标点数
+  for (let i = 0; i < jokers.length; i++) {
+    resolved.push({ cardId: jokers[i]!.id, rank: unmatchedTargets[superReals.length + i]! as Rank });
+  }
+  return resolved;
+}
+
+/**
+ * 界·柱神【巨能柱】组合构造：
+ * 当选牌满足逐张差 0/1 响应桌面（table.length ≥ 2）时：
+ * - 若选牌本身构成合法标准牌型，返回该标准牌型；
+ * - 否则构造成引擎已有的 `type: 'gap'` 散牌组合（方案 A：后续仅炸弹或特殊技能可压）。
+ */
+export function elmySplitResponseCombo(
+  cards: readonly Card[],
+  table: Combo | null,
+  cfg: RuleConfig,
+  rev = false,
+  allowSoloJoker = false,
+): Combo | null {
+  const resolved = matchElementwiseDiff1(cards, table, rev);
+  if (!resolved) return null;
+  const std = parseCombo(cards, cfg, rev, allowSoloJoker);
+  if (std) return std;
+
+  const rankOf = (id: number) => resolved.find((r) => r.cardId === id)!.rank;
+  const sorted = [...cards].sort((a, b) => rankOf(a.id) - rankOf(b.id));
+  const sortedResolved = sorted.map((c) => ({ cardId: c.id, rank: rankOf(c.id) }));
+  const maxRank = Math.max(...sortedResolved.map((r) => r.rank));
+  const label = `散牌 ${sortedResolved.map((r) => rankLabel(r.rank)).join('·')}`;
+  return buildCombo('gap', sorted, maxRank as Rank, sortedResolved, label);
+}
+
+/** 从手牌中快速寻找一组满足【巨能柱】逐张差 0/1 响应的组合（供 autoPass / playableOf 判定用） */
+export function findOneElmySplitCombo(
+  hand: readonly Card[],
+  table: Combo | null,
+  cfg: RuleConfig,
+  rev = false,
+  allowSoloJoker = false,
+): Combo | null {
+  if (!table || table.length < 2 || hand.length < table.length) return null;
+  const targets = tableTargetRanks(table, rev);
+  if (!targets) return null;
+
+  const superRank = rev ? RANK_3 : RANK_2;
+  const sortedTargets = [...targets].sort((a, b) => a - b);
+  const availNormal = hand.filter((c) => !isJoker(c) && c.rank !== superRank).sort((a, b) => a.rank - b.rank);
+  const availSuper = hand.filter((c) => !isJoker(c) && c.rank === superRank);
+  const availJokers = hand.filter((c) => isJoker(c));
+  const usedRealIds = new Set<number>();
+  const picked: Card[] = [];
+  let superUsed = 0;
+  let jokerUsed = 0;
+
+  for (const t of sortedTargets) {
+    const match = availNormal.find((c) => !usedRealIds.has(c.id) && Math.abs(c.rank - t) <= 1);
+    if (match) {
+      usedRealIds.add(match.id);
+      picked.push(match);
+    } else if (superUsed < availSuper.length) {
+      const s = availSuper[superUsed++]!;
+      usedRealIds.add(s.id);
+      picked.push(s);
+    } else if (jokerUsed < availJokers.length) {
+      picked.push(availJokers[jokerUsed++]!);
+    } else {
+      return null;
+    }
+  }
+  if (usedRealIds.size === 0) return null;
+  return elmySplitResponseCombo(picked, table, cfg, rev, allowSoloJoker);
 }

@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, comboKey, exactFollows, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -240,6 +240,10 @@ export class GameEngine {
   private runningEntry: HookEntry | null = null;
   /** 迷雾（德育·常侍）：本回合公开置入迷雾展示区的牌（全场可见；本轮禁止打出同花色/同点数牌，弃王直接结束本轮；轮末进弃牌堆） */
   private roundFogCard: Card | null = null;
+  /** 本回合迷雾刚置入非王牌标记（供 finishSkillAction 触发 onFogPlaced 给澜【猜想】当场替换撤回） */
+  private fogJustPlaced = false;
+  /** 猜想（澜）：本回合之前已打在牌桌暂存区（后被压入弃牌堆）的牌，供「替换暂存区所有牌」查找；轮末清空 */
+  private roundPrevCards: Card[] = [];
 
   constructor(cfg: RuleConfig, players: EnginePlayer[], opts: EngineOptions) {
     if (players.length < cfg.players.min || players.length > cfg.players.max)
@@ -923,6 +927,13 @@ export class GameEngine {
     return !!p && !!this.roles.get(p.roleId)?.straightAsBomb;
   }
 
+  /** 巨能柱（界·柱神）：对方出牌张数 ≥2 时可分别响应每一张牌（被石化或失去技能时失效） */
+  private elmySplitFor(playerId: string): boolean {
+    if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !!this.roles.get(p.roleId)?.elmySplitResponse;
+  }
+
   /** 迷雾（德育·常侍）：校验一手牌是否违反本回合迷雾禁令（同花色或同点数不得打出） */
   private fogBlockedReason(cards: Card[], resolved?: { cardId: number; rank: CardRank }[]): string | null {
     const fog = this.roundFogCard;
@@ -958,14 +969,19 @@ export class GameEngine {
     const wrap = (c: Combo | null): Combo | null => (c && asBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
     const plain = wrap(parseCombo(cards, this.cfg, rev, solo));
     const wild = this.wildIdsOf(playerId);
-    if (wild.size === 0) return plain;
-    const alt = wrap(parseCombo(cards, this.cfg, rev, solo, wild));
-    if (!alt) return plain;
-    if (!plain) return alt;
-    if (this.tableCombo && !canBeat(plain, this.tableCombo, this.cfg, rev) && canBeat(alt, this.tableCombo, this.cfg, rev)) {
-      return alt;
+    let best = plain;
+    if (wild.size > 0) {
+      const alt = wrap(parseCombo(cards, this.cfg, rev, solo, wild));
+      if (alt) {
+        if (!best || (this.tableCombo && !canBeat(best, this.tableCombo, this.cfg, rev) && canBeat(alt, this.tableCombo, this.cfg, rev))) {
+          best = alt;
+        }
+      }
     }
-    return plain;
+    if (!best && this.elmySplitFor(playerId) && this.tableCombo && this.tableCombo.length >= 2 && cards.length === this.tableCombo.length) {
+      best = elmySplitResponseCombo(cards, this.tableCombo, this.cfg, rev, solo);
+    }
+    return best;
   }
 
   /** 可出牌组合（含【闪击】双解释 + 【无问】顺子视作均数炸弹 + 【迷雾】封禁过滤） */
@@ -1004,6 +1020,16 @@ export class GameEngine {
         if (seenBomb.has(key)) continue;
         seenBomb.add(key);
         out.push(b);
+      }
+    }
+    if (this.elmySplitFor(playerId) && table && table.length >= 2) {
+      const split = findOneElmySplitCombo(hand, table, this.cfg, rev, solo);
+      if (split) {
+        const key = `${comboKey(split)}|${split.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(split);
+        }
       }
     }
     if (this.roundFogCard) {
@@ -1069,7 +1095,10 @@ export class GameEngine {
       for (const p of this.players) this.checkHandLimit(p.id);
       if (this.phase !== 'playing') return;
       while (this.eliminated.has(leaderId)) leaderId = this.nextSeat(leaderId);
-      if (this.tableCombo) this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+      if (this.tableCombo) {
+      this.roundPrevCards.push(...this.tableCombo.cards, ...this.tableSide);
+      this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+    }
       // 弃牌暂存区（2026-10-06 用户规则）：轮末与桌面牌一起进弃牌堆
       for (const e of this.stagedDiscards) this.discardCards(e.cards);
       this.stagedDiscards = [];
@@ -1078,6 +1107,8 @@ export class GameEngine {
         this.discardCards([this.roundFogCard]);
         this.roundFogCard = null;
       }
+      this.fogJustPlaced = false;
+      this.roundPrevCards = [];
       this.tableCombo = null;
       this.tableSide = [];
       this.tableSideHidden = [];
@@ -1363,7 +1394,10 @@ export class GameEngine {
     this.lastPlayOrderReversed = this.orderReversed(); // 洄游先判后切：本手按切换前顺序判定（巨石触发镜像用）
     if (flips) this.orderFlipCount++; // 洄游：物理出牌即切换（先判后切，本手按切换前顺序判定）
     this.removeCards(playerId, combo.cards);
-    if (this.tableCombo) this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+    if (this.tableCombo) {
+      this.roundPrevCards.push(...this.tableCombo.cards, ...this.tableSide);
+      this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+    }
     this.tableSide = [];
     this.tableSideHidden = [];
     this.tableResponderRestrict = null;
@@ -2041,7 +2075,10 @@ export class GameEngine {
     this.lastPlayOrderReversed = this.orderReversed(); // 同上：狂吠连压也按切换前顺序判定
     if (flips) this.orderFlipCount++;
     this.removeCards(playerId, combo.cards);
-    if (this.tableCombo) this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+    if (this.tableCombo) {
+      this.roundPrevCards.push(...this.tableCombo.cards, ...this.tableSide);
+      this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+    }
     this.tableSide = [];
     this.tableSideHidden = [];
     this.tableResponderRestrict = null;
@@ -2188,7 +2225,10 @@ export class GameEngine {
     this.cutInVictimId = this.tableOwnerId;
     this.removeCards(playerId, combo.cards);
     const prevSuits: Set<number> = this.tableCombo ? this.suitsOf(this.tableCombo.cards) : new Set();
-    if (this.tableCombo) this.discardCards([...this.tableCombo.cards]);
+    if (this.tableCombo) {
+      this.roundPrevCards.push(...this.tableCombo.cards);
+      this.discardCards([...this.tableCombo.cards]);
+    }
     const prevCombo = this.tableCombo;
     this.tableCombo = combo;
     this.tableRankNote = null;
@@ -2934,6 +2974,9 @@ export class GameEngine {
       privateDiscardCount: () => engine.privateDiscard.length,
       setFogCard: (id, cardId) => engine.setFogCard(id, cardId),
       swapTableCards: (id, handCardIds) => engine.swapTableCards(id, handCardIds),
+      roundFieldCards: () => engine.roundFieldCards(),
+      lamReplaceCard: (id, handCardId) => engine.lamReplaceCard(id, handCardId),
+      givePrevTableTo: (targetId) => engine.givePrevTableTo(targetId),
     };
   }
 
@@ -2947,7 +2990,108 @@ export class GameEngine {
     if (!card) return null;
     if (this.roundFogCard) this.discardCards([this.roundFogCard]);
     this.roundFogCard = card;
+    this.fogJustPlaced = !isJoker(card);
     return card;
+  }
+
+  /** 猜想（澜）：本回合场上所有可替换的牌（迷雾禁令牌 + 当前桌面牌 + 桌旁牌 + 本回合之前打出的暂存牌） */
+  private roundFieldCards(): { card: Card; isFog: boolean }[] {
+    const out: { card: Card; isFog: boolean }[] = [];
+    if (this.roundFogCard) out.push({ card: this.roundFogCard, isFog: true });
+    if (this.tableCombo) {
+      for (const c of this.tableCombo.cards) out.push({ card: c, isFog: false });
+    }
+    for (const c of this.tableSide) out.push({ card: c, isFog: false });
+    const discIds = new Set([...this.discarded.map((c) => c.id), ...this.privateDiscard.map((c) => c.id)]);
+    for (const c of this.roundPrevCards) {
+      if (discIds.has(c.id)) out.push({ card: c, isFog: false });
+    }
+    return out;
+  }
+
+  /**
+   * 猜想（澜）：打出一张手牌替换场上点数完全一致的牌，两张牌一起公开置入牌桌弃牌暂存区
+   * （stagedDiscards，全场可见进入弃牌堆，轮末自动归入弃牌堆，162/216 牌严格守恒）。
+   * 优先替换迷雾禁令牌（直接撤回本回合迷雾禁令），其次当前桌面牌、桌旁牌、本回合暂存牌。
+   * 不改变当前桌面的判定牌型与归属（不影响后续接牌）。
+   */
+  private lamReplaceCard(playerId: string, handCardId: number): { replaced: Card; clearedFog: boolean } | null {
+    const hand = this.hands.get(playerId);
+    if (!hand || hand.length < 2) return null;
+    const hIdx = hand.findIndex((c) => c.id === handCardId);
+    if (hIdx < 0) return null;
+    const handCard = hand[hIdx]!;
+    if (isJoker(handCard)) return null;
+
+    // 1. 优先替换迷雾禁令牌（直接撤回本回合迷雾禁令）
+    if (this.roundFogCard && !isJoker(this.roundFogCard) && this.roundFogCard.rank === handCard.rank) {
+      const replaced = this.roundFogCard;
+      this.roundFogCard = null;
+      hand.splice(hIdx, 1);
+      this.stagedDiscards.push({ playerId, cards: [handCard, replaced] });
+      return { replaced, clearedFog: true };
+    }
+    // 2. 当前桌面这一手里的同点数牌
+    if (this.tableCombo) {
+      const tIdx = this.tableCombo.cards.findIndex((c) => !isJoker(c) && c.rank === handCard.rank);
+      if (tIdx >= 0) {
+        const [replaced] = this.tableCombo.cards.splice(tIdx, 1);
+        hand.splice(hIdx, 1);
+        this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
+        return { replaced: replaced!, clearedFog: false };
+      }
+    }
+    // 3. 桌旁牌（圆规/再问）
+    const sIdx = this.tableSide.findIndex((c) => !isJoker(c) && c.rank === handCard.rank);
+    if (sIdx >= 0) {
+      const [replaced] = this.tableSide.splice(sIdx, 1);
+      hand.splice(hIdx, 1);
+      this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
+      return { replaced: replaced!, clearedFog: false };
+    }
+    // 4. 本回合之前打出（已进弃牌堆）的暂存牌：从弃牌堆挪到桌面公开弃牌暂存区与 handCard 并列展示，轮末一并归入弃牌堆
+    const discIds = new Set([...this.discarded.map((c) => c.id), ...this.privateDiscard.map((c) => c.id)]);
+    const pIdx = this.roundPrevCards.findIndex((c) => !isJoker(c) && c.rank === handCard.rank && discIds.has(c.id));
+    if (pIdx >= 0) {
+      const [replaced] = this.roundPrevCards.splice(pIdx, 1);
+      this.discarded = this.discarded.filter((c) => c.id !== replaced!.id);
+      this.privateDiscard = this.privateDiscard.filter((c) => c.id !== replaced!.id);
+      hand.splice(hIdx, 1);
+      this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
+      return { replaced: replaced!, clearedFog: false };
+    }
+    return null;
+  }
+
+  /**
+   * 景仰（澜）：将刚被压进弃牌堆的上一手牌（prevTableCombo.cards）交给场上任意一名其他角色。
+   * 从弃牌堆取出进目标手牌（保 162/216 守恒），并立即检查手牌上限（超上限当场淘汰）。
+   */
+  private givePrevTableTo(targetId: string): Card[] {
+    if (!this.prevTableCombo || this.prevTableCombo.cards.length === 0) return [];
+    const targetHand = this.hands.get(targetId);
+    if (!targetHand || this.eliminated.has(targetId)) return [];
+    const wantIds = new Set(this.prevTableCombo.cards.map((c) => c.id));
+    const taken: Card[] = [];
+    const keepDisc: Card[] = [];
+    for (const c of this.discarded) {
+      if (wantIds.has(c.id)) taken.push(c);
+      else keepDisc.push(c);
+    }
+    this.discarded = keepDisc;
+    const keepPriv: Card[] = [];
+    for (const c of this.privateDiscard) {
+      if (wantIds.has(c.id)) taken.push(c);
+      else keepPriv.push(c);
+    }
+    this.privateDiscard = keepPriv;
+    if (taken.length === 0) return [];
+    const takenIds = new Set(taken.map((c) => c.id));
+    this.roundPrevCards = this.roundPrevCards.filter((c) => !takenIds.has(c.id));
+    targetHand.push(...taken);
+    this.checkHandLimit(targetId);
+    if (this.phase === 'playing') this.checkYaoWu();
+    return taken;
   }
 
   /** 密贱（凌星静夜）：用手中相同张数的牌交换当前桌面打出的牌——
@@ -3529,6 +3673,38 @@ export class GameEngine {
             this.advanceTurn();
           }
         }
+      }
+      return;
+    }
+    // 迷雾禁令牌刚置入（非王）：立即触发 onFogPlaced，让澜【猜想】能当场替换撤回迷雾禁令
+    if (this.phase === 'playing' && !this.pendingAsk && this.fogJustPlaced && this.roundFogCard) {
+      this.fogJustPlaced = false;
+      this.runFogPlacedHooks(this.roundFogCard, 0);
+    }
+  }
+
+  /** 迷雾禁令牌置入后的响应钩子（支持 ask 挂起，供澜【猜想】当场替换撤回迷雾禁令） */
+  private runFogPlacedHooks(fogCard: Card, index: number): void {
+    const hooks = this.orderedHooks('onFogPlaced');
+    for (let i = index; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      const r = this.runHook(entry, [fogCard]);
+      if (!r.vetoed && r.result?.ask) {
+        const resume = (outcome: HookOutcome): void => {
+          if (outcome.vetoed) return;
+          if (outcome.result?.ask) {
+            this.suspend(entry.playerId, entry, 'onFogPlaced', [fogCard], resume, outcome.result.ask);
+            return;
+          }
+          this.applyOutcome(entry, outcome);
+          if (this.phase === 'playing') this.runFogPlacedHooks(fogCard, i + 1);
+        };
+        this.suspend(entry.playerId, entry, 'onFogPlaced', [fogCard], resume, r.result.ask);
+        return;
+      }
+      if (!r.vetoed && r.result?.modify) {
+        this.applyMods(entry.playerId, r.result.modify);
+        if (this.phase !== 'playing') return;
       }
     }
   }

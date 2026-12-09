@@ -35,7 +35,7 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 全部 40 个角色 id（loader 按文件名排序注册） */
+/** 全部 42 个角色 id（loader 按文件名排序注册） */
 const ROLE_IDS = [
   'aesh',
   'amo',
@@ -49,6 +49,7 @@ const ROLE_IDS = [
   'dukko',
   'duo-ge',
   'elm-yao',
+  'elmy',
   'false-skywalker',
   'fishy',
   'flashpoint',
@@ -56,6 +57,7 @@ const ROLE_IDS = [
   'jing-zai',
   'juyuan',
   'king-nan',
+  'lam',
   'miao-tiao',
   'ms-qiu',
   'patrick',
@@ -139,9 +141,11 @@ describe('席位排序（seatOrder）', () => {
     'captain',
     'doggie',
     'duo-ge',
+    'elmy',
     'fishy',
     'guo-tt',
     'king-nan',
+    'lam',
     'miao-tiao',
     'rf',
     'sha-sha',
@@ -238,7 +242,7 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(40);
+    expect(listRoles()).toHaveLength(42);
     expect(await loadAllRoles()).toEqual([]); // 重复加载不重复注册
   });
 
@@ -266,6 +270,6 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual(ROLE_IDS);
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(40);
+    expect(listRoles()).toHaveLength(42);
   });
 });

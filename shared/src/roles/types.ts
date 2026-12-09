@@ -247,6 +247,12 @@ export interface EngineFacade {
   setFogCard(playerId: string, cardId: number): Card | null;
   /** 密贱（凌星静夜）：用手中相同张数的牌交换桌面刚打出的实体牌，桌面判定牌型与归属不变（不影响后续接牌） */
   swapTableCards(playerId: string, handCardIds: number[]): Card[];
+  /** 猜想（澜）：本回合场上所有牌（含迷雾禁令牌、当前桌面牌、桌旁牌、本回合之前打出的牌） */
+  roundFieldCards(): { card: Card; isFog: boolean }[];
+  /** 猜想（澜）：打出一张手牌替换场上同点数牌，两张牌一起进弃牌堆（替换迷雾牌时同时撤回迷雾禁令） */
+  lamReplaceCard(playerId: string, handCardId: number): { replaced: Card; clearedFog: boolean } | null;
+  /** 景仰（澜）：将刚被压进弃牌堆的上一手牌交给场上任意一名其他角色（进入其手牌并立即检查手牌上限） */
+  givePrevTableTo(targetId: string): Card[];
   /** 弃牌堆张数（压腿：牌堆+弃牌堆都空则无牌可翻，不询问） */
   discardCount(): number;
   /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免）——讲题（硝烟）自查能否发动 */
@@ -382,6 +388,8 @@ export interface RoleHooks {
   /** 即将被淘汰（手牌超限/技能淘汰）：返回 {ok:false} 可阻止淘汰（不合时宜）。
    *  只会执行「被淘汰者自己」的钩子；不要在这里返回 ask */
   onEliminate?(ctx: HookContext, info: { playerId: string; reason: string }): HookResult | void;
+  /** 迷雾禁令牌置入后（德育·常侍【迷雾】弃置非王牌后触发，供澜【猜想】当场替换撤回）。可返回 ask 挂起 */
+  onFogPlaced?(ctx: HookContext, fogCard: Card): HookResult | void;
 }
 
 export const HOOK_NAMES = [
@@ -397,6 +405,7 @@ export const HOOK_NAMES = [
   'onGameEnd',
   'onSkillAction',
   'onEliminate',
+  'onFogPlaced',
 ] as const;
 
 /** 单个技能（一名角色可有 1-4 个；陈正为四技能角色） */
@@ -554,6 +563,10 @@ export interface RoleDef {
    * 引擎侧实现：playCards 的 declared 参数 + 同步投票（ballot），详见 engine.beginDeclareBallot。
    */
   declaration?: { minRank: number; maxRank: number };
+  /**
+   * 巨能柱（界·柱神）：对方出牌张数 ≥2 时，可分别响应每一张牌（逐张差 0 或 1；非标准牌型以 gap 上桌）。
+   */
+  elmySplitResponse?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;
