@@ -1,7 +1,31 @@
-// 大厅：鎏金牌馆入口——昵称 + 创建/加入房间 + 战绩入口。
+// 大厅：大零壹帝国军事战略部门指导纲要——帝国羊皮战略档案卷封面。
 import { useState } from 'react';
+import { listRoles } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
+
+/** 帝国战略部星盾纹章（纯几何矢量） */
+function EmpireCrest() {
+  return (
+    <svg className="empire-crest" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path
+        d="M24 4L41 11V24.5C41 34.4 33.7 41.7 24 45C14.3 41.7 7 34.4 7 24.5V11L24 4Z"
+        stroke="#d8b366"
+        strokeWidth="1.6"
+        fill="rgba(216,179,102,0.08)"
+      />
+      <path
+        d="M24 9L36 14V24.2C36 31.4 30.8 36.8 24 39.4C17.2 36.8 12 31.4 12 24.2V14L24 9Z"
+        stroke="rgba(216,179,102,0.45)"
+        strokeWidth="1"
+      />
+      <path
+        d="M24 14.5L26.4 20.6L33 21L27.9 25.1L29.5 31.5L24 27.9L18.5 31.5L20.1 25.1L15 21L21.6 20.6L24 14.5Z"
+        fill="#d8b366"
+      />
+    </svg>
+  );
+}
 
 export default function Lobby() {
   const connected = useStore((s) => s.connected);
@@ -12,6 +36,7 @@ export default function Lobby() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const roleCount = listRoles().length;
   const setName = (name: string) => useStore.setState({ playerName: name.slice(0, 12) });
   const canJoin = /^\d{6}$/.test(code) && playerName.trim().length > 0;
 
@@ -29,31 +54,28 @@ export default function Lobby() {
 
   return (
     <div className="screen lobby">
-      {/* 氛围装饰牌影（纯视觉，不挡交互） */}
-      <div className="lobby-deco lobby-deco-left" aria-hidden="true">
-        <span>♠</span>
-      </div>
-      <div className="lobby-deco lobby-deco-right" aria-hidden="true">
-        <span>♦</span>
-      </div>
-
-      <div className="lobby-card">
-        <div className="lobby-hero">
-          <span className={`lobby-conn-pill ${connected ? 'status-on' : 'status-off'}`}>
-            {connected ? `● ${STR.lobby.online}` : `○ ${STR.lobby.offline}`}
-          </span>
-          <div className="lobby-emblem" aria-hidden="true">
-            <span className="emblem-gold">♠</span>
-            <span className="emblem-crimson">♥</span>
-            <span className="emblem-gold">♣</span>
-            <span className="emblem-crimson">♦</span>
+      <main className="dossier-cover">
+        {/* 深胡桃漆木档案眉带 */}
+        <header className="dossier-banner">
+          <div className="dossier-banner-top">
+            <span className="dossier-dept">{STR.lobby.empireHeader}</span>
+            <span className={`dossier-conn ${connected ? 'is-on' : 'is-off'}`}>
+              <span className="dossier-conn-dot" aria-hidden="true" />
+              {connected ? STR.lobby.online : STR.lobby.offline}
+            </span>
           </div>
-          <h1 className="lobby-title">{STR.lobby.title}</h1>
-          <p className="lobby-subtitle">{STR.lobby.subtitle}</p>
-        </div>
+          <div className="dossier-banner-main">
+            <EmpireCrest />
+            <div className="dossier-title-block">
+              <h1 className="dossier-title">{STR.lobby.title}</h1>
+            </div>
+            <span className="dossier-seal" aria-hidden="true">{STR.lobby.seal}</span>
+          </div>
+        </header>
 
-        <div className="lobby-body">
-          <label className="field">
+        {/* 暖羊皮纸操作主体 */}
+        <section className="dossier-body">
+          <label className="dossier-field">
             <span>{STR.lobby.nameLabel}</span>
             <input
               value={playerName}
@@ -69,17 +91,21 @@ export default function Lobby() {
             />
           </label>
 
-          <button className="btn btn-primary btn-big lobby-create-btn" disabled={busy || !connected || !playerName.trim()} onClick={doCreate}>
+          <button
+            className="btn dossier-primary-btn"
+            disabled={busy || !connected || !playerName.trim()}
+            onClick={doCreate}
+          >
             {STR.lobby.create}
           </button>
 
-          <div className="lobby-divider">
+          <div className="dossier-sep">
             <span>{STR.lobby.orJoin}</span>
           </div>
 
-          <div className="lobby-join">
+          <div className="dossier-join-row">
             <input
-              className="code-input"
+              className="dossier-code-input"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               onKeyDown={(e) => {
@@ -88,16 +114,31 @@ export default function Lobby() {
               placeholder={STR.lobby.codePlaceholder}
               inputMode="numeric"
             />
-            <button className="btn btn-secondary lobby-join-btn" disabled={busy || !connected || !canJoin} onClick={doJoin}>
+            <button
+              className="btn dossier-join-btn"
+              disabled={busy || !connected || !canJoin}
+              onClick={doJoin}
+            >
               {STR.lobby.join}
             </button>
           </div>
+        </section>
 
-          <button className="btn btn-ghost lobby-scores-btn" disabled={busy || !connected} onClick={() => setScreen('scoreboard')}>
-            🏆 {STR.lobby.scores}
+        {/* 底部档案索引栏 */}
+        <footer className="dossier-foot">
+          <span className="dossier-roster-stat">
+            {STR.lobby.rosterStat.replace('{n}', String(roleCount))}
+          </span>
+          <button
+            type="button"
+            className="dossier-scores-btn"
+            disabled={busy || !connected}
+            onClick={() => setScreen('scoreboard')}
+          >
+            {STR.lobby.scores} →
           </button>
-        </div>
-      </div>
+        </footer>
+      </main>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// 战绩页：服务端落盘的每局记录（鎏金顶栏 + 对局卡片）。
+// 战绩页：帝国战略档案风——深漆木页眉 + 羊皮纸战绩纪要。
 import { useEffect } from 'react';
 import { useStore } from '../store';
 import { STR } from '../strings';
@@ -16,21 +16,22 @@ export default function Scoreboard() {
   return (
     <div className="screen scoreboard-page">
       <div className="scoreboard">
-        <header className="room-hero sb-hero">
-          <button type="button" className="btn room-hero-back" onClick={() => setScreen('lobby')}>
-            ← {STR.scoreboard.back}
-          </button>
-          <h1 className="sb-title">🏆 {STR.scoreboard.title}</h1>
-          <span className="sb-total-pill">
-            {records ? STR.scoreboard.totalMatches.replace('{n}', String(records.length)) : STR.common.loading}
-          </span>
+        <header className="room-banner sb-banner">
+          <div className="room-banner-row">
+            <button type="button" className="banner-back" onClick={() => setScreen('lobby')}>
+              ← {STR.scoreboard.back}
+            </button>
+            <h1 className="sb-title">{STR.scoreboard.title}</h1>
+            <span className="sb-total">
+              {records ? STR.scoreboard.totalMatches.replace('{n}', String(records.length)) : STR.common.loading}
+            </span>
+          </div>
         </header>
 
         {records === null ? (
           <p className="sb-empty">{STR.common.loading}</p>
         ) : records.length === 0 ? (
           <div className="sb-empty-card">
-            <span className="sb-empty-icon" aria-hidden="true">🃏</span>
             <p>{STR.scoreboard.empty}</p>
           </div>
         ) : (
@@ -41,16 +42,26 @@ export default function Scoreboard() {
               return (
                 <li key={i} className={`sb-record ${winner ? 'sb-record-win' : 'sb-record-draw'}`}>
                   <div className="sb-head">
-                    <span className="sb-time">
-                      {STR.scoreboard.timeFormat
-                        .replace('{m}', String(d.getMonth() + 1))
-                        .replace('{d}', String(d.getDate()))
-                        .replace('{h}', String(d.getHours()).padStart(2, '0'))
-                        .replace('{min}', String(d.getMinutes()).padStart(2, '0'))}
-                    </span>
-                    <span className="sb-room">{STR.scoreboard.room} {r.roomId}</span>
+                    <div className="sb-meta">
+                      <span className="sb-time">
+                        {STR.scoreboard.timeFormat
+                          .replace('{m}', String(d.getMonth() + 1))
+                          .replace('{d}', String(d.getDate()))
+                          .replace('{h}', String(d.getHours()).padStart(2, '0'))
+                          .replace('{min}', String(d.getMinutes()).padStart(2, '0'))}
+                      </span>
+                      <span className="sb-dot" aria-hidden="true">·</span>
+                      <span className="sb-room">{STR.scoreboard.room} {r.roomId}</span>
+                    </div>
                     <span className={winner ? 'sb-winner' : 'sb-draw'}>
-                      {winner ? `👑 ${winner.name}` : STR.scoreboard.draw}
+                      {winner ? (
+                        <>
+                          <em className="sb-win-seal">胜</em>
+                          <span>{winner.name}</span>
+                        </>
+                      ) : (
+                        STR.scoreboard.draw
+                      )}
                     </span>
                   </div>
                   <div className="sb-players">
