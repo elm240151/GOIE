@@ -50,7 +50,10 @@ export type AskKind =
   | 'distribute'
   /** 同步投票（巨渊【暂信】）：除出牌者外所有人同时收到同一个询问（voters 列出待投者），
    *  选项「质疑」/「暂信」；票齐才结算。答案走 AskAnswer.choice（'challenge' | 'accept'） */
-  | 'ballot';
+  | 'ballot'
+  /** 排序（嘟嘟可【星枢】：开局给星枢的牌排摸牌顺序）：客户端把 cards 做成可拖动的一排，
+   *  答案走 AskAnswer.order（牌 id 数组，index 0 = 星枢顶，最先摸到） */
+  | 'order';
 
 /** 自定义摸牌（Elm 开发者账号）指定的一张牌：花色×点数 或 王 */
 export type DevCardSpec = { suit: Suit; rank: number } | { joker: number };
@@ -66,6 +69,8 @@ export interface SkillAsk {
   cards?: Card[];
   /** pickCards 盲抽：客户端只显示牌背（如骚骚摸对面牌）。服务端经 currentAsk 下发时会把牌面掩码 */
   hidden?: boolean;
+  /** 整副牌都按牌背展示（order 类：暗置私有区排序，连持有者也不知道是哪张，2026-12-09 嘟嘟可星枢） */
+  faceDown?: boolean;
   min?: number;
   max?: number;
   /** pickTarget 的可选目标 */
@@ -111,6 +116,8 @@ export interface AskAnswer {
   allocation?: Record<string, number>;
   /** distribute + assignCards（公主【大风】）：牌 id → 目标玩家 id（每张牌各自指定归属） */
   distribution?: Record<string, string>;
+  /** order（嘟嘟可【星枢】排序）：排好的牌 id 顺序，index 0 = 星枢顶（最先摸到） */
+  order?: number[];
 }
 
 /** 主动技动作请求（game:useSkill → onSkillAction） */
@@ -287,6 +294,28 @@ export interface EngineFacade {
   sleepClear(playerId: string): void;
   /** 不合时宜（修普诺斯）：直接宣布某玩家获胜（摸到王直接获胜） */
   forceWin(playerId: string): void;
+  /** 星枢（嘟嘟可）：开局把 n 张随机牌放进星枢（私有暗置区，不进公共弃牌堆、牌面不进快照） */
+  starPivotInit(playerId: string, n: number): Card[];
+  /** 星枢（嘟嘟可）：张数（公开信息） */
+  starPivotCount(playerId: string): number;
+  /** 星枢（嘟嘟可）：查看自己的星枢（index 0 = 顶；其他人一律拿不到牌面） */
+  starPivotOf(playerId: string): readonly Card[];
+  /** 星枢（嘟嘟可）：把牌放进星枢（至多 12 张，超出部分拒绝，返回实际放入的牌） */
+  starPivotAdd(playerId: string, cards: Card[]): Card[];
+  /** 星枢（嘟嘟可）：从星枢顶摸 n 张进手牌（不够就全拿走） */
+  starPivotTake(playerId: string, n: number): Card[];
+  /** 星枢（嘟嘟可）：从星枢顶翻 n 张进弃牌堆（不够就全拿走），返回翻出的牌 */
+  starPivotDiscardTop(playerId: string, n: number): Card[];
+  /** 星枢（嘟嘟可）：按给定顺序重排（牌面只有本人看得到，用于开局排序） */
+  starPivotReorder(playerId: string, cardIds: number[]): void;
+  /** 星枢（嘟嘟可）：该玩家是否已失去所有技能（星枢被摸空/翻空后） */
+  skillsLost(playerId: string): boolean;
+  /** 私看牌堆顶（嘟嘟可【织命】(1)）：取下 n 张只给本人看（不广播、不进手牌） */
+  peekDeckTop(playerId: string, n: number): Card[];
+  /** 私看结算：留下 takenIds 的牌（返回给调用方），其余按原顺序放回牌堆顶 */
+  peekDeckFinish(playerId: string, takenIds: number[]): Card[];
+  /** 把指定牌放回牌堆顶（私看后不要了） */
+  peekDeckReturn(playerId: string, cards: Card[]): void;
 }
 
 /** 尖叫（苗条）扣置组：范文 = 至多 4 张花色互不同；尖叫鸡 = 至多 3 张同花色 */
@@ -316,6 +345,8 @@ export interface RoleSetupContext {
 export interface RoleHooks {
   /** 发牌时（可 extraDealCards） */
   onDeal?(ctx: HookContext): HookResult | void;
+  /** 一轮开始、任何人还没出牌时（起牌者已定、摸牌已完成）。可返回 ask 挂起（嘟嘟可织命①控牌堆顶） */
+  onRoundStart?(ctx: HookContext): HookResult | void;
   /** 轮到出牌 */
   onTurnStart?(ctx: HookContext): HookResult | void;
   /** 出牌校验：在引擎基础规则校验之后运行；allowAnyway 放行、ok:false 否决（技能优先） */
@@ -341,6 +372,7 @@ export interface RoleHooks {
 
 export const HOOK_NAMES = [
   'onDeal',
+  'onRoundStart',
   'onTurnStart',
   'beforePlay',
   'afterPlay',

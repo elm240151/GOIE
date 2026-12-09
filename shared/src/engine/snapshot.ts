@@ -78,6 +78,10 @@ export interface GameSnapshot {
   asleepIds: string[];
   /** 眠龙（修普诺斯）：各玩家的睡眠之家（明置，全场可见；至多 6 张、不算手牌） */
   sleepHouses: { playerId: string; cards: Card[] }[];
+  /** 星枢（嘟嘟可）：各玩家的星枢——张数公开，牌面只有本人可见（暗置区，含本人排序后的顺序） */
+  starPivots: { playerId: string; count: number; cards: Card[] | null }[];
+  /** 星枢（嘟嘟可）：已失去所有技能的玩家 id（星枢被摸空/翻空后） */
+  skillsLostIds: string[];
   turnPlayerId: string | null;
   roundLeaderId: string;
   winnerId: string | null;

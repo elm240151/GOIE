@@ -22,6 +22,7 @@ import { playableWithWild } from '../wild';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import Card from './Card';
+import DragSortCards from './DragSortCards';
 
 /** 自定义摸牌（Elm）选牌网格：4 花色 × 3~2 全部点数 + 大小王（虚拟牌面，仅用于展示与选择） */
 const DEV_SWAP_GRID: DevCardSpec[] = [
@@ -192,6 +193,8 @@ export default function AskPanel() {
   const [split, setSplit] = useState(false);
   /** 【大风】拖拽模式的兜底：改用点选面板 */
   const [usePanel, setUsePanel] = useState(false);
+  /** 星枢（嘟嘟可）排序：当前牌序（空 = 还没动过，用引擎给的顺序） */
+  const [sortOrder, setSortOrder] = useState<number[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [soundOn, setSoundOn] = useState(readSoundOn);
   const soundRef = useRef(soundOn);
@@ -205,6 +208,7 @@ export default function AskPanel() {
     setDist({});
     setSplit(false);
     setUsePanel(false);
+    setSortOrder([]);
     setExpanded(false);
     if (!askKey) return;
     if (soundRef.current) playDing();
@@ -239,6 +243,7 @@ export default function AskPanel() {
     swapSpec?: DevCardSpec;
     allocation?: Record<string, number>;
     distribution?: Record<string, string>;
+    order?: number[];
   }) => void answerSkill({ askId: last.askId, ...payload });
 
   const tag = skillTagOf(last.prompt);
@@ -549,6 +554,14 @@ export default function AskPanel() {
       body = <PickGrid cards={myHand} picked={picked} onToggle={toggle} />;
       canSubmit = picked.length > 0;
       break;
+    case 'order': {
+      // 星枢（嘟嘟可）：拖动排序决定摸牌顺序（2026-12-09 用户要求善用拖动）
+      const cards = last.cards ?? [];
+      const list = sortOrder.length > 0 ? sortOrder : cards.map((c) => c.id);
+      body = <DragSortCards cards={cards} order={list} onChange={setSortOrder} faceDown={!!last.faceDown} />;
+      canSubmit = list.length === cards.length;
+      break;
+    }
     case 'devSwap':
       body = (
         <div className="dev-swap">
@@ -741,6 +754,17 @@ export default function AskPanel() {
               {last.kind === 'pickCards' && (
                 <button className="btn btn-primary" disabled={!canSubmit} onClick={() => answer({ cardIds: picked })}>
                   {STR.game.submit}
+                </button>
+              )}
+              {last.kind === 'order' && (
+                <button
+                  className="btn btn-primary"
+                  disabled={!canSubmit}
+                  onClick={() =>
+                    answer({ order: sortOrder.length > 0 ? sortOrder : (last.cards ?? []).map((c) => c.id) })
+                  }
+                >
+                  {STR.game.confirm}
                 </button>
               )}
               {last.kind === 'distribute' && !last.assignCards && (

@@ -257,6 +257,14 @@ export const STR = {
     sleepHouseEmpty: '睡眠之家还是空的',
     sleepHouseDetailRule:
       '睡眠之家在睡眠中明置于公共区，至多 6 张、不算手牌；攒到 5 张即可点【出世】醒来（每回合都能换牌）。',
+    starPivotTitle: '星枢（暗置区，连你自己也看不到牌面，只看得到张数）',
+    starPivotBadge: '🗂️{n}',
+    starPivotDetailTitle: '星枢 × {n}',
+    starPivotDetailIn: '暗置区：你的摸牌都从这里取，取完才回公共牌堆，牌面谁也看不到',
+    starPivotDetailLost: '星枢已空：你失去了所有技能（之后正常从公共牌堆摸牌）',
+    starPivotEmpty: '星枢是空的',
+    starPivotDetailRule:
+      '星枢至多 12 张；连你自己也看不到这里的牌面，全场只看得到张数。张数变成 0 时你会失去所有技能。',
     heldViewTitle: '【尖叫】扣置牌',
     heldViewHint: '点击查看/收回扣置牌',
     heldTakeBack: '收回',

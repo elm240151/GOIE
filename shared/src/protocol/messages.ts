@@ -94,6 +94,8 @@ export interface SkillUsePayload {
   allocation?: Record<string, number>;
   /** 逐张指定（公主【大风】）：牌 id → 目标玩家 id，一次分完 */
   distribution?: Record<string, string>;
+  /** 牌序（嘟嘟可【星枢】开局排序）：按这个顺序排放，index 0 = 最先摸到 */
+  order?: number[];
 }
 
 /** 大厅/房间公开状态（所有成员可见，广播用） */

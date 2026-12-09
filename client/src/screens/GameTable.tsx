@@ -102,6 +102,9 @@ export default function GameTable() {
   // 修普诺斯【眠龙】的睡眠之家（明置）：操作区小圆标，点开看牌面
   const asleepMe = !!me && (snap?.asleepIds?.includes(me.id) ?? false);
   const mySleepHouse = me ? (snap?.sleepHouses?.find((h) => h.playerId === me.id)?.cards ?? null) : null;
+  // 嘟嘟可【星枢】：牌面只有本人可见（张数公开），操作区小圆标点开看自己的牌堆
+  const myStarPivot = me ? (snap?.starPivots?.find((p) => p.playerId === me.id) ?? null) : null;
+  const starPivotLost = !!me && (snap?.skillsLostIds?.includes(me.id) ?? false);
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
   const opponents = players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
@@ -384,6 +387,8 @@ export default function GameTable() {
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const [jingDetailOpen, setJingDetailOpen] = useState(false);
   const [sleepDetailOpen, setSleepDetailOpen] = useState(false);
+  // 嘟嘟可【星枢】详情弹窗（自己的牌堆，牌面只有本人可见）
+  const [starDetailOpen, setStarDetailOpen] = useState(false);
   /** 点别人的睡眠之家徽章：只读查看他明置的牌（明置区，所有人都能看） */
   const [peekSleepHouse, setPeekSleepHouse] = useState<string | null>(null);
   // 巨渊【暂信】：选好牌后点「暂信」，挑一张盖下并声明点数
@@ -760,6 +765,17 @@ export default function GameTable() {
               </b>
             </button>
           )}
+          {myStarPivot && (
+            <button
+              type="button"
+              className={`game-qiu-chip${starPivotLost ? '' : ' is-on'}`}
+              title={STR.game.starPivotTitle}
+              onClick={() => setStarDetailOpen(true)}
+            >
+              <span className="game-qiu-chip-icon">🗂️</span>
+              <b>{myStarPivot.count}</b>
+            </button>
+          )}
           {organize && (
             <>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => sortHand('rank')}>
@@ -914,6 +930,12 @@ export default function GameTable() {
         onClose={() => setPeekSleepHouse(null)}
       />
 
+      <StarPivotModal
+        open={starDetailOpen}
+        count={myStarPivot?.count ?? 0}
+        lost={starPivotLost}
+        onClose={() => setStarDetailOpen(false)}
+      />
       <ZanXinModal
         open={zanXinOpen}
         cards={myHand.filter((c) => selectedCardIds.includes(c.id))}
@@ -1038,6 +1060,42 @@ function SleepHouseModal({
           <p className="qiu-marks-note">{STR.game.sleepHouseEmpty}</p>
         )}
         <p className="qiu-marks-note">{STR.game.sleepHouseDetailRule}</p>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {STR.game.marksDetailClose}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 嘟嘟可【星枢】：自己的私有牌堆（牌面只有本人可见，张数公开） */
+function StarPivotModal({
+  open,
+  count,
+  lost,
+  onClose,
+}: {
+  open: boolean;
+  count: number;
+  lost: boolean;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div className="modal-overlay overlay-in" onClick={onClose}>
+      <div className="modal modal-in qiu-marks-modal sleep-house-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">🗂️ {STR.game.starPivotDetailTitle.replace('{n}', String(count))}</h2>
+        <p className="qiu-marks-line">{lost ? STR.game.starPivotDetailLost : STR.game.starPivotDetailIn}</p>
+        {count > 0 ? (
+          <div className="sleep-house-cards">
+            {Array.from({ length: count }, (_, i) => (
+              <Card key={i} card={{ id: -3000 - i, deck: 0, suit: 0, rank: 3 }} faceDown />
+            ))}
+          </div>
+        ) : (
+          <p className="qiu-marks-note">{STR.game.starPivotEmpty}</p>
+        )}
+        <p className="qiu-marks-note">{STR.game.starPivotDetailRule}</p>
         <button type="button" className="btn btn-primary" onClick={onClose}>
           {STR.game.marksDetailClose}
         </button>

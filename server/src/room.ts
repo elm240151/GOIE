@@ -32,6 +32,8 @@ export function toAskAnswer(req: SkillUsePayload): AskAnswer {
     allocation: req.allocation,
     // 逐张指定（公主【大风】）：牌 id → 目标玩家 id；漏传会让「给谁」被丢弃
     distribution: req.distribution,
+    // 牌序（嘟嘟可【星枢】）：漏传会让排序后的摸牌顺序被丢弃
+    order: req.order,
   };
 }
 
@@ -482,7 +484,23 @@ export class Room {
     this.sendTo(askedId, SERVER_EVENTS.skillAsk, ask);
     // 被问者是人机：快速自动作答（弃权；不可弃权询问由引擎按默认处理——choice 取第一项、pickCards 取最前牌）
     const askedSeat = this.seats.find((s) => s.id === askedId);
-    const timeoutMs = askedSeat?.isBot ? this.botAskMs : ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
+    if (askedSeat?.isBot) {
+      this.askTimer = setTimeout(() => {
+        this.askTimer = null;
+        try {
+          const cur = this.engine?.currentAsk(askedId);
+          if (!cur || this.phase !== 'playing') return;
+          const r = this.engine!.resolveAsk(askedId, { askId: cur.askId!, choice: 'decline' });
+          if (r.ok) this.afterAction(r);
+        } catch (e) {
+          this.abortGame(e);
+        }
+      }, this.botAskMs);
+      return;
+    }
+    const timeoutMs = ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
+    // timeoutMs === 0：不限时（开局准备阶段类询问，如嘟嘟可星枢排序，2026-12-09 用户要求）
+    if (timeoutMs <= 0) return;
     this.askTimer = setTimeout(() => {
       this.askTimer = null;
       try {

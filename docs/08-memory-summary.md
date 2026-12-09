@@ -113,7 +113,7 @@
 - **障目 zhangMuCheck**：指向性技能对辛歼先猜手牌数（见辛歼）
 - 插桩纪律（角色中断钩子接障目门控）：st.gate 设目标 → `if (st.gate && !('ask' in g)) st.gate = null; return g;`；`{ok:true}` 无 ask = 技能跳过、出牌不否决；封锁分支返回 `{ok:true}` 静默跳过 + 播报（返回 {ok:false} 会连带否决触发技能的那次出牌——已修 bug）
 
-## 三、34 个角色速查
+## 三、35 个角色速查
 
 > 全量技能文本与逐条定稿见 docs/01；以下为讨论中确认的口径浓缩。加角色 = 在 shared/src/roles/ 丢一个文件（流程见 docs/04）。
 
@@ -154,6 +154,7 @@
 | 巨渊（暂信/晋升） | **无钩子、纯声明**：`declaration: { minRank: 3, maxRank: 15 }`；`playCards(..., declared)` → 引擎 `playDeclared`：声明牌按声明点数参与牌型（任何牌型都行、一手只盖一张、**王不能声明**）→ `kind:'ballot'` **同时投票**（`voters` + `declaredRank`，选项 `challenge`/`accept`，超时算暂信，互不可见）→ 无人质疑：按声明点数照常打出（盖牌不公开）；质疑属实：`cards:revealed` 亮牌 + 这手照样打出 + 每个质疑者摸 1；撒谎：亮牌 + **只收回盖下的那张** + 巨渊摸 1 + 本次不出（回合保留）。【晋升】`hand.length >= 7` 跳过 ballot 直接结算。服务端 `handlePendingAsk` 逐个 voters 发问 + 空闲超时 `expireBallot()` |
 | 幻·乐山（大佛/黑肘） | `setup()` 返回 `{usedThisRound, usedHeiZhou}`（**有 roleState 就必须写 setup**，否则 `ctx.state` 是 undefined、钩子抛异常被静默吞掉）。大佛：`afterPlay`（`prevTableOwnerId()===self` 或 `played.type==='bomb'`，每轮一次）→ confirm → `revealTop(1)` → 黑（♠♣，**小王算黑**）`ctx.game.petrify(id, 2)` 石化两整轮；红（♥♦，**大王算红**）→ `takeRevealed` 摸回判定牌。黑肘：**轮末自动询问**（祥瑞【强权】同款，2026-12-08 用户定稿，不是按钮技）→ confirm → 除自己外逐人判定（黑石化 / 红 `draw(3)`）→ `ctx.game.forceNextLeader(self)`：**下一轮由他摸牌后起牌**（牌权与摸牌一起走，别用 `seizeLead`——那是「桌面作废、当场起一轮、不摸牌」）。石化 = 被踢两个整轮（`isPetrified/petrify/tickPetrify` 在 beginTurn/orderedHooks/playGateBlocked/legalResponses/moveRevealedToHand/rawDraw/discardFromHand/门面 giveTo/useSkillAction/finishRoundEnd 生效，快照 `petrifiedIds` 画徽章） |
 | 修普诺斯（眠龙/出世/不合时宜） | **代词「他」**。`setup()` 返回 `{usedBuhe}`；`deathrattleHooks:['afterPlay']`。眠龙：`skillActions` 的 `mian-long`（`when:'myTurn'`）→ `setAsleep(self)` + announce，睡眠之家未满 6 时再给一拍 confirm「是否顺手摸 1 张明置进睡眠之家？」（`enterAsked` 标记；**这一拍必须先于「已经在睡眠中」的拦截**），最后一律 `modify:{endTurn:true}`；睡眠中轮到自己时 `onTurnStart` 给 confirm 摸 1 进「睡眠之家」（`sleepAdd`，明置、至多 6 张、**不算手牌**），然后 `modify:{forcePass:[self]}`——睡眠中不能出牌/响应、也不能被别人的技能指定（`suspend()` 的 targetCandidates 过滤）。出世：`skillActions` 只有 `chu-shi`（`when:'myTurn', anyTime:true`，**一个按钮两用**，不能再列 `ti-huan`，否则 `registerRole` 报「技能动作引用了不存在的技能」）：睡着且 `sleepHouse >= 5` → 醒来；醒着 → 两段 `pickCards`（先弃 1 张手牌、可放弃 → 再从睡眠之家**自选** 1 张、不可放弃）+ `endTurn`（`replaceStage: 'hand' | 'house'`）。不合时宜：**限定技 + 锁定技（亡语，自动触发、不问）**① `afterPlay`（`lastPlayPhysicalId() ?? self` 打光，含他自己）→ `usedBuhe` → 给他摸 1，`isJoker` 则 `forceWin`；② 新钩子 `onEliminate`（引擎在 `eliminate()` 真正淘汰前跑被淘汰者自己的钩子，`{ok:false}` 取消淘汰）→ `sleepClear` + 弃光手牌 + `draw 5` 回到游戏。坑：`forcePass` 只在 `beginTurn` 被消费，回合中途要用 `modify:{endTurn:true}`；`finishSkillAction` 的 endTurn 分支已改成「自己是牌权拥有者且还有手牌 → `startRound(nextSeat)`」以保住见习语义 |
+| 嘟嘟可（星枢/织命） | 私有区 + 拖动排序（2026-12-09，用户三条修正后定稿）。`onDeal` → `starPivotInit(8)`（从牌堆尾随机取，**不算手牌**）；`onRoundStart`（**一轮开始、起牌者已定、还没摸牌**——finishRoundEnd 里先跑钩子再摸牌，引擎 2026-12-09 新增钩子）：`orderPending` → `kind:'order'`（**第一次排序能看到牌面** → `faceDown: false`；`timeoutMs: 0` 不限时；排完永久暗置，快照 `starPivots` 恒 `cards: null`）→ `starPivotReorder`；随后**织命①**：未用织命(1) → **直接** `peekDeckTop(2)` + `pickCards`（**不要多一句「要不要看」的 choice**）→ 选 1 进星枢、另一张还回；跳过则两张原样放回、`usedZhiMing` 保持 false。**织命① 是「回合开始前」发动（控牌堆顶），不是轮到自己出牌时才选**（2026-12-09 用户纠正），所以挂 `onRoundStart` 而不是 `onTurnStart`。`askedZhiMing` 记「本轮问过」（跳过也记），`usedZhiMing` 只在真拿牌时置位——**跳过 (1) 之后 (2) 仍可发动**。**本轮标记必须在 `onRoundEnd` 末尾统一复位**（`askedZhiMing/usedZhiMing/missedCount/missedAvg`，所有提前 return 分支都要走 `finish()`）——不能只在「自己起牌、桌面为空」时复位，否则轮到她时桌面已有牌，第二轮起织命(1) 就再也不弹（2026-12-09 用户反馈，已有回归用例「第二轮照样会弹织命(1)」）。**续跑 answer 是上一个阶段的答案**：每消费完一拍必须 `answer = null`。`onPass`（她接不上、桌面有牌）记 `missedCount/missedAvg`；`onRoundEnd`（`missedCount>0 && !usedZhiMing && roundLastPlayerId()!==self && 星枢>0`）confirm → `starPivotDiscardTop(min(missedCount, 星枢))` 比平均（`pivotValue`：王 16 > 2 15 > A 14 > K 13）→ 大则 `forceNextLeader(self)`，否则 `starPivotTake(1)`，**两种结果本轮都立刻结束**。星枢归零 → `skillsLost`（`orderedHooks` 跳过、`useSkillAction` 拒绝、快照 `skillsLostIds`），之后照常从公共牌堆摸。`rawDraw` 先吃星枢、星枢 ≤12 张。坑：**星枢不算手牌**，只剩 1 张手牌时打出会直接判胜，测试要留 ≥2 张 |
 
 ## 四、系统机制
 
@@ -218,9 +219,9 @@
 17. **能「直接做」就别让玩家「先选再确认」**（2026-12-08 用户要求）：多步询问要合并成一步；「把牌给谁」这类操作优先做**拖牌到座位**（pointer 拖拽，HTML5 DnD 触屏不可用），拖满自动提交 + 短暂撤销窗口，点选面板只作兜底
 18. **`remaining` 是次数、`visible` 是显隐**（2026-12-08 教训）：`skillActions[].remaining` 只用于「还能用几次」，会渲染成「（剩 n）」；**纯状态门槛（有诅咒才显示、攒够标记才显示）必须用 `visible`**，否则会出现「解除诅咒（剩 1）」这种莫名其妙的计数（公主【楼兰】踩过）。另外：技能把「本轮谁最后一手」改写时，要把「该轮何时结束」一并想清楚——公主接上最后一手就该直接收轮，而不是再绕一圈（用 `round:ended` 的附加字段让客户端别播误导播报）。
 
-## 七、当前状态快照（2026-12-08）
+## 七、当前状态快照（2026-12-09）
 
-- **34 个角色全部实现完毕，待用户逐个实机验收**（组长/硝烟已二玩认可部分修复；煞蔱/辛歼待试玩；2026-12-07 新增 25-35.txt 第一批：虚假的天空行者/星劫/秋小姐；第二批：祥瑞/静仔；第三批：公主/党委；**第四批（2026-12-08）：巨渊（暂信/晋升，新增 `kind:'ballot'` 同时投票 + `RoleDef.declaration`）、幻·乐山（大佛/黑肘，新增引擎级「石化」`petrify`）；第五批（2026-12-08）：修普诺斯（眠龙/出世/不合时宜，新增「睡眠态 + 睡眠之家」与 `onEliminate` 钩子、`forceWin`）——shared 553 + server 67 = 620 测试全绿、烟测通过（战绩 320 条），待实机**）
+- **35 个角色全部实现完毕，待用户逐个实机验收**（组长/硝烟已二玩认可部分修复；煞蔱/辛歼待试玩；2026-12-07 新增 25-35.txt 第一批：虚假的天空行者/星劫/秋小姐；第二批：祥瑞/静仔；第三批：公主/党委；**第四批（2026-12-08）：巨渊（暂信/晋升，新增 `kind:'ballot'` 同时投票 + `RoleDef.declaration`）、幻·乐山（大佛/黑肘，新增引擎级「石化」`petrify`）；第五批（2026-12-08）：修普诺斯（眠龙/出世/不合时宜，新增「睡眠态 + 睡眠之家」与 `onEliminate` 钩子、`forceWin`）；第六批（2026-12-09）：嘟嘟可（星枢/织命，新增私有区 `starPivot` + `kind:'order'` 拖动排序 + `skillsLost`）——shared 567 + server 67 = 634 测试全绿、烟测通过（战绩 346 条），待实机**）
 - 待办（详见 dev-log/todos.md）：Elm 开发者 ID 私密化待复验、客户端座位徽章（babyIds 宝贝 / bpProtectedIds 高血压）、服务端 autoPass/掉线兜底宝贝守卫检查、Replit 待用户实操验证、房间链接分享 `?room=`、音效（用户未提则不动）、约 17 个角色待用户逐个提供技能
 - 蒲公英组网联机方案待用户实测（验证后补 docs/07 节）
-- 推送状态：已批准多次（2026-12-07 `480acd2` 第一批、`047ec0d` 第二批、2026-12-08 `2193f21` 第四批；远端 `ssh://git@ssh.github.com:443/elm240151/GOIE.git` main）；**第五批（修普诺斯）未推送**，等用户确认
+- 推送状态：已批准多次（2026-12-07 `480acd2` 第一批、`047ec0d` 第二批、2026-12-08 `2193f21` 第四批；远端 `ssh://git@ssh.github.com:443/elm240151/GOIE.git` main）；**第六批（嘟嘟可）未推送**，等用户确认

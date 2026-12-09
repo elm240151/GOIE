@@ -21,6 +21,8 @@ export type GameEventData =
   | { type: 'player:eliminated'; playerId: string; reason: string }
   | { type: 'player:petrified'; playerId: string; rounds: number }
   | { type: 'cards:sleepHouse'; playerId: string; cards: Card[] }
+  | { type: 'cards:starPivot'; playerId: string; count: number }
+  | { type: 'player:skillsLost'; playerId: string; name: string }
   | { type: 'skill:triggered'; playerId: string; roleId: string; skillId: string; text: string; privateTo?: string; banner?: boolean }
   | { type: 'skill:peek'; viewerId: string; targetId: string; cards: Card[] }
   | { type: 'skill:peeked'; viewerId: string; targetId: string }

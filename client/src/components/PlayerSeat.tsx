@@ -197,6 +197,14 @@ export default function PlayerSeat({
               )}
             </span>
           )}
+        {!player.eliminated && (snap?.starPivots?.find((p) => p.playerId === player.id)?.count ?? 0) > 0 && (
+          <span className="seat-starpivot" title={STR.game.starPivotTitle}>
+            {STR.game.starPivotBadge.replace(
+              '{n}',
+              String(snap?.starPivots?.find((p) => p.playerId === player.id)?.count ?? 0),
+            )}
+          </span>
+        )}
         {!player.eliminated && player.heldCount > 0 && (
           <span
             className="seat-held"

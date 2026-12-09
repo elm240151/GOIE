@@ -37,6 +37,7 @@ interface RoleDef {
 | 钩子 | 时机 | 说明 |
 |---|---|---|
 | `onDeal(ctx)` | 发牌时 | 可 `extraDealCards`（仅此钩子可用） |
+| `onRoundStart(ctx)` | 一轮开始、起牌者已定、**新一轮摸牌还没有发生**（`finishRoundEnd` 里先跑钩子、钩子做完才摸牌；首轮由 `startRound` 兜底跑，首轮本来不摸牌） | 任意 modify；可返回 ask 挂起（嘟嘟可【织命】①控牌堆顶）。与 `onTurnStart` 区别：此钩子对**所有角色**都会跑，不限于当前出牌者 |
 | `onTurnStart(ctx)` | 轮到出牌（含开局整备：首回合无摸牌但仍有整备阶段，先手开局即触发） | 任意 modify；可返回 ask 挂起（阿色开局抽你） |
 | `beforePlay(ctx, proposed)` | **引擎基础规则校验之后** | `allowAnyway` 放行 / `ok:false` 否决（技能优先） |
 | `afterPlay(ctx, played)` | 出牌后 | 任意 modify |
@@ -74,7 +75,7 @@ type HookResult =
 ```ts
 interface SkillAsk {
   askId?: string;             // 引擎自动生成，角色不填
-  kind: 'confirm' | 'suit' | 'choice' | 'pickCards' | 'pickTarget' | 'cutIn' | 'distribute';
+  kind: 'confirm' | 'suit' | 'choice' | 'pickCards' | 'pickTarget' | 'cutIn' | 'distribute' | 'order';
   prompt: string;             // 中文提示
   options?: string[];         // suit / choice 的候选项（答案 = 所选选项文本）
   cards?: Card[];             // pickCards 的可选牌（自己/目标手牌或展示牌）
@@ -177,6 +178,9 @@ interface ActionMods {
   - `setDeferredResponder(playerId | null)`（**延迟接牌者**，公主楼兰的「始终最后一个接牌」：置位后，本手所有其他玩家都过完（`passCount >= activeCount() - 2`）时**先不结束本轮**，把回合交给该玩家接牌一次（`deferConsumed` 只生效一次；非他回合的 `advanceTurn` 会跳过他一圈）；每次新起牌（`resetPassCount`）自动清空，目标淘汰则清空。注意它只影响「谁接这手牌」，不影响出牌顺序规则本身）
   - `setAsleep/isAsleep`、`sleepAdd(playerId, n=1)`、`sleepTake(playerId, cardIds)`、`sleepClear(playerId)`（**睡眠态与睡眠之家**，修普诺斯：睡眠中不能出牌/响应、也不能被别人的技能指定；睡眠之家是明置公共区，至多 6 张、**不算手牌**，快照 `asleepIds`/`sleepHouses`）
   - `forceWin(playerId)`（**直接判胜**，修普诺斯【不合时宜】① 摸到王：内部 `finishGame(playerId)`，`phase !== 'playing'` 时忽略）
+  - `starPivotInit(playerId, n)`、`starPivotCount/starPivotOf/starPivotAdd/starPivotTake/starPivotDiscardTop/starPivotReorder`（**私有区「星枢」**，嘟嘟可：游戏开始时从牌堆尾随机取 N 张进私有区（**不算手牌**、**快照 `starPivots` 只下发张数，牌面对所有人都是 `null`（含持有者本人，2026-12-09 用户定稿）**）；`rawDraw` 会先吃星枢；`starPivotAdd` 上限 12；张数归零时引擎自动标记 `skillsLost`（`orderedHooks` 跳过该角色全部被动钩子、`useSkillAction` 拒绝主动技，快照 `skillsLostIds`），之后摸牌回到公共牌堆）
+  - `peekDeckTop(playerId, n)` / `peekDeckFinish(playerId, takenIds)` / `peekDeckReturn(playerId)`（**私看牌堆顶**，嘟嘟可织命①：取出放私有临时池（不入任何公共区），`peekDeckFinish` 把没拿的按原顺序塞回牌堆顶；`peekDeckReturn` 全部放回。只有本人能看，快照不下发）
+  - `isPetrified(playerId)` / `petrify(playerId, rounds)`（**石化**，幻·乐山：被踢两个整轮，写角色时一般不用自己调 `petrify`，读 `isPetrified` 做展示即可）
 
 未来需要新的改牌能力 = 在 ActionMods / facade 加一个字段，不动引擎核心。
 
@@ -268,6 +272,10 @@ export default zecheng;
 | conquer.ts | 幻·乐山 | 大佛 + 黑肘 | `setup()` 返回 `{usedThisRound, usedHeiZhou}`；afterPlay 大佛（`prevTableOwnerId()===self` 或 `played.type==='bomb'`，每轮一次 → confirm → `revealTop(1)` → 黑（♠♣、小王算黑）`ctx.game.petrify(id, 2)` 石化两个整轮；红 → `takeRevealed` 摸回判定牌）+ onRoundEnd 黑肘（**祥瑞【强权】同款**：一轮结束、下一轮开始前自动 confirm，限定技每局一次；第一拍不改状态；确认后除自己外逐人判定（黑 `petrify` 两轮 / 红 `draw(3)`）→ `ctx.game.forceNextLeader(self)`，下一轮由他摸牌后起牌；弃权不消耗、不再问）。石化引擎侧：`isPetrified/petrify/tickPetrify` 在 `beginTurn`（跳过）、`orderedHooks`（不跑钩子）、`playGateBlocked`、`legalResponses`、`moveRevealedToHand`（判定牌直接弃）、`rawDraw`（摸 0）、`discardFromHand`（弃不掉）、门面 `giveTo`（给他 = 直接弃）、`useSkillAction`（不能用技能）、`finishRoundEnd`（每轮 −1，起牌者顺延）共 9 处生效 |
 | sleepyhead.ts | 修普诺斯 | 眠龙 + 出世 + 不合时宜 | `setup()` 返回 `{usedBuhe}`（**代词用「他」**）；`deathrattleHooks:['afterPlay']`；`skillActions` 只有两条：`mian-long`（`when:'myTurn'`）与 `chu-shi`（`when:'myTurn', anyTime:true`，一个按钮两用：睡着走醒来、醒着走替换——**不能单列第三条 `ti-huan`**，`registerRole` 会因「技能动作引用了不存在的技能」抛错）；`enterSleep`/`replaceCard` 返回 `{ok:true, modify:{endTurn:true}}`（`forcePass` 只在 `beginTurn` 被消费，回合中途无效）；`enterSleep` 是两拍（先入睡 + announce，睡眠之家未满 6 时给 confirm「是否顺手摸 1 张进睡眠之家？」——**这一拍必须先于「已经在睡眠中」的拦截**，否则会被自己拦掉、只在事件里冒 `game:error`）；`replaceCard` 是两段 `pickCards`（先弃 1 张手牌、可放弃 → 再从睡眠之家**自选** 1 张、`declineAllowed:false`，用 `replaceStage: 'hand'|'house'` 记阶段）；`onTurnStart` 睡眠中给 confirm 摸 1 进睡眠之家，然后一律 `modify:{forcePass:[self]}`；`onSkillAction` 两处（`wakeUp`/`replaceCard`，**`replaceCard` 必须先处理 `ctx.answer?.choice === 'decline'` 返回 `{ok:true}`**，否则放弃后会原样重问、看起来像卡死）；`afterPlay` 不合时宜①（`lastPlayPhysicalId() ?? self` 打光 → `usedBuhe` → 给他摸 1，`isJoker` 则 `forceWin`）；`onEliminate` 不合时宜②（`sleepClear` + 弃光手牌 + `draw 5`，返回 `{ok:false}` 阻止淘汰） |
 
+
+| dukko.ts | 嘟嘟可 | 星枢 + 织命 | 私有区 + 拖动排序（2026-12-09）。`onDeal` → `starPivotInit(8)`；`onRoundStart`（**新一轮起牌者已定、还没摸牌**，可挂起）三拍：① `orderPending` → `kind:'order'`（**只有第一次排序能看到牌面** → `faceDown: false`；`timeoutMs: 0` = 不限时；排完永久暗置，快照 `starPivots` 恒 `cards: null`）→ `starPivotReorder`；② `peeked` 非空 → `peekDeckFinish` + `starPivotAdd`（满了 `peekDeckReturn`），**拿了才置 `usedZhiMing`**；③ 未用织命① → **直接** `peekDeckTop(2)` 并弹 `pickCards`（**不要再加一句「要不要看」的 choice**，2026-12-09 用户要求）→ 跳过则 `peekDeckReturn` + `usedZhiMing` 保持 false。**织命① 是「回合开始前」控牌堆顶，不是轮到自己出牌时**（用户 2026-12-09 纠正，挂 `onTurnStart` 是错的）。`askedZhiMing` 记录「本轮问过」（跳过也记），`usedZhiMing` 只在真拿牌时置位。**本轮标记一定要在 `onRoundEnd` 末尾统一复位**（`finish()` 清四个字段，所有提前 return 分支都调用）——曾只在「桌面为空（自己起牌）」时复位，导致轮到她时桌面通常已有牌、第二轮起织命① 再也不弹（2026-12-09 用户反馈）。**续跑时 `ctx.answer` 是上一个阶段的答案**：每消费完一拍必须 `answer = null`。`onPass`（回合是她的、桌面有牌）记 `missedCount = table.cards.length`、`missedAvg`；`onRoundEnd`（`missedCount > 0 && !usedZhiMing && roundLastPlayerId() !== self && 星枢 > 0`）confirm → `starPivotDiscardTop(min(missedCount, 星枢))` 比平均（`pivotValue`：王 16 > 2 15 > A 14 > K 13）→ 大则 `forceNextLeader(self)` + banner，否则 `starPivotTake(1)`；**两种结果都结束本轮**，放弃则清记录照常收轮。星枢归零 → 引擎自动 `skillsLost`（被动全停、主动技拒绝）。**注意：星枢不算手牌**，测试里只剩 1 张手牌时打出会直接判胜，要留 ≥2 张 |
+
+**拖动排序 `order`（2026-12-09 新增，嘟嘟可【星枢】范式）**：`kind:'order'` 让玩家**拖动**给一组牌排序（常用于「私有区摸牌顺序」）。ask 带 `cards`（要排序的牌，**引擎不下发就说明该玩家看不到牌面**），答案在 `AskAnswer.order: number[]`（牌 id 数组，**index 0 = 最先摸到 / 最早生效**）。**首次可见、之后暗置**的私有区（嘟嘟可星枢：第一次要按点数排顺序，排完就谁也看不到）：第一次给 `faceDown: false`（显示牌面），之后快照里恒 `cards: null`；全程不可见的才给 `faceDown: true`（客户端一律画牌背）。开局准备阶段的排序建议 `timeoutMs: 0`（**不限时**，服务端 `handlePendingAsk` 遇到 0 不设计时器）。客户端用 `client/src/components/DragSortCards.tsx`（pointer 拖动 + 跟手浮层），提交前必须校验 `order.length === cards.length`（漏一张不给提交）；服务端 `toAskAnswer` 要透传 `order`（漏传 = 排了也白排）。角色侧收到后自己落库（如 `starPivotReorder`），并且**续跑 answer 只代表刚结束的那一拍**，消费完立刻置空。
 
 ## 睡眠态（asleep）与睡眠之家（sleepHouse，2026-12-08）
 

@@ -208,6 +208,13 @@ export class GameEngine {
   private asleep = new Set<string>();
   /** 眠龙（修普诺斯）：睡眠之家——明置的私人区（至多 6 张、不算手牌、全场可见） */
   private sleepHouse = new Map<string, Card[]>();
+  /** 星枢（嘟嘟可）：私有暗置区——只有本人在开局看过并排过序，之后所有人（含本人）都看不到牌面；
+   *  index 0 = 星枢顶（最先摸到）；张数公开、上限 12 张；她的一切摸牌都从这里取 */
+  private starPivot = new Map<string, Card[]>();
+  /** 星枢（嘟嘟可）：已失去所有技能的玩家（星枢被摸空/翻空后触发：被动钩子不再跑、主动技不可用） */
+  private skillsLost = new Set<string>();
+  /** 私看牌堆顶（嘟嘟可【织命】(1)）：玩家 → 已取下、只给他看的牌（挑完剩下的放回牌堆顶） */
+  private peekPools = new Map<string, Card[]>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
    *  blocked = 本回合已猜错（不能对其他人发动，对辛歼重试可再猜） */
   private zhangMuPending = new Map<string, 'guess' | 'draw'>();
@@ -564,6 +571,8 @@ export class GameEngine {
     if (this.pendingAsk) return fail('等待技能响应');
     // 石化（幻·乐山）：被石化的人无法使用技能
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
+    // 星枢（嘟嘟可）：星枢空了就失去所有技能
+    if (this.skillsLost.has(playerId)) return fail('【星枢】已失去所有技能');
     const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     const action = role?.skillActions?.find((a) => a.skillId === req.skillId);
     if (!role || !action) return fail('技能不存在');
@@ -784,6 +793,15 @@ export class GameEngine {
       sleepHouses: this.players
         .map((p) => ({ playerId: p.id, cards: [...(this.sleepHouse.get(p.id) ?? [])] }))
         .filter((h) => h.cards.length > 0),
+      /** 星枢（嘟嘟可）：只公开张数——暗置私有区，连持有者自己也不知道是哪张牌（2026-12-09 用户定稿） */
+      starPivots: this.players
+        .filter((p) => this.starPivotCount(p.id) > 0)
+        .map((p) => ({
+          playerId: p.id,
+          count: this.starPivotCount(p.id),
+          cards: null,
+        })),
+      skillsLostIds: [...this.skillsLost],
       deckCount: this.deck.length,
       discardCount: this.discarded.length,
       /** 神秘（辛歼）：独立牌堆/弃牌堆张数只对自己可见 */
@@ -941,7 +959,7 @@ export class GameEngine {
 
   // ---------- 回合/轮循环 ----------
 
-  private startRound(leaderId: string, visited: Set<string> = new Set([leaderId])): void {
+  private startRound(leaderId: string, visited: Set<string> = new Set([leaderId]), roundStartDone = false): void {
     this.startRoundDepth++;
     this.finishingThisPlay = false;
     if (this.startRoundDepth > this.players.length + 1) throw new Error('起牌死锁（异常牌局）');
@@ -1000,13 +1018,50 @@ export class GameEngine {
           return;
         }
         visited.add(next);
-        this.startRound(next, visited);
+        this.startRound(next, visited, roundStartDone);
         return;
       }
-      this.beginTurn();
+      // 一轮开始钩子必须在「新一轮摸牌之前」跑（2026-12-09 用户：先发动技能、再进入摸牌阶段），
+      // 大多数新轮由 finishRoundEnd 在摸牌前调用过（roundStartDone=true），这里只兜底首轮/特殊重开
+      if (roundStartDone) this.beginTurn();
+      else this.runRoundStartHooks(0, () => this.beginTurn());
     } finally {
       this.startRoundDepth--;
     }
+  }
+
+  /**
+   * 一轮开始钩子（起牌者已定、还没人出牌）：支持询问挂起（嘟嘟可【织命】①控牌堆顶）。
+   * 由 finishRoundEnd 在**摸牌之前**调用（先发动技能、再进入摸牌阶段），done = 接下来的摸牌/起轮动作。
+   */
+  private runRoundStartHooks(index: number, done: () => void): void {
+    const hooks = this.orderedHooks('onRoundStart');
+    for (let i = index; i < hooks.length; i++) {
+      const entry = hooks[i]!;
+      const r = this.runHook(entry, []);
+      if (!r.vetoed && r.result?.ask) {
+        const resume = (outcome: HookOutcome): void => {
+          if (!outcome.vetoed && outcome.result?.ask) {
+            // 多阶段询问：重挂起（排序完接着问织命①等）
+            this.suspend(entry.playerId, entry, 'onRoundStart', [], resume, outcome.result.ask);
+            return;
+          }
+          if (outcome.vetoed) {
+            this.emit({ type: 'game:error', playerId: entry.playerId, reason: outcome.reason });
+          }
+          this.applyOutcome(entry, outcome);
+          if (this.phase !== 'playing') return;
+          this.runRoundStartHooks(i + 1, done);
+        };
+        this.suspend(entry.playerId, entry, 'onRoundStart', [], resume, r.result.ask);
+        return;
+      }
+      if (!r.vetoed && r.result?.modify) {
+        this.applyMods(entry.playerId, r.result.modify);
+        if (this.phase !== 'playing') return;
+      }
+    }
+    done();
   }
 
   private beginTurn(): void {
@@ -2084,33 +2139,37 @@ export class GameEngine {
     // 石化者不能起新轮 → 顺延下家（2026-12-08 口径：石化者若获得牌权，牌权顺延至下家）
     let petrifyGuard = 0;
     while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
-    if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
-      // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
-      if (drawId === this.mysticPlayerId) {
-        this.suspendEngine(
-          drawId,
-          {
-            kind: 'choice',
-            prompt: '【神秘】摸牌阶段：选择摸 1 张或 2 张',
-            options: ['摸 1 张', '摸 2 张'],
-            declineAllowed: false,
-          },
-          (answer) => {
-            const n = answer.choice === '摸 2 张' ? 2 : 1;
-            const drew = this.drawCards(drawId, n);
-            if (this.phase !== 'playing') return;
-            this.afterRoundEndDraw(lastId, drew, drawId);
-          }
-        );
+    // 先跑「一轮开始」技能（可控牌堆顶 / 排序），再进入新轮摸牌阶段（2026-12-09 用户定稿）
+    const drawAndStart = (): void => {
+      if (this.phase !== 'playing') return;
+      if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
+        // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
+        if (drawId === this.mysticPlayerId) {
+          this.suspendEngine(
+            drawId,
+            {
+              kind: 'choice',
+              prompt: '【神秘】摸牌阶段：选择摸 1 张或 2 张',
+              options: ['摸 1 张', '摸 2 张'],
+              declineAllowed: false,
+            },
+            (answer) => {
+              const n = answer.choice === '摸 2 张' ? 2 : 1;
+              const drew = this.drawCards(drawId, n);
+              if (this.phase !== 'playing') return;
+              this.afterRoundEndDraw(lastId, drew, drawId);
+            }
+          );
+          return;
+        }
+        const drew = this.drawCards(drawId, this.cfg.roundEnd.drawCount);
+        if (this.phase !== 'playing') return;
+        this.afterRoundEndDraw(lastId, drew, drawId);
         return;
       }
-      const drew = this.drawCards(drawId, this.cfg.roundEnd.drawCount);
-      if (this.phase !== 'playing') return;
-      this.afterRoundEndDraw(lastId, drew, drawId);
-      return;
-    }
-    if (this.phase !== 'playing') return;
-    this.afterRoundEndDraw(lastId, 0, drawId);
+      this.afterRoundEndDraw(lastId, 0, drawId);
+    };
+    this.runRoundStartHooks(0, drawAndStart);
   }
 
   /** 轮末摸牌后的收尾：诅咒轮更 → 起新回合（起牌者已在上一步定好，摸牌的也是他） */
@@ -2134,7 +2193,8 @@ export class GameEngine {
       ledBy: leader !== lastId ? leader : undefined,
       byDeferred: byDeferred || undefined,
     });
-    this.startRound(leader);
+    // startRound 的 roundStartDone=true：一轮开始钩子已在摸牌前跑过（finishRoundEnd 里）
+    this.startRound(leader, new Set([leader]), true);
   }
 
   private finishGame(winnerId: string): void {
@@ -2202,6 +2262,21 @@ export class GameEngine {
   private rawDraw(playerId: string, n: number): number {
     if (n <= 0) return 0;
     if (this.isPetrified(playerId)) return 0; // 石化（幻·乐山）：被石化的人拿不到任何牌
+    // 星枢（嘟嘟可）：她的一切摸牌都从星枢顶取，星枢空了才回公共牌堆
+    const pivot = this.starPivot.get(playerId);
+    if (pivot && pivot.length > 0) {
+      const take = Math.min(n, pivot.length);
+      const fromPivot = pivot.splice(0, take);
+      const hand = this.hands.get(playerId);
+      if (hand) {
+        hand.push(...fromPivot);
+        this.checkHandLimit(playerId);
+      }
+      this.afterStarPivotChange(playerId);
+      if (this.phase === 'playing') this.checkYaoWu();
+      const rest = n - take;
+      return take + (rest > 0 && this.phase === 'playing' ? this.rawDraw(playerId, rest) : 0);
+    }
     // 神秘（辛歼）：一切从牌堆摸的牌都从独立牌堆摸（摸空时独立弃牌堆洗回；两堆都空则摸不到）
     if (playerId === this.mysticPlayerId) return this.privateDraw(playerId, n);
     this.recycleDiscard(); // 牌堆耗尽洗回（2026-10-05 用户确认）：牌堆空时弃牌堆洗回当新牌堆
@@ -2479,6 +2554,7 @@ export class GameEngine {
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
       if (this.isPetrified(p.id)) continue; // 石化（幻·乐山）：被踢两轮，不跑任何被动钩子
+      if (this.skillsLost.has(p.id)) continue; // 星枢（嘟嘟可）：星枢空后失去所有技能
       const role = this.roles.get(p.roleId);
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
@@ -2664,6 +2740,17 @@ export class GameEngine {
         if (engine.phase !== 'playing') return;
         engine.finishGame(id);
       },
+      starPivotInit: (id, n) => engine.starPivotInit(id, n),
+      starPivotCount: (id) => engine.starPivotCount(id),
+      starPivotOf: (id) => engine.starPivotOf(id),
+      starPivotAdd: (id, cards) => engine.starPivotAdd(id, cards),
+      starPivotTake: (id, n) => engine.starPivotTake(id, n),
+      starPivotDiscardTop: (id, n) => engine.starPivotDiscardTop(id, n),
+      starPivotReorder: (id, ids) => engine.starPivotReorder(id, ids),
+      skillsLost: (id) => engine.hasLostSkills(id),
+      peekDeckTop: (id, n) => engine.peekDeckTop(id, n),
+      peekDeckFinish: (id, ids) => engine.peekDeckFinish(id, ids),
+      peekDeckReturn: (id, cards) => engine.peekDeckReturn(id, cards),
       bpProtected: (id) => engine.bpProtected(id),
       markBaby: (id) => {
         engine.babies.add(id);
@@ -3320,6 +3407,128 @@ export class GameEngine {
   private playBanned(playerId: string): boolean {
     if (this.bpProtected(playerId)) return false;
     return this.activeBan.has(playerId) || this.roundBanned.has(playerId);
+  }
+
+  // ── 星枢（嘟嘟可）：私有暗置区（只有本人开局见过牌面与顺序），她的一切摸牌都从这里取 ──
+
+  private starPivotInit(playerId: string, n: number): Card[] {
+    if (n <= 0) return [];
+    this.recycleDiscard();
+    const take = Math.min(n, this.deck.length);
+    if (take <= 0) return [];
+    // 随机取（从牌堆整体洗出一批，不是固定的顶部几张——「随机获得 N 张牌进入星枢」）
+    const pool = this.deck.splice(this.deck.length - take, take);
+    this.starPivot.set(playerId, [...pool]);
+    this.emit({ type: 'cards:starPivot', playerId, count: pool.length });
+    return [...pool];
+  }
+
+  private starPivotCount(playerId: string): number {
+    return this.starPivot.get(playerId)?.length ?? 0;
+  }
+
+  private starPivotOf(playerId: string): readonly Card[] {
+    return this.starPivot.get(playerId) ?? [];
+  }
+
+  /** 放牌进星枢（至多 12 张），返回实际放进去的牌 */
+  private starPivotAdd(playerId: string, cards: Card[]): Card[] {
+    if (cards.length === 0) return [];
+    const pivot = this.starPivot.get(playerId) ?? [];
+    this.starPivot.set(playerId, pivot);
+    const room = Math.max(0, 12 - pivot.length);
+    const accepted = cards.slice(0, room);
+    if (accepted.length === 0) return [];
+    pivot.push(...accepted);
+    this.emit({ type: 'cards:starPivot', playerId, count: pivot.length });
+    return [...accepted];
+  }
+
+  /** 从星枢顶摸 n 张进手牌（不够就全拿走） */
+  private starPivotTake(playerId: string, n: number): Card[] {
+    const pivot = this.starPivot.get(playerId) ?? [];
+    if (n <= 0 || pivot.length === 0) return [];
+    const taken = pivot.splice(0, Math.min(n, pivot.length));
+    const hand = this.hands.get(playerId);
+    if (hand) {
+      hand.push(...taken);
+      this.checkHandLimit(playerId);
+    }
+    this.afterStarPivotChange(playerId);
+    return [...taken];
+  }
+
+  /** 从星枢顶翻 n 张进弃牌堆（不够就全拿走），返回翻出的牌 */
+  private starPivotDiscardTop(playerId: string, n: number): Card[] {
+    const pivot = this.starPivot.get(playerId) ?? [];
+    if (n <= 0 || pivot.length === 0) return [];
+    const flipped = pivot.splice(0, Math.min(n, pivot.length));
+    this.discardCards([...flipped]);
+    this.afterStarPivotChange(playerId);
+    return [...flipped];
+  }
+
+  private starPivotReorder(playerId: string, cardIds: number[]): void {
+    const pivot = this.starPivot.get(playerId);
+    if (!pivot || pivot.length === 0) return;
+    const byId = new Map(pivot.map((c) => [c.id, c] as const));
+    const next: Card[] = [];
+    for (const id of cardIds) {
+      const c = byId.get(id);
+      if (c) {
+        next.push(c);
+        byId.delete(id);
+      }
+    }
+    // 答案里漏掉的牌按原顺序补到尾部（防御：不丢牌）
+    for (const c of pivot) if (byId.has(c.id)) next.push(c);
+    this.starPivot.set(playerId, next);
+  }
+
+  /** 星枢张数变化后的统一收尾：广播张数；摸空 → 失去所有技能 */
+  private afterStarPivotChange(playerId: string): void {
+    const count = this.starPivotCount(playerId);
+    this.emit({ type: 'cards:starPivot', playerId, count });
+    if (count === 0 && !this.skillsLost.has(playerId)) {
+      this.skillsLost.add(playerId);
+      const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
+      this.emit({ type: 'player:skillsLost', playerId, name });
+    }
+  }
+
+  private hasLostSkills(playerId: string): boolean {
+    return this.skillsLost.has(playerId);
+  }
+
+  // ── 私看牌堆顶（嘟嘟可【织命】(1)）：拿出来只给本人看，挑完把剩下的原样放回牌堆顶 ──
+
+  /** 私看：从牌堆顶取下 n 张（不广播、不进任何人手牌），暂存在私有区 */
+  private peekDeckTop(playerId: string, n: number): Card[] {
+    if (n <= 0) return [];
+    this.recycleDiscard();
+    const take = Math.min(n, this.deck.length);
+    if (take <= 0) return [];
+    const cards = this.deck.splice(this.deck.length - take, take);
+    this.peekPools.set(playerId, cards);
+    return [...cards];
+  }
+
+  /** 结算私看：takenIds 的牌留给调用方（从私有区移除并返回），其余按原顺序放回牌堆顶 */
+  private peekDeckFinish(playerId: string, takenIds: number[]): Card[] {
+    const pool = this.peekPools.get(playerId) ?? [];
+    this.peekPools.delete(playerId);
+    if (pool.length === 0) return [];
+    const takeSet = new Set(takenIds);
+    const taken = pool.filter((c) => takeSet.has(c.id));
+    const back = pool.filter((c) => !takeSet.has(c.id));
+    for (const c of back) this.deck.push(c);
+    return taken;
+  }
+
+  /** 把指定牌放回牌堆顶（私看后又不想要了） */
+  private peekDeckReturn(playerId: string, cards: Card[]): void {
+    void playerId;
+    for (const c of cards) this.deck.push(c);
   }
 
   // ── 眠龙（修普诺斯）：睡眠态 + 明置的「睡眠之家」 ──

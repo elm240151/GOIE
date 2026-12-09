@@ -30,4 +30,9 @@ describe('toAskAnswer：询问答案字段透传', () => {
       swapSpec: { joker: 1 },
     });
   });
+
+  it('透传排序（嘟嘟可【星枢】：漏传会丢掉玩家排好的摸牌顺序）', () => {
+    const a = toAskAnswer({ askId: 'ask-3', order: [31, 12, 7] });
+    expect(a.order).toEqual([31, 12, 7]);
+  });
 });
