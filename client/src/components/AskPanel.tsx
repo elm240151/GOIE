@@ -237,9 +237,11 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
   const table = snap?.table ?? null;
   const cutInCombos = useMemo<Combo[]>(() => {
     if (last?.kind !== 'cutIn' || !table) return [];
+    const all = playableWithWild(myHand, table, rev, myRole?.soloJoker ?? false, myRole?.mystic ?? false, myRole?.wildRanks);
+    if (myRole?.canFreeCutIn) return all.slice(0, 12);
     const tableSuits = new Set<number>();
     for (const c of table.cards) for (const s of suitChoices(c)) tableSuits.add(s);
-    return playableWithWild(myHand, table, rev, myRole?.soloJoker ?? false, myRole?.mystic ?? false, myRole?.wildRanks)
+    return all
       .filter((c) => c.cards.some((card) => suitChoices(card).some((s) => tableSuits.has(s))))
       .slice(0, 12);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -673,6 +675,15 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
                   {STR.game.confirm}
                   {askPickedIds.length > 0 ? `（${askPickedIds.length}）` : ''}
                 </button>
+                {last.kind === 'cutIn' && myRole?.canFreeCutIn && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => answer({ choice: 'skipRound' })}
+                  >
+                    {STR.game.cutInSkipRound}
+                  </button>
+                )}
                 {declineButton('btn btn-secondary')}
               </>
             )}

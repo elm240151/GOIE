@@ -4415,3 +4415,34 @@ body.is-card-dragging {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ── 36-42 第一批座位徽章（锁喉禁出 / 滚出去失技 / 警告次数） ── */
+.seat-playban {
+  color: var(--danger);
+  background: var(--danger-10);
+  animation: none;
+}
+.seat-skillban {
+  color: #5b4a7a;
+  background: rgba(91, 74, 122, 0.12);
+  border: 1px solid rgba(91, 74, 122, 0.35);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.seat-warn {
+  color: var(--warn-deep);
+  background: rgba(201, 127, 31, 0.14);
+  border: 1px solid rgba(201, 127, 31, 0.45);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.seat-warn-danger {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+}

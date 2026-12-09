@@ -132,6 +132,18 @@ export default function PlayerSeat({
     player.roleId === 'princess' &&
     !player.eliminated &&
     ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
+  // 古董【滚出去】警告次数：扫描场上古董角色的 warnings 记录
+  const warnCount = useMemo(() => {
+    if (!snap || player.eliminated) return 0;
+    let total = 0;
+    for (const p of snap.players) {
+      if (p.roleId === 'antique') {
+        const w = (p.roleState as { warnings?: Record<string, number> } | undefined)?.warnings?.[player.id] ?? 0;
+        if (w > total) total = w;
+      }
+    }
+    return total;
+  }, [snap, player.id, player.eliminated]);
   const title = giveTarget
     ? STR.game.giveTargetTitle.replace('{name}', player.name)
     : pickTarget
@@ -197,6 +209,21 @@ export default function PlayerSeat({
         {!player.eliminated && (snap?.bpProtectedIds.includes(player.id) ?? false) && (
           <span className="seat-bp" title={STR.game.bpTitle}>
             {STR.game.bpBadge}
+          </span>
+        )}
+        {!player.eliminated && (snap?.roundPlayOnlyBannedIds?.includes(player.id) ?? false) && (
+          <span className="seat-curse seat-playban" title={STR.game.playOnlyBanTitle}>
+            {STR.game.playOnlyBanBadge}
+          </span>
+        )}
+        {!player.eliminated && (snap?.roundSkillsDisabledIds?.includes(player.id) ?? false) && (
+          <span className="seat-skillban" title={STR.game.skillsDisabledTitle}>
+            {STR.game.skillsDisabledBadge}
+          </span>
+        )}
+        {!player.eliminated && warnCount > 0 && (
+          <span className={`seat-warn${warnCount >= 2 ? ' seat-warn-danger' : ''}`} title={STR.game.warnTitle}>
+            {STR.game.warnBadge.replace('{n}', String(warnCount))}
           </span>
         )}
         {player.pancakeCount > 0 && (

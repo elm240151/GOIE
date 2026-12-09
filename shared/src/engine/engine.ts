@@ -146,6 +146,16 @@ export class GameEngine {
   private pendingBan = new Map<string, string>();
   /** 见习（陈正）：本回合罚站不得出牌的玩家——出牌被拒、不能被技能选为目标；自己的技能仍可用（回合结束清除） */
   private roundBanned = new Set<string>();
+  /** 锁喉（南丁格尔）/ 滚出去（古董）：本回合仅不得出牌的玩家（不免疫别人技能；新轮开始前清除） */
+  private roundPlayOnlyBan = new Set<string>();
+  /** 滚出去（古董）：本回合失去所有技能的玩家（跳过被动钩子、拒绝主动技；新轮开始前清除） */
+  private roundSkillsDisabled = new Set<string>();
+  /** 跪（古董）：本轮已使用过自由插队的玩家（每轮限一次，放弃不消耗） */
+  private freeCutInUsedRound = new Set<string>();
+  /** 跪（古董）：本轮选择「本轮不再问」的玩家（仅交互降噪，轮末清空） */
+  private freeCutInSkippedRound = new Set<string>();
+  /** 本轮即将起牌的玩家（finishRoundEnd 跑 onRoundStart 期间供锁喉等技能读取） */
+  private pendingRoundLeaderId: string | null = null;
   private pendingEvents: GameEvent[] = [];
   private seq = 0;
   private startRoundDepth = 0;
@@ -272,12 +282,15 @@ export class GameEngine {
       for (const p of this.players) {
         // 神秘（辛歼）：初始手牌数自选（先手 5-7、其他 4-6），挂起询问后再发
         if (p.id === this.mysticPlayerId) continue;
-        // 贪婪（阿摩）：初始手牌 = 2×全场人数张（先手/后手同，不沿用「先手多 1」）
-        const n = this.roles.get(p.roleId)?.greedy
+        // 贪婪（阿摩）：初始手牌 = 2×全场人数张；固定张数（古董 8 张）：不分先后手
+        const roleDef = this.roles.get(p.roleId);
+        const n = roleDef?.greedy
           ? this.players.length * 2
-          : p.id === this.startPlayerId
-            ? this.cfg.deal.leaderCards
-            : this.cfg.deal.others;
+          : roleDef?.initialHandCount !== undefined
+            ? roleDef.initialHandCount
+            : p.id === this.startPlayerId
+              ? this.cfg.deal.leaderCards
+              : this.cfg.deal.others;
         this.rawDraw(p.id, n); // 两倍（玊）：发牌 ×2（先手 6×2=12、其余 5×2=10）在 rawDraw 内统一处理
       }
     }
@@ -571,8 +584,8 @@ export class GameEngine {
     if (this.pendingAsk) return fail('等待技能响应');
     // 石化（幻·乐山）：被石化的人无法使用技能
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
-    // 星枢（嘟嘟可）：星枢空了就失去所有技能
-    if (this.skillsLost.has(playerId)) return fail('【星枢】已失去所有技能');
+    // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技
+    if (this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
     const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     const action = role?.skillActions?.find((a) => a.skillId === req.skillId);
     if (!role || !action) return fail('技能不存在');
@@ -648,6 +661,10 @@ export class GameEngine {
     if (p.kind === 'pancake') return this.resolvePancake(playerId, answer);
     if (p.kind === 'cutIn') {
       if (answer.choice !== 'yes') {
+        if (answer.choice === 'skipRound') {
+          const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
+          if (cutterRole?.canFreeCutIn) this.freeCutInSkippedRound.add(playerId);
+        }
         this.advanceTurn();
         return this.ok();
       }
@@ -679,10 +696,16 @@ export class GameEngine {
       if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
         return this.reaskCutIn(playerId, `【抽你】本回合只能由指定玩家响应`);
       }
-      const playedSuits = this.suitsOf(this.tableCombo!.cards);
-      const sameSuit = combo.cards.some((c) => this.suitsMatch(playedSuits, c));
-      if (!sameSuit) {
-        return this.reaskCutIn(playerId, '响应牌中需要与被压的牌相同花色的牌（王按颜色算）');
+      const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
+      if (cutterRole?.canCutIn) {
+        const playedSuits = this.suitsOf(this.tableCombo!.cards);
+        const sameSuit = combo.cards.some((c) => this.suitsMatch(playedSuits, c));
+        if (!sameSuit) {
+          return this.reaskCutIn(playerId, '响应牌中需要与被压的牌相同花色的牌（王按颜色算）');
+        }
+      }
+      if (cutterRole?.canFreeCutIn) {
+        this.freeCutInUsedRound.add(playerId);
       }
       this.requeue(this.commitCutIn(playerId, combo));
       return this.ok();
@@ -825,6 +848,10 @@ export class GameEngine {
       cursedPlayerIds: [...new Set([...this.activeBan, ...this.pendingBan.keys()])],
       /** 见习（陈正）：本回合罚站不得出牌的玩家，界面展示标记 */
       roundBannedIds: [...this.roundBanned],
+      /** 锁喉（南丁格尔）/ 滚出去（古董）：本回合仅不得出牌的玩家，界面展示标记 */
+      roundPlayOnlyBannedIds: [...this.roundPlayOnlyBan],
+      /** 滚出去（古董）：本回合失去所有技能的玩家，界面展示标记 */
+      roundSkillsDisabledIds: [...this.roundSkillsDisabled],
       /** 吐饼（R.F）：本手吃过饼、轮到自己且不能过（只能打 2/炸弹——客户端禁用「过」并提示） */
       pancakeNoPass:
         viewerId === this.turnPlayerId &&
@@ -998,6 +1025,13 @@ export class GameEngine {
       this.aftermathMode = 'normal';
       this.cutInVictimId = null;
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
+      if (!roundStartDone) {
+        // finishRoundEnd 跑 onRoundStart 之前已清过；仅首轮/特殊重开在此清理，防止冲掉 onRoundStart 施加的锁喉
+        this.roundPlayOnlyBan.clear();
+        this.roundSkillsDisabled.clear();
+        this.freeCutInUsedRound.clear();
+        this.freeCutInSkippedRound.clear();
+      }
       this.declareUsedRound.clear(); // 暂信（巨渊）：每轮限一次
       this.babies.clear(); // 温柔（组长）：宝贝只持续本回合，新一轮开始解除
       this.babyOwnerId = null;
@@ -1024,7 +1058,26 @@ export class GameEngine {
       // 一轮开始钩子必须在「新一轮摸牌之前」跑（2026-12-09 用户：先发动技能、再进入摸牌阶段），
       // 大多数新轮由 finishRoundEnd 在摸牌前调用过（roundStartDone=true），这里只兜底首轮/特殊重开
       if (roundStartDone) this.beginTurn();
-      else this.runRoundStartHooks(0, () => this.beginTurn());
+      else {
+        this.runRoundStartHooks(0, () => {
+          if (this.phase !== 'playing') return;
+          // 首轮 onRoundStart 若锁喉了先手（或强制改了起牌者），顺延到下一位可出牌的玩家
+          let nextLeader = this.forcedLeaderId ?? this.roundLeaderId;
+          this.forcedLeaderId = null;
+          let guard = 0;
+          while (
+            (this.eliminated.has(nextLeader) || this.isPetrified(nextLeader) || this.playBanned(nextLeader)) &&
+            guard++ < this.players.length
+          ) {
+            nextLeader = this.nextSeat(nextLeader);
+          }
+          if (nextLeader !== this.roundLeaderId) {
+            this.roundLeaderId = nextLeader;
+            this.turnPlayerId = nextLeader;
+          }
+          this.beginTurn();
+        });
+      }
     } finally {
       this.startRoundDepth--;
     }
@@ -1129,8 +1182,9 @@ export class GameEngine {
     // 吐饼（R.F）：吃过饼后轮到自己且没有 2/炸弹可打 → 自动过（有的话出牌，过牌会被拒）
     const pancakeForcedPass = this.pancakeNoPassId === id && this.restrictedFollows(id).length === 0;
     // 强制过（技能效果）；红楼梦（地坛）禁出玩家同样轮到他自动过（血压保护者豁免禁打）。
-    // 罚站（见习）不自动过：轮到其出牌但被拒，可过牌、可用自己的技能（2026-10-06 回归修复）
-    if ((this.forcedPass.has(id) || this.activeBan.has(id)) && !this.bpProtected(id) || pancakeForcedPass) {
+    // 罚站（见习）不自动过：轮到其出牌但被拒，可过牌、可用自己的技能（2026-10-06 回归修复）；
+    // 诅咒（红楼梦）/ 锁喉（南丁格尔）/ 滚出去（古董）轮到自动过
+    if ((this.forcedPass.has(id) || this.activeBan.has(id) || this.roundPlayOnlyBan.has(id)) && !this.bpProtected(id) || pancakeForcedPass) {
       this.forcedPass.delete(id);
       // 起牌者无法出牌（睡眠【眠龙】/禁打）：桌面没有牌可接，这一轮直接顺延下家重开
       if (this.tableCombo === null) {
@@ -2016,32 +2070,36 @@ export class GameEngine {
       this.advanceTurn();
       return this.ok();
     }
-    const cutter = this.players.find(
-      (p) =>
-        this.roles.get(p.roleId)?.canCutIn &&
-        !this.eliminated.has(p.id) &&
-        !this.playBanned(p.id) &&
-        p.id !== this.roundLastPlayerId &&
-        // 归属改写（亢奋/再问）后桌面仍可能是他自己刚打出的牌：物理出牌者不得插自己的牌
-        p.id !== this.lastPlayPhysicalId &&
-        // 温柔（组长）：宝贝不得响应组长的出牌（插队是出牌类响应）
-        !(this.babies.has(p.id) && this.tableOwnerId === this.babyOwnerId) &&
-        // 响应限制（抽你）：非指定玩家不得插队响应
-        !(this.tableResponderRestrict && p.id !== this.tableResponderRestrict)
-    );
+    const playedSuits = this.suitsOf(this.tableCombo.cards);
+    const nextAfterLast = this.roundLastPlayerId ? this.nextSeat(this.roundLastPlayerId) : null;
+    const cutter = this.players.find((p) => {
+      const role = this.roles.get(p.roleId);
+      const isSuitCut = !!role?.canCutIn;
+      // 跪（古董）：上家出牌本来就轮到自己，不需要抢先接牌；本轮已用/已点「本轮不问」也不再打扰
+      const isFreeCut =
+        !!role?.canFreeCutIn &&
+        !this.freeCutInUsedRound.has(p.id) &&
+        !this.freeCutInSkippedRound.has(p.id) &&
+        p.id !== nextAfterLast;
+      if (!isSuitCut && !isFreeCut) return false;
+      if (this.hasSkillsDisabled(p.id)) return false;
+      if (this.eliminated.has(p.id) || this.isPetrified(p.id) || this.isAsleep(p.id) || this.playBanned(p.id)) return false;
+      if (p.id === this.roundLastPlayerId || p.id === this.lastPlayPhysicalId) return false;
+      if (this.babies.has(p.id) && this.tableOwnerId === this.babyOwnerId) return false;
+      if (this.tableResponderRestrict && p.id !== this.tableResponderRestrict) return false;
+      const playable = this.playableOf(p.id, this.tableCombo, this.liu2ExemptFor(p.id));
+      if (isFreeCut) return playable.length > 0;
+      return playable.some((c) => c.cards.some((card) => this.suitsMatch(playedSuits, card)));
+    });
     if (!cutter) {
       this.advanceTurn();
       return this.ok();
     }
-    const playedSuits = this.suitsOf(this.tableCombo.cards);
-    const qualifying = this.playableOf(cutter.id, this.tableCombo, this.liu2ExemptFor(cutter.id)).some((c) =>
-      c.cards.some((card) => this.suitsMatch(playedSuits, card))
-    );
-    if (!qualifying) {
-      this.advanceTurn();
-      return this.ok();
-    }
-    this.suspend(cutter.id, null, null, [], () => {}, { kind: 'cutIn', prompt: '是否抢先接牌？' });
+    const role = this.roles.get(cutter.roleId);
+    const ask: SkillAsk = role?.canFreeCutIn
+      ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
+      : { kind: 'cutIn', prompt: '是否抢先接牌？' };
+    this.suspend(cutter.id, null, null, [], () => {}, ask);
     return this.suspendedOk();
   }
 
@@ -2139,9 +2197,28 @@ export class GameEngine {
     // 石化者不能起新轮 → 顺延下家（2026-12-08 口径：石化者若获得牌权，牌权顺延至下家）
     let petrifyGuard = 0;
     while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
-    // 先跑「一轮开始」技能（可控牌堆顶 / 排序），再进入新轮摸牌阶段（2026-12-09 用户定稿）
+    // 新一轮开始前先清上一轮的「本轮禁出 / 本轮失技能 / 自由插队次数」，避免冲掉接下来 onRoundStart 新施加的锁喉
+    this.roundPlayOnlyBan.clear();
+    this.roundSkillsDisabled.clear();
+    this.freeCutInUsedRound.clear();
+    this.freeCutInSkippedRound.clear();
+    this.pendingRoundLeaderId = drawId;
+    // 先跑「一轮开始」技能（可控牌堆顶 / 排序 / 锁喉），再进入新轮摸牌阶段（2026-12-09 用户定稿）
     const drawAndStart = (): void => {
+      this.pendingRoundLeaderId = null;
       if (this.phase !== 'playing') return;
+      // 若 onRoundStart 里锁喉了原起牌者（或通过 forceNextLeader 改了起牌者），牌权与摸牌一起顺延到下一位可出牌的人
+      if (this.forcedLeaderId) {
+        drawId = this.forcedLeaderId;
+        this.forcedLeaderId = null;
+      }
+      let banGuard = 0;
+      while (
+        (this.eliminated.has(drawId) || this.isPetrified(drawId) || this.playBanned(drawId)) &&
+        banGuard++ < this.players.length
+      ) {
+        drawId = this.nextSeat(drawId);
+      }
       if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
         // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
         if (drawId === this.mysticPlayerId) {
@@ -2554,7 +2631,7 @@ export class GameEngine {
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
       if (this.isPetrified(p.id)) continue; // 石化（幻·乐山）：被踢两轮，不跑任何被动钩子
-      if (this.skillsLost.has(p.id)) continue; // 星枢（嘟嘟可）：星枢空后失去所有技能
+      if (this.hasSkillsDisabled(p.id)) continue; // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能
       const role = this.roles.get(p.roleId);
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
@@ -2638,7 +2715,7 @@ export class GameEngine {
       prevTable: () => engine.prevTableCombo,
       prevTableOwnerId: () => engine.prevTableOwnerId,
       turnPlayerId: () => engine.turnPlayerId ?? '',
-      roundLeaderId: () => engine.roundLeaderId,
+      roundLeaderId: () => engine.pendingRoundLeaderId ?? engine.roundLeaderId,
       phase: () => engine.phase,
       passCount: () => engine.passCount,
       roundLastPlayerId: () => engine.roundLastPlayerId,
@@ -2725,6 +2802,14 @@ export class GameEngine {
         if (!engine.eliminated.has(targetId)) engine.roundBanned.add(targetId);
       },
       isBannedThisRound: (id) => engine.roundBanned.has(id),
+      banPlayOnlyThisRound: (targetId) => {
+        if (!engine.eliminated.has(targetId)) engine.roundPlayOnlyBan.add(targetId);
+      },
+      isPlayOnlyBanned: (id) => engine.roundPlayOnlyBan.has(id),
+      disableSkillsThisRound: (targetId) => {
+        if (!engine.eliminated.has(targetId)) engine.roundSkillsDisabled.add(targetId);
+      },
+      hasSkillsDisabled: (id) => engine.hasSkillsDisabled(id),
       discardCount: () => engine.discarded.length,
       playBanned: (id) => engine.playBanned(id),
       playGateBlocked: (id) => engine.playGateBlocked(id),
@@ -3399,14 +3484,20 @@ export class GameEngine {
   private bpProtected(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     if (!p || this.eliminated.has(playerId)) return false;
+    if (this.hasSkillsDisabled(playerId)) return false;
     if (!this.roles.get(p.roleId)?.bloodPressure) return false;
     return (this.hands.get(playerId)?.length ?? 0) >= 8;
   }
 
-  /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免） */
+  /** 该玩家当前是否被禁打（诅咒/罚站/锁喉/滚出去；血压保护者豁免） */
   private playBanned(playerId: string): boolean {
     if (this.bpProtected(playerId)) return false;
-    return this.activeBan.has(playerId) || this.roundBanned.has(playerId);
+    return this.activeBan.has(playerId) || this.roundBanned.has(playerId) || this.roundPlayOnlyBan.has(playerId);
+  }
+
+  /** 该玩家当前是否失去所有技能（永久星枢空 或 本回合被滚出去封禁） */
+  private hasSkillsDisabled(playerId: string): boolean {
+    return this.skillsLost.has(playerId) || this.roundSkillsDisabled.has(playerId);
   }
 
   // ── 星枢（嘟嘟可）：私有暗置区（只有本人开局见过牌面与顺序），她的一切摸牌都从这里取 ──

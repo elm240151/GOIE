@@ -82,6 +82,18 @@ export function minSuitCount(cards: Card[]): number {
   return suits.size;
 }
 
+/** 这手牌最多能凑出几种不同花色（王尽量挑未出现的花色）：小尘【涂鸦】摸牌数 */
+export function maxSuitCount(cards: Card[]): number {
+  const suits = new Set<number>();
+  for (const c of cards) if (!isJoker(c)) suits.add(c.suit);
+  for (const c of cards) {
+    if (!isJoker(c)) continue;
+    const fresh = suitChoices(c).find((s) => !suits.has(s));
+    suits.add(fresh ?? suitChoices(c)[0]!);
+  }
+  return suits.size;
+}
+
 /**
  * 一张牌是否「无法避免」命中这些花色（王可以挑不利花色，只有两种都能命中才算）：
  * 阿色【再问】用——发动者是阿色，王的花色取对补打者最不利、即对阿色最有利的一种。

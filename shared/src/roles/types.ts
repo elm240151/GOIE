@@ -233,6 +233,14 @@ export interface EngineFacade {
   banPlayThisRound(targetPlayerId: string): void;
   /** 见习（陈正）：该玩家是否本回合罚站 */
   isBannedThisRound(playerId: string): boolean;
+  /** 锁喉（南丁格尔）/ 滚出去（古董）：目标玩家本回合仅不得出牌（不免疫别人技能）；轮末解除 */
+  banPlayOnlyThisRound(targetPlayerId: string): void;
+  /** 该玩家是否本回合被仅禁出（锁喉/滚出去） */
+  isPlayOnlyBanned(playerId: string): boolean;
+  /** 滚出去（古董）：目标玩家本回合失去所有技能（跳过被动钩子、拒绝主动技）；轮末解除 */
+  disableSkillsThisRound(targetPlayerId: string): void;
+  /** 该玩家当前是否失去技能（永久星枢空 或 本回合被滚出去封禁） */
+  hasSkillsDisabled(playerId: string): boolean;
   /** 弃牌堆张数（压腿：牌堆+弃牌堆都空则无牌可翻，不询问） */
   discardCount(): number;
   /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免）——讲题（硝烟）自查能否发动 */
@@ -422,6 +430,10 @@ export interface RoleDef {
   skillActions?: SkillActionDef[];
   /** 可插队响应（无名）——引擎提供插队机制，角色只挂标志 */
   canCutIn?: boolean;
+  /** 自由插队响应（古董【跪】）：每回合限一次，无需同花色即可抢先接牌（放弃不消耗） */
+  canFreeCutIn?: boolean;
+  /** 固定初始手牌张数（古董【滚出去】固定 8 张，不分先后手） */
+  initialHandCount?: number;
   /** 出牌后可立刻压自己打出的牌，可连压到放弃/压不了（修勾狂吠）——引擎提供机制，角色只挂标志 */
   canSelfFollow?: boolean;
   /** 每次出牌（含插队，按物理出牌者）切换一次牌序正↔倒（海棠洄游）；每轮开始恢复正序 */

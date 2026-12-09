@@ -66,6 +66,10 @@ export interface GameSnapshot {
   cursedPlayerIds: string[];
   /** 见习（陈正）：本回合罚站不得出牌的玩家 id（界面展示标记） */
   roundBannedIds: string[];
+  /** 锁喉（南丁格尔）/ 滚出去（古董）：本回合仅不得出牌的玩家 id（不免疫技能；界面展示标记） */
+  roundPlayOnlyBannedIds: string[];
+  /** 滚出去（古董）：本回合失去所有技能的玩家 id（界面展示标记） */
+  roundSkillsDisabledIds: string[];
   /** 温柔（组长）：本回合被标为「宝贝」的玩家 id（不得响应组长的出牌；界面展示标记） */
   babyIds: string[];
   /** 标宝贝者（组长本人）；宝贝响应桌面牌时与 tableOwnerId 同值即被拒 */
