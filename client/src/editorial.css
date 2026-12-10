@@ -1745,3 +1745,35 @@ body:has(.scoreboard-page) {
 .sb-total-cell {
   font-size: 14px;
 }
+.sb-banner-right,
+.sb-head-actions,
+.sb-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sb-del-btn,
+.sb-clear-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--m3-outline);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--m3-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+}
+.sb-del-btn:hover,
+.sb-clear-btn:hover {
+  border-color: rgba(196, 73, 67, 0.45);
+  color: #b91c1c;
+  background: rgba(254, 226, 226, 0.55);
+}
+.sb-del-btn.is-confirm,
+.sb-clear-btn.is-confirm {
+  border-color: #c44943;
+  background: #c44943;
+  color: #ffffff;
+}

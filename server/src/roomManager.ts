@@ -155,6 +155,14 @@ export class RoomManager {
     return this.scoreStore.listSessions();
   }
 
+  async deleteSession(id: string) {
+    return this.scoreStore.deleteSession(id);
+  }
+
+  async clearSessions() {
+    return this.scoreStore.clearSessions();
+  }
+
   get roomCount(): number {
     return this.rooms.size;
   }

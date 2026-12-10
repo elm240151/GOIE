@@ -1,4 +1,4 @@
-// 战绩页：按房间聚合整场总分（外层只看每人总分），点开查看每局「用将 + 得分」矩阵明细（Google M3 极光玻璃风格）。
+// 战绩页：按房间聚合整场总分（外层只看每人总分），点开查看每局「用将 + 得分」矩阵明细；支持单条删除与一键清空。
 import { Fragment, useEffect, useState } from 'react';
 import { getRole, type SessionRecord } from '@gdys/shared';
 import { useStore } from '../store';
@@ -19,12 +19,48 @@ export default function Scoreboard() {
   const sessions = useStore((s) => s.sessions);
   const playerName = useStore((s) => s.playerName);
   const fetchScores = useStore((s) => s.fetchScores);
+  const deleteSession = useStore((s) => s.deleteSession);
+  const clearSessions = useStore((s) => s.clearSessions);
   const setScreen = useStore((s) => s.setScreen);
   const [active, setActive] = useState<SessionRecord | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     void fetchScores();
   }, [fetchScores]);
+
+  useEffect(() => {
+    if (!confirmId) return;
+    const t = window.setTimeout(() => setConfirmId(null), 3000);
+    return () => window.clearTimeout(t);
+  }, [confirmId]);
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const t = window.setTimeout(() => setConfirmClear(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [confirmClear]);
+
+  const handleDeleteOne = (id: string) => {
+    if (confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
+    setConfirmId(null);
+    if (active?.id === id) setActive(null);
+    void deleteSession(id);
+  };
+
+  const handleClearAll = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setConfirmClear(false);
+    setActive(null);
+    void clearSessions();
+  };
 
   return (
     <div className="screen scoreboard-page">
@@ -35,9 +71,20 @@ export default function Scoreboard() {
               ← {STR.scoreboard.back}
             </button>
             <h1 className="sb-title">{STR.scoreboard.title}</h1>
-            <span className="sb-total">
-              {sessions ? STR.scoreboard.totalMatches.replace('{n}', String(sessions.length)) : STR.common.loading}
-            </span>
+            <div className="sb-banner-right">
+              <span className="sb-total">
+                {sessions ? STR.scoreboard.totalMatches.replace('{n}', String(sessions.length)) : STR.common.loading}
+              </span>
+              {sessions && sessions.length > 0 && (
+                <button
+                  type="button"
+                  className={`sb-clear-btn ${confirmClear ? 'is-confirm' : ''}`}
+                  onClick={handleClearAll}
+                >
+                  {confirmClear ? STR.scoreboard.clearAllConfirm : STR.scoreboard.clearAll}
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
@@ -52,9 +99,21 @@ export default function Scoreboard() {
             {sessions.map((s) => {
               const d = new Date(s.updatedAt);
               const isMatch = s.mode === 'match';
+              const confirming = confirmId === s.id;
               return (
                 <li key={s.id} className="sb-session-item">
-                  <button type="button" className="sb-record sb-session-card" onClick={() => setActive(s)}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="sb-record sb-session-card"
+                    onClick={() => setActive(s)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActive(s);
+                      }
+                    }}
+                  >
                     <div className="sb-head">
                       <div className="sb-meta">
                         <span className={`sb-mode-tag ${isMatch ? 'is-match' : 'is-casual'}`}>
@@ -74,7 +133,19 @@ export default function Scoreboard() {
                           {STR.scoreboard.roundCount.replace('{n}', String(s.rounds.length))}
                         </span>
                       </div>
-                      <span className="sb-detail-link">{STR.scoreboard.viewDetail} →</span>
+                      <div className="sb-head-actions">
+                        <span className="sb-detail-link">{STR.scoreboard.viewDetail} →</span>
+                        <button
+                          type="button"
+                          className={`sb-del-btn ${confirming ? 'is-confirm' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteOne(s.id);
+                          }}
+                        >
+                          {confirming ? STR.scoreboard.deleteConfirm : STR.scoreboard.deleteOne}
+                        </button>
+                      </div>
                     </div>
                     <div className="sb-players">
                       {s.players.map((p) => {
@@ -92,7 +163,7 @@ export default function Scoreboard() {
                         );
                       })}
                     </div>
-                  </button>
+                  </div>
                 </li>
               );
             })}
@@ -114,9 +185,18 @@ export default function Scoreboard() {
                   {STR.scoreboard.roundCount.replace('{n}', String(active.rounds.length))}
                 </h2>
               </div>
-              <button type="button" className="sb-modal-close" onClick={() => setActive(null)}>
-                {STR.scoreboard.closeDetail}
-              </button>
+              <div className="sb-modal-actions">
+                <button
+                  type="button"
+                  className={`sb-del-btn ${confirmId === active.id ? 'is-confirm' : ''}`}
+                  onClick={() => handleDeleteOne(active.id)}
+                >
+                  {confirmId === active.id ? STR.scoreboard.deleteConfirm : STR.scoreboard.deleteOne}
+                </button>
+                <button type="button" className="sb-modal-close" onClick={() => setActive(null)}>
+                  {STR.scoreboard.closeDetail}
+                </button>
+              </div>
             </header>
 
             <div className="sb-matrix-wrap">

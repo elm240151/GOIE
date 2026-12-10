@@ -14,6 +14,7 @@ import {
   type GameSnapshot,
   type RoomMode,
   type RoomState,
+  type ScoreDeleteAck,
   type ScoreListAck,
   type SessionRecord,
   type SkillAsk,
@@ -180,6 +181,8 @@ interface AppStore {
   removeBot(playerId: string): Promise<void>;
   setDevDraw(enabled: boolean): Promise<void>;
   fetchScores(): Promise<void>;
+  deleteSession(sessionId: string): Promise<void>;
+  clearSessions(): Promise<void>;
 
   // 出牌
   toggleSelect(cardId: number): void;
@@ -483,6 +486,26 @@ export const useStore = create<AppStore>((set, get) => ({
     const res = await emitAck<ScoreListAck>(CLIENT_EVENTS.scoreList);
     if (res.ok) set({ records: res.records, sessions: res.sessions ?? [] });
     else get().toast('error', (res as { error: string }).error);
+  },
+
+  async deleteSession(sessionId) {
+    const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { sessionId });
+    if (res.ok) {
+      set({ sessions: res.sessions });
+      get().toast('info', STR.scoreboard.deletedToast);
+    } else {
+      get().toast('error', (res as { error: string }).error);
+    }
+  },
+
+  async clearSessions() {
+    const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { clearAll: true });
+    if (res.ok) {
+      set({ sessions: res.sessions });
+      get().toast('info', STR.scoreboard.clearedToast);
+    } else {
+      get().toast('error', (res as { error: string }).error);
+    }
   },
 
   toggleSelect(cardId) {

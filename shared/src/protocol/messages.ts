@@ -23,6 +23,7 @@ export const CLIENT_EVENTS = {
   gamePass: 'game:pass',
   gameUseSkill: 'game:useSkill',
   scoreList: 'score:list',
+  scoreDelete: 'score:delete',
 } as const;
 
 export const SERVER_EVENTS = {
@@ -196,5 +197,14 @@ export interface SessionRecord {
 
 export interface ScoreListAck {
   records: GameRecord[];
+  sessions: SessionRecord[];
+}
+
+export interface ScoreDeletePayload {
+  sessionId?: string;
+  clearAll?: boolean;
+}
+
+export interface ScoreDeleteAck {
   sessions: SessionRecord[];
 }

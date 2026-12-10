@@ -14,6 +14,8 @@ import {
   type RoomRemoveBotPayload,
   type RoomSetDevDrawPayload,
   type RoomSetModePayload,
+  type ScoreDeleteAck,
+  type ScoreDeletePayload,
   type ScoreListAck,
   type SkillUsePayload,
 } from '@gdys/shared';
@@ -196,6 +198,19 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
         ack?.({ ok: false, error: messageOf(e) });
       }
     });
+
+    socket.on(
+      CLIENT_EVENTS.scoreDelete,
+      async (payload: ScoreDeletePayload | undefined, ack?: (res: AckResult<ScoreDeleteAck>) => void) => {
+        try {
+          if (payload?.clearAll) await rooms.clearSessions();
+          else await rooms.deleteSession(String(payload?.sessionId ?? ''));
+          ack?.({ ok: true, sessions: await rooms.listSessions() });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
 
     socket.on('disconnect', () => {
       rooms.disconnect(socket.id);

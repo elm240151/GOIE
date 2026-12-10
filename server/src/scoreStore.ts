@@ -8,6 +8,8 @@ export interface ScoreStore {
   list(): Promise<GameRecord[]>;
   upsertSession(session: SessionRecord): Promise<void>;
   listSessions(): Promise<SessionRecord[]>;
+  deleteSession(id: string): Promise<boolean>;
+  clearSessions(): Promise<void>;
 }
 
 /** 测试用内存实现 */
@@ -31,6 +33,17 @@ export class MemoryScoreStore implements ScoreStore {
 
   async listSessions(): Promise<SessionRecord[]> {
     return [...this.sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async deleteSession(id: string): Promise<boolean> {
+    const idx = this.sessions.findIndex((s) => s.id === id);
+    if (idx < 0) return false;
+    this.sessions.splice(idx, 1);
+    return true;
+  }
+
+  async clearSessions(): Promise<void> {
+    this.sessions.length = 0;
   }
 }
 
@@ -70,6 +83,20 @@ export class JsonFileScoreStore implements ScoreStore {
   async listSessions(): Promise<SessionRecord[]> {
     const all = await this.listSessionsRaw();
     return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async deleteSession(id: string): Promise<boolean> {
+    const all = await this.listSessionsRaw();
+    const next = all.filter((s) => s.id !== id);
+    if (next.length === all.length) return false;
+    await mkdir(dirname(this.sessionsFile), { recursive: true });
+    await writeFile(this.sessionsFile, JSON.stringify(next, null, 2), 'utf8');
+    return true;
+  }
+
+  async clearSessions(): Promise<void> {
+    await mkdir(dirname(this.sessionsFile), { recursive: true });
+    await writeFile(this.sessionsFile, '[]', 'utf8');
   }
 
   private async listSessionsRaw(): Promise<SessionRecord[]> {
