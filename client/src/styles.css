@@ -1,91 +1,91 @@
 /* 干瞪眼 全站样式：mobile-first，Google Material 3 / Gemini 极光玻璃（浅色蓝靛系，零绿色）+ 白底牌面。 */
 
 :root {
-  /* —— 极光玻璃基底（与大厅 / 选将台完全统一，零绿色）—— */
-  --felt: #eef3fb;            /* 桌布：云雾浅蓝白 */
-  --felt-dark: #e4ecf8;       /* 面板/弹窗底 */
-  --felt-darker: #eef2fa;     /* 最深底：body / 过滚底色，与局外无缝衔接 */
-  --table: #e9f0fa;           /* 牌桌 */
-  --dark: #1d2436;            /* 深靛墨：深色卡片底（toast/徽章/技能说明） */
+  /* —— 低饱和云雾极光基底（与大厅 / 选将台统一，久看护眼，零绿色）—— */
+  --felt: #f2f4f9;            /* 桌布：柔雾浅蓝灰 */
+  --felt-dark: #eaeef5;       /* 面板/弹窗底 */
+  --felt-darker: #eef1f7;     /* 最深底：body / 过滚底色，与局外无缝衔接 */
+  --table: #edf0f7;           /* 牌桌 */
+  --dark: #2a3142;            /* 雾蓝墨：深色卡片底（toast/徽章/技能说明） */
   --felt-light: #ffffff;      /* 桌布径向高光起点 */
-  --gold: #4f46e5;            /* 主高亮（Gemini 靛蓝，用于牌权/活跃/选中框） */
-  --gold-dark: #3730a3;
-  --gold-deep: #312e81;       /* 小字号深靛 */
+  --gold: #646e9e;            /* 主高亮（低饱和雾靛，用于牌权/活跃/选中框） */
+  --gold-dark: #4f5885;
+  --gold-deep: #434b73;       /* 小字号深雾靛 */
   --gold-ink: #ffffff;
-  --text: #1f2329;            /* Google 墨黑文字 */
-  --text-dim: #5f6368;        /* Google 副灰 */
-  --danger: #d93025;          /* Google 红 */
-  --accent: #1a73e8;          /* Google 蓝：主按钮/技能提示/在线态 */
-  --accent-deep: #1557b0;
-  --warn: #d97706;            /* 暖琥珀：倒计时/警告 */
-  --warn-deep: #b45309;
-  /* 深靛墨透明档（浅底上的灰阶/墨色层） */
-  --ink-5: rgba(29, 36, 54, 0.05);
-  --ink-10: rgba(29, 36, 54, 0.09);
-  --ink-25: rgba(29, 36, 54, 0.22);
-  --ink-35: rgba(29, 36, 54, 0.34);
-  --ink-70: rgba(29, 36, 54, 0.72);
-  --ink-85: rgba(29, 36, 54, 0.86);
-  --ink: #1f2329;
-  --ink-soft: #5f6368;
-  --ink-muted: #5f6368;
+  --text: #242933;            /* 柔墨黑文字 */
+  --text-dim: #666e7d;        /* 雾灰 */
+  --danger: #c44943;          /* 低饱和朱红 */
+  --accent: #527cc7;          /* 低饱和云雾蓝：主按钮/技能提示/在线态 */
+  --accent-deep: #3f64a8;
+  --warn: #c48435;            /* 柔琥珀：倒计时/警告 */
+  --warn-deep: #9c6724;
+  /* 雾墨透明档（浅底上的灰阶/墨色层） */
+  --ink-5: rgba(36, 41, 51, 0.045);
+  --ink-10: rgba(36, 41, 51, 0.085);
+  --ink-25: rgba(36, 41, 51, 0.2);
+  --ink-35: rgba(36, 41, 51, 0.32);
+  --ink-70: rgba(36, 41, 51, 0.7);
+  --ink-85: rgba(36, 41, 51, 0.85);
+  --ink: #242933;
+  --ink-soft: #666e7d;
+  --ink-muted: #666e7d;
   /* 磨砂玻璃浮层卡片与阴影 */
-  --surface: rgba(255, 255, 255, 0.84);
+  --surface: rgba(255, 255, 255, 0.86);
   --surface-raised: #ffffff;
-  --border-warm: rgba(26, 115, 232, 0.16);
-  --shadow-sm: 0 2px 8px rgba(36, 58, 128, 0.07);
-  --shadow-md: 0 8px 24px rgba(36, 58, 128, 0.12);
+  --border-warm: rgba(82, 124, 199, 0.14);
+  --shadow-sm: 0 2px 8px rgba(42, 54, 82, 0.06);
+  --shadow-md: 0 8px 22px rgba(42, 54, 82, 0.1);
   /* 牌面/牌背 */
   --card-face: #ffffff;
-  --card-face-line: #cfd9e8;
-  --card-red: #d93025;
-  --card-black: #1f2329;
-  --card-back-a: #4f46e5;
-  --card-back-b: #1e40af;
-  --card-back-line: #93c5fd;
-  --card-back-mark: #e0e7ff;
-  --seat-cardback-a: #4f46e5;
-  --seat-cardback-b: #1d4ed8;
-  --seat-cardback-line: #93c5fd;
-  /* 牌型标签色（现代高清晰非绿系） */
-  --combo-single: #1a73e8;
-  --combo-pair: #6d28d9;
-  --combo-straight: #b45309;
-  --combo-cp: #c2410c;
-  --combo-bomb: #d93025;
-  --combo-gap: #7c3aed;
-  --combo-gap-10: rgba(124, 58, 237, 0.1);
-  --combo-gap-30: rgba(124, 58, 237, 0.3);
-  --combo-gap-35: rgba(124, 58, 237, 0.35);
-  --combo-gap-45: rgba(124, 58, 237, 0.45);
-  --combo-gap-80: rgba(124, 58, 237, 0.8);
-  /* 按钮渐变（与大厅蓝靛渐变主按钮统一） */
-  --btn-primary-a: #2563eb;
-  --btn-primary-b: #4f46e5;
-  --btn-primary-line: #60a5fa;
+  --card-face-line: #d6dde8;
+  --card-red: #c2413a;
+  --card-black: #242933;
+  --card-back-a: #5e6b8c;
+  --card-back-b: #434e6b;
+  --card-back-line: #a8b5d1;
+  --card-back-mark: #e4e9f5;
+  --seat-cardback-a: #647191;
+  --seat-cardback-b: #485370;
+  --seat-cardback-line: #aebad4;
+  /* 牌型标签色（低饱和柔化非绿系） */
+  --combo-single: #5278a8;
+  --combo-pair: #72649e;
+  --combo-straight: #a17743;
+  --combo-cp: #b06a48;
+  --combo-bomb: #b84c47;
+  --combo-gap: #7b66a3;
+  --combo-gap-10: rgba(123, 102, 163, 0.09);
+  --combo-gap-30: rgba(123, 102, 163, 0.25);
+  --combo-gap-35: rgba(123, 102, 163, 0.3);
+  --combo-gap-45: rgba(123, 102, 163, 0.4);
+  --combo-gap-80: rgba(123, 102, 163, 0.78);
+  /* 按钮渐变（柔和云雾蓝靛，不刺眼） */
+  --btn-primary-a: #5a82c9;
+  --btn-primary-b: #636eb5;
+  --btn-primary-line: #8ba8db;
   --btn-secondary-a: #ffffff;
-  --btn-secondary-b: #eef2fa;
-  --btn-secondary-line: #cbd5e1;
-  --btn-gold-a: #4f46e5;
-  --btn-gold-b: #3730a3;
-  --btn-gold-line: #818cf8;
-  --btn-warn-a: #f59e0b;
-  --btn-warn-b: #d97706;
-  --btn-warn-line: #fcd34d;
-  /* 靛/蓝/红透明档 */
-  --gold-10: rgba(79, 70, 229, 0.1);
-  --gold-12: rgba(79, 70, 229, 0.12);
-  --gold-16: rgba(79, 70, 229, 0.16);
-  --gold-35: rgba(79, 70, 229, 0.35);
-  --gold-40: rgba(79, 70, 229, 0.4);
-  --gold-45: rgba(79, 70, 229, 0.45);
-  --gold-85: rgba(55, 48, 163, 0.9);
-  --accent-10: rgba(26, 115, 232, 0.1);
-  --accent-14: rgba(26, 115, 232, 0.14);
-  --accent-35: rgba(26, 115, 232, 0.35);
-  --danger-10: rgba(217, 48, 37, 0.1);
-  --dark-92: rgba(29, 36, 54, 0.92);
-  --dark-96: rgba(29, 36, 54, 0.96);
+  --btn-secondary-b: #f1f4f9;
+  --btn-secondary-line: #d3dae6;
+  --btn-gold-a: #6e77a8;
+  --btn-gold-b: #576091;
+  --btn-gold-line: #9ba3cc;
+  --btn-warn-a: #d49446;
+  --btn-warn-b: #b87a30;
+  --btn-warn-line: #e6ba7e;
+  /* 雾靛/云蓝/朱红透明档 */
+  --gold-10: rgba(100, 110, 158, 0.09);
+  --gold-12: rgba(100, 110, 158, 0.11);
+  --gold-16: rgba(100, 110, 158, 0.15);
+  --gold-35: rgba(100, 110, 158, 0.3);
+  --gold-40: rgba(100, 110, 158, 0.35);
+  --gold-45: rgba(100, 110, 158, 0.4);
+  --gold-85: rgba(79, 88, 133, 0.88);
+  --accent-10: rgba(82, 124, 199, 0.09);
+  --accent-14: rgba(82, 124, 199, 0.13);
+  --accent-35: rgba(82, 124, 199, 0.3);
+  --danger-10: rgba(196, 73, 67, 0.09);
+  --dark-92: rgba(42, 49, 66, 0.92);
+  --dark-96: rgba(42, 49, 66, 0.96);
   /* 层级（z-index 变量化） */
   --z-desc: 30;
   --z-banner: 45;
@@ -3606,29 +3606,29 @@ body.is-card-dragging {
   font-variant-numeric: tabular-nums;
 }
 
-/* 桌面极光玻璃光晕（与局外大厅 / 选将台完全统一） */
+/* 桌面低饱和云雾极光（轻盈通透、久看护眼） */
 .game {
   background:
-    radial-gradient(ellipse 68% 48% at 14% 10%, rgba(147, 197, 253, 0.28) 0%, transparent 62%),
-    radial-gradient(ellipse 58% 46% at 88% 14%, rgba(196, 181, 253, 0.24) 0%, transparent 60%),
-    radial-gradient(ellipse 64% 48% at 50% 92%, rgba(254, 215, 170, 0.16) 0%, transparent 64%),
-    linear-gradient(180deg, #f6f9ff 0%, #eef2fa 55%, #e8eef9 100%);
+    radial-gradient(ellipse 68% 48% at 14% 10%, rgba(165, 196, 240, 0.14) 0%, transparent 62%),
+    radial-gradient(ellipse 58% 46% at 88% 14%, rgba(196, 188, 235, 0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 64% 48% at 50% 92%, rgba(235, 214, 192, 0.08) 0%, transparent 64%),
+    linear-gradient(180deg, #f7f9fc 0%, #f1f4f9 55%, #eceff6 100%);
 }
 .game-top {
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 .game-bottom {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transition: box-shadow 0.35s var(--ease-silk), border-color 0.35s var(--ease-silk);
 }
-/* 轮到自己时底部操作区边缘蓝靛柔光聚光灯 */
+/* 轮到自己时底部操作区边缘柔蓝微光 */
 .game-bottom-myturn {
-  border-top-color: var(--accent);
-  box-shadow: 0 -6px 28px rgba(26, 115, 232, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  border-top-color: rgba(82, 124, 199, 0.55);
+  box-shadow: 0 -6px 24px rgba(82, 124, 199, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* 大厅入场与细腻光影 */
@@ -3666,17 +3666,17 @@ body.is-card-dragging {
   transform: translateY(-18px) scale(1.03);
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2.5px var(--accent),
-    0 12px 24px rgba(26, 115, 232, 0.28),
-    0 4px 10px rgba(36, 58, 128, 0.14);
+    0 0 0 2px var(--accent),
+    0 10px 22px rgba(82, 124, 199, 0.2),
+    0 4px 10px rgba(42, 54, 82, 0.12);
 }
 @media (hover: hover) {
   .card:not(:disabled):not(.card-selected):hover {
     transform: translateY(-10px) scale(1.02);
     border-color: var(--gold);
     box-shadow:
-      0 10px 22px rgba(36, 58, 128, 0.2),
-      0 2px 8px rgba(79, 70, 229, 0.18);
+      0 10px 20px rgba(42, 54, 82, 0.16),
+      0 2px 8px rgba(100, 110, 158, 0.14);
   }
 }
 /* 迷你尺寸牌隐藏右下角镜像角标，保持画面清爽 */
@@ -3690,22 +3690,22 @@ body.is-card-dragging {
 .table-pile-judged .card-corner-br {
   display: none;
 }
-/* 王牌极光虹彩质感 */
+/* 王牌淡雾紫微光 */
 .card-joker {
-  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #eef2ff 56%, #e0e7ff 100%);
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #f5f6fb 58%, #eceff8 100%);
   border: 1.5px solid var(--gold);
   box-shadow:
-    0 3px 10px rgba(79, 70, 229, 0.24),
+    0 3px 9px rgba(100, 110, 158, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.98);
 }
-/* 牌背宝石蓝靛菱格工艺 */
+/* 牌背低饱和雾蓝灰菱格工艺 */
 .card-back,
 .deck-back,
 .cardback {
   background:
-    repeating-linear-gradient(45deg, rgba(224, 231, 255, 0.12) 0 4px, transparent 4px 8px),
-    repeating-linear-gradient(-45deg, rgba(224, 231, 255, 0.12) 0 4px, transparent 4px 8px),
-    linear-gradient(155deg, #4f46e5 0%, #2563eb 55%, #1e3a8a 100%);
+    repeating-linear-gradient(45deg, rgba(228, 233, 245, 0.1) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(-45deg, rgba(228, 233, 245, 0.1) 0 4px, transparent 4px 8px),
+    linear-gradient(155deg, #5e6b8c 0%, #4b5775 55%, #3a455e 100%);
 }
 
 /* 丝滑手牌 FLIP 重排 & 弧线入场 */
