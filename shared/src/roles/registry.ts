@@ -19,7 +19,8 @@ export function registerRole(def: RoleDef): void {
   if (def.skillActions) {
     for (const a of def.skillActions) {
       if (!(def.skills ?? []).some((s) => s.id === a.skillId)) errs.push(`技能动作引用了不存在的技能: ${a.skillId}`);
-      if (a.when !== 'myTurn' && a.when !== 'following') errs.push(`技能动作时机非法: ${a.when}`);
+      if (a.when !== 'myTurn' && a.when !== 'following' && a.when !== 'leading')
+        errs.push(`技能动作时机非法: ${a.when}`);
     }
   }
   if (def.hooks) {

@@ -2,7 +2,7 @@
 // 回合高亮+倒计时、过牌气泡；title 展示上/下家方位（倒序互换）；
 // 可点击（onView）弹角色技能查看（「别人的技能也能看到」）。
 import { useEffect, useMemo, useState } from 'react';
-import { getRole, cardLabel, type GameSnapshot } from '@gdys/shared';
+import { getRole, cardColor, cardLabel, type GameSnapshot } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR } from '../strings';
 
@@ -211,6 +211,21 @@ export default function PlayerSeat({
             {STR.game.bpBadge}
           </span>
         )}
+        {!player.eliminated && snap?.shuYaoId === player.id && (
+          <span className="seat-bp" title={STR.game.shuYaoTitle}>
+            {STR.game.shuYaoBadge}
+          </span>
+        )}
+        {!player.eliminated && (() => {
+          const marks = snap?.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
+          if (!marks || marks.length === 0) return null;
+          const colors = marks.map((c) => (cardColor(c) === 'red' ? '红' : '黑')).join('');
+          return (
+            <span className="seat-warn" title={STR.game.smokeMarkTitle}>
+              {STR.game.smokeMarkBadge.replace('{colors}', colors)}
+            </span>
+          );
+        })()}
         {!player.eliminated && (snap?.roundPlayOnlyBannedIds?.includes(player.id) ?? false) && (
           <span className="seat-curse seat-playban" title={STR.game.playOnlyBanTitle}>
             {STR.game.playOnlyBanBadge}

@@ -12,6 +12,7 @@ import { mulberry32 } from '../engine/rng';
 import { loadAllRoles, loadRolesFromDir } from './loader.node';
 import { loadAllRolesClient } from './loader.client';
 import { clearRoles, getRole, listRoles, registerRole } from './registry';
+import { ROLE_META } from './meta';
 import type { RoleDef, RoleRegistry } from './types';
 
 const deck = buildDeck(3);
@@ -35,7 +36,7 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 全部 42 个角色 id（loader 按文件名排序注册） */
+/** 全部 45 个角色 id（loader 按文件名排序注册） */
 const ROLE_IDS = [
   'aesh',
   'amo',
@@ -62,11 +63,14 @@ const ROLE_IDS = [
   'ms-qiu',
   'patrick',
   'princess',
+  'qiong',
   'queen',
   'rf',
   'sha-sha',
   'skywalker',
   'sleepyhead',
+  'smoke-skywalker',
+  'smoke-yy-xue',
   'starjolt',
   'su',
   'toto',
@@ -147,8 +151,11 @@ describe('席位排序（seatOrder）', () => {
     'king-nan',
     'lam',
     'miao-tiao',
+    'qiong',
     'rf',
     'sha-sha',
+    'smoke-skywalker',
+    'smoke-yy-xue',
     'su',
     'toto',
     'unknown',
@@ -242,7 +249,10 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(42);
+    expect(listRoles()).toHaveLength(45);
+    for (const r of listRoles()) {
+      expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
+    }
     expect(await loadAllRoles()).toEqual([]); // 重复加载不重复注册
   });
 
@@ -270,6 +280,9 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual(ROLE_IDS);
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(42);
+    expect(listRoles()).toHaveLength(45);
+    for (const r of listRoles()) {
+      expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
+    }
   });
 });

@@ -6,7 +6,7 @@ import { getRole, registerRole } from './registry';
 import type { RoleDef } from './types';
 
 /** 基础设施文件（不是角色定义），按文件名过滤 */
-const INFRA = /^(types|registry|index)\.ts$|^loader\.|\.test\.ts$|\.d\.ts$/;
+const INFRA = /^(types|registry|meta|index)\.ts$|^loader\.|\.test\.ts$|\.d\.ts$/;
 
 /** 从指定目录加载全部角色文件，返回本次新注册的角色 id 列表 */
 export async function loadRolesFromDir(dirUrl: URL): Promise<string[]> {

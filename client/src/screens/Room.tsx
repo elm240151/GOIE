@@ -1,11 +1,11 @@
-// 房间页：帝国战略选将台——深漆木页眉与准备进度条 + 席位条 + 左头像网格（席位筛选/搜索/随机选将）+ 右立绘战略档案卡。
+// 房间页：帝国选将台——Google M3 顶栏与准备进度条 + 3列席位网格 + 左 4 列头像网格（前八席/教谕院/群星署筛选 + 形态折叠）+ 右立绘详情与形态切换。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { listRoles, type RoleDef } from '@gdys/shared';
+import { getRoleMeta, getRoleOriginId, listRoles, type RoleDef } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import RoleAvatar from '../components/RoleAvatar';
 
-type RoleFilter = 'all' | 'seated' | 'other' | 'avail';
+type RoleFilter = 'all' | 'top8' | 'teachers' | 'stars' | 'avail';
 
 export default function Room() {
   const room = useStore((s) => s.room);
@@ -39,34 +39,70 @@ export default function Room() {
     };
   }, []);
 
+  /** 按本体分组：每个本体携带 [本体, ...衍生形态]，选角网格里 4 列排本体、详情卡内切换形态 */
+  const { baseRoles, formsByOrigin } = useMemo(() => {
+    const byOrigin = new Map<string, RoleDef[]>();
+    const bases: RoleDef[] = [];
+    for (const r of roles) {
+      const m = getRoleMeta(r.id);
+      if (!m.originRoleId) {
+        bases.push(r);
+        byOrigin.set(r.id, [r]);
+      }
+    }
+    for (const r of roles) {
+      const m = getRoleMeta(r.id);
+      if (m.originRoleId) {
+        const list = byOrigin.get(m.originRoleId);
+        if (list) list.push(r);
+        else {
+          bases.push(r);
+          byOrigin.set(r.id, [r]);
+        }
+      }
+    }
+    return { baseRoles: bases, formsByOrigin: byOrigin };
+  }, [roles]);
+
   const q = roleQuery.trim().toLowerCase();
-  const takenMap = useMemo(() => {
-    const m = new Map<string, string>();
+  /** 同源互斥：本体与其所有衍生形态共享一个占位（originId → 选走者） */
+  const takenOriginMap = useMemo(() => {
+    const m = new Map<string, { playerId: string; name: string }>();
     for (const p of room?.players ?? []) {
-      if (p.roleId) m.set(p.roleId, p.name);
+      if (p.roleId) m.set(getRoleOriginId(p.roleId), { playerId: p.id, name: p.name });
     }
     return m;
   }, [room?.players]);
 
-  const filteredRoles = useMemo(() => {
-    return roles.filter((def) => {
-      if (filter === 'seated' && def.seatOrder === undefined) return false;
-      if (filter === 'other' && def.seatOrder !== undefined) return false;
-      if (filter === 'avail' && takenMap.has(def.id) && me?.roleId !== def.id) return false;
-      if (!q) return true;
-      return (
-        def.name.toLowerCase().includes(q) ||
-        def.skills.some((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
-      );
+  const roleMatchesQuery = (def: RoleDef) =>
+    !q ||
+    def.name.toLowerCase().includes(q) ||
+    def.skills.some((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+
+  const filteredBases = useMemo(() => {
+    return baseRoles.filter((base) => {
+      const meta = getRoleMeta(base.id);
+      const forms = formsByOrigin.get(base.id) ?? [base];
+      if (filter === 'top8' && meta.faction !== 'top8') return false;
+      if (filter === 'teachers' && meta.faction !== 'teachers') return false;
+      if (filter === 'stars' && meta.faction !== 'stars') return false;
+      const taken = takenOriginMap.get(base.id);
+      if (filter === 'avail' && taken && taken.playerId !== myId) return false;
+      return forms.some(roleMatchesQuery);
     });
-  }, [roles, q, filter, takenMap, me?.roleId]);
+  }, [baseRoles, formsByOrigin, q, filter, takenOriginMap, myId]);
 
   if (!room) return null;
 
-  const inspectedRole = roles.find((r) => r.id === (rollingId ?? inspectId)) ?? filteredRoles[0] ?? roles[0] ?? null;
-  const inspectedTakenBy = inspectedRole ? (takenMap.get(inspectedRole.id) ?? null) : null;
+  const activeInspectId = rollingId ?? inspectId;
+  const inspectedRole = roles.find((r) => r.id === activeInspectId) ?? filteredBases[0] ?? roles[0] ?? null;
+  const inspectedMeta = inspectedRole ? getRoleMeta(inspectedRole.id) : null;
+  const inspectedOriginId = inspectedRole ? (inspectedMeta?.originRoleId ?? inspectedRole.id) : null;
+  const inspectedForms = inspectedOriginId ? (formsByOrigin.get(inspectedOriginId) ?? (inspectedRole ? [inspectedRole] : [])) : [];
+  const inspectedOriginTaken = inspectedOriginId ? (takenOriginMap.get(inspectedOriginId) ?? null) : null;
+  const inspectedTakenBy = inspectedOriginTaken ? inspectedOriginTaken.name : null;
   const inspectedIsMine = !!inspectedRole && me?.roleId === inspectedRole.id;
-  const inspectedTakenByOther = inspectedTakenBy !== null && !inspectedIsMine;
+  const inspectedTakenByOther = inspectedOriginTaken !== null && inspectedOriginTaken.playerId !== myId;
 
   const readyCount = room.players.filter((p) => p.ready && (p.roleId || p.isBot)).length;
   const totalPlayers = room.players.length;
@@ -85,22 +121,25 @@ export default function Room() {
     startHint = STR.room.startHint.notHost;
   }
 
-  const handleTileClick = (roleId: string) => {
+  const pickOrInspect = (roleId: string) => {
     if (rollingId) return;
     setInspectId(roleId);
-    const taken = takenMap.get(roleId);
-    if (room.phase === 'lobby' && (!taken || me?.roleId === roleId)) {
+    const taken = takenOriginMap.get(getRoleOriginId(roleId));
+    if (room.phase === 'lobby' && (!taken || taken.playerId === myId)) {
       if (me?.roleId !== roleId) void selectRole(roleId);
     }
   };
 
-  /** 一键随机选将：在可选角色中快速滚动高亮 9 步后落定并选中 */
+  /** 一键随机选将：在当前筛选结果下的所有可选形态（含衍生形态）中滚动高亮落定 */
   const handleRandomPick = () => {
     if (rollingId || room.phase !== 'lobby') return;
-    const pool = (filteredRoles.length > 0 ? filteredRoles : roles).filter(
-      (def) => !takenMap.has(def.id) || def.id === me?.roleId,
-    );
-    const candidates = pool.length > 1 ? pool.filter((d) => d.id !== me?.roleId) : pool;
+    const basePool = filteredBases.length > 0 ? filteredBases : baseRoles;
+    const allForms = basePool.flatMap((b) => formsByOrigin.get(b.id) ?? [b]);
+    const avail = allForms.filter((f) => {
+      const taken = takenOriginMap.get(getRoleOriginId(f.id));
+      return !taken || taken.playerId === myId;
+    });
+    const candidates = avail.length > 1 ? avail.filter((f) => f.id !== me?.roleId) : avail;
     if (candidates.length === 0) return;
 
     const finalRole = candidates[Math.floor(Math.random() * candidates.length)]!;
@@ -112,7 +151,8 @@ export default function Room() {
       if (step >= steps) {
         setRollingId(null);
         setInspectId(finalRole.id);
-        tileRefs.current.get(finalRole.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const originId = getRoleMeta(finalRole.id).originRoleId ?? finalRole.id;
+        tileRefs.current.get(originId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         void selectRole(finalRole.id);
         return;
       }
@@ -132,10 +172,22 @@ export default function Room() {
     return { label: STR.room.skillTypeTrigger, cls: 'is-trigger' };
   };
 
+  const factionBadgeText = (def: RoleDef): string => {
+    const meta = getRoleMeta(def.id);
+    if (meta.faction === 'top8') {
+      const origin = meta.originRoleId ? roles.find((r) => r.id === meta.originRoleId) : def;
+      const seat = origin?.seatOrder;
+      return seat && seat <= 8
+        ? `${STR.room.factionName.top8} · ${STR.room.roleSeatBadge.replace('{n}', String(seat))}`
+        : STR.room.factionName.top8;
+    }
+    return STR.room.factionName[meta.faction];
+  };
+
   return (
     <div className="screen room-page">
       <div className="room-layout">
-        {/* 深漆木帝国页眉 + 房间准备进度条 */}
+        {/* 顶栏 + 准备进度条 */}
         <header className="room-banner">
           <div className="room-banner-row">
             <button type="button" className="banner-back" onClick={leaveRoom}>
@@ -165,7 +217,7 @@ export default function Room() {
           </div>
         </header>
 
-        {/* 席位横排条 */}
+        {/* 席位网格（自动分行，人多不撑宽） */}
         <section className="room-seats-strip">
           {room.players.map((p) => {
             const pRole = p.roleId ? roles.find((r) => r.id === p.roleId) : null;
@@ -237,7 +289,7 @@ export default function Room() {
           )}
         </section>
 
-        {/* 主体选将台：左紧凑头像网格 + 右帝国角色立绘档案卡 */}
+        {/* 主体选将台：左 4 列头像网格 + 右立绘详情与形态切换 */}
         <div className="roster-split">
           <section className="roster-left">
             <div className="roster-toolbar">
@@ -245,7 +297,7 @@ export default function Room() {
                 <h2>{STR.room.selectRole}</h2>
                 <span className="roster-count">
                   {q || filter !== 'all'
-                    ? STR.room.roleMatchCount.replace('{n}', String(filteredRoles.length)).replace('{total}', String(roles.length))
+                    ? STR.room.roleMatchCount.replace('{n}', String(filteredBases.length)).replace('{total}', String(baseRoles.length))
                     : STR.room.roleCount.replace('{n}', String(roles.length))}
                 </span>
               </div>
@@ -284,8 +336,9 @@ export default function Room() {
               {(
                 [
                   ['all', STR.room.roleFilterAll],
-                  ['seated', STR.room.roleFilterSeated],
-                  ['other', STR.room.roleFilterOther],
+                  ['top8', STR.room.roleFilterTop8],
+                  ['teachers', STR.room.roleFilterTeachers],
+                  ['stars', STR.room.roleFilterStars],
                   ['avail', STR.room.roleFilterAvail],
                 ] as const
               ).map(([key, label]) => (
@@ -302,30 +355,42 @@ export default function Room() {
               ))}
             </div>
 
-            {filteredRoles.length === 0 ? (
+            {filteredBases.length === 0 ? (
               <p className="roster-empty">{STR.room.roleEmpty}</p>
             ) : (
               <div className="roster-grid">
-                {filteredRoles.map((def) => {
-                  const takenBy = takenMap.get(def.id) ?? null;
-                  const mine = me?.roleId === def.id;
-                  const takenOther = takenBy !== null && !mine;
-                  const inspecting = inspectedRole?.id === def.id;
-                  const isRolling = rollingId === def.id;
+                {filteredBases.map((base) => {
+                  const forms = formsByOrigin.get(base.id) ?? [base];
+                  const myForm = forms.find((f) => me?.roleId === f.id) ?? null;
+                  const rollingForm = rollingId ? (forms.find((f) => f.id === rollingId) ?? null) : null;
+                  const queryMatchForm = q ? (forms.find(roleMatchesQuery) ?? base) : base;
+                  const displayRole = rollingForm ?? myForm ?? queryMatchForm;
+
+                  const originTaken = takenOriginMap.get(base.id);
+                  const allTakenByOther = !!originTaken && originTaken.playerId !== myId;
+                  const takenBy = allTakenByOther ? originTaken.name : null;
+                  const inspecting = inspectedOriginId === base.id;
+                  const isRolling = !!rollingForm;
+
                   return (
                     <button
-                      key={def.id}
+                      key={base.id}
                       ref={(el) => {
-                        tileRefs.current.set(def.id, el);
+                        tileRefs.current.set(base.id, el);
                       }}
                       type="button"
-                      className={`roster-tile ${mine ? 'is-mine' : ''} ${takenOther ? 'is-taken' : ''} ${inspecting ? 'is-inspecting' : ''} ${isRolling ? 'is-rolling' : ''}`}
-                      onClick={() => handleTileClick(def.id)}
+                      className={`roster-tile ${myForm ? 'is-mine' : ''} ${allTakenByOther ? 'is-taken' : ''} ${inspecting ? 'is-inspecting' : ''} ${isRolling ? 'is-rolling' : ''}`}
+                      onClick={() => pickOrInspect(displayRole.id)}
                     >
-                      <RoleAvatar role={def} size="md" />
-                      <span className="roster-tile-name">{def.name}</span>
-                      {mine && <span className="roster-tile-tag is-mine">{STR.room.roleYours}</span>}
-                      {takenOther && <span className="roster-tile-tag is-taken">{takenBy}</span>}
+                      {forms.length > 1 && (
+                        <span className="roster-tile-forms">
+                          {STR.room.formsBadge.replace('{n}', String(forms.length))}
+                        </span>
+                      )}
+                      <RoleAvatar role={displayRole} size="md" />
+                      <span className="roster-tile-name">{displayRole.name}</span>
+                      {myForm && <span className="roster-tile-tag is-mine">{STR.room.roleYours}</span>}
+                      {!myForm && takenBy && <span className="roster-tile-tag is-taken">{takenBy}</span>}
                     </button>
                   );
                 })}
@@ -334,15 +399,16 @@ export default function Room() {
           </section>
 
           <aside className="roster-detail">
-            {inspectedRole ? (
+            {inspectedRole && inspectedMeta ? (
               <>
                 <div className="detail-banner">
                   <div className="detail-banner-meta">
-                    <span className="detail-seat-tag">
-                      {inspectedRole.seatOrder !== undefined
-                        ? STR.room.roleSeatBadge.replace('{n}', String(inspectedRole.seatOrder))
-                        : STR.room.roleMemberBadge}
-                    </span>
+                    <div className="detail-meta-left">
+                      <span className="detail-seat-tag">{factionBadgeText(inspectedRole)}</span>
+                      <span className={`detail-gender-tag gender-${inspectedMeta.gender}`}>
+                        {STR.room.genderName[inspectedMeta.gender]}
+                      </span>
+                    </div>
                     <span className={`detail-state ${inspectedIsMine ? 'is-mine' : inspectedTakenByOther ? 'is-taken' : 'is-avail'}`}>
                       {inspectedIsMine
                         ? STR.room.roleYours
@@ -355,6 +421,29 @@ export default function Room() {
                     <RoleAvatar role={inspectedRole} size="lg" />
                     <h3 className="detail-name">{inspectedRole.name}</h3>
                   </div>
+
+                  {/* 多形态切换栏（本体 ↔ 衍生形态） */}
+                  {inspectedForms.length > 1 && (
+                    <div className="detail-forms-switch" role="tablist" aria-label={STR.room.formSwitchLabel}>
+                      {inspectedForms.map((f) => {
+                        const active = f.id === inspectedRole.id;
+                        const formMine = me?.roleId === f.id;
+                        const formTaken = inspectedTakenByOther;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            className={`detail-form-tab ${active ? 'is-active' : ''} ${formMine ? 'is-mine' : ''} ${formTaken ? 'is-taken' : ''}`}
+                            onClick={() => pickOrInspect(f.id)}
+                          >
+                            {f.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="detail-skills">

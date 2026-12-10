@@ -210,6 +210,11 @@ describe('大厅流程', () => {
     manager.join(code, '玩家2', p1);
     manager.selectRole(host.id, 'skywalker');
     expect(() => manager.selectRole(p1.id, 'skywalker')).toThrow('已被别人选择');
+    // 同源衍生物互斥：房主选了杰杰一世，别人不能选虚假的天空行者或烟·杰杰；房主本人可自由切换形态
+    expect(() => manager.selectRole(p1.id, 'false-skywalker')).toThrow('已被别人选择');
+    expect(() => manager.selectRole(p1.id, 'smoke-skywalker')).toThrow('已被别人选择');
+    manager.selectRole(host.id, 'smoke-skywalker');
+    expect(() => manager.selectRole(p1.id, 'skywalker')).toThrow('已被别人选择');
     expect(() => manager.selectRole(p1.id, 'no-such-role')).toThrow('角色不存在');
     manager.selectRole(p1.id, 'elm-yao');
   });

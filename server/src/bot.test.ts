@@ -1,7 +1,7 @@
 // 人机策略单测（server/src/bot.ts）：手牌估价、死局识别、保牌/激进/过牌决策。
 import { describe, expect, it } from 'vitest';
 import { defaultRules, parseCombo, type Card, type CardRank, type Combo } from '@gdys/shared';
-import { botBallotVote, evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
+import { botBallotVote, BotMemoryTracker, evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
 
 let seq = 1;
 function card(rank: CardRank): Card {
@@ -135,6 +135,101 @@ describe('planBotTurn：出牌决策', () => {
   it('起牌先出 2、把 3 留到最后（避免收不了尾）', () => {
     const plan = planBotTurn(view(hand(15, 3)));
     expect(plan.plays[0]!.rank).toBe(15);
+  });
+
+  it('起牌赌顺子：手持相邻两张（5,6）+ 安全牌 A 时，先出 A 保留 5-6 赌摸牌成顺', () => {
+    const plan = planBotTurn(view(hand(5, 6, 14)));
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(14);
+  });
+
+  it('起牌赌顺子：手持相邻两张（5,6）+ 2 时，先出 2 锁牌权赌摸牌成顺', () => {
+    const plan = planBotTurn(view(hand(5, 6, 15)));
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(15);
+  });
+
+  it('无相邻顺子听牌时（5,9,A），起牌仍正常出低单 5', () => {
+    const plan = planBotTurn(view(hand(5, 9, 14)));
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(5);
+  });
+
+  it('报单防守：对手只剩 1 张时，手持 5+A 优先出 A 锁死报单对手（不送 5）', () => {
+    const plan = planBotTurn(
+      view(hand(5, 14), {
+        opponents: [
+          { id: 'a', handCount: 1, eliminated: false },
+          { id: 'b', handCount: 6, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(14);
+  });
+
+  it('报单防守：对手只剩 1 张时，优先出对子（报单对手绝对接不了）', () => {
+    const plan = planBotTurn(
+      view(hand(5, 6, 6), {
+        opponents: [
+          { id: 'a', handCount: 1, eliminated: false },
+          { id: 'b', handCount: 6, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.plays[0]!.type).toBe('pair');
+    expect(plan.plays[0]!.rank).toBe(6);
+  });
+
+  it('记牌 + 过牌预测：报单对手此前对单 7 过牌（推断无 8），优先出安全的 7 而非危险的 5', () => {
+    const plan = planBotTurn(
+      view(hand(5, 7), {
+        opponents: [{ id: 'a', handCount: 1, eliminated: false }],
+        memory: {
+          seenRanks: {},
+          likelyMissingSingle: { a: [8] },
+          likelyMissingPair: {},
+        },
+      })
+    );
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(7);
+  });
+
+  it('记牌绝张感知：所有 6（12 张）均已打出时，报单局面敢出绝张 5 而非危险的 9', () => {
+    const plan = planBotTurn(
+      view(hand(5, 9), {
+        opponents: [{ id: 'a', handCount: 1, eliminated: false }],
+        memory: {
+          seenRanks: { 6: 12 },
+          likelyMissingSingle: {},
+          likelyMissingPair: {},
+        },
+      })
+    );
+    expect(plan.plays[0]!.type).toBe('single');
+    expect(plan.plays[0]!.rank).toBe(5);
+  });
+});
+
+describe('BotMemoryTracker：公共信息记牌器', () => {
+  it('记录出牌计数、从过牌推断缺失点数，摸牌后清空对应玩家推断', () => {
+    const tracker = new BotMemoryTracker();
+    const played7 = single(7);
+    tracker.observe({ seq: 1, type: 'cards:played', playerId: 'p1', combo: played7 }, played7, false);
+    // 同一张牌不重复计数
+    tracker.observe({ seq: 2, type: 'cards:played', playerId: 'p1', combo: played7 }, played7, false);
+    expect(tracker.snapshot().seenRanks[7]).toBe(1);
+
+    // p2 对单 7 过牌 → 推断 p2 大概率缺少单 8
+    tracker.observe({ seq: 3, type: 'passed', playerId: 'p2' }, played7, false);
+    expect(tracker.snapshot().likelyMissingSingle['p2']).toEqual([8]);
+
+    // p2 摸牌后清空其缺失推断
+    tracker.observe({ seq: 4, type: 'cards:drawn', playerId: 'p2', count: 1 }, null, false);
+    expect(tracker.snapshot().likelyMissingSingle['p2']).toBeUndefined();
   });
 });
 

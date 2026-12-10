@@ -100,6 +100,7 @@ const yyXue: RoleDef = {
       }
       if (owner === ctx.self.id) return;
       if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对打出者生效（含驱逐）
+      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return; // 诱瑶（茕莜）：淑瑶受庇护或淑瑶不能对茕莜用技能
       const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
       const ownerRole = ctx.game.players().find((p) => p.id === owner)?.roleId;
       // 按实体牌判定：答疑（修勾）改点只改判定点数，不改变"打出的是 2"这一事实——
@@ -113,6 +114,7 @@ const yyXue: RoleDef = {
         played.type === 'bomb' ||
         played.type === 'singleJoker' || // 橐驼单王：带"2 性质"压一切单张，正倒序都触发（2026-10-03 用户确认）
         played.type === 'jokerPair' || // 橐驼对王：压一切对子，正倒序都触发（2026-10-03 用户确认）
+        played.imperial === true || // 皇权（烟·杰杰）：同属压一切性质牌型
         (played.type === 'single' && played.cards[0]!.rank === 12 && ownerRole === 'skywalker'); // 首席的 Q（倒序同样压一切单张）
       if (!trigger) return;
       if (st.used >= ctx.game.players().length + 2) return; // 判定次数用尽

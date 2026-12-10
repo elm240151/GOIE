@@ -1,4 +1,4 @@
-// 角色头像组件：自动尝试加载 client/public/avatars/<roleId>.png，无图时优雅回落为首字占位。
+// 角色头像组件：自动尝试加载 client/public/avatars/<roleId>.png，无图时回落为清爽现代色调首字占位。
 import { useEffect, useState } from 'react';
 import type { RoleDef } from '@gdys/shared';
 
@@ -8,8 +8,8 @@ interface Props {
   className?: string;
 }
 
-/** 根据 role.id 映射到一组克制的低饱和东方古色（零绿色） */
-const TONES = ['tone-ochre', 'tone-vermilion', 'tone-indigo', 'tone-plum', 'tone-bronze', 'tone-sepia'] as const;
+/** 现代低饱和粉彩色盘（零绿色） */
+const TONES = ['tone-blue', 'tone-indigo', 'tone-lavender', 'tone-rose', 'tone-amber', 'tone-slate'] as const;
 
 function toneOf(id: string): string {
   let h = 0;

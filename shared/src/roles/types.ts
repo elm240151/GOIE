@@ -133,8 +133,8 @@ export interface SkillActionRequest {
 /** 角色的客户端技能按钮描述（通用渲染，不硬编码角色） */
 export interface SkillActionDef {
   skillId: string;
-  /** myTurn = 轮到自己时；following = 轮到自己且桌面有牌（接牌时） */
-  when: 'myTurn' | 'following';
+  /** myTurn = 轮到自己时；following = 轮到自己且桌面有牌（接牌时）；leading = 轮到自己且桌面为空（起牌打出前） */
+  when: 'myTurn' | 'following' | 'leading';
   /** 仅拥有牌权（本回合起牌者）时可用/显示（见习/反力矩：陈正起牌的回合才能发动） */
   onlyWhenLeader?: boolean;
   /** 不受「轮到出牌」限制、随时可用（尖叫收回扣置牌；有挂起询问时仍不可用） */
@@ -253,6 +253,22 @@ export interface EngineFacade {
   lamReplaceCard(playerId: string, handCardId: number): { replaced: Card; clearedFog: boolean } | null;
   /** 景仰（澜）：将刚被压进弃牌堆的上一手牌交给场上任意一名其他角色（进入其手牌并立即检查手牌上限） */
   givePrevTableTo(targetId: string): Card[];
+  /** 烟雾（烟·杰杰 / 烟·雪灾）：列出该玩家当前常规合法可出牌型（不含皇权等主动技） */
+  listPlayableOf(playerId: string): Combo[];
+  /** 皇权（烟·杰杰）：打出已校验的皇权单/对/炸（不可收尾获胜） */
+  playImperialCombo(combo: Combo): void;
+  /** 本手桌面牌是否为皇权打出 */
+  lastPlayWasImperial(): boolean;
+  /** 石巨（烟·雪灾）：翻牌堆顶 1 张作为目标的烟雾标记（红/黑双色齐全立即淘汰），返回翻出的牌与是否淘汰 */
+  addSmokeMark(targetId: string): { card: Card; color: 'red' | 'black'; eliminated: boolean } | null;
+  /** 石巨（烟·雪灾）：某玩家当前身上的烟雾标记牌 */
+  smokeMarksOf(playerId: string): readonly Card[];
+  /** 诱瑶（茕莜）：设置/清除「淑瑶」身份（permanent=true 用于第二席及其衍生物） */
+  setShuYao(masterId: string, targetId: string | null, permanent?: boolean): void;
+  /** 诱瑶（茕莜）：查询当前「淑瑶」信息 */
+  shuYaoInfo(): { targetId: string | null; masterId: string | null; permanent: boolean };
+  /** 诱瑶（茕莜）：检查施放者是否因淑瑶身份被阻断（①非茕莜不能指定淑瑶；②淑瑶不能对茕莜用技能） */
+  isTargetBlockedByShuYao(casterId: string, targetId: string): boolean;
   /** 弃牌堆张数（压腿：牌堆+弃牌堆都空则无牌可翻，不询问） */
   discardCount(): number;
   /** 该玩家当前是否被禁打（诅咒/罚站；血压保护者豁免）——讲题（硝烟）自查能否发动 */

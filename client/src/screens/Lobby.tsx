@@ -1,27 +1,24 @@
-// 大厅：大零壹帝国军事战略部门指导纲要——帝国羊皮战略档案卷封面。
+// 大厅：Google Material 3 现代轻盈美学——大零壹帝国军事战略部门指导纲要。
 import { useState } from 'react';
 import { listRoles } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
 
-/** 帝国战略部星盾纹章（纯几何矢量） */
-function EmpireCrest() {
+/** 极简现代四芒星徽（Google 蓝紫渐变） */
+function GoogleSparkEmblem() {
   return (
-    <svg className="empire-crest" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <svg className="g-emblem" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="gSparkGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1a73e8" />
+          <stop offset="55%" stopColor="#5e5ce6" />
+          <stop offset="100%" stopColor="#9c4dcc" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="36" height="36" rx="12" fill="#e8f0fe" />
       <path
-        d="M24 4L41 11V24.5C41 34.4 33.7 41.7 24 45C14.3 41.7 7 34.4 7 24.5V11L24 4Z"
-        stroke="#d8b366"
-        strokeWidth="1.6"
-        fill="rgba(216,179,102,0.08)"
-      />
-      <path
-        d="M24 9L36 14V24.2C36 31.4 30.8 36.8 24 39.4C17.2 36.8 12 31.4 12 24.2V14L24 9Z"
-        stroke="rgba(216,179,102,0.45)"
-        strokeWidth="1"
-      />
-      <path
-        d="M24 14.5L26.4 20.6L33 21L27.9 25.1L29.5 31.5L24 27.9L18.5 31.5L20.1 25.1L15 21L21.6 20.6L24 14.5Z"
-        fill="#d8b366"
+        d="M20 8C20.8 14.6 25.4 19.2 32 20C25.4 20.8 20.8 25.4 20 32C19.2 25.4 14.6 20.8 8 20C14.6 19.2 19.2 14.6 20 8Z"
+        fill="url(#gSparkGrad)"
       />
     </svg>
   );
@@ -54,28 +51,24 @@ export default function Lobby() {
 
   return (
     <div className="screen lobby">
-      <main className="dossier-cover">
-        {/* 深胡桃漆木档案眉带 */}
-        <header className="dossier-banner">
-          <div className="dossier-banner-top">
-            <span className="dossier-dept">{STR.lobby.empireHeader}</span>
-            <span className={`dossier-conn ${connected ? 'is-on' : 'is-off'}`}>
-              <span className="dossier-conn-dot" aria-hidden="true" />
+      <main className="g-lobby-shell">
+        <header className="g-lobby-hero">
+          <GoogleSparkEmblem />
+          <div className="g-lobby-eyebrow">{STR.lobby.empireHeader}</div>
+          <h1 className="g-lobby-title">{STR.lobby.title}</h1>
+          <div className="g-lobby-meta-row">
+            <span className={`g-status-chip ${connected ? 'is-on' : 'is-off'}`}>
+              <span className="g-status-dot" aria-hidden="true" />
               {connected ? STR.lobby.online : STR.lobby.offline}
             </span>
-          </div>
-          <div className="dossier-banner-main">
-            <EmpireCrest />
-            <div className="dossier-title-block">
-              <h1 className="dossier-title">{STR.lobby.title}</h1>
-            </div>
-            <span className="dossier-seal" aria-hidden="true">{STR.lobby.seal}</span>
+            <span className="g-roster-chip">
+              {STR.lobby.rosterStat.replace('{n}', String(roleCount))}
+            </span>
           </div>
         </header>
 
-        {/* 暖羊皮纸操作主体 */}
-        <section className="dossier-body">
-          <label className="dossier-field">
+        <section className="g-lobby-card">
+          <label className="g-field">
             <span>{STR.lobby.nameLabel}</span>
             <input
               value={playerName}
@@ -92,20 +85,20 @@ export default function Lobby() {
           </label>
 
           <button
-            className="btn dossier-primary-btn"
+            className="btn g-btn-filled"
             disabled={busy || !connected || !playerName.trim()}
             onClick={doCreate}
           >
             {STR.lobby.create}
           </button>
 
-          <div className="dossier-sep">
+          <div className="g-divider">
             <span>{STR.lobby.orJoin}</span>
           </div>
 
-          <div className="dossier-join-row">
+          <div className="g-join-row">
             <input
-              className="dossier-code-input"
+              className="g-code-input"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               onKeyDown={(e) => {
@@ -115,7 +108,7 @@ export default function Lobby() {
               inputMode="numeric"
             />
             <button
-              className="btn dossier-join-btn"
+              className="btn g-btn-tonal"
               disabled={busy || !connected || !canJoin}
               onClick={doJoin}
             >
@@ -124,14 +117,10 @@ export default function Lobby() {
           </div>
         </section>
 
-        {/* 底部档案索引栏 */}
-        <footer className="dossier-foot">
-          <span className="dossier-roster-stat">
-            {STR.lobby.rosterStat.replace('{n}', String(roleCount))}
-          </span>
+        <footer className="g-lobby-foot">
           <button
             type="button"
-            className="dossier-scores-btn"
+            className="g-text-btn"
             disabled={busy || !connected}
             onClick={() => setScreen('scoreboard')}
           >

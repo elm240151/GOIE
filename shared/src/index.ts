@@ -7,5 +7,6 @@ export * from './engine/events';
 export * from './engine/rng';
 export * from './engine/snapshot';
 export * from './roles/registry';
+export * from './roles/meta';
 export * from './roles/types';
 export * from './protocol/messages';

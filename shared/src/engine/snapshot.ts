@@ -72,6 +72,10 @@ export interface GameSnapshot {
   roundSkillsDisabledIds: string[];
   /** 迷雾（德育·常侍）：本回合公开展示的迷雾禁令牌（同花色/同点数禁出，王则全场禁出；轮末进弃牌堆） */
   fogCard: Card | null;
+  /** 石巨（烟·雪灾）：各玩家身上的烟雾标记牌（明置，不计手牌，红+黑双色即淘汰） */
+  smokeMarks: { playerId: string; cards: Card[] }[];
+  /** 诱瑶（茕莜）：当前拥有「淑瑶」身份的玩家 id（无则 null） */
+  shuYaoId: string | null;
   /** 温柔（组长）：本回合被标为「宝贝」的玩家 id（不得响应组长的出牌；界面展示标记） */
   babyIds: string[];
   /** 标宝贝者（组长本人）；宝贝响应桌面牌时与 tableOwnerId 同值即被拒 */

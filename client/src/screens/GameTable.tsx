@@ -611,6 +611,7 @@ export default function GameTable() {
       if (a.anyTime) return !skillAsk;
       // 见习/反力矩（陈正）：仅拥有牌权（起牌回合）时显示
       if (a.onlyWhenLeader && snap?.roundLeaderId !== me.id) return false;
+      if (a.when === 'leading') return myTurn && snap?.table === null;
       return a.when === 'myTurn' ? myTurn : myTurn && snap?.table !== null;
     });
   }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, skillAsk]);
@@ -1009,6 +1010,21 @@ export default function GameTable() {
               {STR.game.bpBadge}
             </span>
           )}
+          {me && !me.eliminated && snap?.shuYaoId === me.id && (
+            <span className="seat-bp" title={STR.game.shuYaoTitle}>
+              {STR.game.shuYaoBadge}
+            </span>
+          )}
+          {me && !me.eliminated && (() => {
+            const marks = snap?.smokeMarks?.find((e) => e.playerId === me.id)?.cards;
+            if (!marks || marks.length === 0) return null;
+            const colors = marks.map((c) => ((c.rank === 17 || (c.rank <= 15 && (c.suit === 1 || c.suit === 3))) ? '红' : '黑')).join('');
+            return (
+              <span className="seat-warn" title={STR.game.smokeMarkTitle}>
+                {STR.game.smokeMarkBadge.replace('{colors}', colors)}
+              </span>
+            );
+          })()}
           {myTurn && turnLeft !== null && (
             <span className={`my-countdown ${turnLeft <= 5 ? 'urgent' : ''}`}>⏱ {turnLeft}s</span>
           )}

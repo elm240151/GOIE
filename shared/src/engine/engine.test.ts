@@ -52,8 +52,9 @@ function totalCards(snap: ReturnType<GameEngine['snapshotFor']>): number {
   const handCards = snap.players.reduce((x, p) => x + p.handCount, 0);
   const pancakeCards = snap.players.reduce((x, p) => x + p.pancakeCount, 0);
   const heldCards = snap.players.reduce((x, p) => x + p.heldCount, 0);
+  const smokeCards = snap.smokeMarks.reduce((x, e) => x + e.cards.length, 0);
   return (
-    handCards + heldCards + (snap.table ? snap.table.cards.length : 0) + (snap.fogCard ? 1 : 0) + snap.deckCount + snap.discardCount + pancakeCards +
+    handCards + heldCards + smokeCards + (snap.table ? snap.table.cards.length : 0) + (snap.fogCard ? 1 : 0) + snap.deckCount + snap.discardCount + pancakeCards +
     snap.stagedDiscards.reduce((x, e) => x + e.cards.length, 0)
   );
 }

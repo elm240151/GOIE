@@ -1,20 +1,28 @@
 // 人机出牌策略（服务端）：玩家视角的启发式决策，纯函数、无随机，便于单测与基准脚本。
 //
-// 设计要点（2026-12-06 重做，原策略是「取第一个合法组合」太蠢）：
+// 设计要点：
 // 1. 手牌评估 = 贪心拆解成「最少出牌次数」：炸弹 / 连对 / 顺子 / 对子 / 单张，王当百搭补位；
 // 2. 出牌评分 = 出完之后的手牌评估 + 用牌代价（炸弹、2、王越珍贵，惩罚越大）；
-// 3. 对手快出完时取消惩罚（该炸就炸、该用 2 就用 2），对手牌多时能省则省；
-// 4. 可自愿过牌：跟牌要付出拆结构/大牌代价时选择过，保留牌力；起牌必须出；
-// 5. 留 X 禁止收尾（正序 2 / 倒序 3）：只剩 1-2 张 X（或 X + 王）视为死局，重罚避免把自己打进去。
+// 3. 起牌赌顺子（2026-12-10）：手里有相邻两张牌（两头听顺）+ 安全高牌（A/2/绝张）时，
+//    优先打安全高牌抢牌权摸牌凑顺子，而不是拆掉相邻牌；
+// 4. 报单/报双防守（2026-12-10）：有人只剩 1 张时，优先出多张牌型（对子/顺子）或 A/2/断张，
+//    利用「留 2 禁止收尾」用单 A 锁死报单对手，避免送低点单张；
+// 5. 纯公共信息记牌器 BotMemoryTracker（绝不窥视手牌）：记录已现牌张数与对手过牌历史，
+//    推断断张（绝张）与对手缺失点数，辅助安全领出与听牌张数估算；
+// 6. 留 X 禁止收尾（正序 2 / 倒序 3）：只剩 1-2 张 X（或 X + 王）视为死局，重罚避免把自己打进去。
 import {
   defaultRules,
   isJoker,
   isRank,
+  JOKER_BIG,
+  JOKER_SMALL,
   listPlayable,
   RANK_2,
   RANK_3,
+  RANK_A,
   type Card,
   type Combo,
+  type GameEvent,
   type GameSnapshot,
   type RuleConfig,
 } from '@gdys/shared';
@@ -34,7 +42,7 @@ const FINISH_RANK_PENALTY = 0.7;
 const JOKER_PENALTY = 0.45;
 /** 主动过牌的固定代价（让出牌权、对手摸牌） */
 const PASS_BASE = 0.55;
-/** 对手只剩 1 张时的额外过牌代价（再让就输了） */
+/** 对手只剩 1-2 张时的额外过牌代价（再让就输了） */
 const PASS_URGENT = 2.2;
 
 export interface BotOpponent {
@@ -42,6 +50,16 @@ export interface BotOpponent {
   /** 可见手牌数；-1 = 不可见（辛歼【神秘】） */
   handCount: number;
   eliminated: boolean;
+}
+
+/** 人机公牌记忆（纯公共信息，绝不窥视他人手牌） */
+export interface BotMemory {
+  /** 已公开打出/消耗的各点数张数：3..15 + 16(小王) + 17(大王) */
+  seenRanks: Record<number, number>;
+  /** 玩家 id → 近期过牌推断出的「大概率缺少的单张点数」（该玩家摸牌后清空） */
+  likelyMissingSingle: Record<string, number[]>;
+  /** 玩家 id → 近期过牌推断出的「大概率缺少的对子点数」（该玩家摸牌后清空） */
+  likelyMissingPair: Record<string, number[]>;
 }
 
 /** 决策所需的玩家视角信息（与引擎/快照解耦，方便单测） */
@@ -58,6 +76,8 @@ export interface BotView {
   /** 自己扣置（尖叫）的张数——计入获胜条件，不算手牌 */
   heldCount: number;
   opponents: BotOpponent[];
+  /** 可选公牌记忆（记牌 + 对手过牌推断） */
+  memory?: BotMemory;
 }
 
 export interface BotPlan {
@@ -65,6 +85,81 @@ export interface BotPlan {
   plays: Combo[];
   /** 推荐过牌（无牌可出时恒为 true） */
   pass: boolean;
+}
+
+// ---------- 公共信息记牌器（纯观察公开事件，不作弊） ----------
+
+export class BotMemoryTracker {
+  private seenCardIds = new Set<number>();
+  private seenRanks = new Map<number, number>();
+  private missingSingle = new Map<string, Set<number>>();
+  private missingPair = new Map<string, Set<number>>();
+  private lastDeckCount = Infinity;
+
+  reset(): void {
+    this.seenCardIds.clear();
+    this.seenRanks.clear();
+    this.missingSingle.clear();
+    this.missingPair.clear();
+    this.lastDeckCount = Infinity;
+  }
+
+  /** 若检测到牌堆重洗（牌堆张数回升），清空已记废牌计数以免失真 */
+  syncDeckCount(deckCount: number): void {
+    if (deckCount > this.lastDeckCount + 5) {
+      this.seenCardIds.clear();
+      this.seenRanks.clear();
+    }
+    this.lastDeckCount = deckCount;
+  }
+
+  /** 观察一条公开游戏事件，更新记牌与对手缺失点数推断 */
+  observe(ev: GameEvent, table: Combo | null, orderReversed: boolean): void {
+    if (ev.type === 'cards:played') {
+      for (const c of ev.combo.cards) {
+        if (this.seenCardIds.has(c.id)) continue;
+        this.seenCardIds.add(c.id);
+        this.seenRanks.set(c.rank, (this.seenRanks.get(c.rank) ?? 0) + 1);
+      }
+      return;
+    }
+    if (ev.type === 'passed' && table) {
+      const finishRank = orderReversed ? RANK_3 : RANK_2;
+      if ((table.type === 'single' || table.type === 'pair') && table.rank !== finishRank) {
+        const need = orderReversed ? table.rank - 1 : table.rank + 1;
+        if (need >= RANK_LO && need <= RANK_HI) {
+          const map = table.type === 'single' ? this.missingSingle : this.missingPair;
+          let set = map.get(ev.playerId);
+          if (!set) {
+            set = new Set<number>();
+            map.set(ev.playerId, set);
+          }
+          set.add(need);
+        }
+      }
+      return;
+    }
+    if (ev.type === 'cards:drawn') {
+      // 摸到新牌后，该玩家之前「缺少某点数」的推断作废
+      this.missingSingle.delete(ev.playerId);
+      this.missingPair.delete(ev.playerId);
+      return;
+    }
+    if (ev.type === 'round:ended') {
+      this.missingSingle.delete(ev.lastPlayerId);
+      this.missingPair.delete(ev.lastPlayerId);
+    }
+  }
+
+  snapshot(): BotMemory {
+    const seenRanks: Record<number, number> = {};
+    for (const [r, n] of this.seenRanks) seenRanks[r] = n;
+    const likelyMissingSingle: Record<string, number[]> = {};
+    for (const [id, s] of this.missingSingle) likelyMissingSingle[id] = [...s];
+    const likelyMissingPair: Record<string, number[]> = {};
+    for (const [id, s] of this.missingPair) likelyMissingPair[id] = [...s];
+    return { seenRanks, likelyMissingSingle, likelyMissingPair };
+  }
 }
 
 // ---------- 手牌评估 ----------
@@ -211,7 +306,6 @@ export function estimateMoves(hand: readonly Card[], cfg: RuleConfig = defaultRu
     moves++;
   }
   const left = totalCount(hc.counts);
-  // 拆不动的散牌（理论上只会剩王）：按每张额外两手惩罚
   return moves + left + hc.jokers * 2;
 }
 
@@ -221,7 +315,7 @@ function stuckWithFinishRank(hand: readonly Card[], rev: boolean, soloJoker: boo
   const finishRank = rev ? RANK_3 : RANK_2;
   for (const c of hand) {
     if (isJoker(c)) {
-      if (soloJoker && hand.length === 1) return false; // 诅咒：单王可单独打出，不算死局
+      if (soloJoker && hand.length === 1) return false;
       continue;
     }
     if (c.rank !== finishRank) return false;
@@ -240,6 +334,97 @@ export function evaluateHand(
   let score = estimateMoves(hand, cfg);
   if (stuckWithFinishRank(hand, rev, soloJoker, liu2Exempt)) score += STUCK_PENALTY;
   return score;
+}
+
+// ---------- 记牌 / 顺子听牌 / 报单防守启发式 ----------
+
+/** 某点数（或王）尚未公开出现、也不在自己手里的估算剩余张数 */
+function unseenCount(rank: number, hand: readonly Card[], memory: BotMemory | undefined, cfg: RuleConfig): number {
+  const total = rank === JOKER_SMALL || rank === JOKER_BIG ? cfg.deck.count : cfg.deck.count * 4;
+  let inHand = 0;
+  for (const c of hand) if (c.rank === rank) inHand++;
+  const seen = memory?.seenRanks[rank] ?? 0;
+  return Math.max(0, total - inHand - seen);
+}
+
+/** 活跃对手是否全部被推断缺少某个单张/对子点数 */
+function allOpponentsMissing(
+  opps: readonly BotOpponent[],
+  rank: number,
+  missingMap: Record<string, number[]> | undefined
+): boolean {
+  if (!missingMap || opps.length === 0) return false;
+  let checked = 0;
+  for (const o of opps) {
+    if (o.eliminated) continue;
+    checked++;
+    if (!(missingMap[o.id]?.includes(rank) ?? false)) return false;
+  }
+  return checked > 0;
+}
+
+/**
+ * 估测打出一张单牌的「安全保权度」0~1（越高越难被管、越容易保住牌权摸牌）：
+ * - 2（倒序 3）极安全（仅炸弹可压）；
+ * - A（倒序 4）很安全（仅 2/炸弹可压，且别人常舍不得交 2）；
+ * - 普通点数：看其 +1（倒序 -1）的未见张数与对手过牌缺失记录（全绝张则近似 A）。
+ */
+function singleLeadSafety(rank: number, view: BotView, cfg: RuleConfig): number {
+  const rev = view.orderReversed;
+  const finishRank = rev ? RANK_3 : RANK_2;
+  const lockRank = rev ? 4 : RANK_A;
+  if (rank === finishRank) return 0.94;
+  if (rank === lockRank) {
+    const finOuts = unseenCount(finishRank, view.hand, view.memory, cfg);
+    return 0.76 + 0.16 * (1 - Math.min(1, finOuts / 12));
+  }
+  const nextRank = rev ? rank - 1 : rank + 1;
+  const outs = unseenCount(nextRank, view.hand, view.memory, cfg);
+  if (outs === 0) return 0.82; // 绝张：没人能用 +1 接！
+  const alive = view.opponents.filter((o) => !o.eliminated);
+  if (allOpponentsMissing(alive, nextRank, view.memory?.likelyMissingSingle)) return 0.78;
+  return Math.max(0.12, 0.72 * (1 - Math.min(1, outs / 10)));
+}
+
+/**
+ * 剩余手牌的「听顺子潜力」0~1.2：
+ * 手里保留两张相邻牌（如 5,6 听 4/7/王）且剩余手牌少（≤4 张）时，
+ * 先出安全牌保权摸一张赌成顺子往往能少打一手甚至直接出完。
+ */
+function straightDrawPotential(nextHand: readonly Card[], view: BotView, cfg: RuleConfig): number {
+  if (nextHand.length < 2 || nextHand.length > 4) return 0;
+  const hc = countHand(nextHand);
+  // 若剩余牌本身已经是 1 手能出完（如顺子/对子），无需再给额外听牌加分
+  if (estimateMoves(nextHand, cfg) <= 1) return 0;
+
+  const unseenJokers =
+    unseenCount(JOKER_SMALL, view.hand, view.memory, cfg) +
+    unseenCount(JOKER_BIG, view.hand, view.memory, cfg);
+  let best = 0;
+
+  // 两头听顺：相邻两张 (r, r+1)，均在 3..A 范围内
+  for (let r = RANK_LO; r < STRAIGHT_MAX_END; r++) {
+    if ((hc.counts.get(r) ?? 0) >= 1 && (hc.counts.get(r + 1) ?? 0) >= 1) {
+      const outsLo = r > RANK_LO ? unseenCount(r - 1, view.hand, view.memory, cfg) : 0;
+      const outsHi = r + 1 < STRAIGHT_MAX_END ? unseenCount(r + 2, view.hand, view.memory, cfg) : 0;
+      const outs = outsLo + outsHi + unseenJokers;
+      const quality = Math.min(1, outs / 24);
+      const weight = nextHand.length === 2 ? 1.15 : 0.65;
+      best = Math.max(best, weight * quality);
+    }
+  }
+  // 嵌张听顺：隔一张 (r, r+2)，如 5,7 听 6/王
+  if (best < 0.4) {
+    for (let r = RANK_LO; r <= STRAIGHT_MAX_END - 2; r++) {
+      if ((hc.counts.get(r) ?? 0) >= 1 && (hc.counts.get(r + 2) ?? 0) >= 1 && (hc.counts.get(r + 1) ?? 0) === 0) {
+        const outs = unseenCount(r + 1, view.hand, view.memory, cfg) + unseenJokers;
+        const quality = Math.min(1, outs / 16);
+        const weight = nextHand.length === 2 ? 0.52 : 0.28;
+        best = Math.max(best, weight * quality);
+      }
+    }
+  }
+  return best;
 }
 
 // ---------- 决策 ----------
@@ -264,14 +449,97 @@ function scorePlay(combo: Combo, view: BotView, cfg: RuleConfig, threat: number)
   if (next.length === 0 && view.heldCount === 0) return -1000; // 直接获胜
 
   const rev = view.orderReversed;
+  const finishRank = rev ? RANK_3 : RANK_2;
+  const lockRank = rev ? 4 : RANK_A;
+  const isLead = view.table === null;
+
   let score = evaluateHand(next, cfg, rev, view.soloJoker, view.liu2Exempt);
   const relax = 1 - threat; // 对手越危险，越不心疼好牌
   if (combo.type === 'bomb') score += BOMB_PENALTY * relax;
-  const finishRank = rev ? RANK_3 : RANK_2;
+
+  let finishPenalty = FINISH_RANK_PENALTY * relax;
   if ((combo.type === 'single' || combo.type === 'pair') && combo.rank === finishRank) {
-    score += FINISH_RANK_PENALTY * relax;
+    score += finishPenalty;
   }
   if (combo.cards.some(isJoker)) score += JOKER_PENALTY * relax;
+
+  const oneCardOpps = view.opponents.filter((o) => !o.eliminated && o.handCount === 1);
+  const twoCardOpps = view.opponents.filter((o) => !o.eliminated && o.handCount === 2);
+
+  if (isLead) {
+    // 1. 起牌赌顺子：手里保留相邻两张听顺（如 5,6）且本次出的是安全保权牌（A/2/绝张）→ 优先打安全牌赌摸牌成顺
+    const drawPot = straightDrawPotential(next, view, cfg);
+    if (drawPot > 0 && combo.type === 'single') {
+      const safety = singleLeadSafety(combo.rank, view, cfg);
+      if (safety >= 0.65) {
+        score -= drawPot * safety * 0.92;
+        // 若用单 2（倒序 3）锁牌权赌 2 张听顺，减轻对用 2 的惩罚
+        if (combo.rank === finishRank && next.length === 2 && !stuckWithFinishRank(next, rev, view.soloJoker, view.liu2Exempt)) {
+          score -= Math.min(finishPenalty, 0.55);
+        }
+      }
+    }
+
+    // 2. 报单防守（有对手只剩 1 张）：
+    //    - 优先出多张牌型（对子/顺子/连对/炸弹），报单对手绝对接不了；
+    //    - 若只能出单张，优先出 A（倒序 4，因「留 2 禁止收尾」报单者几乎无法用 2 收尾）、2 或断张/对手已知缺失点数，重罚送低点单张。
+    if (oneCardOpps.length > 0) {
+      if (combo.type !== 'single') {
+        score -= 0.95;
+      } else if (combo.rank === lockRank) {
+        score -= 0.9;
+      } else if (combo.rank === finishRank) {
+        score -= 0.78;
+      } else {
+        const nextRank = rev ? combo.rank - 1 : combo.rank + 1;
+        const outs = unseenCount(nextRank, view.hand, view.memory, cfg);
+        const safeByMemory = allOpponentsMissing(oneCardOpps, nextRank, view.memory?.likelyMissingSingle);
+        if (outs === 0 || safeByMemory) {
+          score -= 0.65;
+        } else {
+          score += 1.35 * Math.min(1, outs / 6);
+        }
+      }
+    } else if (twoCardOpps.length > 0) {
+      // 报双防守：3 张及以上牌型（顺子/连对/炸弹）报双者绝无法接
+      if (combo.cards.length >= 3) {
+        score -= 0.45;
+      } else if (combo.type === 'single') {
+        const nextRank = rev ? combo.rank - 1 : combo.rank + 1;
+        if (combo.rank === lockRank || combo.rank === finishRank) {
+          score -= 0.25;
+        } else if (
+          unseenCount(nextRank, view.hand, view.memory, cfg) === 0 ||
+          allOpponentsMissing(twoCardOpps, nextRank, view.memory?.likelyMissingSingle)
+        ) {
+          score -= 0.22;
+        }
+      }
+    } else if (combo.type === 'single') {
+      // 常规局面：若某普通单张的 +1 已经全部现完（绝张）或对手全过过，轻微加分鼓励用来稳拿牌权
+      const nextRank = rev ? combo.rank - 1 : combo.rank + 1;
+      if (combo.rank !== finishRank && combo.rank !== lockRank) {
+        const outs = unseenCount(nextRank, view.hand, view.memory, cfg);
+        if (outs === 0) score -= 0.18;
+      }
+    }
+  } else {
+    // 跟牌阶段：若有对手报单且我们用 A/2/断张接住单张，额外加一点安全分防止送牌
+    if (oneCardOpps.length > 0 && combo.type === 'single') {
+      if (combo.rank === lockRank || combo.rank === finishRank) {
+        score -= 0.35;
+      } else {
+        const nextRank = rev ? combo.rank - 1 : combo.rank + 1;
+        if (
+          unseenCount(nextRank, view.hand, view.memory, cfg) === 0 ||
+          allOpponentsMissing(oneCardOpps, nextRank, view.memory?.likelyMissingSingle)
+        ) {
+          score -= 0.25;
+        }
+      }
+    }
+  }
+
   // 跟牌时同等评估优先用更小的点数（少拆大牌）；起牌时也轻微偏好低点
   score += Math.max(0, combo.rank - RANK_LO) * 0.02;
   // 同等评估优先多出牌（少留牌）
@@ -315,7 +583,7 @@ export function planBotTurn(view: BotView, cfg: RuleConfig = defaultRules): BotP
 export function viewFromSnapshot(
   snap: GameSnapshot,
   selfId: string,
-  opts: { soloJoker: boolean; liu2Exempt?: boolean }
+  opts: { soloJoker: boolean; liu2Exempt?: boolean; memory?: BotMemory }
 ): BotView {
   const me = snap.players.find((p) => p.id === selfId);
   return {
@@ -330,6 +598,7 @@ export function viewFromSnapshot(
     opponents: snap.players
       .filter((p) => p.id !== selfId)
       .map((p) => ({ id: p.id, handCount: p.handCount, eliminated: p.eliminated })),
+    memory: opts.memory,
   };
 }
 

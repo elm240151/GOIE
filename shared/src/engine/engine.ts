@@ -5,7 +5,7 @@
 // - 技能优先：每个判定点 = 基础规则校验 → 角色钩子覆写（allowAnyway 放行 / ok:false 否决）
 // - 角色只能通过 EngineFacade + ActionMods 有界改牌，无法破坏引擎不变量
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
-import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
+import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
 import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
@@ -244,6 +244,14 @@ export class GameEngine {
   private fogJustPlaced = false;
   /** 猜想（澜）：本回合之前已打在牌桌暂存区（后被压入弃牌堆）的牌，供「替换暂存区所有牌」查找；轮末清空 */
   private roundPrevCards: Card[] = [];
+  /** 石巨（烟·雪灾）：各玩家身上的烟雾标记牌（明置，不计手牌，淘汰时回弃牌堆；红+黑双色即淘汰） */
+  private smokeMarks = new Map<string, Card[]>();
+  /** 诱瑶（茕莜）：当前「淑瑶」身份（permanent=true 时第二席及其衍生物全场常驻，否则轮末清除） */
+  private shuYao: { targetId: string | null; masterId: string | null; permanent: boolean } = {
+    targetId: null,
+    masterId: null,
+    permanent: false,
+  };
 
   constructor(cfg: RuleConfig, players: EnginePlayer[], opts: EngineOptions) {
     if (players.length < cfg.players.min || players.length > cfg.players.max)
@@ -858,6 +866,12 @@ export class GameEngine {
       stagedDiscards: this.stagedDiscards.map((e) => ({ playerId: e.playerId, cards: [...e.cards] })),
       /** 迷雾（德育·常侍）：本回合迷雾展示区公开的禁令牌（全场可见；轮末进弃牌堆） */
       fogCard: this.roundFogCard ? { ...this.roundFogCard } : null,
+      /** 石巨（烟·雪灾）：各玩家身上的烟雾标记牌 */
+      smokeMarks: this.players
+        .map((p) => ({ playerId: p.id, cards: [...(this.smokeMarks.get(p.id) ?? [])] }))
+        .filter((e) => e.cards.length > 0),
+      /** 诱瑶（茕莜）：当前「淑瑶」玩家 id */
+      shuYaoId: this.shuYao.targetId,
       orderReversed: this.orderReversed(),
       tableRankNote: this.tableRankNote,
       /** 红楼梦（地坛）：被诅咒（含下一轮生效中）的玩家，界面展示标记 */
@@ -1139,6 +1153,15 @@ export class GameEngine {
       this.declareUsedRound.clear(); // 暂信（巨渊）：每轮限一次
       this.babies.clear(); // 温柔（组长）：宝贝只持续本回合，新一轮开始解除
       this.babyOwnerId = null;
+      // 诱瑶（茕莜）：非永久淑瑶只持续本回合；永久淑瑶若已淘汰或茕莜已淘汰则清除
+      if (!this.shuYao.permanent) {
+        this.shuYao.targetId = null;
+      } else if (
+        (this.shuYao.targetId && this.eliminated.has(this.shuYao.targetId)) ||
+        (this.shuYao.masterId && this.eliminated.has(this.shuYao.masterId))
+      ) {
+        this.shuYao = { targetId: null, masterId: null, permanent: false };
+      }
       this.zhangMuPending.clear(); // 障目（辛歼）：门控状态只持续本回合
       this.zhangMuPassed.clear();
       this.zhangMuBlocked.clear();
@@ -2578,7 +2601,16 @@ export class GameEngine {
     // 尖叫（苗条）：扣置牌一并进弃牌堆（牌守恒）
     const heldCards = (this.held.get(playerId) ?? []).flatMap((g) => g.cards);
     this.held.delete(playerId);
-    if (hand.length > 0 || heldCards.length > 0) this.discardCards([...hand, ...heldCards]);
+    // 石巨（烟·雪灾）：烟雾标记牌一并进弃牌堆（牌守恒）
+    const smokeCards = this.smokeMarks.get(playerId) ?? [];
+    this.smokeMarks.delete(playerId);
+    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0) {
+      this.discardCards([...hand, ...heldCards, ...smokeCards]);
+    }
+    // 诱瑶（茕莜）：淑瑶或茕莜淘汰时解除淑瑶身份
+    if (this.shuYao.targetId === playerId || this.shuYao.masterId === playerId) {
+      this.shuYao = { targetId: null, masterId: null, permanent: false };
+    }
     this.pendingMods.delete(playerId);
     this.forcedPass.delete(playerId);
     this.activeBan.delete(playerId);
@@ -2977,7 +3009,66 @@ export class GameEngine {
       roundFieldCards: () => engine.roundFieldCards(),
       lamReplaceCard: (id, handCardId) => engine.lamReplaceCard(id, handCardId),
       givePrevTableTo: (targetId) => engine.givePrevTableTo(targetId),
+      listPlayableOf: (id) => engine.playableOf(id, engine.tableCombo, engine.mysticPlayerId === id),
+      playImperialCombo: (combo) => engine.playImperialCombo(playerId, combo),
+      lastPlayWasImperial: () => Boolean(engine.tableCombo?.imperial),
+      addSmokeMark: (targetId) => engine.addSmokeMark(playerId, targetId),
+      smokeMarksOf: (id) => engine.smokeMarks.get(id) ?? [],
+      setShuYao: (masterId, targetId, permanent = false) => {
+        engine.shuYao = { masterId, targetId, permanent };
+      },
+      shuYaoInfo: () => ({ ...engine.shuYao }),
+      isTargetBlockedByShuYao: (casterId, targetId) => engine.isTargetBlockedByShuYao(casterId, targetId),
     };
+  }
+
+  /** 皇权（烟·杰杰）：打出已校验的皇权单/对/炸（不可收尾获胜） */
+  private playImperialCombo(playerId: string, combo: Combo): void {
+    if (this.playBanned(playerId)) return;
+    if (this.tableCombo && this.babies.has(playerId) && this.tableOwnerId === this.babyOwnerId) return;
+    const hand = this.hands.get(playerId) ?? [];
+    if (combo.cards.length >= hand.length) return; // 皇权不可收尾获胜
+    if (!combo.cards.every((c) => hand.some((h) => h.id === c.id))) return;
+    if (!canBeat(combo, this.tableCombo, this.cfg, this.orderReversed())) return;
+    this.requeue(this.commitPlay(playerId, combo));
+  }
+
+  /** 石巨（烟·雪灾）：翻牌堆顶 1 张牌作为目标的烟雾标记（红+黑双色齐全立即淘汰） */
+  private addSmokeMark(
+    casterId: string,
+    targetId: string,
+  ): { card: Card; color: 'red' | 'black'; eliminated: boolean } | null {
+    if (this.eliminated.has(targetId) || this.phase !== 'playing') return null;
+    const top = this.revealTop(1);
+    const card = top[0];
+    if (!card) return null;
+    // 从展示区移至目标的烟雾标记区（不进弃牌堆、不计手牌，保持牌守恒）
+    const idx = this.revealedPool.findIndex((c) => c.id === card.id);
+    if (idx >= 0) this.revealedPool.splice(idx, 1);
+    this.emit({ type: 'cards:revealed', playerId: casterId, cards: [card], purpose: '烟雾标记' });
+    const list = this.smokeMarks.get(targetId) ?? [];
+    list.push(card);
+    this.smokeMarks.set(targetId, list);
+    const color = cardColor(card);
+    const hasRed = list.some((c) => cardColor(c) === 'red');
+    const hasBlack = list.some((c) => cardColor(c) === 'black');
+    let eliminated = false;
+    if (hasRed && hasBlack) {
+      this.eliminate(targetId, '石巨双色烟雾标记');
+      eliminated = this.eliminated.has(targetId);
+    }
+    return { card, color, eliminated };
+  }
+
+  /** 诱瑶（茕莜）：检查目标是否因淑瑶身份被阻断（①非茕莜不能指定淑瑶；②淑瑶不能对茕莜用技能） */
+  private isTargetBlockedByShuYao(casterId: string, targetId: string): boolean {
+    const { targetId: syId, masterId } = this.shuYao;
+    if (!syId || !masterId) return false;
+    // 淑瑶在茕莜庇护下不得被任何其他角色的技能指定（茕莜自己可以指定淑瑶）
+    if (targetId === syId && casterId !== masterId) return true;
+    // 淑瑶不得对茕莜使用技能
+    if (casterId === syId && targetId === masterId) return true;
+    return false;
   }
 
   /** 迷雾（德育·常侍）：将指定手牌公开置入本回合迷雾展示区（全场可见，轮末进弃牌堆） */
@@ -3304,9 +3395,14 @@ export class GameEngine {
     ask.timeoutMs = ask.timeoutMs ?? this.cfg.timeout.skillAskMs;
     // 见习（陈正）罚站：被罚站的玩家不能被任何技能选为目标（2026-10-05 用户确认：不得被技能响应）
     // 血压（硝烟）：手牌 ≥8 的保护者同样不能被技能选为目标（2026-10-06 用户确认：全挡含增益）
+    // 诱瑶（茕莜）：淑瑶受茕莜庇护不被他方技能指定，且淑瑶不得对茕莜用技能
     if (ask.targetCandidates) {
       ask.targetCandidates = ask.targetCandidates.filter(
-        (id) => !this.roundBanned.has(id) && !this.bpProtected(id) && !this.asleep.has(id)
+        (id) =>
+          !this.roundBanned.has(id) &&
+          !this.bpProtected(id) &&
+          !this.asleep.has(id) &&
+          !this.isTargetBlockedByShuYao(playerId, id),
       );
     }
     // 被询问者缺省为技能所有者（playerId）；「依次自选」/讲题代打类技能经 ask.askPlayerId 指向其他人

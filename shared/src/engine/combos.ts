@@ -28,6 +28,8 @@ export interface Combo {
   /** 每张牌实际充当的点数（王显示其补的位置） */
   resolved: { cardId: number; rank: Rank }[];
   label: string;
+  /** 皇权（烟·杰杰）：将同点数 J/Q/K/A 当作「大于 2、小于无穷大」的牌打出 */
+  imperial?: boolean;
 }
 
 export const comboKey = (c: Combo): string => `${c.type}:${c.rank}:${c.length}`;
@@ -61,6 +63,57 @@ export function canFormComboWith(
 ): Combo | null {
   if (tableCards.length < 2) return null;
   return parseCombo([...tableCards, extraCard], cfg, rev, allowSoloJoker);
+}
+
+/** 皇权（烟·杰杰）：将 1 张或多张同点数 J(11)/Q(12)/K(13)/A(14) 构造成皇权单/对/炸 */
+export function makeImperialCombo(cards: readonly Card[], cfg: RuleConfig): Combo | null {
+  if (cards.length === 0) return null;
+  const sorted = [...cards].sort((a, b) => a.id - b.id);
+  const first = sorted[0]!;
+  if (!isRank(first.rank) || first.rank < 11 || first.rank > 14) return null;
+  if (!sorted.every((c) => isRank(c.rank) && c.rank === first.rank)) return null;
+  const rank = first.rank;
+  const n = sorted.length;
+  const resolved = sorted.map((c) => ({ cardId: c.id, rank }));
+  if (n === 1) {
+    return { type: 'single', cards: sorted, rank, length: 1, resolved, label: `皇权单${rankLabel(rank)}`, imperial: true };
+  }
+  if (n === 2) {
+    return { type: 'pair', cards: sorted, rank, length: 2, resolved, label: `皇权对${rankLabel(rank)}`, imperial: true };
+  }
+  if (n >= cfg.bomb.minSize && n <= cfg.bomb.maxSize) {
+    return { type: 'bomb', cards: sorted, rank, length: n, resolved, label: `皇权炸弹 ${n}×${rankLabel(rank)}`, imperial: true };
+  }
+  return null;
+}
+
+/** 比较两手合法响应牌的大小（供【烟雾】挑选「能响应的最大一手牌」）：返回值 > 0 表示 a 更大 */
+export function compareCombos(a: Combo, b: Combo, rev = false): number {
+  const tier = (c: Combo): number => {
+    if (c.type === 'bomb') return 4;
+    if (c.type === 'singleJoker' || c.type === 'jokerPair') return 3;
+    if (c.imperial) return 2;
+    return 1;
+  };
+  const ta = tier(a);
+  const tb = tier(b);
+  if (ta !== tb) return ta - tb;
+  if (a.type === 'bomb' && b.type === 'bomb') {
+    if (a.length !== b.length) return a.length - b.length;
+    if (Boolean(a.imperial) !== Boolean(b.imperial)) return a.imperial ? 1 : -1;
+    return rev ? b.rank - a.rank : a.rank - b.rank;
+  }
+  const effRank = (c: Combo): number => {
+    if (c.type === 'single' || c.type === 'pair') {
+      if (rev) return c.rank === RANK_3 ? 100 : -c.rank;
+      return c.rank === RANK_2 ? 100 : c.rank;
+    }
+    return rev ? -c.rank : c.rank;
+  };
+  const ra = effRank(a);
+  const rb = effRank(b);
+  if (ra !== rb) return ra - rb;
+  return a.length - b.length;
 }
 
 // ---------- 内部工具 ----------
@@ -311,10 +364,21 @@ export function canBeat(combo: Combo, table: Combo | null, cfg: RuleConfig, rev 
   if (combo.type === 'bomb') {
     if (table.type !== 'bomb') return true; // 炸弹炸一切
     if (combo.length !== table.length) return combo.length > table.length; // 张数优先
+    if (combo.imperial && !table.imperial) return true; // 同张数皇权炸压普通炸（含 2 炸 / 倒序 3 炸）
+    if (table.imperial && !combo.imperial) return false;
     return rev ? combo.rank < table.rank : combo.rank > table.rank; // 同张数比点（倒序反转）
   }
   if (table.type === 'bomb') return false; // 非炸压不了炸
   if (combo.type !== table.type) return false;
+
+  // 皇权（烟·杰杰）：大于 2、小于无穷大（单王/对王已在上方拦截），同为皇权按原牌点数比（或压一切普通单/对含 2/3）
+  if (combo.imperial && (combo.type === 'single' || combo.type === 'pair')) {
+    if (table.imperial) return rev ? combo.rank < table.rank : combo.rank > table.rank;
+    return true;
+  }
+  if (table.imperial && (table.type === 'single' || table.type === 'pair')) {
+    return false;
+  }
 
   if (combo.type === 'single' || combo.type === 'pair') {
     if (rev) {

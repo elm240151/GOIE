@@ -4,7 +4,7 @@ import { getRole, registerRole } from './registry';
 import type { RoleDef } from './types';
 
 const modules = import.meta.glob<{ default?: RoleDef }>(
-  ['./*.ts', '!./loader.*.ts', '!./types.ts', '!./registry.ts', '!./*.test.ts', '!./*.d.ts'],
+  ['./*.ts', '!./loader.*.ts', '!./types.ts', '!./registry.ts', '!./meta.ts', '!./*.test.ts', '!./*.d.ts'],
   { eager: true }
 );
 

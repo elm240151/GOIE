@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   defaultRules,
   GameEngine,
+  getRoleOriginId,
   mulberry32,
   SERVER_EVENTS,
   type ActionResult,
@@ -15,7 +16,7 @@ import {
   type SkillUsePayload,
 } from '@gdys/shared';
 import { autoPlayFallback, generatePlayerSecret } from './reconnect';
-import { botBallotVote, planBotTurn, viewFromSnapshot } from './bot';
+import { botBallotVote, BotMemoryTracker, planBotTurn, viewFromSnapshot } from './bot';
 import type { ScoreStore } from './scoreStore';
 import type { AskAnswer } from '@gdys/shared';
 
@@ -99,6 +100,8 @@ export class Room {
   private autoPassTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private askTimer: ReturnType<typeof setTimeout> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 人机公牌记忆（纯观察公开事件：已现牌张数 + 对手过牌推断，绝不窥视手牌） */
+  private botMemory = new BotMemoryTracker();
 
   constructor(opts: RoomOptions) {
     this.code = opts.code;
@@ -237,8 +240,11 @@ export class Room {
     const seat = this.seatOf(playerId);
     const role = this.roles.get(roleId);
     if (!role) throw new Error('角色不存在');
-    const taken = this.seats.filter((s) => s.roleId === roleId && s.id !== playerId).length;
-    if (taken >= (role.maxPerRoom ?? 1)) throw new Error('该角色已被别人选择');
+    const originId = getRoleOriginId(roleId);
+    const taken = this.seats.filter(
+      (s) => s.roleId && getRoleOriginId(s.roleId) === originId && s.id !== playerId,
+    ).length;
+    if (taken >= (role.maxPerRoom ?? 1)) throw new Error('该角色（含衍生形态）已被别人选择');
     seat.roleId = roleId;
     this.broadcastState();
   }
@@ -278,6 +284,7 @@ export class Room {
           devDrawPlayerIds,
         });
     this.phase = 'playing';
+    this.botMemory.reset();
     this.engine.start();
     this.dispatchEvents(this.engine.drainEvents());
     this.syncSnapshots();
@@ -603,8 +610,12 @@ export class Room {
     }
     if (engine.snapshotFor(this.seats[0]!.id).turnPlayerId !== botId) return;
     const mySnap = engine.snapshotFor(botId);
+    this.botMemory.syncDeckCount(mySnap.deckCount);
     const plan = planBotTurn(
-      viewFromSnapshot(mySnap, botId, { soloJoker: engine.soloJokerAllowed(botId) })
+      viewFromSnapshot(mySnap, botId, {
+        soloJoker: engine.soloJokerAllowed(botId),
+        memory: this.botMemory.snapshot(),
+      })
     );
     let r: ActionResult | null = null;
     if (plan.pass) {
@@ -639,6 +650,10 @@ export class Room {
   }
 
   private dispatchEvents(events: GameEvent[]): void {
+    const pubSnap = this.engine && this.seats[0] ? this.engine.snapshotFor(this.seats[0].id) : null;
+    if (pubSnap) this.botMemory.syncDeckCount(pubSnap.deckCount);
+    let curTable = pubSnap?.table ?? null;
+    const curRev = pubSnap?.orderReversed ?? false;
     for (const e of events) {
       // 窃笑（轴承）：查看手牌是私密动作——skill:peek 只发查看者，skill:peeked 只发被查看者
       if (e.type === 'skill:peek') {
@@ -659,6 +674,10 @@ export class Room {
         this.sendTo(e.playerId, SERVER_EVENTS.error, e.reason);
         continue;
       }
+      // 仅观察公开广播事件更新人机公牌记忆
+      if (e.type === 'cards:played') curTable = e.combo;
+      this.botMemory.observe(e, curTable, curRev);
+      if (e.type === 'round:ended') curTable = null;
       this.broadcast(SERVER_EVENTS.event, e);
     }
   }
