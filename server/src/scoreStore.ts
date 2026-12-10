@@ -1,16 +1,19 @@
-// 战绩存储：接口 + 内存实现（测试）+ JSON 文件实现（server/data/scores.json，云端可换 Postgres）。
+// 战绩存储：接口 + 内存实现（测试）+ JSON 文件实现（server/data/scores.json 与 sessions.json）。
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import type { GameRecord } from '@gdys/shared';
+import { dirname, join } from 'node:path';
+import type { GameRecord, SessionRecord } from '@gdys/shared';
 
 export interface ScoreStore {
   add(rec: GameRecord): Promise<void>;
   list(): Promise<GameRecord[]>;
+  upsertSession(session: SessionRecord): Promise<void>;
+  listSessions(): Promise<SessionRecord[]>;
 }
 
 /** 测试用内存实现 */
 export class MemoryScoreStore implements ScoreStore {
   private readonly records: GameRecord[] = [];
+  private readonly sessions: SessionRecord[] = [];
 
   async add(rec: GameRecord): Promise<void> {
     this.records.push(rec);
@@ -19,11 +22,25 @@ export class MemoryScoreStore implements ScoreStore {
   async list(): Promise<GameRecord[]> {
     return [...this.records];
   }
+
+  async upsertSession(session: SessionRecord): Promise<void> {
+    const idx = this.sessions.findIndex((s) => s.id === session.id);
+    if (idx >= 0) this.sessions[idx] = session;
+    else this.sessions.push(session);
+  }
+
+  async listSessions(): Promise<SessionRecord[]> {
+    return [...this.sessions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
 }
 
 /** 落盘 JSON 文件；文件不存在或损坏当作空（战绩丢失优于服务崩溃） */
 export class JsonFileScoreStore implements ScoreStore {
-  constructor(private readonly file: string) {}
+  private readonly sessionsFile: string;
+
+  constructor(private readonly file: string) {
+    this.sessionsFile = join(dirname(file), 'sessions.json');
+  }
 
   async add(rec: GameRecord): Promise<void> {
     const all = await this.list();
@@ -36,6 +53,29 @@ export class JsonFileScoreStore implements ScoreStore {
     try {
       const parsed: unknown = JSON.parse(await readFile(this.file, 'utf8'));
       return Array.isArray(parsed) ? (parsed as GameRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async upsertSession(session: SessionRecord): Promise<void> {
+    const all = await this.listSessionsRaw();
+    const idx = all.findIndex((s) => s.id === session.id);
+    if (idx >= 0) all[idx] = session;
+    else all.push(session);
+    await mkdir(dirname(this.sessionsFile), { recursive: true });
+    await writeFile(this.sessionsFile, JSON.stringify(all, null, 2), 'utf8');
+  }
+
+  async listSessions(): Promise<SessionRecord[]> {
+    const all = await this.listSessionsRaw();
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  private async listSessionsRaw(): Promise<SessionRecord[]> {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.sessionsFile, 'utf8'));
+      return Array.isArray(parsed) ? (parsed as SessionRecord[]) : [];
     } catch {
       return [];
     }

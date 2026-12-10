@@ -10,6 +10,7 @@ import {
   mulberry32,
   SERVER_EVENTS,
   shuffle,
+  type Card,
   type EnginePlayer,
   type GameEvent,
   type GameSnapshot,
@@ -1525,6 +1526,170 @@ describe('自定义摸牌（Elm 开发者账号）', () => {
     // 全程无换牌播报
     const evs = emittedEvents(s.sockets[0]!);
     expect(evs.some((e) => e.type === 'skill:triggered' && e.playerId === s.ids[0])).toBe(false);
+    vi.useRealTimers();
+  });
+});
+
+describe('比赛模式（BP + 个人全局 BP + 房间聚合战绩）', () => {
+  it('Ban2 Pick1 流程、单形态禁不连坐衍生物、个人全局 BP 同系互斥，以及跨局按赢家起 Ban', async () => {
+    clearRoles();
+    await loadAllRoles();
+    const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
+    const deck = buildDeck(3);
+    const byRank = (r: number, idx = 0): Card => deck.filter((c) => c.rank === r)[idx]!;
+    const store = new MemoryScoreStore();
+    let round = 0;
+    const mgr = new RoomManager({
+      roles,
+      scoreStore: store,
+      engineFactory: ({ players, startPlayerId, scores }) => {
+        round++;
+        const p0 = players[0]!.id;
+        const p1 = players[1]!.id;
+        const handsOverride: Record<string, Card[]> =
+          round === 1
+            ? { [p0]: [byRank(9, 0)], [p1]: [byRank(4, 0), byRank(5, 0)] }
+            : { [p0]: [byRank(5, 0)], [p1]: [byRank(8, 0), byRank(9, 1)] };
+        return new GameEngine(defaultRules, players, {
+          rng: mulberry32(round),
+          startPlayerId,
+          roles,
+          scores,
+          handsOverride,
+        });
+      },
+    });
+
+    const host = mkSocket('m0');
+    const { code, playerId: hostId } = mgr.create('草鱼', host, 'match');
+    const p1Sock = mkSocket('m1');
+    const { playerId: p1Id } = mgr.join(code, '妞妞', p1Sock);
+
+    // 比赛模式大厅不允许直接 selectRole
+    expect(() => mgr.selectRole(host.id, 'skywalker')).toThrow('BP 阶段');
+
+    mgr.setReady(host.id, true);
+    mgr.setReady(p1Sock.id, true);
+    mgr.startGame(host.id);
+
+    let room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('bp');
+    expect(room.bp?.step).toBe('ban');
+    expect(room.bp?.order).toEqual([hostId, p1Id]);
+
+    // 房主连 Ban 2 个：Ban 掉 skywalker，仅禁单形态（不影响 false-skywalker / smoke-skywalker）
+    mgr.bpBan(host.id, 'skywalker');
+    expect(() => mgr.bpBan(p1Sock.id, 'elm-yao')).toThrow('尚未轮到你');
+    mgr.bpBan(host.id, 'elm-yao');
+
+    // 轮到妞妞连 Ban 2 个
+    mgr.bpBan(p1Sock.id, 'yy-xue');
+    mgr.bpBan(p1Sock.id, 'zecheng');
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.bp?.step).toBe('pick');
+    expect(room.bp?.order[room.bp.actorIndex]).toBe(hostId);
+
+    // Pick 阶段：被 Ban 的单形态不可选，但同系衍生形态 false-skywalker 仍可选！
+    expect(() => mgr.bpPick(host.id, 'skywalker')).toThrow('已被禁用');
+    mgr.bpPick(host.id, 'false-skywalker');
+
+    // 妞妞不能选同系杰杰（本局已被别人选走），改选 princess 触发自动开局
+    expect(() => mgr.bpPick(p1Sock.id, 'smoke-skywalker')).toThrow('已被别人选择');
+    mgr.bpPick(p1Sock.id, 'princess');
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('playing');
+    expect(room.usedOriginsByPlayer[hostId]).toContain('skywalker');
+    expect(room.usedOriginsByPlayer[p1Id]).toContain('princess');
+
+    // 第 1 局：房主起手单 9 直接打完获胜
+    const snap1 = lastEmit<GameSnapshot>(host, SERVER_EVENTS.snapshot)!;
+    const h0 = snap1.players.find((p) => p.id === hostId)!.hand!;
+    mgr.play(host.id, [h0[0]!.id]);
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('finished');
+    expect(room.winnerId).toBe(hostId);
+
+    // 再来一局：回大厅后清空 roleId，全员准备后进入第 2 局 BP
+    mgr.rematch(host.id);
+    mgr.rematch(p1Sock.id);
+    mgr.setReady(host.id, true);
+    mgr.setReady(p1Sock.id, true);
+    mgr.startGame(host.id);
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('bp');
+    expect(room.bp?.order).toEqual([hostId, p1Id]); // 上局赢家 hostId 起手
+
+    mgr.bpBan(host.id, 'amo');
+    mgr.bpBan(host.id, 'toto');
+    mgr.bpBan(p1Sock.id, 'lam');
+    mgr.bpBan(p1Sock.id, 'qiong');
+
+    // 第 2 局 Pick：草鱼第 1 局用过 false-skywalker（同系 skywalker），本局连 skywalker / smoke-skywalker 都不能再选！
+    expect(() => mgr.bpPick(host.id, 'skywalker')).toThrow('全局 BP');
+    expect(() => mgr.bpPick(host.id, 'smoke-skywalker')).toThrow('全局 BP');
+    mgr.bpPick(host.id, 'aesh');
+
+    // 但妞妞第 1 局没用过杰杰系，本局可以合法选走 skywalker！
+    mgr.bpPick(p1Sock.id, 'skywalker');
+
+    // 第 2 局打完（房主出 5，妞妞过，等等：round 2 p0=[5], p1=[8,9] → p0 打出 5 直接获胜）
+    const snap2 = lastEmit<GameSnapshot>(host, SERVER_EVENTS.snapshot)!;
+    const h2 = snap2.players.find((p) => p.id === hostId)!.hand!;
+    mgr.play(host.id, [h2[0]!.id]);
+
+    // 验证房间聚合战绩：整个房间只写 1 条 SessionRecord，内含 2 小局明细与累计总分
+    await new Promise((r) => setTimeout(r, 10));
+    const sessions = await store.listSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.roomCode).toBe(code);
+    expect(sessions[0]!.mode).toBe('match');
+    expect(sessions[0]!.rounds).toHaveLength(2);
+    expect(sessions[0]!.rounds[0]!.players.find((p) => p.id === hostId)!.roleId).toBe('false-skywalker');
+    expect(sessions[0]!.rounds[1]!.players.find((p) => p.id === hostId)!.roleId).toBe('aesh');
+    expect(sessions[0]!.rounds[1]!.players.find((p) => p.id === p1Id)!.roleId).toBe('skywalker');
+    expect(sessions[0]!.players.find((p) => p.id === hostId)!.totalScore).toBe(2);
+    expect(sessions[0]!.players.find((p) => p.id === p1Id)!.totalScore).toBe(-2);
+  });
+
+  it('比赛模式支持带人机：人机自动 Ban2 与 Pick1 并开局', async () => {
+    clearRoles();
+    await loadAllRoles();
+    const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
+    vi.useFakeTimers();
+    const store = new MemoryScoreStore();
+    const mgr = new RoomManager({ roles, scoreStore: store, botTurnMs: 100, botAskMs: 50 });
+    const host = mkSocket('mb0');
+    const { code, playerId: hostId } = mgr.create('房主', host, 'match');
+    mgr.addBot(host.id);
+    mgr.setReady(host.id, true);
+    mgr.startGame(host.id);
+
+    let room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('bp');
+    expect(room.bp?.order[0]).toBe(hostId);
+
+    // 房主 Ban 2 个后轮到人机自动 Ban 2 个
+    mgr.bpBan(host.id, 'skywalker');
+    mgr.bpBan(host.id, 'elm-yao');
+    vi.advanceTimersByTime(60); // bot ban 1
+    vi.advanceTimersByTime(60); // bot ban 2 → 切到 Pick 阶段，轮到房主
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.bp?.step).toBe('pick');
+    expect(room.bp?.bannedRoleIds).toHaveLength(4);
+    expect(room.bp?.order[room.bp.actorIndex]).toBe(hostId);
+
+    // 房主 Pick 后轮到人机自动 Pick → 自动开局进入 playing
+    mgr.bpPick(host.id, 'aesh');
+    vi.advanceTimersByTime(60);
+
+    room = lastEmit<RoomState>(host, SERVER_EVENTS.roomUpdated)!;
+    expect(room.phase).toBe('playing');
+    expect(room.players.every((p) => Boolean(p.roleId))).toBe(true);
     vi.useRealTimers();
   });
 });

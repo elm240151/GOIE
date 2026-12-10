@@ -11,6 +11,9 @@ export default function Room() {
   const room = useStore((s) => s.room);
   const myId = useStore((s) => s.myId);
   const selectRole = useStore((s) => s.selectRole);
+  const setRoomMode = useStore((s) => s.setRoomMode);
+  const bpBan = useStore((s) => s.bpBan);
+  const bpPick = useStore((s) => s.bpPick);
   const setReady = useStore((s) => s.setReady);
   const startGame = useStore((s) => s.startGame);
   const leaveRoom = useStore((s) => s.leaveRoom);
@@ -104,7 +107,21 @@ export default function Room() {
   const inspectedIsMine = !!inspectedRole && me?.roleId === inspectedRole.id;
   const inspectedTakenByOther = inspectedOriginTaken !== null && inspectedOriginTaken.playerId !== myId;
 
-  const readyCount = room.players.filter((p) => p.ready && (p.roleId || p.isBot)).length;
+  const isMatch = room.mode === 'match';
+  const isBp = room.phase === 'bp' && !!room.bp;
+  const bp = room.bp;
+  const bpActorId = bp ? (bp.order[bp.actorIndex] ?? null) : null;
+  const bpActor = bpActorId ? (room.players.find((p) => p.id === bpActorId) ?? null) : null;
+  const isMyBpTurn = isBp && bpActorId === myId;
+  const bannedSet = new Set(bp?.bannedRoleIds ?? []);
+  const myUsedOrigins = new Set((myId ? room.usedOriginsByPlayer[myId] : undefined) ?? []);
+
+  const inspectedIsBanned = !!inspectedRole && bannedSet.has(inspectedRole.id);
+  const inspectedUsedByMe = !!inspectedOriginId && myUsedOrigins.has(inspectedOriginId);
+
+  const readyCount = room.players.filter(
+    (p) => p.ready && (isMatch || p.roleId || p.isBot),
+  ).length;
   const totalPlayers = room.players.length;
   const readyPct = totalPlayers > 0 ? Math.round((readyCount / totalPlayers) * 100) : 0;
   const allReady = totalPlayers >= 2 && readyCount === totalPlayers;
@@ -124,6 +141,8 @@ export default function Room() {
   const pickOrInspect = (roleId: string) => {
     if (rollingId) return;
     setInspectId(roleId);
+    if (isBp) return; // BP 阶段先查看详情，再点右侧「禁用此形态 / 锁定选用」防误触
+    if (isMatch) return; // 比赛模式大厅仅预览角色，BP 阶段再选
     const taken = takenOriginMap.get(getRoleOriginId(roleId));
     if (room.phase === 'lobby' && (!taken || taken.playerId === myId)) {
       if (me?.roleId !== roleId) void selectRole(roleId);
@@ -199,6 +218,21 @@ export default function Room() {
               <span className="room-code-num">{room.code}</span>
               <span className="room-copy-tip">{STR.room.copy}</span>
             </button>
+
+            <div className="room-mode-pill">
+              <span className={`room-mode-tag ${isMatch ? 'is-match' : 'is-casual'}`}>
+                {isMatch ? STR.room.modeMatchTag : STR.room.modeCasualTag}
+              </span>
+              {me?.isHost && room.phase === 'lobby' && room.roundNumber === 0 && (
+                <button
+                  type="button"
+                  className="room-mode-switch"
+                  onClick={() => void setRoomMode(isMatch ? 'casual' : 'match')}
+                >
+                  切换为{isMatch ? STR.lobby.modeCasual : STR.lobby.modeMatch}
+                </button>
+              )}
+            </div>
 
             <div className="room-progress-box">
               <div className="room-progress-meta">
@@ -289,6 +323,39 @@ export default function Room() {
           )}
         </section>
 
+        {/* 比赛模式 BP 阶段进度条 */}
+        {isBp && bp && (
+          <section className="bp-banner" aria-live="polite">
+            <div className="bp-banner-head">
+              <span className={`bp-step-badge ${bp.step === 'ban' ? 'is-ban' : 'is-pick'}`}>
+                {bp.step === 'ban' ? STR.room.bpBanStage : STR.room.bpPickStage}
+              </span>
+              <strong className="bp-turn-prompt">
+                {bp.step === 'ban'
+                  ? STR.room.bpBanTurnPrompt
+                      .replace('{name}', bpActor?.name ?? '')
+                      .replace('{cur}', String(bp.bannedInTurn + 1))
+                  : STR.room.bpPickTurnPrompt.replace('{name}', bpActor?.name ?? '')}
+              </strong>
+            </div>
+            <div className="bp-banned-row">
+              <span className="bp-banned-label">{STR.room.bpBannedLabel}：</span>
+              {bp.bannedRoleIds.length === 0 ? (
+                <span className="bp-banned-empty">{STR.room.bpBannedEmpty}</span>
+              ) : (
+                bp.bannedRoleIds.map((rid) => {
+                  const r = roles.find((x) => x.id === rid);
+                  return (
+                    <span key={rid} className="bp-banned-chip">
+                      {r?.name ?? rid}
+                    </span>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        )}
+
         {/* 主体选将台：左 4 列头像网格 + 右立绘详情与形态切换 */}
         <div className="roster-split">
           <section className="roster-left">
@@ -369,6 +436,8 @@ export default function Room() {
                   const originTaken = takenOriginMap.get(base.id);
                   const allTakenByOther = !!originTaken && originTaken.playerId !== myId;
                   const takenBy = allTakenByOther ? originTaken.name : null;
+                  const allFormsBanned = isBp && forms.every((f) => bannedSet.has(f.id));
+                  const usedByMeGlobal = isBp && bp?.step === 'pick' && myUsedOrigins.has(base.id);
                   const inspecting = inspectedOriginId === base.id;
                   const isRolling = !!rollingForm;
 
@@ -379,7 +448,7 @@ export default function Room() {
                         tileRefs.current.set(base.id, el);
                       }}
                       type="button"
-                      className={`roster-tile ${myForm ? 'is-mine' : ''} ${allTakenByOther ? 'is-taken' : ''} ${inspecting ? 'is-inspecting' : ''} ${isRolling ? 'is-rolling' : ''}`}
+                      className={`roster-tile ${myForm ? 'is-mine' : ''} ${allTakenByOther || allFormsBanned || usedByMeGlobal ? 'is-taken' : ''} ${inspecting ? 'is-inspecting' : ''} ${isRolling ? 'is-rolling' : ''}`}
                       onClick={() => pickOrInspect(displayRole.id)}
                     >
                       {forms.length > 1 && (
@@ -390,7 +459,15 @@ export default function Room() {
                       <RoleAvatar role={displayRole} size="md" />
                       <span className="roster-tile-name">{displayRole.name}</span>
                       {myForm && <span className="roster-tile-tag is-mine">{STR.room.roleYours}</span>}
-                      {!myForm && takenBy && <span className="roster-tile-tag is-taken">{takenBy}</span>}
+                      {!myForm && allFormsBanned && (
+                        <span className="roster-tile-tag is-banned">{STR.room.bpRoleBanned}</span>
+                      )}
+                      {!myForm && !allFormsBanned && usedByMeGlobal && (
+                        <span className="roster-tile-tag is-used">{STR.room.bpGlobalUsed}</span>
+                      )}
+                      {!myForm && !allFormsBanned && !usedByMeGlobal && takenBy && (
+                        <span className="roster-tile-tag is-taken">{takenBy}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -466,35 +543,80 @@ export default function Room() {
             )}
 
             <div className="detail-actions">
-              {inspectedRole && !inspectedIsMine && !inspectedTakenByOther && room.phase === 'lobby' && (
-                <button
-                  type="button"
-                  className="btn detail-pick-btn"
-                  onClick={() => void selectRole(inspectedRole.id)}
-                >
-                  {STR.room.roleSelectBtn}
-                </button>
+              {isBp && bp ? (
+                inspectedRole && (
+                  <div className="detail-actions-row">
+                    {!isMyBpTurn ? (
+                      <button type="button" className="btn detail-ready-btn" disabled>
+                        {STR.room.bpWaitTurn.replace('{name}', bpActor?.name ?? '')}
+                      </button>
+                    ) : bp.step === 'ban' ? (
+                      <button
+                        type="button"
+                        className="btn detail-ban-btn"
+                        disabled={inspectedIsBanned}
+                        onClick={() => void bpBan(inspectedRole.id)}
+                      >
+                        {inspectedIsBanned ? STR.room.bpRoleBanned : STR.room.bpBanBtn}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn detail-pick-btn"
+                        disabled={inspectedIsBanned || inspectedTakenByOther || inspectedUsedByMe}
+                        onClick={() => void bpPick(inspectedRole.id)}
+                      >
+                        {inspectedIsBanned
+                          ? STR.room.bpRoleBanned
+                          : inspectedUsedByMe
+                            ? STR.room.bpGlobalUsed
+                            : inspectedTakenByOther
+                              ? STR.room.roleTaken.replace('{name}', inspectedTakenBy ?? '')
+                              : STR.room.bpPickBtn}
+                      </button>
+                    )}
+                  </div>
+                )
+              ) : (
+                <>
+                  {!isMatch && inspectedRole && !inspectedIsMine && !inspectedTakenByOther && room.phase === 'lobby' && (
+                    <button
+                      type="button"
+                      className="btn detail-pick-btn"
+                      onClick={() => void selectRole(inspectedRole.id)}
+                    >
+                      {STR.room.roleSelectBtn}
+                    </button>
+                  )}
+                  <div className="detail-actions-row">
+                    <button
+                      type="button"
+                      className={`btn detail-ready-btn ${me?.ready ? 'is-cancel' : ''}`}
+                      disabled={!isMatch && !me?.roleId}
+                      onClick={() => void setReady(!me?.ready)}
+                    >
+                      {!isMatch && !me?.roleId
+                        ? STR.room.needRoleFirst
+                        : me?.ready
+                          ? STR.room.cancelReady
+                          : STR.room.ready}
+                    </button>
+                    {me?.isHost && (
+                      <button
+                        type="button"
+                        className="btn detail-start-btn"
+                        disabled={totalPlayers < 2 || !allReady}
+                        onClick={() => void startGame()}
+                      >
+                        {startHint ||
+                          (isMatch
+                            ? STR.room.canStartBp.replace('{n}', String(room.roundNumber + 1))
+                            : STR.room.canStart)}
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="detail-actions-row">
-                <button
-                  type="button"
-                  className={`btn detail-ready-btn ${me?.ready ? 'is-cancel' : ''}`}
-                  disabled={!me?.roleId}
-                  onClick={() => void setReady(!me?.ready)}
-                >
-                  {!me?.roleId ? STR.room.needRoleFirst : me?.ready ? STR.room.cancelReady : STR.room.ready}
-                </button>
-                {me?.isHost && (
-                  <button
-                    type="button"
-                    className="btn detail-start-btn"
-                    disabled={totalPlayers < 2 || !allReady}
-                    onClick={() => void startGame()}
-                  >
-                    {startHint || STR.room.canStart}
-                  </button>
-                )}
-              </div>
             </div>
           </aside>
         </div>

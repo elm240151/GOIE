@@ -1,5 +1,5 @@
 // 房间管理：建房/加入/回收（6 位数字房间号），socket → 房间路由。
-import type { RoleRegistry, SkillUsePayload } from '@gdys/shared';
+import type { RoleRegistry, RoomMode, SkillUsePayload } from '@gdys/shared';
 import { Room, type RoomOptions, type RoomSocket } from './room';
 import type { ScoreStore } from './scoreStore';
 
@@ -29,9 +29,10 @@ export class RoomManager {
     this.engineFactory = opts.engineFactory;
   }
 
-  create(name: string, socket: RoomSocket): { code: string; playerId: string; secret: string } {
+  create(name: string, socket: RoomSocket, mode: RoomMode = 'casual'): { code: string; playerId: string; secret: string } {
     const room = new Room({
       code: this.newCode(),
+      mode,
       roles: this.roles,
       scoreStore: this.scoreStore,
       autoPassMs: this.autoPassMs,
@@ -62,9 +63,24 @@ export class RoomManager {
     this.route.set(socket.id, { room, playerId });
   }
 
+  setMode(socketId: string, mode: RoomMode): void {
+    const { room, playerId } = this.locate(socketId);
+    room.setMode(playerId, mode);
+  }
+
   selectRole(socketId: string, roleId: string): void {
     const { room, playerId } = this.locate(socketId);
     room.selectRole(playerId, roleId);
+  }
+
+  bpBan(socketId: string, roleId: string): void {
+    const { room, playerId } = this.locate(socketId);
+    room.bpBan(playerId, roleId);
+  }
+
+  bpPick(socketId: string, roleId: string): void {
+    const { room, playerId } = this.locate(socketId);
+    room.bpPick(playerId, roleId);
   }
 
   setReady(socketId: string, ready: boolean): void {
@@ -133,6 +149,10 @@ export class RoomManager {
 
   async listScores() {
     return this.scoreStore.list();
+  }
+
+  async listSessions() {
+    return this.scoreStore.listSessions();
   }
 
   get roomCount(): number {

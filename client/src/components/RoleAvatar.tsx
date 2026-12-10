@@ -10,6 +10,8 @@ interface Props {
 
 /** 现代低饱和粉彩色盘（零绿色） */
 const TONES = ['tone-blue', 'tone-indigo', 'tone-lavender', 'tone-rose', 'tone-amber', 'tone-slate'] as const;
+/** 每次打开/刷新页面生成唯一版本号，强制绕过浏览器曾存下的旧图强缓存 */
+const AVATAR_SESSION_V = Date.now();
 
 function toneOf(id: string): string {
   let h = 0;
@@ -31,7 +33,7 @@ export default function RoleAvatar({ role, size = 'md', className = '' }: Props)
   }, [role.id]);
 
   const tone = toneOf(role.id);
-  const src = `/avatars/${role.id}.png`;
+  const src = `/avatars/${role.id}.png?v=${AVATAR_SESSION_V}`;
 
   return (
     <div className={`role-avatar role-avatar-${size} ${tone} ${className}`.trim()} aria-hidden="true">

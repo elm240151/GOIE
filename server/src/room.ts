@@ -8,10 +8,13 @@ import {
   mulberry32,
   SERVER_EVENTS,
   type ActionResult,
+  type BpState,
   type EnginePlayer,
   type GameEvent,
   type RoleRegistry,
+  type RoomMode,
   type RoomState,
+  type SessionRound,
   type SkillAsk,
   type SkillUsePayload,
 } from '@gdys/shared';
@@ -64,6 +67,7 @@ interface Seat {
 
 export interface RoomOptions {
   code: string;
+  mode?: RoomMode;
   roles: RoleRegistry;
   scoreStore: ScoreStore;
   autoPassMs: number;
@@ -82,7 +86,8 @@ export interface RoomOptions {
 
 export class Room {
   readonly code: string;
-  phase: 'lobby' | 'playing' | 'finished' = 'lobby';
+  phase: 'lobby' | 'bp' | 'playing' | 'finished' = 'lobby';
+  mode: RoomMode = 'casual';
   private hostId = '';
   private readonly seats: Seat[] = [];
   private readonly sockets = new Map<string, RoomSocket>();
@@ -100,11 +105,22 @@ export class Room {
   private autoPassTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private askTimer: ReturnType<typeof setTimeout> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
+  private bpBotTimer: ReturnType<typeof setTimeout> | null = null;
   /** 人机公牌记忆（纯观察公开事件：已现牌张数 + 对手过牌推断，绝不窥视手牌） */
   private botMemory = new BotMemoryTracker();
+  /** 房间级整场战绩聚合（同一房间多小局合并一条 SessionRecord） */
+  private readonly sessionId = randomUUID();
+  private readonly sessionStartedAt = new Date().toISOString();
+  private sessionRounds: SessionRound[] = [];
+  private lastBannedRoleIds: string[] = [];
+  /** 比赛模式全局 BP：玩家 id -> 本场已用过的同源本体 id 集合 */
+  private usedOriginsByPlayer = new Map<string, Set<string>>();
+  /** 比赛模式 BP 阶段进度 */
+  private bp: BpState | null = null;
 
   constructor(opts: RoomOptions) {
     this.code = opts.code;
+    this.mode = opts.mode ?? 'casual';
     this.roles = opts.roles;
     this.scoreStore = opts.scoreStore;
     this.autoPassMs = opts.autoPassMs;
@@ -118,9 +134,15 @@ export class Room {
   }
 
   state(): RoomState {
+    const usedOriginsObj: Record<string, string[]> = {};
+    for (const [pid, set] of this.usedOriginsByPlayer) {
+      usedOriginsObj[pid] = [...set];
+    }
     return {
       code: this.code,
       phase: this.phase,
+      mode: this.mode,
+      roundNumber: this.sessionRounds.length + (this.phase === 'bp' || this.phase === 'playing' ? 1 : 0),
       hostId: this.hostId,
       players: this.seats.map((s) => ({
         id: s.id,
@@ -137,6 +159,17 @@ export class Room {
       scoreDeltas: this.lastDeltas,
       totals: { ...this.totals },
       rematchVotes: [...this.rematchVotes],
+      bp: this.bp
+        ? {
+            ...this.bp,
+            order: [...this.bp.order],
+            bannedRoleIds: [...this.bp.bannedRoleIds],
+            bansByPlayer: Object.fromEntries(
+              Object.entries(this.bp.bansByPlayer).map(([k, v]) => [k, [...v]]),
+            ),
+          }
+        : null,
+      usedOriginsByPlayer: usedOriginsObj,
     };
   }
 
@@ -235,8 +268,21 @@ export class Room {
     }
   }
 
+  setMode(hostId: string, mode: RoomMode): void {
+    if (this.phase !== 'lobby') throw new Error('游戏中不能切换模式');
+    if (hostId !== this.hostId) throw new Error('只有房主可以切换模式');
+    if (this.sessionRounds.length > 0) throw new Error('本场已开赛，不能切换模式');
+    if (mode !== 'casual' && mode !== 'match') throw new Error('无效的模式');
+    this.mode = mode;
+    if (mode === 'match') {
+      for (const s of this.seats) s.roleId = '';
+    }
+    this.broadcastState();
+  }
+
   selectRole(playerId: string, roleId: string): void {
     if (this.phase !== 'lobby') throw new Error('游戏中不能更换角色');
+    if (this.mode === 'match') throw new Error('比赛模式请在开始后于 BP 阶段选将');
     const seat = this.seatOf(playerId);
     const role = this.roles.get(roleId);
     if (!role) throw new Error('角色不存在');
@@ -255,17 +301,149 @@ export class Room {
     this.broadcastState();
   }
 
-  /** 房主开局：全员连接、选好角色、准备完毕 */
+  /** 房主开局：娱乐模式直接开局；比赛模式进入 BP 阶段 */
   startGame(hostId: string): void {
     if (this.phase !== 'lobby') throw new Error('游戏已在进行中');
     if (hostId !== this.hostId) throw new Error('只有房主可以开始游戏');
     if (this.seats.length < 2) throw new Error('至少需要 2 名玩家');
     if (!this.seats.every((s) => s.connected)) throw new Error('有玩家掉线，无法开始');
-    if (!this.seats.every((s) => s.roleId || s.isBot)) throw new Error('还有玩家未选角色');
     if (!this.seats.every((s) => s.ready)) throw new Error('还有玩家未准备');
+
+    if (this.mode === 'match') {
+      for (const s of this.seats) s.roleId = '';
+      const firstId =
+        this.lastWinnerId && this.seats.some((s) => s.id === this.lastWinnerId)
+          ? this.lastWinnerId
+          : this.hostId;
+      const startIdx = Math.max(0, this.seats.findIndex((s) => s.id === firstId));
+      const order: string[] = [];
+      for (let i = 0; i < this.seats.length; i++) {
+        order.push(this.seats[(startIdx + i) % this.seats.length]!.id);
+      }
+      this.phase = 'bp';
+      this.bp = {
+        step: 'ban',
+        order,
+        actorIndex: 0,
+        bannedInTurn: 0,
+        bannedRoleIds: [],
+        bansByPlayer: {},
+      };
+      this.broadcastState();
+      this.scheduleBpBotIfNeeded();
+      return;
+    }
+
+    if (!this.seats.every((s) => s.roleId || s.isBot)) throw new Error('还有玩家未选角色');
     for (const s of this.seats) {
       if (!s.isBot && !this.roles.has(s.roleId)) throw new Error('存在未注册的角色');
     }
+    this.launchEngine();
+  }
+
+  /** 比赛模式 BP：当前行动者禁用 1 个具体形态角色（连 Ban 2 个后切下一人；Ban 仅禁单形态） */
+  bpBan(playerId: string, roleId: string): void {
+    if (this.phase !== 'bp' || !this.bp || this.bp.step !== 'ban') throw new Error('当前不是 Ban 阶段');
+    if (this.bp.order[this.bp.actorIndex] !== playerId) throw new Error('尚未轮到你禁用');
+    if (!this.roles.has(roleId)) throw new Error('角色不存在');
+    if (this.bp.bannedRoleIds.includes(roleId)) throw new Error('该角色已被禁用');
+
+    this.bp.bannedRoleIds.push(roleId);
+    this.bp.bansByPlayer[playerId] = [...(this.bp.bansByPlayer[playerId] ?? []), roleId];
+    this.bp.bannedInTurn++;
+
+    if (this.bp.bannedInTurn >= 2) {
+      this.bp.bannedInTurn = 0;
+      this.bp.actorIndex++;
+      if (this.bp.actorIndex >= this.bp.order.length) {
+        this.bp.step = 'pick';
+        this.bp.actorIndex = 0;
+      }
+    }
+    this.broadcastState();
+    this.scheduleBpBotIfNeeded();
+  }
+
+  /** 比赛模式 BP：当前行动者选定 1 个角色（不可选本局已 Ban、本局他人已选同系、自己本场已用同系） */
+  bpPick(playerId: string, roleId: string): void {
+    if (this.phase !== 'bp' || !this.bp || this.bp.step !== 'pick') throw new Error('当前不是 Pick 阶段');
+    if (this.bp.order[this.bp.actorIndex] !== playerId) throw new Error('尚未轮到你选将');
+    const role = this.roles.get(roleId);
+    if (!role) throw new Error('角色不存在');
+    if (this.bp.bannedRoleIds.includes(roleId)) throw new Error('该角色本局已被禁用');
+
+    const originId = getRoleOriginId(roleId);
+    const takenByOther = this.seats.some(
+      (s) => s.id !== playerId && s.roleId && getRoleOriginId(s.roleId) === originId,
+    );
+    if (takenByOther) throw new Error('该角色（含衍生形态）已被别人选择');
+
+    const myUsed = this.usedOriginsByPlayer.get(playerId);
+    if (myUsed?.has(originId)) throw new Error('你在本场比赛已使用过该系列角色（全局 BP）');
+
+    this.seatOf(playerId).roleId = roleId;
+    this.bp.actorIndex++;
+
+    if (this.bp.actorIndex >= this.bp.order.length) {
+      for (const s of this.seats) {
+        if (!s.roleId) continue;
+        let set = this.usedOriginsByPlayer.get(s.id);
+        if (!set) {
+          set = new Set();
+          this.usedOriginsByPlayer.set(s.id, set);
+        }
+        set.add(getRoleOriginId(s.roleId));
+      }
+      this.lastBannedRoleIds = [...this.bp.bannedRoleIds];
+      this.bp = null;
+      this.launchEngine();
+      return;
+    }
+
+    this.broadcastState();
+    this.scheduleBpBotIfNeeded();
+  }
+
+  private scheduleBpBotIfNeeded(): void {
+    this.cancelBpBot();
+    if (this.phase !== 'bp' || !this.bp) return;
+    const actorId = this.bp.order[this.bp.actorIndex];
+    if (!actorId) return;
+    const seat = this.seats.find((s) => s.id === actorId);
+    if (!seat?.isBot) return;
+    this.bpBotTimer = setTimeout(() => {
+      this.bpBotTimer = null;
+      if (this.phase !== 'bp' || !this.bp || this.bp.order[this.bp.actorIndex] !== actorId) return;
+      const allIds = [...this.roles.keys()];
+      if (this.bp.step === 'ban') {
+        const pool = allIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (pick) this.bpBan(actorId, pick);
+      } else {
+        const usedOrigins = this.usedOriginsByPlayer.get(actorId) ?? new Set<string>();
+        const takenOrigins = new Set(
+          this.seats.filter((s) => s.roleId).map((s) => getRoleOriginId(s.roleId)),
+        );
+        const pool = allIds.filter((id) => {
+          if (this.bp!.bannedRoleIds.includes(id)) return false;
+          const orig = getRoleOriginId(id);
+          return !usedOrigins.has(orig) && !takenOrigins.has(orig);
+        });
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (pick) this.bpPick(actorId, pick);
+      }
+    }, this.botAskMs);
+  }
+
+  private cancelBpBot(): void {
+    if (this.bpBotTimer) {
+      clearTimeout(this.bpBotTimer);
+      this.bpBotTimer = null;
+    }
+  }
+
+  private launchEngine(): void {
+    this.cancelBpBot();
     // 先手：上局赢家；首局房主
     const startPlayerId =
       this.lastWinnerId && this.seats.some((s) => s.id === this.lastWinnerId)
@@ -358,7 +536,11 @@ export class Room {
       this.rematchVotes.clear();
       this.phase = 'lobby';
       this.engine = null;
-      for (const s of this.seats) if (!s.isBot) s.ready = false; // 人机保持自动准备
+      this.bp = null;
+      for (const s of this.seats) {
+        if (this.mode === 'match') s.roleId = '';
+        if (!s.isBot) s.ready = false; // 人机保持自动准备
+      }
       this.broadcastState();
     }
   }
@@ -405,6 +587,7 @@ export class Room {
     this.autoPassTimers.clear();
     this.cancelAskTimer();
     this.cancelBotTurn();
+    this.cancelBpBot();
   }
 
   // ---------- 内部 ----------
@@ -535,19 +718,46 @@ export class Room {
     this.lastDeltas = snap.scoreDeltas;
     this.totals = { ...snap.totals };
     this.broadcastState();
+    const endedAt = new Date().toISOString();
+    const roundPlayers = this.seats.map((s) => ({
+      id: s.id,
+      name: s.name,
+      roleId: s.roleId,
+      score: snap.scoreDeltas?.[s.id] ?? 0,
+    }));
+    this.sessionRounds.push({
+      round: this.sessionRounds.length + 1,
+      endedAt,
+      winnerId: snap.winnerId,
+      ...(this.mode === 'match' && this.lastBannedRoleIds.length > 0
+        ? { bannedRoleIds: [...this.lastBannedRoleIds] }
+        : {}),
+      players: roundPlayers,
+    });
+    this.lastBannedRoleIds = [];
     void this.scoreStore
       .add({
-        at: new Date().toISOString(),
+        at: endedAt,
         roomId: this.code,
         winnerId: snap.winnerId,
+        players: roundPlayers,
+      })
+      .catch((e) => console.error('[战绩] 写入失败', e));
+    void this.scoreStore
+      .upsertSession({
+        id: this.sessionId,
+        roomCode: this.code,
+        mode: this.mode,
+        startedAt: this.sessionStartedAt,
+        updatedAt: endedAt,
         players: this.seats.map((s) => ({
           id: s.id,
           name: s.name,
-          roleId: s.roleId,
-          score: snap.scoreDeltas?.[s.id] ?? 0,
+          totalScore: snap.totals[s.id] ?? 0,
         })),
+        rounds: this.sessionRounds.map((r) => ({ ...r, players: r.players.map((p) => ({ ...p })) })),
       })
-      .catch((e) => console.error('[战绩] 写入失败', e));
+      .catch((e) => console.error('[战绩] 会话写入失败', e));
   }
 
   private scheduleAutoPass(playerId: string): void {

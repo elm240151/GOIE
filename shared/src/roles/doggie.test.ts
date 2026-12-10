@@ -8,6 +8,8 @@ import type { RoleDef, RoleRegistry, SkillAsk } from './types';
 import doggie from './doggie';
 import duoGe from './duo-ge';
 import fishy from './fishy';
+import patrick from './patrick';
+import antique from './antique';
 import yyXue from './yy-xue';
 
 const deck = buildDeck(3);
@@ -563,5 +565,62 @@ describe('修勾（狂吠）', () => {
     expect(snap.table?.type).toBe('bomb');
     expect(snap.phase).toBe('finished');
     expect(snap.winnerId).toBe('p0');
+  });
+
+  it('无名【插队】可打断修勾【狂吠】（同花色先问无名，放弃后才继续问修勾狂吠）', () => {
+    const spade5 = deck.find((c) => c.suit === 0 && c.rank === 5)!;
+    const spade6 = deck.find((c) => c.suit === 0 && c.rank === 6)!;
+    const heart6 = deck.find((c) => c.suit === 1 && c.rank === 6)!;
+    const spade7 = deck.find((c) => c.suit === 0 && c.rank === 7)!;
+    const club9 = deck.find((c) => c.suit === 2 && c.rank === 9)!;
+    const club10 = deck.find((c) => c.suit === 2 && c.rank === 10)!;
+
+    // 场景 A：无名同意插队 → 打断修勾狂吠，桌面归属变无名
+    const hands = {
+      p0: [spade5, heart6, club9],
+      p1: [club10],
+      p2: [spade6, spade7],
+    };
+    const e1 = mkEngine(hands, { p0: doggie, p2: patrick });
+    const r1 = e1.playCards('p0', [spade5.id]);
+    expect(r1.ok).toBe(true);
+    const ask1 = e1.snapshotFor('p2').pendingAsk!;
+    expect(ask1.kind).toBe('cutIn');
+    expect(ask1.playerId).toBe('p2');
+    const c1 = e1.resolveAsk('p2', { askId: ask1.askId, choice: 'yes', cardIds: [spade6.id] });
+    expect(c1.ok).toBe(true);
+    const snap1 = e1.snapshotFor('p0');
+    expect(snap1.tableOwnerId).toBe('p2');
+    expect(snap1.pendingAsk).toBeNull(); // 已打断修勾狂吠
+
+    // 场景 B：无名放弃插队 → 无缝衔接问修勾【狂吠】
+    const e2 = mkEngine(hands, { p0: doggie, p2: patrick });
+    e2.playCards('p0', [spade5.id]);
+    const ask2 = e2.snapshotFor('p2').pendingAsk!;
+    expect(e2.resolveAsk('p2', { askId: ask2.askId, choice: 'decline' }).ok).toBe(true);
+    const askDog = e2.snapshotFor('p0').pendingAsk!;
+    expect(askDog.kind).toBe('selfFollow');
+    expect(askDog.playerId).toBe('p0');
+  });
+
+  it('古董【跪】可打断修勾【狂吠】（即使古董就在修勾下家）', () => {
+    const spade5 = deck.find((c) => c.suit === 0 && c.rank === 5)!;
+    const heart6 = deck.find((c) => c.suit === 1 && c.rank === 6)!;
+    const club6 = deck.find((c) => c.suit === 2 && c.rank === 6)!;
+    const club9 = deck.find((c) => c.suit === 2 && c.rank === 9)!;
+    const club10 = deck.find((c) => c.suit === 2 && c.rank === 10)!;
+
+    const hands = {
+      p0: [spade5, heart6, club9],
+      p1: [club6, club10], // 古董 p1 是修勾 p0 的紧邻下家
+    };
+    const e = mkEngine(hands, { p0: doggie, p1: antique });
+    expect(e.playCards('p0', [spade5.id]).ok).toBe(true);
+    const ask = e.snapshotFor('p1').pendingAsk!;
+    expect(ask.kind).toBe('cutIn');
+    expect(ask.playerId).toBe('p1');
+    expect(e.resolveAsk('p1', { askId: ask.askId, choice: 'yes', cardIds: [club6.id] }).ok).toBe(true);
+    expect(e.snapshotFor('p0').tableOwnerId).toBe('p1');
+    expect(e.snapshotFor('p0').pendingAsk).toBeNull();
   });
 });

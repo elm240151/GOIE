@@ -12,8 +12,10 @@ import {
   type Combo,
   type GameRecord,
   type GameSnapshot,
+  type RoomMode,
   type RoomState,
   type ScoreListAck,
+  type SessionRecord,
   type SkillAsk,
   type SkillUsePayload,
 } from '@gdys/shared';
@@ -100,6 +102,7 @@ interface AppStore {
   selectedCardIds: number[];
   toasts: ToastItem[];
   records: GameRecord[] | null;
+  sessions: SessionRecord[] | null;
   /** 桌面上当前这手牌是谁出的（出牌气泡用） */
   tablePlayerId: string | null;
   /** 最近谁过了（气泡用，值为过牌时间戳） */
@@ -163,10 +166,13 @@ interface AppStore {
   setScreen(screen: Screen): void;
 
   // 大厅/房间
-  createRoom(): Promise<boolean>;
+  createRoom(mode?: RoomMode): Promise<boolean>;
   joinRoom(code: string): Promise<boolean>;
   leaveRoom(): void;
+  setRoomMode(mode: RoomMode): Promise<void>;
   selectRole(roleId: string): Promise<void>;
+  bpBan(roleId: string): Promise<void>;
+  bpPick(roleId: string): Promise<void>;
   setReady(ready: boolean): Promise<void>;
   startGame(): Promise<void>;
   rematch(): Promise<void>;
@@ -284,6 +290,7 @@ export const useStore = create<AppStore>((set, get) => ({
   selectedCardIds: [],
   toasts: [],
   records: null,
+  sessions: null,
   tablePlayerId: null,
   passedAt: {},
   roundPlayLog: [],
@@ -366,10 +373,13 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ screen });
   },
 
-  async createRoom() {
+  async createRoom(mode = 'casual') {
     const name = get().playerName.trim();
     if (!name) return false;
-    const res = await emitAck<{ code: string; playerId: string; secret: string }>(CLIENT_EVENTS.roomCreate, { name });
+    const res = await emitAck<{ code: string; playerId: string; secret: string }>(CLIENT_EVENTS.roomCreate, {
+      name,
+      mode,
+    });
     if (!res.ok) {
       get().toast('error', (res as { error: string }).error);
       return false;
@@ -419,8 +429,23 @@ export const useStore = create<AppStore>((set, get) => ({
     });
   },
 
+  async setRoomMode(mode) {
+    const res = await emitAck(CLIENT_EVENTS.roomSetMode, { mode });
+    if (!res.ok) get().toast('error', (res as { error: string }).error);
+  },
+
   async selectRole(roleId) {
     const res = await emitAck(CLIENT_EVENTS.roleSelect, { roleId });
+    if (!res.ok) get().toast('error', (res as { error: string }).error);
+  },
+
+  async bpBan(roleId) {
+    const res = await emitAck(CLIENT_EVENTS.bpBan, { roleId });
+    if (!res.ok) get().toast('error', (res as { error: string }).error);
+  },
+
+  async bpPick(roleId) {
+    const res = await emitAck(CLIENT_EVENTS.bpPick, { roleId });
     if (!res.ok) get().toast('error', (res as { error: string }).error);
   },
 
@@ -456,7 +481,7 @@ export const useStore = create<AppStore>((set, get) => ({
 
   async fetchScores() {
     const res = await emitAck<ScoreListAck>(CLIENT_EVENTS.scoreList);
-    if (res.ok) set({ records: res.records });
+    if (res.ok) set({ records: res.records, sessions: res.sessions ?? [] });
     else get().toast('error', (res as { error: string }).error);
   },
 
@@ -648,15 +673,15 @@ export const useStore = create<AppStore>((set, get) => ({
     const prev = get().room;
     const screen = get().screen;
     let nextScreen: Screen = screen;
-    // 大厅 → 房间；开局/对局中刷新恢复 → 游戏桌；再来一局投票通过（finished→lobby）→ 回房间重新选角色
-    if (room.phase === 'lobby') {
+    // 大厅/BP → 房间；开局/对局中刷新恢复 → 游戏桌；再来一局投票通过（finished→lobby）→ 回房间重新选角色
+    if (room.phase === 'lobby' || room.phase === 'bp') {
       nextScreen = 'room';
     } else if (screen === 'lobby' || screen === 'room') {
       nextScreen = 'game';
     }
     set({ room, screen: nextScreen });
     // 新一局开始（再来一局/重开）→ 清空桌面残留
-    if (prev && prev.phase !== 'lobby' && room.phase === 'playing') {
+    if (prev && prev.phase !== 'playing' && room.phase === 'playing') {
       set({
         tablePlayerId: null,
         passedAt: {},

@@ -685,8 +685,7 @@ export class GameEngine {
           const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
           if (cutterRole?.canFreeCutIn) this.freeCutInSkippedRound.add(playerId);
         }
-        this.advanceTurn();
-        return this.ok();
+        return this.offerSelfFollowOrAdvance();
       }
       if (!answer.cardIds?.length) return this.reaskCutIn(playerId, '请选择要打出的牌');
       const hand = this.hands.get(playerId)!;
@@ -1797,25 +1796,37 @@ export class GameEngine {
     return this.afterPlayTailFollowups();
   }
 
-  /** 出牌后的收尾尾部（无名普通响应加牌后）：狂吠问询 → 插队问询/轮到下家 */
+  /** 出牌后的收尾尾部（无名普通响应加牌后）：先插队（无名插队 / 古董跪）→ 再修勾狂吠 / 轮到下家 */
   private afterPlayTailFollowups(): ActionResult {
     if (this.phase !== 'playing') return this.ok();
-    // 狂吠（修勾）：出牌者可以立刻压自己打出的牌，可连压到放弃/压不了（压完走完整流水线，狂吠可再次触发）
-    const selfId = this.roundLastPlayerId!;
-    if (
-      this.tableCombo &&
+    return this.offerCutIn();
+  }
+
+  /** 当前最后出牌者是否满足【狂吠】条件 */
+  private canSelfFollowNow(): boolean {
+    const selfId = this.roundLastPlayerId;
+    if (!selfId || !this.tableCombo) return false;
+    return (
       !this.eliminated.has(selfId) &&
       !this.playBanned(selfId) &&
-      this.roles.get(this.players.find((p) => p.id === selfId)!.roleId)?.canSelfFollow &&
+      !!this.roles.get(this.players.find((p) => p.id === selfId)!.roleId)?.canSelfFollow &&
       this.playableOf(selfId, this.tableCombo, this.liu2ExemptFor(selfId)).length > 0
-    ) {
+    );
+  }
+
+  /** 询问修勾【狂吠】（若不满足则正常轮到下家） */
+  private offerSelfFollowOrAdvance(): ActionResult {
+    if (this.phase !== 'playing') return this.ok();
+    if (this.canSelfFollowNow()) {
+      const selfId = this.roundLastPlayerId!;
       this.suspend(selfId, null, null, [], () => {}, {
         kind: 'selfFollow',
         prompt: '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）',
       });
       return this.suspendedOk();
     }
-    return this.offerCutIn();
+    this.advanceTurn();
+    return this.ok();
   }
 
   // ---------- 吐饼（兰登·费夫 R.F）：特殊响应、不算出牌（2026-10-05 用户定稿） ----------
@@ -2204,20 +2215,19 @@ export class GameEngine {
 
   private offerCutIn(): ActionResult {
     if (this.lastPlayWasCutIn || !this.tableCombo) {
-      this.advanceTurn();
-      return this.ok();
+      return this.offerSelfFollowOrAdvance();
     }
     const playedSuits = this.suitsOf(this.tableCombo.cards);
     const nextAfterLast = this.roundLastPlayerId ? this.nextSeat(this.roundLastPlayerId) : null;
     const cutter = this.players.find((p) => {
       const role = this.roles.get(p.roleId);
       const isSuitCut = !!role?.canCutIn;
-      // 跪（古董）：上家出牌本来就轮到自己，不需要抢先接牌；本轮已用/已点「本轮不问」也不再打扰
+      // 跪（古董）：上家出牌本来就轮到自己，不需要抢先接牌（但若上家是修勾且能【狂吠】，仍可抢先打断）
       const isFreeCut =
         !!role?.canFreeCutIn &&
         !this.freeCutInUsedRound.has(p.id) &&
         !this.freeCutInSkippedRound.has(p.id) &&
-        p.id !== nextAfterLast;
+        (p.id !== nextAfterLast || this.canSelfFollowNow());
       if (!isSuitCut && !isFreeCut) return false;
       if (this.hasSkillsDisabled(p.id)) return false;
       if (this.eliminated.has(p.id) || this.isPetrified(p.id) || this.isAsleep(p.id) || this.playBanned(p.id)) return false;
@@ -2229,8 +2239,7 @@ export class GameEngine {
       return playable.some((c) => c.cards.some((card) => this.suitsMatch(playedSuits, card)));
     });
     if (!cutter) {
-      this.advanceTurn();
-      return this.ok();
+      return this.offerSelfFollowOrAdvance();
     }
     const role = this.roles.get(cutter.roleId);
     const ask: SkillAsk = role?.canFreeCutIn

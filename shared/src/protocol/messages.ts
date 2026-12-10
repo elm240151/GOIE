@@ -2,11 +2,16 @@
 
 import type { DevCardSpec } from '../roles/types';
 
+export type RoomMode = 'casual' | 'match';
+
 export const CLIENT_EVENTS = {
   roomCreate: 'room:create',
   roomJoin: 'room:join',
   roomRejoin: 'room:rejoin',
+  roomSetMode: 'room:setMode',
   roleSelect: 'role:select',
+  bpBan: 'bp:ban',
+  bpPick: 'bp:pick',
   roomReady: 'room:ready',
   roomStart: 'room:start',
   roomRematch: 'room:rematch',
@@ -34,6 +39,15 @@ export type AckResult<T extends object = Record<string, unknown>> = ({ ok: true 
 
 export interface RoomCreatePayload {
   name: string;
+  mode?: RoomMode;
+}
+
+export interface RoomSetModePayload {
+  mode: RoomMode;
+}
+
+export interface BpActionPayload {
+  roleId: string;
 }
 
 export interface RoomCreateAck {
@@ -114,9 +128,25 @@ export interface RoomPlayerView {
   devDraw: boolean;
 }
 
+/** 比赛模式 Ban/Pick 状态 */
+export interface BpState {
+  step: 'ban' | 'pick';
+  /** 本局 BP 行动座次（从上局赢家或房主开始） */
+  order: string[];
+  actorIndex: number;
+  /** 当前玩家在本小轮 Ban 中已禁用的角色数（0 或 1，满 2 切下一人） */
+  bannedInTurn: number;
+  /** 本局已禁用的具体形态 roleId（仅禁单形态，不连坐衍生物） */
+  bannedRoleIds: string[];
+  /** 每位玩家本局 Ban 掉的 roleId 列表 */
+  bansByPlayer: Record<string, string[]>;
+}
+
 export interface RoomState {
   code: string;
-  phase: 'lobby' | 'playing' | 'finished';
+  phase: 'lobby' | 'bp' | 'playing' | 'finished';
+  mode: RoomMode;
+  roundNumber: number;
   hostId: string;
   players: RoomPlayerView[];
   winnerId: string | null;
@@ -124,6 +154,10 @@ export interface RoomState {
   /** 跨局累计分 */
   totals: Record<string, number>;
   rematchVotes: string[];
+  /** 比赛模式 BP 阶段进度（非 bp 阶段为 null） */
+  bp: BpState | null;
+  /** 全局 BP：每位玩家本场已使用过的同源本体 id（含其所有衍生物不可再选） */
+  usedOriginsByPlayer: Record<string, string[]>;
 }
 
 /** 一局战绩记录（落盘用）；winnerId 为 null 表示流局 */
@@ -134,6 +168,33 @@ export interface GameRecord {
   players: { id: string; name: string; roleId: string; score: number }[];
 }
 
+export interface SessionRoundPlayer {
+  id: string;
+  name: string;
+  roleId: string;
+  score: number;
+}
+
+export interface SessionRound {
+  round: number;
+  endedAt: string;
+  winnerId: string | null;
+  bannedRoleIds?: string[];
+  players: SessionRoundPlayer[];
+}
+
+/** 按房间聚合的整场战绩（含每一小局用将与得分明细） */
+export interface SessionRecord {
+  id: string;
+  roomCode: string;
+  mode: RoomMode;
+  startedAt: string;
+  updatedAt: string;
+  players: { id: string; name: string; totalScore: number }[];
+  rounds: SessionRound[];
+}
+
 export interface ScoreListAck {
   records: GameRecord[];
+  sessions: SessionRecord[];
 }

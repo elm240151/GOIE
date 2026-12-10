@@ -1,6 +1,6 @@
 // 大厅：Google Material 3 现代轻盈美学——大零壹帝国军事战略部门指导纲要。
 import { useState } from 'react';
-import { listRoles } from '@gdys/shared';
+import { listRoles, type RoomMode } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
 
@@ -31,6 +31,7 @@ export default function Lobby() {
   const joinRoom = useStore((s) => s.joinRoom);
   const setScreen = useStore((s) => s.setScreen);
   const [code, setCode] = useState('');
+  const [mode, setMode] = useState<RoomMode>('casual');
   const [busy, setBusy] = useState(false);
 
   const roleCount = listRoles().length;
@@ -39,7 +40,7 @@ export default function Lobby() {
 
   const doCreate = async () => {
     setBusy(true);
-    await createRoom();
+    await createRoom(mode);
     setBusy(false);
   };
   const doJoin = async () => {
@@ -83,6 +84,32 @@ export default function Lobby() {
               maxLength={12}
             />
           </label>
+
+          <div className="g-mode-group" role="radiogroup" aria-label={STR.lobby.modeLabel}>
+            <span className="g-mode-label">{STR.lobby.modeLabel}</span>
+            <div className="g-mode-options">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'casual'}
+                className={`g-mode-btn ${mode === 'casual' ? 'is-active' : ''}`}
+                onClick={() => setMode('casual')}
+              >
+                <strong>{STR.lobby.modeCasual}</strong>
+                <span>{STR.lobby.modeCasualDesc}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'match'}
+                className={`g-mode-btn ${mode === 'match' ? 'is-active' : ''}`}
+                onClick={() => setMode('match')}
+              >
+                <strong>{STR.lobby.modeMatch}</strong>
+                <span>{STR.lobby.modeMatchDesc}</span>
+              </button>
+            </div>
+          </div>
 
           <button
             className="btn g-btn-filled"
