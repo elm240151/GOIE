@@ -125,6 +125,10 @@ describe('第五席 雪灾天使（巨石）', () => {
     const a = engine.resolveAsk('p1', { askId: ask2.askId!, choice: '♥' }); // 牌堆顶 ♦10 ≠ ♥
     expect(a.ok).toBe(true);
     expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && /失败/.test(e.text))).toBe(true);
+    // 判定失败且仍有次数 → 弹出续判询问，选择弃权结束本次判定
+    const retryAsk = askOf(a);
+    expect(retryAsk?.kind).toBe('suit');
+    expect(engine.resolveAsk('p1', { askId: retryAsk!.askId!, choice: 'decline' }).ok).toBe(true);
     const snap = engine.snapshotFor('p1');
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(false);
     expect(snap.turnPlayerId).toBe('p1');
@@ -169,6 +173,9 @@ describe('第五席 雪灾天使（巨石）', () => {
     const a = engine.resolveAsk('p1', { askId: ask2.askId!, choice: '♥' }); // ♦Q ≠ ♥
     expect(a.ok).toBe(true);
     expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && /失败/.test(e.text))).toBe(true);
+    const retryAsk = askOf(a);
+    expect(retryAsk?.kind).toBe('suit');
+    expect(engine.resolveAsk('p1', { askId: retryAsk!.askId!, choice: 'decline' }).ok).toBe(true);
     const snap = engine.snapshotFor('p1');
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(false);
     expect(snap.turnPlayerId).toBe('p1');
@@ -254,6 +261,9 @@ describe('第五席 雪灾天使（巨石）', () => {
     const a = engine.resolveAsk('p1', { askId: ask2.askId!, choice: '♦' }); // 小王 = ♠♣，♦ 不命中
     expect(a.ok).toBe(true);
     expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && /失败/.test(e.text))).toBe(true);
+    const retryAsk = askOf(a);
+    expect(retryAsk?.kind).toBe('suit');
+    expect(engine.resolveAsk('p1', { askId: retryAsk!.askId!, choice: 'decline' }).ok).toBe(true);
     const snap = engine.snapshotFor('p1');
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(false);
     expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(6); // 判定牌小王摸回
@@ -285,10 +295,10 @@ describe('第五席 雪灾天使（巨石）', () => {
     expect(snap.turnPlayerId).toBe('p1'); // 巨石起牌
   });
 
-  it('普通出牌不触发；判定次数用尽（玩家人数+2）后不再询问', () => {
-    // 2 人局：上限 = 2+2 = 4 次。p0 依次出 2 触发 4 次判定。
-    // 牌堆尾：大王(161) 在轮末先被 p0 摸走 → 判定依次翻 小王/♦A/♦Q/♦10；
-    // 王按颜色双花色：小王=♠♣ 选 ♥ 失败，♦A/♦Q/♦10 选 ♠ 失败），第 5 张不再询问
+  it('普通出牌不触发；判定次数用尽（玩家人数+1）后不再询问', () => {
+    // 2 人局：上限 = 2+1 = 3 次。p0 依次出 2 触发 3 次判定。
+    // 牌堆尾：大王(161) 在轮末先被 p0 摸走 → 判定依次翻 小王/♦A/♦Q；
+    // 王按颜色双花色：小王=♠♣ 选 ♥ 失败，♦A/♦Q 选 ♠ 失败），第 4 张不再询问
     const hands = {
       p0: [...byRank(15, 5), ...byRank(9, 1)], // 5 张 2 + 1 张 9
       p1: byRank(13, 5), // 巨石
@@ -297,21 +307,53 @@ describe('第五席 雪灾天使（巨石）', () => {
     // 普通出牌不触发
     expect(engine.playCards('p0', [hands.p0[5]!.id]).ok).toBe(true); // 出单9，无询问
     expect(engine.pass('p1').ok).toBe(true);
-    // 4 次判定（全部失败：第一次避开小王 ♠♣，其余避开 ♦）
-    const guesses = ['♥', '♠', '♠', '♠'];
-    for (let i = 0; i < 4; i++) {
+    // 3 次判定（全部失败，前两次失败后点弃权不续判，第 3 次用尽次数不再弹续判）
+    const guesses = ['♥', '♠', '♠'];
+    for (let i = 0; i < 3; i++) {
       const r = engine.playCards('p0', [hands.p0[i]!.id]); // 出单2
       expect(r.ok && r.suspended).toBe(true);
       const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
       const ask2 = confirmAndSuit(engine, 'p1', ask!.askId!);
       const a = engine.resolveAsk('p1', { askId: ask2.askId!, choice: guesses[i]! });
       expect(a.ok).toBe(true);
+      const retry = askOf(a);
+      if (i < 2) {
+        expect(retry?.kind).toBe('suit');
+        expect(engine.resolveAsk('p1', { askId: retry!.askId!, choice: 'decline' }).ok).toBe(true);
+      } else {
+        expect(retry).toBeNull(); // 第 3 次用完上限（2+1=3），不再续判
+      }
       expect(engine.pass('p1').ok).toBe(true); // 让 p1 过，回到 p0 起牌
     }
-    // 第 5 张 2：次数用尽，不再询问（直接正常流程）
-    const r5 = engine.playCards('p0', [hands.p0[4]!.id]);
-    expect(r5.ok).toBe(true);
-    expect(r5.ok && r5.suspended).toBe(false);
+    // 第 4 张 2：次数用尽，不再询问（直接正常流程）
+    const r4 = engine.playCards('p0', [hands.p0[3]!.id]);
+    expect(r4.ok).toBe(true);
+    expect(r4.ok && r4.suspended).toBe(false);
+  });
+
+  it('判定失败且仍有次数时，可选择继续声明花色再判，命中则驱逐夺权', () => {
+    // 3 人局上限 4 次；牌堆顶依次为 ♦10（156，非♥）→ ♣2（146，♣）
+    const hands = {
+      p0: [byRank(15, 1)[0]!, ...byRank(9, 4)],
+      p1: byRank(13, 5),
+      p2: [...deck.slice(147, 162)],
+    };
+    const engine = mkEngine(hands, { p1: yyXue });
+    (engine as unknown as { deck: Card[] }).deck.push(deck[146]!, deck[156]!); // 顶 = ♦10, 次 = ♣2
+    const r = engine.playCards('p0', [hands.p0[0]!.id]);
+    const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
+    const ask2 = confirmAndSuit(engine, 'p1', ask!.askId!);
+    // 第一次猜 ♥ → 失败摸回 ♦10，自动弹出第二次花色询问
+    const a1 = engine.resolveAsk('p1', { askId: ask2.askId!, choice: '♥' });
+    expect(a1.ok).toBe(true);
+    const retryAsk = askOf(a1);
+    expect(retryAsk?.kind).toBe('suit');
+    // 第二次改猜 ♣ → 命中 ♣2，直接驱逐 p0 并夺权
+    const a2 = engine.resolveAsk('p1', { askId: retryAsk!.askId!, choice: '♣' });
+    expect(a2.ok && a2.events.some((e) => e.type === 'player:eliminated' && e.playerId === 'p0')).toBe(true);
+    const snap = engine.snapshotFor('p1');
+    expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(true);
+    expect(snap.turnPlayerId).toBe('p1');
   });
 
   it('巨石 + 障目（2026-10-07 用户反馈）：先确认发动、再猜手牌数、后声明花色、最后翻牌判定', () => {

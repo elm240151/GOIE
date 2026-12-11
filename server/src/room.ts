@@ -620,12 +620,18 @@ export class Room {
   private afterAction(r: ActionResult): void {
     if (!r.ok) return;
     this.dispatchEvents(r.events);
+    const allEvents = [...r.events];
     // 「先出牌、后询问」（2026-12-06 用户）：挂起时引擎会把挂起前的事件扣在队列里（suspendedOk 返回 []），
     // 其中就包括触发技能的那手 cards:played。先把它发出去，玩家先看到别人打出的牌，再收到技能询问。
-    if (r.suspended) this.dispatchEvents(this.engine!.drainEvents());
+    if (r.suspended) {
+      const drained = this.engine!.drainEvents();
+      this.dispatchEvents(drained);
+      allEvents.push(...drained);
+    }
     this.syncSnapshots();
     this.handlePendingAsk();
-    this.scheduleBotTurn();
+    const ruChiPauseMs = allEvents.some((e) => e.type === 'round:ended' && e.byRuChi) ? 1800 : 0;
+    this.scheduleBotTurn(ruChiPauseMs);
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();
   }
@@ -651,9 +657,13 @@ export class Room {
           if (botVoter) {
             const cur = this.engine!.currentAsk(botVoter);
             if (cur) {
+              const opts = cur.options ?? [];
+              const voteChoice = opts.includes('challenge')
+                ? botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0)
+                : (opts[Math.floor(Math.random() * opts.length)] ?? '♠');
               const r = this.engine!.resolveAsk(botVoter, {
                 askId: cur.askId!,
-                choice: botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0),
+                choice: voteChoice,
               });
               if (r.ok) this.afterAction(r);
               return;
@@ -794,7 +804,7 @@ export class Room {
   // ---------- 人机 ----------
 
   /** 每次动作结算后：轮到人机则排定时器自动行动 */
-  private scheduleBotTurn(): void {
+  private scheduleBotTurn(extraDelayMs = 0): void {
     this.cancelBotTurn();
     if (!this.engine || this.phase !== 'playing') return;
     const turnId = this.engine.snapshotFor(this.seats[0]!.id).turnPlayerId;
@@ -804,7 +814,7 @@ export class Room {
     this.botTimer = setTimeout(() => {
       this.botTimer = null;
       this.botAct(turnId);
-    }, this.botTurnMs);
+    }, this.botTurnMs + extraDelayMs);
   }
 
   /** 人机行动：走 bot.ts 的启发式策略——按剩余手数估价、保炸弹/2/王、

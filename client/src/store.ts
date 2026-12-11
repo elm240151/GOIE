@@ -246,9 +246,12 @@ export function handLimitOf(roleId: string): number {
 let revealClearTimer: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleRevealClear(n: number) {
-  if (revealClearTimer) clearTimeout(revealClearTimer);
+  if (n <= 0 || revealClearTimer !== null) return;
   revealClearTimer = setTimeout(() => {
-    useStore.setState({ revealed: null });
+    revealClearTimer = null;
+    if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
+      useStore.setState({ revealed: null });
+    }
   }, 1400 + Math.min(n, 8) * 450);
 }
 
@@ -256,6 +259,16 @@ function cancelRevealClear() {
   if (revealClearTimer) {
     clearTimeout(revealClearTimer);
     revealClearTimer = null;
+  }
+}
+
+/** 如痴（呓述者）瞬间收轮的桌面视觉缓冲定时器 */
+let ruChiClearTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelRuChiClear() {
+  if (ruChiClearTimer) {
+    clearTimeout(ruChiClearTimer);
+    ruChiClearTimer = null;
   }
 }
 
@@ -412,6 +425,8 @@ export const useStore = create<AppStore>((set, get) => ({
   leaveRoom() {
     void emitAck(CLIENT_EVENTS.roomLeave).catch(() => undefined);
     localStorage.removeItem(LS_IDENTITY);
+    cancelRevealClear();
+    cancelRuChiClear();
     set({
       identity: null,
       myId: '',
@@ -705,6 +720,8 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ room, screen: nextScreen });
     // 新一局开始（再来一局/重开）→ 清空桌面残留
     if (prev && prev.phase !== 'playing' && room.phase === 'playing') {
+      cancelRevealClear();
+      cancelRuChiClear();
       set({
         tablePlayerId: null,
         passedAt: {},
@@ -724,6 +741,7 @@ export const useStore = create<AppStore>((set, get) => ({
     // 对局结束回到房间（再来一局全员投票通过）→ 清空对局状态，回房间重新选角色/准备
     if (prev && prev.phase === 'finished' && room.phase === 'lobby') {
       cancelRevealClear();
+      cancelRuChiClear();
       set({
         snap: null,
         skillAsk: null,
@@ -838,22 +856,27 @@ export const useStore = create<AppStore>((set, get) => ({
   applyEvent(e) {
     const { room, toast } = get();
     switch (e.type) {
-      case 'cards:played':
+      case 'cards:played': {
+        const wasRuChiPending = ruChiClearTimer !== null;
+        cancelRuChiClear();
         set((s) => {
           // 只撤销出牌者自己的「过」气泡；其他人的气泡按各自 2.6s 计时自然消失
           // （此前整体清空 passedAt 会让真正过牌的人闪一下就没，2026-12-06 用户反馈）
           const nextPassed = { ...s.passedAt };
           delete nextPassed[e.playerId as string];
+          const baseLog = wasRuChiPending ? [] : s.roundPlayLog;
           return {
             tablePlayerId: e.playerId as string,
             passedAt: nextPassed,
             tableSideCards: [],
+            ...(wasRuChiPending ? { judgedCards: [] } : {}),
             lastPlayAt: Date.now(),
-            roundPlayLog: [...s.roundPlayLog, { playerId: e.playerId as string, combo: e.combo as Combo }],
+            roundPlayLog: [...baseLog, { playerId: e.playerId as string, combo: e.combo as Combo }],
           };
         });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         break;
+      }
       case 'table:attributed': {
         // 桌面一手牌归属改写（再问/亢奋）：记录末条同步改归属（同手牌不新增）
         const to = e.playerId as string;
@@ -877,21 +900,34 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       case 'round:ended': {
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
-        // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌
-        // 轮末保留「过」气泡：由各自 2.6s 计时自然淡出（2026-12-06 用户反馈：
-        // 整体清空会让真正过牌的人闪一下就没）
-        // 手牌「刚摸到」高亮只保留一回合（2026-12-07 用户）：轮末清空；
-        // 轮末赢家摸的那张会在随后快照的手牌差集里重新标上
-        // 弃牌暂存区不清（2026-12-07 用户反馈：重铸弃的牌要马上看到）——
-        // 它完全跟随快照：下一轮 startRound 把牌收进弃牌堆后，快照里自然为空
-        set({
-          tablePlayerId: null,
-          roundPlayLog: [],
-          judgedCards: [],
-          tableSideCards: [],
-          freshCardIds: [],
-        });
-        scheduleRevealClear(get().revealed?.cards.length ?? 0);
+        cancelRevealClear();
+        cancelRuChiClear();
+        if ((e as { byRuChi?: boolean }).byRuChi) {
+          // 如痴（呓述者）瞬间收轮：先清空展示牌与新牌高亮，保留桌面出牌记录 1.8s 作为视觉缓冲
+          set({
+            revealed: null,
+            freshCardIds: [],
+          });
+          ruChiClearTimer = setTimeout(() => {
+            ruChiClearTimer = null;
+            useStore.setState({
+              tablePlayerId: null,
+              roundPlayLog: [],
+              judgedCards: [],
+              tableSideCards: [],
+            });
+          }, 1800);
+        } else {
+          // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、展示区
+          set({
+            tablePlayerId: null,
+            roundPlayLog: [],
+            judgedCards: [],
+            tableSideCards: [],
+            revealed: null,
+            freshCardIds: [],
+          });
+        }
         const last = room?.players.find((p) => p.id === e.lastPlayerId);
         if (e.byDeferred) {
           // 楼兰（公主）诅咒：她接上最后一手就直接收轮——不是「无人能管」，别播那句播报
@@ -967,12 +1003,13 @@ export const useStore = create<AppStore>((set, get) => ({
           // 不同用途的翻牌流不混合：新流开始先清空旧的
           cancelRevealClear(); // 新翻牌流开始，作废上一次的延迟清除
           const prev = get().revealed;
-          const isNewStream = !prev || prev.purpose !== purpose;
+          const isNewStream = !prev || prev.purpose !== purpose || purpose.includes('茄汤');
           const base = isNewStream ? [] : (prev?.cards ?? []);
           const seen = new Set(base.map((c) => c.id));
           const fresh = cards.filter((c) => !seen.has(c.id));
           if (fresh.length > 0) {
             set({ revealed: { cards: [...base, ...fresh], purpose } });
+            scheduleRevealClear(fresh.length);
             // 新流开始才播报一次（同一用途的流式翻牌不刷屏）
             if (isNewStream) {
               const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);

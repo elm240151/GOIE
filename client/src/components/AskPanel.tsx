@@ -587,17 +587,29 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
               </>
             )}
 
-            {/* ballot（巨渊暂信）：直接条上投票 */}
-            {last.kind === 'ballot' && (
-              <>
-                <button type="button" className="btn btn-primary" onClick={() => answer({ choice: 'challenge' })}>
-                  {STR.game.ballotChallenge}
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'accept' })}>
-                  {STR.game.ballotAccept}
-                </button>
-              </>
-            )}
+            {/* ballot（巨渊暂信 / 谋·雪灾盲猜花色）：直接条上投票 */}
+            {last.kind === 'ballot' &&
+              (last.options?.includes('challenge') ? (
+                <>
+                  <button type="button" className="btn btn-primary" onClick={() => answer({ choice: 'challenge' })}>
+                    {STR.game.ballotChallenge}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'accept' })}>
+                    {STR.game.ballotAccept}
+                  </button>
+                </>
+              ) : (
+                (last.options ?? []).map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    className={`btn btn-secondary ${o === '♥' || o === '♦' ? 'suit-red' : ''}`}
+                    onClick={() => answer({ choice: o })}
+                  >
+                    {o}
+                  </button>
+                ))
+              ))}
 
             {/* suit / choice（≤4 个放同行；>4 个放下方紧凑胶囊行） */}
             {isInlineOptions && options.length <= 4 && (

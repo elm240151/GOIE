@@ -80,12 +80,12 @@ interface PendingAsk {
   resume: (outcome: HookOutcome) => void;
   /** kind='engine' 时的答复处理（直接拿 AskAnswer，不经钩子） */
   onResolve?: (answer: AskAnswer) => void;
-  /** 同步投票（巨渊【暂信】）：玩家 → 票（challenge 质疑 / accept 暂信） */
-  votes?: Map<string, 'challenge' | 'accept'>;
+  /** 同步投票（巨渊【暂信】/ 谋·雪灾【巨石】）：玩家 → 选项 */
+  votes?: Map<string, string>;
   /** 同步投票：还没投的玩家（票齐即结算） */
   pendingVoters?: string[];
   /** 同步投票：票齐后的结算（拿最终票型） */
-  onVotes?: (votes: Map<string, 'challenge' | 'accept'>) => void;
+  onVotes?: (votes: Map<string, string>) => void;
 }
 
 export class GameEngine {
@@ -130,6 +130,8 @@ export class GameEngine {
   private deferRoundEnd = false;
   /** round:ended 的 byDeferred 标记（轮末结算可能被神秘等挂起，留到真正广播时用） */
   private roundEndByDeferred = false;
+  /** round:ended 的 byRuChi 标记（如痴瞬间收轮，客户端/人机据此留出视觉缓冲） */
+  private roundEndByRuChi = false;
   /** 本次出牌打光了手牌（亡语可能把他救回来）——没判胜就立即收轮，不再给别人响应机会
    *  （2026-12-08 用户定稿：亡语触发时「该回合已经算结束了），直接进下一轮摸牌） */
   private finishingThisPlay = false;
@@ -177,6 +179,8 @@ export class GameEngine {
   private pendingAsk: PendingAsk | null = null;
   /** 牌序切换计数（海棠洄游）：本轮内每打一手 +1，奇数 = 倒序；每轮开始清零（轮末恢复正序） */
   private orderFlipCount = 0;
+  /** 如痴（呓述者）：本轮内累计出牌次数（startRound 清零，每次出牌/插队/狂吠/翻面接 +1） */
+  private roundPlayCount = 0;
   /** 刚打出的这一手在哪个牌序下判定（洄游先判后切：提交前记录，巨石触发等按此镜像） */
   private lastPlayOrderReversed = false;
   /** 出牌即切换牌序的角色（RoleDef.flipsOrderOnPlay，按物理出牌者计，含插队） */
@@ -647,20 +651,33 @@ export class GameEngine {
   resolveAsk(playerId: string, answer: AskAnswer): ActionResult {
     const p = this.pendingAsk;
     if (!p) return fail('没有待处理的技能询问');
-    // 同步投票（巨渊【暂信】）：任一待投玩家都可作答，票齐才结算；投票过程互不可见
+    // 同步投票（巨渊【暂信】/ 谋·雪灾【巨石】）：任一待投玩家都可作答，票齐才结算；投票过程互不可见
     if (p.votes && p.pendingVoters) {
       if (p.ask.askId !== answer.askId) return fail('询问已失效');
       if (!p.pendingVoters.includes(playerId)) return fail('你已经投过票了');
-      p.votes.set(playerId, answer.choice === 'challenge' ? 'challenge' : 'accept');
+      const opts = p.ask.options ?? ['challenge', 'accept'];
+      const chosen =
+        answer.choice && opts.includes(answer.choice)
+          ? answer.choice
+          : opts.includes('accept')
+            ? 'accept'
+            : opts[0]!;
+      p.votes.set(playerId, chosen);
       p.pendingVoters = p.pendingVoters.filter((id) => id !== playerId);
       if (p.pendingVoters.length > 0) {
         p.playerId = p.pendingVoters[0]!;
         return this.suspendedOk();
       }
-      const onVotes = p.onVotes!;
+      const votesObj = Object.fromEntries(p.votes);
+      const onVotes = p.onVotes;
       const votes = p.votes;
       this.pendingAsk = null;
-      onVotes(votes);
+      if (onVotes) {
+        onVotes(votes);
+      } else if (p.entry) {
+        const outcome = this.runHook(p.entry, p.args, { votes: votesObj });
+        p.resume(outcome);
+      }
       return this.ok();
     }
     // 引擎级询问（神秘初始手牌等）在发牌期即可作答
@@ -778,16 +795,24 @@ export class GameEngine {
     return this.pendingAsk?.pendingVoters ?? null;
   }
 
-  /** 同步投票超时：未投票的按「暂信」处理（不质疑）后结算 */
+  /** 同步投票超时：未投票的按默认项（「暂信」或 options[0]）处理后结算 */
   expireBallot(): ActionResult {
     const p = this.pendingAsk;
     if (!p || !p.votes || !p.pendingVoters) return fail('没有待处理的投票');
-    for (const id of p.pendingVoters) p.votes.set(id, 'accept');
+    const opts = p.ask.options ?? [];
+    const fallback = opts.includes('accept') ? 'accept' : (opts[0] ?? 'accept');
+    for (const id of p.pendingVoters) p.votes.set(id, fallback);
     p.pendingVoters = [];
-    const onVotes = p.onVotes!;
+    const votesObj = Object.fromEntries(p.votes);
+    const onVotes = p.onVotes;
     const votes = p.votes;
     this.pendingAsk = null;
-    onVotes(votes);
+    if (onVotes) {
+      onVotes(votes);
+    } else if (p.entry) {
+      const outcome = this.runHook(p.entry, p.args, { votes: votesObj });
+      p.resume(outcome);
+    }
     return this.ok();
   }
 
@@ -1165,6 +1190,7 @@ export class GameEngine {
       this.zhangMuPassed.clear();
       this.zhangMuBlocked.clear();
       this.orderFlipCount = 0; // 洄游：每轮恢复正序（隐匿在轮末结算读的是本轮的计数，清零发生在结算之后）
+      this.roundPlayCount = 0; // 如痴（呓述者）：每轮出牌次数归零
       // 先设 turnPlayerId：死锁守卫干跑 beforePlay 时技能能识别"自己起牌"
       this.turnPlayerId = leaderId;
       // 死锁守卫：起牌者无任何可出牌型（含被技能否决，如纯王手牌/末张 Q）→ 自动过，下家起牌
@@ -1434,6 +1460,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：实际打出者（归属改写前）
     this.roundLastPlayerId = playerId;
+    this.roundPlayCount++;
     // 楼兰（公主）诅咒：她是本轮最后一个接牌的人（别人都已过完才轮到她）——她接上就直接收轮，
     // 不再给其他人第二轮响应机会（2026-12-08 用户定稿：「接了牌就该轮直接结束」），见 afterPlayTail。
     // 注意：必须在 resetPassCount 之前读 deferConsumed（它会把标记清掉）
@@ -1485,6 +1512,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：翻面接也是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
+    this.roundPlayCount++;
     this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：同上，翻面接也是打出新牌
     this.pancakeNoPassId = null;
@@ -1725,6 +1753,26 @@ export class GameEngine {
     if (this.deferRoundEnd) {
       this.deferRoundEnd = false;
       this.roundEndByDeferred = true;
+      this.endRound();
+      return this.ok();
+    }
+    // 如痴（呓述者）：一轮内累计出牌次数达到当前存活人数 X 时，本轮立即结束且牌权属于最后出牌者
+    const ruChiHolder = this.players.find(
+      (p) =>
+        !this.eliminated.has(p.id) &&
+        !this.hasSkillsDisabled(p.id) &&
+        this.roles.get(p.roleId)?.ruChi,
+    );
+    if (ruChiHolder && this.roundPlayCount >= this.activeCount()) {
+      this.roundEndByRuChi = true;
+      this.emit({
+        type: 'skill:triggered',
+        playerId: ruChiHolder.id,
+        roleId: ruChiHolder.roleId,
+        skillId: 'ru-chi',
+        text: `【如痴】本轮已出满 ${this.activeCount()} 次牌，回合立即结束！`,
+        banner: true,
+      });
       this.endRound();
       return this.ok();
     }
@@ -2127,6 +2175,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：狂吠连压每一手都是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
+    this.roundPlayCount++;
     this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：狂吠连压同样打出新牌
     this.pancakeNoPassId = null;
@@ -2271,6 +2320,7 @@ export class GameEngine {
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：插队也是打出，实际打出者同样记录
     this.roundLastPlayerId = playerId;
+    this.roundPlayCount++;
     this.resetPassCount();
     this.provisionalLeadId = null; // 吐饼（R.F）：插队打出新牌
     this.pancakeNoPassId = null;
@@ -2412,12 +2462,15 @@ export class GameEngine {
     }
     const byDeferred = this.roundEndByDeferred;
     this.roundEndByDeferred = false;
+    const byRuChi = this.roundEndByRuChi;
+    this.roundEndByRuChi = false;
     this.emit({
       type: 'round:ended',
       lastPlayerId: lastId,
       drew,
       ledBy: leader !== lastId ? leader : undefined,
       byDeferred: byDeferred || undefined,
+      byRuChi: byRuChi || undefined,
     });
     // startRound 的 roundStartDone=true：一轮开始钩子已在摸牌前跑过（finishRoundEnd 里）
     this.startRound(leader, new Set([leader]), true);
@@ -2802,7 +2855,7 @@ export class GameEngine {
   private runHook(
     entry: HookEntry,
     args: unknown[],
-    opts?: { answer?: AskAnswer; dryRun?: boolean }
+    opts?: { answer?: AskAnswer; votes?: Record<string, string>; dryRun?: boolean }
   ): HookOutcome {
     // 记录当前钩子条目（障目 zhangMuCheck 续跑 applyOutcome 用；钩子内不会重入 runHook 之外）
     const prevEntry = this.runningEntry;
@@ -2841,13 +2894,14 @@ export class GameEngine {
     if (r.ok) for (const e of r.events) this.pendingEvents.push(e);
   }
 
-  private makeCtx(playerId: string, opts?: { answer?: AskAnswer; dryRun?: boolean }): HookContext {
+  private makeCtx(playerId: string, opts?: { answer?: AskAnswer; votes?: Record<string, string>; dryRun?: boolean }): HookContext {
     return {
       game: this.facadeFor(playerId, opts),
       self: this.viewOf(playerId),
       state: this.roleStates.get(playerId),
       rng: this.rng,
       answer: opts?.answer,
+      votes: opts?.votes,
       dryRun: opts?.dryRun,
     };
   }
@@ -2995,6 +3049,10 @@ export class GameEngine {
       peekDeckTop: (id, n) => engine.peekDeckTop(id, n),
       peekDeckFinish: (id, ids) => engine.peekDeckFinish(id, ids),
       peekDeckReturn: (id, cards) => engine.peekDeckReturn(id, cards),
+      peekDeckFinishOrdered: (id, topToBottomIds, discardIds) =>
+        engine.peekDeckFinishOrdered(id, topToBottomIds, discardIds),
+      revealPeekedToDiscard: (id, purpose) => engine.revealPeekedToDiscard(id, purpose),
+      eliminatePlayer: (targetId, reason) => engine.eliminate(targetId, reason),
       bpProtected: (id) => engine.bpProtected(id),
       markBaby: (id) => {
         engine.babies.add(id);
@@ -3417,14 +3475,16 @@ export class GameEngine {
     // 被询问者缺省为技能所有者（playerId）；「依次自选」/讲题代打类技能经 ask.askPlayerId 指向其他人
     // 讲题（硝烟）proxyPlay 询问可从任意提问钩子（回合开始）挂起：按 ask.kind 自动识别调度标签，
     // 否则 resolveAsk 会走通用重跑路径、把代打答案误判为「未能打出」（2026-10-06 修复）
+    const isBallot = ask.kind === 'ballot' && !!ask.voters?.length;
     this.pendingAsk = {
       ask,
-      playerId: ask.askPlayerId ?? playerId,
+      playerId: isBallot ? ask.voters![0]! : (ask.askPlayerId ?? playerId),
       kind: internalKind ?? (ask.kind === 'proxyPlay' ? 'proxyPlay' : entry ? 'hook' : 'cutIn'),
       entry,
       hookName,
       args,
       resume,
+      ...(isBallot ? { pendingVoters: [...ask.voters!], votes: new Map<string, string>() } : {}),
     };
   }
 
@@ -4028,6 +4088,47 @@ export class GameEngine {
   private peekDeckReturn(playerId: string, cards: Card[]): void {
     void playerId;
     for (const c of cards) this.deck.push(c);
+  }
+
+  /** 谋·圣帕特里克【无名】：按序放回牌堆顶（index 0 最先摸到）并把其余指定牌进弃牌堆 */
+  private peekDeckFinishOrdered(playerId: string, topToBottomIds: number[], discardIds: number[] = []): void {
+    const pool = this.peekPools.get(playerId) ?? [];
+    this.peekPools.delete(playerId);
+    if (pool.length === 0) return;
+    const byId = new Map(pool.map((c) => [c.id, c]));
+    const handled = new Set<number>();
+    const toTop: Card[] = [];
+    for (const id of topToBottomIds) {
+      const c = byId.get(id);
+      if (c && !handled.has(id)) {
+        handled.add(id);
+        toTop.push(c);
+      }
+    }
+    for (let i = toTop.length - 1; i >= 0; i--) this.deck.push(toTop[i]!);
+
+    const toDiscard: Card[] = [];
+    for (const id of discardIds) {
+      const c = byId.get(id);
+      if (c && !handled.has(id)) {
+        handled.add(id);
+        toDiscard.push(c);
+      }
+    }
+    for (const c of pool) {
+      if (!handled.has(c.id)) this.deck.push(c);
+    }
+    if (toDiscard.length > 0) this.discardCards(toDiscard);
+  }
+
+  /** 谋·雪灾天使【巨石】：把扣置在私有暂存区的牌公开翻出并直接进弃牌堆 */
+  private revealPeekedToDiscard(playerId: string, purpose: string): Card[] {
+    const pool = this.peekPools.get(playerId) ?? [];
+    this.peekPools.delete(playerId);
+    if (pool.length === 0) return [];
+    this.emit({ type: 'cards:revealed', playerId, cards: [...pool], purpose });
+    this.discardCards(pool);
+    return [...pool];
   }
 
   // ── 眠龙（修普诺斯）：睡眠态 + 明置的「睡眠之家」 ──

@@ -352,6 +352,12 @@ export interface EngineFacade {
   peekDeckFinish(playerId: string, takenIds: number[]): Card[];
   /** 把指定牌放回牌堆顶（私看后不要了） */
   peekDeckReturn(playerId: string, cards: Card[]): void;
+  /** 谋·圣帕特里克【无名】：结算私看牌——topToBottomIds 按序放回牌堆顶（index 0 最先摸到），discardIds 进弃牌堆 */
+  peekDeckFinishOrdered(playerId: string, topToBottomIds: number[], discardIds?: number[]): void;
+  /** 谋·雪灾天使【巨石】：把私有暂存牌翻开公开展示并直接进弃牌堆 */
+  revealPeekedToDiscard(playerId: string, purpose: string): Card[];
+  /** 淘汰指定玩家（如谋·雪灾【巨石】猜中花色后淘汰出牌者） */
+  eliminatePlayer(targetId: string, reason: string): void;
 }
 
 /** 尖叫（苗条）扣置组：范文 = 至多 4 张花色互不同；尖叫鸡 = 至多 3 张同花色 */
@@ -368,6 +374,8 @@ export interface HookContext<S = unknown> {
   rng: Rng;
   /** 询问答案（仅 resolveAsk 重跑提问钩子时存在） */
   answer?: AskAnswer;
+  /** 同步投票结果（仅 ballot 询问全员交卷后重跑提问钩子时存在：playerId -> 选项） */
+  votes?: Record<string, string>;
   /** 干跑（起牌死锁守卫模拟）：announce 不发声、modify 不生效 */
   dryRun?: boolean;
 }
@@ -583,6 +591,10 @@ export interface RoleDef {
    * 巨能柱（界·柱神）：对方出牌张数 ≥2 时，可分别响应每一张牌（逐张差 0 或 1；非标准牌型以 gap 上桌）。
    */
   elmySplitResponse?: boolean;
+  /**
+   * 如痴（呓述者）：一轮内累计出牌次数达到当前存活人数 X 时，本轮立即结束且牌权归最后出牌者。
+   */
+  ruChi?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;
