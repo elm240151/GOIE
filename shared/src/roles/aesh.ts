@@ -7,9 +7,10 @@
 //   起牌与自己打出不算）。前半段令其摸 1 张无次数限制；若其因这手牌在轮末获得牌权，轮末确认发动（每局限 X 次，
 //   X = 人数，弃权不消耗）→ 额外摸 X 张牌并取代其获得牌权（下一轮开始仍照常摸牌权那 1 张）。
 import { maxSuitCount } from '../cards';
-import type { RuleConfig } from '../config';
-import { canBeat, type Combo } from '../engine/combos';
+import { isInOrderResponse } from '../engine/combos';
 import type { RoleDef } from './types';
+
+export { isInOrderResponse };
 
 interface AeshState {
   /** 本局【球技】夺牌权已用次数（上限 = 游戏人数） */
@@ -18,26 +19,6 @@ interface AeshState {
   watchedActorId: string | null;
   /** 障目猜牌门控暂存 */
   gate: { skill: 'tu-ya' | 'qiu-ji'; targetId: string; drawN: number } | null;
-}
-
-/** 严格按牌面判断是否为「次序内应接」（与是否使用技能无关） */
-export function isInOrderResponse(played: Combo, prev: Combo, cfg: RuleConfig, rev: boolean): boolean {
-  if (played.type !== prev.type) return false;
-  switch (played.type) {
-    case 'single':
-    case 'pair':
-      return rev ? played.rank === prev.rank - 1 : played.rank === prev.rank + 1;
-    case 'straight':
-    case 'consecutivePairs':
-      return played.cards.length === prev.cards.length && canBeat(played, prev, cfg, rev);
-    case 'bomb':
-      return (
-        played.cards.length === prev.cards.length &&
-        (rev ? played.rank === prev.rank - 1 : played.rank === prev.rank + 1)
-      );
-    default:
-      return false;
-  }
 }
 
 const aesh: RoleDef = {

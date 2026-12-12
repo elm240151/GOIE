@@ -97,6 +97,10 @@ export interface GameSnapshot {
   winnerId: string | null;
   /** 吐饼（R.F）：查看者本手吃过饼且不能过（只能打 2/炸弹；客户端禁用「过」并提示） */
   pancakeNoPass: boolean;
+  /** 房导【传道】/【表彰】：当前场上的学员/荣誉学员列表 */
+  directorStudents: { playerId: string; directorId: string; honorary: boolean }[];
+  /** 房导【传道】/【表彰】：查看者此刻作为学员且有牌可响应，必须出牌（客户端禁用「过」） */
+  directorMustPlay: boolean;
   scoreDeltas: Record<string, number> | null;
   /** 跨局累计分 */
   totals: Record<string, number>;

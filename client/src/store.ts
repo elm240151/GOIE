@@ -148,8 +148,8 @@ interface AppStore {
   eliminatedAt: Record<string, number>;
   /** 端庄（轴承）翻面：选中的翻面牌 id（须是当前桌面一手牌中的牌；快照桌面变化自动清空） */
   flippedCardId: number | null;
-  /** 窃笑（轴承）：私密查看到的手牌弹窗（服务端 skill:peek 定向发我） */
-  peekedHand: { targetId: string; cards: Card[] } | null;
+  /** 窃笑（轴承）/ 保密（房导）：私密查看到的手牌弹窗队列（服务端 skill:peek 定向发我，支持多人同时看） */
+  peekedHands: { targetId: string; cards: Card[] }[];
   /** 公主【大风】拖拽分牌：已经拖给谁的牌（一次性交互状态，不进快照） */
   giveGiven: { cardId: number; playerId: string }[];
   /** 直接在手牌区选中的技能用牌（pickCards/cutIn/selfFollow/proxyPlay，新询问自动清空） */
@@ -329,7 +329,7 @@ export const useStore = create<AppStore>((set, get) => ({
   banner: null,
   eliminatedAt: {},
   flippedCardId: null,
-  peekedHand: null,
+  peekedHands: [],
   giveGiven: [],
   askPickedIds: [],
   askAlloc: {},
@@ -442,7 +442,7 @@ export const useStore = create<AppStore>((set, get) => ({
       freshCardIds: [],
       turnSeq: 0,
       flippedCardId: null,
-      peekedHand: null,
+      peekedHands: [],
       screen: 'lobby',
     });
   },
@@ -560,7 +560,7 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   closePeek() {
-    set({ peekedHand: null });
+    set({ peekedHands: [] });
   },
 
   async useSkillAction(skillId) {
@@ -735,7 +735,7 @@ export const useStore = create<AppStore>((set, get) => ({
         banner: null,
         eliminatedAt: {},
         flippedCardId: null,
-        peekedHand: null,
+        peekedHands: [],
       });
     }
     // 对局结束回到房间（再来一局全员投票通过）→ 清空对局状态，回房间重新选角色/准备
@@ -761,7 +761,7 @@ export const useStore = create<AppStore>((set, get) => ({
         banner: null,
         eliminatedAt: {},
         flippedCardId: null,
-        peekedHand: null,
+        peekedHands: [],
         tablePlayerId: null,
         passedAt: {},
       });
@@ -960,8 +960,12 @@ export const useStore = create<AppStore>((set, get) => ({
         break;
       }
       case 'skill:peek': {
-        // 窃笑（轴承）：服务端定向发我的私密查看结果 → 弹窗展示目标手牌
-        set({ peekedHand: { targetId: e.targetId as string, cards: e.cards as Card[] } });
+        // 窃笑（轴承）/ 保密（房导）：服务端定向发我的私密查看结果 → 合并进列表展示（多人同时看时不覆盖）
+        const tid = e.targetId as string;
+        const cards = e.cards as Card[];
+        set((s) => ({
+          peekedHands: [...s.peekedHands.filter((x) => x.targetId !== tid), { targetId: tid, cards }],
+        }));
         break;
       }
       case 'skill:peeked': {

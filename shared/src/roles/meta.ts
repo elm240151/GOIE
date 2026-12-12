@@ -58,10 +58,11 @@ export const ROLE_META: Record<string, RoleMeta> = {
   yicheng: { faction: 'stars', gender: 'male' },
   dreamer: { faction: 'stars', gender: 'male' },
 
-  // ── 衍生形态（9，继承同源本体阵营与性别） ──
+  // ── 衍生形态（10，继承同源本体阵营与性别） ──
   'false-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   'smoke-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   elmy: { faction: 'top8', gender: 'male', originRoleId: 'elm-yao' },
+  director: { faction: 'top8', gender: 'male', originRoleId: 'unhumanity' },
   'mou-flashpoint': { faction: 'top8', gender: 'male', originRoleId: 'flashpoint' },
   'smoke-yy-xue': { faction: 'top8', gender: 'male', originRoleId: 'yy-xue' },
   'mou-yy-xue': { faction: 'top8', gender: 'male', originRoleId: 'yy-xue' },

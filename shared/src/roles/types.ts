@@ -358,6 +358,18 @@ export interface EngineFacade {
   revealPeekedToDiscard(playerId: string, purpose: string): Card[];
   /** 淘汰指定玩家（如谋·雪灾【巨石】猜中花色后淘汰出牌者） */
   eliminatePlayer(targetId: string, reason: string): void;
+  /** 房导【传道】/【表彰】：设置指定玩家为房导的学员或荣誉学员 */
+  setDirectorStudent(targetId: string, opts: { shouYe: boolean; honorary: boolean }): void;
+  /** 房导【表彰】：清除当前房导名下学员（keepHonorary=true 时保留荣誉学员） */
+  clearDirectorStudents(directorId: string, opts?: { keepHonorary?: boolean }): void;
+  /** 查询当前房导名下的学员列表 */
+  directorStudentsOf(directorId: string): { targetId: string; honorary: boolean; shouYe: boolean }[];
+  /** 房导【猿啼】：令玩家失去所有技能（广播 player:skillsLost 并清理附带状态） */
+  loseAllSkills(playerId: string, reason?: string): void;
+  /** 房导【解惑】：两名玩家按指定牌 id 等量原子互换手牌 */
+  exchangeCards(playerA: string, cardIdsA: number[], playerB: string, cardIdsB: number[]): void;
+  /** 房导【解惑】：两名玩家各按引擎 seeded rng 随机抽取 count 张手牌互换 */
+  exchangeRandomCards(playerA: string, playerB: string, count: number): void;
 }
 
 /** 尖叫（苗条）扣置组：范文 = 至多 4 张花色互不同；尖叫鸡 = 至多 3 张同花色 */
@@ -414,6 +426,11 @@ export interface RoleHooks {
   onEliminate?(ctx: HookContext, info: { playerId: string; reason: string }): HookResult | void;
   /** 迷雾禁令牌置入后（德育·常侍【迷雾】弃置非王牌后触发，供澜【猜想】当场替换撤回）。可返回 ask 挂起 */
   onFogPlaced?(ctx: HookContext, fogCard: Card): HookResult | void;
+  /** 房导【猿啼】：房导的学员替其响应出牌并结业（或荣誉学员替打）时通知房导本人 */
+  onDirectorStudentPlay?(
+    ctx: HookContext,
+    info: { studentId: string; nonSequential: boolean; honorary: boolean }
+  ): HookResult | void;
 }
 
 export const HOOK_NAMES = [
@@ -430,6 +447,7 @@ export const HOOK_NAMES = [
   'onSkillAction',
   'onEliminate',
   'onFogPlaced',
+  'onDirectorStudentPlay',
 ] as const;
 
 /** 单个技能（一名角色可有 1-4 个；陈正为四技能角色） */

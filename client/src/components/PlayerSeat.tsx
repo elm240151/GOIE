@@ -217,6 +217,18 @@ export default function PlayerSeat({
           </span>
         )}
         {!player.eliminated && (() => {
+          const stu = snap?.directorStudents?.find((s) => s.playerId === player.id);
+          if (!stu) return null;
+          return (
+            <span
+              className="seat-bp"
+              title={stu.honorary ? '荣誉学员：响应时永远必出且视作房导打出' : '房导学员：下次能响应时必出且视作房导打出'}
+            >
+              {stu.honorary ? '🏆 荣誉学员' : '🎓 学员'}
+            </span>
+          );
+        })()}
+        {!player.eliminated && (() => {
           const marks = snap?.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
           if (!marks || marks.length === 0) return null;
           const colors = marks.map((c) => (cardColor(c) === 'red' ? '红' : '黑')).join('');

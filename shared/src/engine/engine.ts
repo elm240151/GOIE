@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, isInOrderResponse, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -227,6 +227,8 @@ export class GameEngine {
   private starPivot = new Map<string, Card[]>();
   /** 星枢（嘟嘟可）：已失去所有技能的玩家（星枢被摸空/翻空后触发：被动钩子不再跑、主动技不可用） */
   private skillsLost = new Set<string>();
+  /** 房导【传道】/【表彰】：学员 id → { directorId, shouYe, honorary } */
+  private directorStudents = new Map<string, { directorId: string; shouYe: boolean; honorary: boolean }>();
   /** 私看牌堆顶（嘟嘟可【织命】(1)）：玩家 → 已取下、只给他看的牌（挑完剩下的放回牌堆顶） */
   private peekPools = new Map<string, Card[]>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
@@ -412,13 +414,14 @@ export class GameEngine {
       (combo.type === 'single' || combo.type === 'pair') &&
       combo.rank === (rev ? RANK_3 : RANK_2);
     // 吐饼（R.F）无牌权限制：响应他人时只能直接打 2（正序单2/对2、倒序镜像单3/对3）或炸弹，
-    // 其余恰好接上的普通牌只能靠吃饼；有牌权（领出/桌面归属自己）不受限
+    // 其余恰好接上的普通牌只能靠吃饼；有牌权（领出/桌面归属自己）或作为房导学员/荣誉学员强制出牌时不受限
     if (
       baseLegal &&
       role &&
       this.roles.get(role.roleId)?.pancake &&
       this.tableCombo &&
       this.tableOwnerId !== playerId &&
+      !this.isActiveDirectorStudent(playerId) &&
       combo.type !== 'bomb' &&
       !((combo.type === 'single' || combo.type === 'pair') && combo.rank === (rev ? RANK_3 : RANK_2))
     ) {
@@ -563,6 +566,9 @@ export class GameEngine {
       return fail(
         this.orderReversed() ? '【吐饼】吃过饼后不能过牌（只能打出 3 或炸弹）' : '【吐饼】吃过饼后不能过牌（只能打出 2 或炸弹）'
       );
+    }
+    if (this.tableCombo !== null && this.isDirectorMustPlay(playerId)) {
+      return fail('【传道】作为房导学员，能响应时必须打出手牌');
     }
     this.forcedPass.delete(playerId);
     if (!this.cfg.follow.voluntaryPassAllowed && this.legalResponses(playerId).length > 0) {
@@ -911,6 +917,13 @@ export class GameEngine {
         viewerId === this.turnPlayerId &&
         this.pancakeNoPassId === viewerId &&
         this.restrictedFollows(viewerId).length > 0,
+      directorStudents: [...this.directorStudents.entries()].map(([playerId, s]) => ({
+        playerId,
+        directorId: s.directorId,
+        honorary: s.honorary,
+      })),
+      directorMustPlay:
+        viewerId === this.turnPlayerId && this.tableCombo !== null && this.isDirectorMustPlay(viewerId),
       turnPlayerId: this.turnPlayerId,
       roundLeaderId: this.roundLeaderId,
       winnerId: this.winnerId,
@@ -1435,11 +1448,15 @@ export class GameEngine {
 
   /** 出牌执行（上一手被压的牌进弃牌堆）→ afterPlay → 打断钩子 → 获胜判定 */
   private commitPlay(playerId: string, combo: Combo, attrOwner?: string): ActionResult {
-    // 讲题（硝烟）：attrOwner = 代打归属改写「视作其打出」——亢奋判定按归属者（其牌 ≥20 仍可再归惰戈），
+    const revBefore = this.orderReversed();
+    const prevCombo = this.tableCombo;
+    const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, prevCombo, revBefore);
+    // 讲题（硝烟）/ 传道（房导）：attrOwner = 代打归属改写「视作其打出」——亢奋判定按归属者（其牌 ≥20 仍可再归惰戈），
     // 洄游等物理出牌者技能不触发；无 attrOwner 时亢奋按物理出牌者判定
-    const effOwner = attrOwner ? (this.exciteOwnerFor(attrOwner, combo) ?? attrOwner) : this.exciteOwnerFor(playerId, combo);
+    const baseAttr = attrOwner ?? dirPlay?.directorId;
+    const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo);
     const flips = this.orderFlippers.has(effOwner ?? playerId);
-    this.lastPlayOrderReversed = this.orderReversed(); // 洄游先判后切：本手按切换前顺序判定（巨石触发镜像用）
+    this.lastPlayOrderReversed = revBefore; // 洄游先判后切：本手按切换前顺序判定（巨石触发镜像用）
     if (flips) this.orderFlipCount++; // 洄游：物理出牌即切换（先判后切，本手按切换前顺序判定）
     this.removeCards(playerId, combo.cards);
     if (this.tableCombo) {
@@ -1451,7 +1468,6 @@ export class GameEngine {
     this.tableResponderRestrict = null;
     this.tableRankNote = null;
     const prevSuits: Set<number> = this.tableCombo ? this.suitsOf(this.tableCombo.cards) : new Set();
-    const prevCombo = this.tableCombo;
     this.tableCombo = combo;
     if (flips) this.resyncTableOrder(); // 洄游：切换后桌面按新牌序重新解析（rank 约定反转）
     this.prevTableOwnerId = this.tableOwnerId === '' ? null : this.tableOwnerId;
@@ -1471,7 +1487,8 @@ export class GameEngine {
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
     this.emit({ type: 'cards:played', playerId, combo });
-    if (effOwner) this.attributeTable(effOwner); // 归属惰戈：轮转从其下家、判定对其生效（发出 table:attributed）
+    if (effOwner) this.attributeTable(effOwner); // 归属惰戈/房导：轮转从其下家、判定对其生效（发出 table:attributed）
+    if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
     this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
@@ -1487,9 +1504,12 @@ export class GameEngine {
     flippedCardId: number,
     pressedKind: 'top' | 'prev'
   ): ActionResult {
-    const effOwner = this.exciteOwnerFor(playerId, combo); // 亢奋：翻面接同样适用（任何「打出」都算）
+    const revBefore = this.orderReversed();
+    const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
+    const baseAttr = dirPlay?.directorId;
+    const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：翻面接同样适用
     const flips = this.orderFlippers.has(effOwner ?? playerId);
-    this.lastPlayOrderReversed = this.orderReversed(); // 洄游先判后切：本手按切换前顺序判定
+    this.lastPlayOrderReversed = revBefore; // 洄游先判后切：本手按切换前顺序判定
     if (flips) this.orderFlipCount++;
     this.removeCards(playerId, combo.cards);
     const flipped = this.tableCombo?.cards.find((c) => c.id === flippedCardId) ?? null;
@@ -1518,7 +1538,8 @@ export class GameEngine {
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
     this.emit({ type: 'cards:played', playerId, combo });
-    if (effOwner) this.attributeTable(effOwner); // 亢奋：翻面接归属惰戈
+    if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：翻面接归属
+    if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
     this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
@@ -1917,7 +1938,9 @@ export class GameEngine {
         // 温柔（组长）：宝贝不得响应组长的出牌（吃饼算特殊响应，同样禁止）
         !(this.babies.has(p.id) && this.tableOwnerId === this.babyOwnerId) &&
         // 抽你限制适用：吃饼算响应，非指定响应者不能吃饼
-        !(this.tableResponderRestrict && p.id !== this.tableResponderRestrict)
+        !(this.tableResponderRestrict && p.id !== this.tableResponderRestrict) &&
+        // 房导【传道】/【表彰】：学员/荣誉学员强制打出手牌，不能走不出牌的吃饼分支
+        !this.isActiveDirectorStudent(p.id)
     );
     if (!rf) return null;
     const combos = exactFollows(
@@ -2152,9 +2175,12 @@ export class GameEngine {
 
   /** 狂吠提交：压自己的牌（无插队后续），走完整流水线——获胜判定/打断钩子/狂吠连压照常 */
   private commitSelfFollow(playerId: string, combo: Combo): ActionResult {
-    const effOwner = this.exciteOwnerFor(playerId, combo); // 亢奋：狂吠连压同样适用
+    const revBefore = this.orderReversed();
+    const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
+    const baseAttr = dirPlay?.directorId;
+    const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：狂吠连压同样适用
     const flips = this.orderFlippers.has(effOwner ?? playerId);
-    this.lastPlayOrderReversed = this.orderReversed(); // 同上：狂吠连压也按切换前顺序判定
+    this.lastPlayOrderReversed = revBefore; // 同上：狂吠连压也按切换前顺序判定
     if (flips) this.orderFlipCount++;
     this.removeCards(playerId, combo.cards);
     if (this.tableCombo) {
@@ -2181,7 +2207,8 @@ export class GameEngine {
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
     this.emit({ type: 'cards:played', playerId, combo });
-    if (effOwner) this.attributeTable(effOwner); // 亢奋：狂吠连压归属惰戈
+    if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：狂吠连压归属
+    if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -2299,7 +2326,10 @@ export class GameEngine {
   }
 
   private commitCutIn(playerId: string, combo: Combo): ActionResult {
-    const effOwner = this.exciteOwnerFor(playerId, combo); // 亢奋：插队打出同样适用
+    const revBefore = this.orderReversed();
+    const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
+    const baseAttr = dirPlay?.directorId;
+    const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：插队打出同样适用
     const flips = this.orderFlippers.has(effOwner ?? playerId);
     if (flips) this.orderFlipCount++; // 插队也是物理出牌：洄游照常切换
     this.aftermathMode = 'cutIn';
@@ -2326,7 +2356,8 @@ export class GameEngine {
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = true;
     this.emit({ type: 'cards:played', playerId, combo });
-    if (effOwner) this.attributeTable(effOwner); // 亢奋：插队归属惰戈（受害者仍是旧桌面所有者，已在上面捕获）
+    if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：插队归属（受害者仍是旧桌面所有者，已在上面捕获）
+    if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -2673,6 +2704,9 @@ export class GameEngine {
     if (this.shuYao.targetId === playerId || this.shuYao.masterId === playerId) {
       this.shuYao = { targetId: null, masterId: null, permanent: false };
     }
+    // 房导【传道】/【表彰】：淘汰者是学员则移除；是房导则清空其名下学员
+    this.directorStudents.delete(playerId);
+    this.clearDirectorStudents(playerId);
     this.pendingMods.delete(playerId);
     this.forcedPass.delete(playerId);
     this.activeBan.delete(playerId);
@@ -3086,6 +3120,12 @@ export class GameEngine {
       },
       shuYaoInfo: () => ({ ...engine.shuYao }),
       isTargetBlockedByShuYao: (casterId, targetId) => engine.isTargetBlockedByShuYao(casterId, targetId),
+      setDirectorStudent: (targetId, opts) => engine.setDirectorStudent(playerId, targetId, opts),
+      clearDirectorStudents: (directorId, opts) => engine.clearDirectorStudents(directorId, opts),
+      directorStudentsOf: (directorId) => engine.directorStudentsOf(directorId),
+      loseAllSkills: (id, reason) => engine.loseAllSkills(id, reason),
+      exchangeCards: (a, idsA, b, idsB) => engine.exchangeCards(a, idsA, b, idsB),
+      exchangeRandomCards: (a, b, count) => engine.exchangeRandomCards(a, b, count),
     };
   }
 
@@ -3135,7 +3175,140 @@ export class GameEngine {
     if (targetId === syId && casterId !== masterId) return true;
     // 淑瑶不得对茕莜使用技能
     if (casterId === syId && targetId === masterId) return true;
+    // 受业（房导）：未结业的普通学员不得对房导发动技能
+    const stu = this.directorStudents.get(casterId);
+    if (stu && stu.shouYe && !stu.honorary && stu.directorId === targetId) return true;
     return false;
+  }
+
+  /** 房导【传道】/【表彰】：设置学员或荣誉学员 */
+  private setDirectorStudent(
+    directorId: string,
+    targetId: string,
+    opts: { shouYe: boolean; honorary: boolean }
+  ): void {
+    if (this.eliminated.has(targetId) || this.eliminated.has(directorId)) return;
+    if (targetId === directorId) return;
+    this.directorStudents.set(targetId, { directorId, shouYe: opts.shouYe, honorary: opts.honorary });
+  }
+
+  /** 房导：清除房导名下学员（keepHonorary=true 时保留荣誉学员） */
+  private clearDirectorStudents(directorId: string, opts?: { keepHonorary?: boolean }): void {
+    for (const [pid, stu] of this.directorStudents.entries()) {
+      if (stu.directorId === directorId && !(opts?.keepHonorary && stu.honorary)) {
+        this.directorStudents.delete(pid);
+      }
+    }
+  }
+
+  /** 房导：查询名下学员列表 */
+  private directorStudentsOf(directorId: string): { targetId: string; honorary: boolean; shouYe: boolean }[] {
+    const out: { targetId: string; honorary: boolean; shouYe: boolean }[] = [];
+    for (const [targetId, stu] of this.directorStudents.entries()) {
+      if (stu.directorId === directorId) out.push({ targetId, honorary: stu.honorary, shouYe: stu.shouYe });
+    }
+    return out;
+  }
+
+  /** 房导【传道】/【表彰】：该玩家当前是否处于有效的房导学员/荣誉学员状态 */
+  private isActiveDirectorStudent(playerId: string): boolean {
+    const stu = this.directorStudents.get(playerId);
+    if (!stu) return false;
+    if (this.eliminated.has(stu.directorId) || this.hasSkillsDisabled(stu.directorId)) return false;
+    if (this.bpProtected(playerId)) return false;
+    return true;
+  }
+
+  /** 房导【传道】/【表彰】：当前桌面有牌且该玩家是学员并有合法接牌时，必须出牌（禁止过牌） */
+  private isDirectorMustPlay(playerId: string): boolean {
+    if (this.tableCombo === null) return false;
+    if (!this.isActiveDirectorStudent(playerId)) return false;
+    if (this.playGateBlocked(playerId)) return false;
+    return this.legalResponses(playerId).length > 0;
+  }
+
+  /** 房导：学员响应出牌时归属房导、普通学员立即结业（解除学员状态）并返回猿啼判定信息 */
+  private consumeDirectorStudentPlay(
+    playerId: string,
+    combo: Combo,
+    prevCombo: Combo | null,
+    rev: boolean
+  ): { directorId: string; nonSequential: boolean; honorary: boolean } | null {
+    if (!prevCombo) return null;
+    const stu = this.directorStudents.get(playerId);
+    if (!stu) return null;
+    if (this.eliminated.has(stu.directorId) || this.hasSkillsDisabled(stu.directorId)) return null;
+    if (this.bpProtected(playerId)) return null;
+    const nonSequential = !isInOrderResponse(combo, prevCombo, this.cfg, rev);
+    if (!stu.honorary) {
+      this.directorStudents.delete(playerId); // 结业：解除学员状态（含附带的受业）
+    }
+    return { directorId: stu.directorId, nonSequential, honorary: stu.honorary };
+  }
+
+  /** 房导【猿啼】：通知房导其学员替打并结业（含非次序标记） */
+  private runDirectorStudentPlayHook(
+    directorId: string,
+    studentId: string,
+    nonSequential: boolean,
+    honorary: boolean
+  ): void {
+    const entry = this.orderedHooks('onDirectorStudentPlay').find((e) => e.playerId === directorId);
+    if (!entry) return;
+    const r = this.runHook(entry, [{ studentId, nonSequential, honorary }]);
+    if (!r.vetoed && r.result?.modify) {
+      this.applyMods(entry.playerId, r.result.modify);
+    }
+  }
+
+  /** 房导【猿啼】：令指定玩家永久失去所有技能并清空其名下学员 */
+  private loseAllSkills(playerId: string, reason?: string): void {
+    if (this.skillsLost.has(playerId)) return;
+    this.skillsLost.add(playerId);
+    this.clearDirectorStudents(playerId);
+    const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
+    this.emit({ type: 'player:skillsLost', playerId, name });
+    if (reason) {
+      const p = this.players.find((x) => x.id === playerId);
+      if (p) {
+        this.emit({
+          type: 'skill:triggered',
+          playerId,
+          roleId: p.roleId,
+          skillId: 'yuan-ti',
+          text: reason,
+          banner: true,
+        });
+      }
+    }
+  }
+
+  /** 房导【解惑】：两名玩家按指定牌 id 等量原子互换手牌（保持总牌数守恒） */
+  private exchangeCards(playerA: string, cardIdsA: number[], playerB: string, cardIdsB: number[]): void {
+    if (this.eliminated.has(playerA) || this.eliminated.has(playerB)) return;
+    const handA = this.hands.get(playerA);
+    const handB = this.hands.get(playerB);
+    if (!handA || !handB) return;
+    const setA = new Set(cardIdsA);
+    const setB = new Set(cardIdsB);
+    const giveA = handA.filter((c) => setA.has(c.id));
+    const giveB = handB.filter((c) => setB.has(c.id));
+    if (giveA.length === 0 || giveA.length !== giveB.length) return;
+    this.hands.set(playerA, [...handA.filter((c) => !setA.has(c.id)), ...giveB]);
+    this.hands.set(playerB, [...handB.filter((c) => !setB.has(c.id)), ...giveA]);
+  }
+
+  /** 房导【解惑】：两名玩家按引擎 seeded rng 各随机抽取 count 张互换 */
+  private exchangeRandomCards(playerA: string, playerB: string, count: number): void {
+    if (count <= 0) return;
+    const handA = this.hands.get(playerA);
+    const handB = this.hands.get(playerB);
+    if (!handA || !handB) return;
+    const k = Math.min(count, handA.length, handB.length);
+    if (k <= 0) return;
+    const pickA = shuffle([...handA], this.rng).slice(0, k).map((c) => c.id);
+    const pickB = shuffle([...handB], this.rng).slice(0, k).map((c) => c.id);
+    this.exchangeCards(playerA, pickA, playerB, pickB);
   }
 
   /** 迷雾（德育·常侍）：将指定手牌公开置入本回合迷雾展示区（全场可见，轮末进弃牌堆） */
@@ -4251,9 +4424,9 @@ export class GameEngine {
     // 响应限制（抽你）：非指定玩家视为无牌可管（允许过）
     if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) return [];
     let combos = this.playableOf(playerId, this.tableCombo, this.liu2ExemptFor(playerId));
-    // 吐饼（R.F）无牌权限制：响应他人时只有 2/炸弹可直接打出（有牌能管必须出牌判断同口径）
+    // 吐饼（R.F）无牌权限制：响应他人时只有 2/炸弹可直接打出（有牌能管必须出牌判断同口径）；作为房导学员必出时不受限
     const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
-    if (role?.pancake && this.tableCombo && this.tableOwnerId !== playerId) {
+    if (role?.pancake && this.tableCombo && this.tableOwnerId !== playerId && !this.isActiveDirectorStudent(playerId)) {
       const rev = this.orderReversed();
       const rk = rev ? RANK_3 : RANK_2;
       combos = combos.filter(

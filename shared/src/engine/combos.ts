@@ -403,6 +403,26 @@ export function canBeat(combo: Combo, table: Combo | null, cfg: RuleConfig, rev 
   return true;
 }
 
+/** 严格按牌面判断是否为「次序内应接」（与是否使用技能无关；小尘【球技】、房导【猿啼】共用） */
+export function isInOrderResponse(played: Combo, prev: Combo, cfg: RuleConfig, rev: boolean): boolean {
+  if (played.type !== prev.type) return false;
+  switch (played.type) {
+    case 'single':
+    case 'pair':
+      return rev ? played.rank === prev.rank - 1 : played.rank === prev.rank + 1;
+    case 'straight':
+    case 'consecutivePairs':
+      return played.cards.length === prev.cards.length && canBeat(played, prev, cfg, rev);
+    case 'bomb':
+      return (
+        played.cards.length === prev.cards.length &&
+        (rev ? played.rank === prev.rank - 1 : played.rank === prev.rank + 1)
+      );
+    default:
+      return false;
+  }
+}
+
 // ---------- 吐饼（兰登·费夫 R.F） ----------
 
 /**

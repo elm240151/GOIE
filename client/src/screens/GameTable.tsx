@@ -113,6 +113,21 @@ export default function GameTable() {
   // 嘟嘟可【星枢】：牌面只有本人可见（张数公开），操作区小圆标点开看自己的牌堆
   const myStarPivot = me ? (snap?.starPivots?.find((p) => p.playerId === me.id) ?? null) : null;
   const starPivotLost = !!me && (snap?.skillsLostIds?.includes(me.id) ?? false);
+  // 房导【整备】：常驻显示奇想点数与已觉醒技能
+  const directorState =
+    me?.roleId === 'director'
+      ? (me.roleState as
+          | {
+              whimsy?: number;
+              awakened?: string[];
+              insight?: string | null;
+              pranks?: number;
+              honored?: boolean;
+              chuanDaoCharges?: number;
+            }
+          | undefined)
+      : undefined;
+  const amDirectorStudent = !!snap?.directorStudents?.some((s) => s.playerId === myId);
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
   const opponents = players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
@@ -522,12 +537,13 @@ export default function GameTable() {
     ) {
       return { selected, combo, hint: STR.game.danShenHint, danShen: true };
     }
-    // 吐饼（R.F）：无牌权响应时只能打 2/3 或炸弹——恰好接上的牌请走吃饼询问（金色 = 技能提示）
+    // 吐饼（R.F）：无牌权响应时只能打 2/3 或炸弹——作为房导学员必出时不限制
     const rfRank = rev ? 3 : 15;
     if (
       myRole?.pancake &&
       snap?.table &&
       tablePlayerId !== myId &&
+      !amDirectorStudent &&
       combo.type !== 'bomb' &&
       !((combo.type === 'single' || combo.type === 'pair') && combo.rank === rfRank)
     ) {
@@ -561,7 +577,7 @@ export default function GameTable() {
     snap?.tableRankNote && snap?.table ? (parseCombo(snap.table.cards, defaultRules, rev)?.label ?? '') : '';
 
   const isLeader = snap?.table === null;
-  const noPass = snap?.pancakeNoPass === true; // 吐饼（R.F）：吃过饼后轮到自己不能过
+  const noPass = snap?.pancakeNoPass === true || snap?.directorMustPlay === true; // 吐饼 / 房导学员：能响应时不能过
   const turnPlayer = snap?.turnPlayerId ? players.find((p) => p.id === snap.turnPlayerId) : null;
 
   // 自动过牌：轮到我、桌面有牌、手里没有任何能管的组合时才自动过（随机 1.2–2s，避免对手用速度读牌）
@@ -640,6 +656,7 @@ export default function GameTable() {
   const [sleepDetailOpen, setSleepDetailOpen] = useState(false);
   // 嘟嘟可【星枢】详情弹窗（自己的牌堆，牌面只有本人可见）
   const [starDetailOpen, setStarDetailOpen] = useState(false);
+  const [directorDetailOpen, setDirectorDetailOpen] = useState(false);
   /** 点别人的睡眠之家徽章：只读查看他明置的牌（明置区，所有人都能看） */
   const [peekSleepHouse, setPeekSleepHouse] = useState<string | null>(null);
   // 巨渊【暂信】：选好牌后点「暂信」，挑一张盖下并声明点数
@@ -667,6 +684,7 @@ export default function GameTable() {
       if (jingDetailOpen) { setJingDetailOpen(false); return; }
       if (sleepDetailOpen) { setSleepDetailOpen(false); return; }
       if (starDetailOpen) { setStarDetailOpen(false); return; }
+      if (directorDetailOpen) { setDirectorDetailOpen(false); return; }
       if (expandedSkill) { setExpandedSkill(null); return; }
       if (!skillAsk && selectedCardIds.length > 0) clearSelection();
     };
@@ -681,6 +699,7 @@ export default function GameTable() {
     jingDetailOpen,
     sleepDetailOpen,
     starDetailOpen,
+    directorDetailOpen,
     expandedSkill,
     skillAsk,
     selectedCardIds.length,
@@ -1160,6 +1179,22 @@ export default function GameTable() {
               <b>{myStarPivot.count}</b>
             </button>
           )}
+          {directorState && (
+            <button
+              type="button"
+              className={`game-qiu-chip${(directorState.whimsy ?? 0) >= 5 || (directorState.awakened?.length ?? 0) > 0 ? ' is-on' : ''}`}
+              title="查看房导奇想点数与已觉醒技能"
+              onClick={() => setDirectorDetailOpen(true)}
+            >
+              <span className="game-qiu-chip-icon">💡</span>
+              <b>
+                奇想 {directorState.whimsy ?? 0}/5
+                {(directorState.awakened?.length ?? 0) > 0
+                  ? ` · ${directorState.awakened!.map((id) => DIRECTOR_AWAKENING_NAMES[id] ?? id).join('/')}`
+                  : ' · 未觉醒'}
+              </b>
+            </button>
+          )}
           {organize && (
             <>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => sortHand('rank')}>
@@ -1333,6 +1368,11 @@ export default function GameTable() {
         lost={starPivotLost}
         onClose={() => setStarDetailOpen(false)}
       />
+      <DirectorDetailModal
+        open={directorDetailOpen}
+        state={directorState}
+        onClose={() => setDirectorDetailOpen(false)}
+      />
       <ZanXinModal
         open={zanXinOpen}
         cards={myHand.filter((c) => selectedCardIds.includes(c.id))}
@@ -1501,6 +1541,79 @@ function StarPivotModal({
   );
 }
 
+const DIRECTOR_AWAKENING_NAMES: Record<string, string> = {
+  'duo-ren': '多人',
+  'chao-liang': '超量',
+  'bao-mi': '保密',
+  'shou-ye': '受业',
+  'jie-huo': '解惑',
+};
+
+const DIRECTOR_AWAKENING_LIST: { id: string; name: string; desc: string }[] = [
+  { id: 'duo-ren', name: '多人', desc: '【传道】可多指定 1 名学员' },
+  { id: 'chao-liang', name: '超量', desc: '【传道】限存次数 +1（上限 2）' },
+  { id: 'bao-mi', name: '保密', desc: '【传道】时可私密查看学员手牌' },
+  { id: 'shou-ye', name: '受业', desc: '学员结业前技能无法对你发动' },
+  { id: 'jie-huo', name: '解惑', desc: '【传道】时可与学员等量交换手牌' },
+];
+
+function DirectorDetailModal({
+  open,
+  state,
+  onClose,
+}: {
+  open: boolean;
+  state:
+    | {
+        whimsy?: number;
+        awakened?: string[];
+        insight?: string | null;
+        pranks?: number;
+        honored?: boolean;
+        chuanDaoCharges?: number;
+      }
+    | undefined;
+  onClose: () => void;
+}) {
+  if (!open || !state) return null;
+  const insightLabel =
+    state.insight === 'lead'
+      ? '（1）拥有牌权时获 3 点奇想'
+      : state.insight === 'idle'
+        ? '（2）一回合未出牌获 2 点奇想'
+        : state.insight === 'beat'
+          ? '（3）压别人手牌记双方张数奇想'
+          : '未选定（第 2 轮开始时三选一）';
+  const awakened = new Set(state.awakened ?? []);
+  return (
+    <div className="modal-overlay overlay-in" onClick={onClose}>
+      <div className="modal modal-in qiu-marks-modal" onClick={(ev) => ev.stopPropagation()}>
+        <h2 className="qiu-marks-title">💡 房导 · 备课状态</h2>
+        <p className="qiu-marks-line">奇想点数：{state.whimsy ?? 0} / 5（每满 5 点觉醒 1 项并 +1 次传道）</p>
+        <p className="qiu-marks-line">顿悟方式：{insightLabel}</p>
+        <p className="qiu-marks-line">
+          {state.honored
+            ? '状态：已发动【表彰】（失去传道与猿啼）'
+            : `传道次数：${state.chuanDaoCharges ?? 0} ｜ 猿啼捣乱：${state.pranks ?? 0} / 3`}
+        </p>
+        <div className="qiu-marks-note" style={{ textAlign: 'left', marginTop: 8 }}>
+          {DIRECTOR_AWAKENING_LIST.map((a) => {
+            const on = awakened.has(a.id);
+            return (
+              <div key={a.id} style={{ opacity: on ? 1 : 0.55, marginBottom: 4 }}>
+                {on ? '✓' : '○'} 【{a.name}】{a.desc}
+              </div>
+            );
+          })}
+        </div>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          {STR.game.marksDetailClose}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** 巨渊【暂信】：挑一张盖下、声明点数（其余人同时选择质疑/暂信） */
 const ZAN_XIN_RANKS: number[] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
@@ -1570,38 +1683,44 @@ function ZanXinModal({
   );
 }
 
-/** 窃笑（轴承）：私密查看目标手牌的弹窗（服务端定向发我，其余人不可见）；退场淡出 0.25s */
+/** 窃笑（轴承）/ 保密（房导）：私密查看目标手牌的弹窗（服务端定向发我，其余人不可见；支持多人同时查看）；退场淡出 0.25s */
 function PeekModal() {
-  const peekedHand = useStore((s) => s.peekedHand);
+  const peekedHands = useStore((s) => s.peekedHands);
   const snap = useStore((s) => s.snap);
   const closePeek = useStore((s) => s.closePeek);
-  const [last, setLast] = useState(peekedHand);
+  const [last, setLast] = useState(peekedHands);
   const [closing, setClosing] = useState(false);
   useEffect(() => {
-    if (peekedHand) {
-      setLast(peekedHand);
+    if (peekedHands.length > 0) {
+      setLast(peekedHands);
       setClosing(false);
       return;
     }
-    if (!last) return;
+    if (last.length === 0) return;
     setClosing(true);
     const t = setTimeout(() => {
-      setLast(null);
+      setLast([]);
       setClosing(false);
     }, 250);
     return () => clearTimeout(t);
-  }, [peekedHand]);
-  if (!last) return null;
-  const targetName = snap?.players.find((p) => p.id === last.targetId)?.name ?? STR.game.opponentFallback;
+  }, [peekedHands]);
+  if (last.length === 0) return null;
   return (
     <div className={`modal-overlay overlay-in ${closing ? 'overlay-closing' : ''}`} onClick={closePeek}>
       <div className={`modal peek-modal modal-in ${closing ? 'modal-closing' : ''}`} onClick={(ev) => ev.stopPropagation()}>
-        <h2 className="peek-title">{STR.game.peekTitle.replace('{name}', targetName)}</h2>
-        <div className="peek-cards">
-          {last.cards.map((c) => (
-            <Card key={c.id} card={c} />
-          ))}
-        </div>
+        {last.map((entry, idx) => {
+          const targetName = snap?.players.find((p) => p.id === entry.targetId)?.name ?? STR.game.opponentFallback;
+          return (
+            <div key={entry.targetId} style={idx > 0 ? { marginTop: 12 } : undefined}>
+              <h2 className="peek-title">{STR.game.peekTitle.replace('{name}', targetName)}</h2>
+              <div className="peek-cards">
+                {entry.cards.map((c) => (
+                  <Card key={c.id} card={c} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
         <button type="button" className="btn btn-primary" onClick={closePeek}>
           {STR.game.peekClose}
         </button>
