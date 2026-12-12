@@ -65,7 +65,8 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
 
     socket.on(CLIENT_EVENTS.roleSelect, (payload: RoleSelectPayload | undefined, ack?: (res: AckResult) => void) => {
       try {
-        rooms.selectRole(socket.id, String(payload?.roleId ?? ''));
+        const targetId = payload?.targetPlayerId ? String(payload.targetPlayerId) : undefined;
+        rooms.selectRole(socket.id, String(payload?.roleId ?? ''), targetId);
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });

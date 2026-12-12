@@ -103,19 +103,31 @@ export default function PlayerSeat({
     return () => clearTimeout(t);
   }, [heldTip]);
 
-  // 方位（按席位序 ±1 计上家/下家，倒序互换；2 人局互为上下家，其余「对面」）
-  const directionTitle = useMemo(() => {
-    if (!snap) return undefined;
-    const list = snap.players;
-    if (list.length < 3) return STR.game.seatAdjacent;
-    const mi = list.findIndex((p) => p.id === myId);
-    const pi = list.findIndex((p) => p.id === player.id);
-    if (mi < 0 || pi < 0) return undefined;
-    const d = (pi - mi + list.length) % list.length;
-    if (d === 1) return snap.orderReversed ? STR.game.seatPrev : STR.game.seatNext;
-    if (d === list.length - 1) return snap.orderReversed ? STR.game.seatNext : STR.game.seatPrev;
-    return STR.game.seatAcross;
-  }, [snap, myId, player.id]);
+  // 方位（按当前存活顺位 ±1 计上家/下家，倒序互换；2 人局互为上下家，其余「对面」）
+  const seatRel = useMemo<'prev' | 'next' | 'both' | 'across' | null>(() => {
+    if (!snap || isMe || player.eliminated) return null;
+    const alive = snap.players.filter((p) => !p.eliminated);
+    if (alive.length < 2) return null;
+    if (alive.length === 2) return 'both';
+    const mi = alive.findIndex((p) => p.id === myId);
+    const pi = alive.findIndex((p) => p.id === player.id);
+    if (mi < 0 || pi < 0) return null;
+    const d = (pi - mi + alive.length) % alive.length;
+    if (d === 1) return snap.orderReversed ? 'prev' : 'next';
+    if (d === alive.length - 1) return snap.orderReversed ? 'next' : 'prev';
+    return 'across';
+  }, [snap, isMe, myId, player.id, player.eliminated]);
+
+  const directionTitle =
+    seatRel === 'both'
+      ? STR.game.seatAdjacent
+      : seatRel === 'next'
+        ? STR.game.seatNext
+        : seatRel === 'prev'
+          ? STR.game.seatPrev
+          : seatRel === 'across'
+            ? STR.game.seatAcross
+            : undefined;
 
   const isLeader = snap?.roundLeaderId === player.id && snap?.phase === 'playing' && !player.eliminated;
   const isAsked =
@@ -178,9 +190,11 @@ export default function PlayerSeat({
         {player.name}
         {isMe && <em className="seat-you">{STR.room.you}</em>}
         {isBot && <em className="seat-bot">{STR.room.botTag}</em>}
+        {seatRel === 'prev' && <em className="seat-rel seat-rel-prev">上家</em>}
+        {seatRel === 'next' && <em className="seat-rel seat-rel-next">下家</em>}
       </div>
       <div className="seat-meta">
-        <span className="seat-role">{isBot ? STR.room.bot : role?.name ?? STR.game.seatRoleUnknown}</span>
+        <span className="seat-role">{role?.name ?? (isBot ? STR.room.bot : STR.game.seatRoleUnknown)}</span>
         <span className={`seat-handcount ${drawnPop ? 'seat-handcount-pop' : ''}`}>
           {player.handCount >= 0 ? `×${player.handCount}/${handLimitOf(player.roleId)}` : `×${STR.game.handUnknown}`}
         </span>
@@ -201,6 +215,19 @@ export default function PlayerSeat({
             {STR.game.jianxiBadge}
           </span>
         )}
+        {!player.eliminated && (snap?.sealedSkillIds?.includes(player.id) ?? false) && (
+          <span className="seat-curse seat-jianxi" title="屿昕【两面】封锁该学生技能中">
+            🔒 封技
+          </span>
+        )}
+        {!player.eliminated && (() => {
+          const z = snap?.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
+          return z > 0 ? (
+            <span className="seat-bp" title="裸阳【灼痕】「灼」标记数">
+              ☀️ 灼×{z}
+            </span>
+          ) : null;
+        })()}
         {!player.eliminated && (snap?.babyIds.includes(player.id) ?? false) && (
           <span className="seat-baby" title={STR.game.babyTitle}>
             {STR.game.babyBadge}
@@ -214,6 +241,11 @@ export default function PlayerSeat({
         {!player.eliminated && snap?.shuYaoId === player.id && (
           <span className="seat-bp" title={STR.game.shuYaoTitle}>
             {STR.game.shuYaoBadge}
+          </span>
+        )}
+        {!player.eliminated && snap?.secretaryId === player.id && (
+          <span className="seat-bp" title="脚滑男【务国】国务卿：摸牌时脚滑男摸 1 张，出牌时脚滑男弃 1 张">
+            🎖️ 国务卿
           </span>
         )}
         {!player.eliminated && (() => {
@@ -386,7 +418,14 @@ export default function PlayerSeat({
             {player.heldGroups.map((g, i) => (
               <em key={i}>
                 {STR.game.heldGroupLine
-                  .replace('{kind}', g.kind === 'fanwen' ? STR.game.heldFanwen : STR.game.heldJianjiaoji)
+                  .replace(
+                    '{kind}',
+                    g.kind === 'fanwen'
+                      ? STR.game.heldFanwen
+                      : g.kind === 'zhuohen'
+                        ? STR.game.heldZhuohen
+                        : STR.game.heldJianjiaoji
+                  )
                   .replace('{n}', String(g.count))}
               </em>
             ))}

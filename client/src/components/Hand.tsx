@@ -32,9 +32,11 @@ interface Props {
   disabledIds?: readonly number[];
   /** 拖拽分牌/拖牌提交模式（容器加 class：禁掉页面滚动与长按选择） */
   giveMode?: boolean;
+  /** 技能标记为「视作王」的牌 id（兰登伯爵【进步】♦） */
+  wildIds?: readonly number[];
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode }: Props) {
+export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds }: Props) {
   const sorted = order
     ? order
         .map((id) => cards.find((c) => c.id === id))
@@ -46,6 +48,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
   const freshSet = new Set(freshIds ?? []);
   const givenSet = new Set(givenIds ?? []);
   const disabledSet = new Set(disabledIds ?? []);
+  const wildSet = new Set(wildIds ?? []);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -107,6 +110,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
                 card={c}
                 selected={selectedIds.includes(c.id)}
                 dimmed={isDim}
+                wildMarked={wildSet.has(c.id)}
                 disabled={!canInteract}
                 onClick={canInteract && onToggle ? () => onToggle(c.id) : undefined}
                 onPointerDown={canInteract && onCardPointerDown ? (ev) => onCardPointerDown(c.id, ev) : undefined}

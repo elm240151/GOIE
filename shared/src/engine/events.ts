@@ -14,7 +14,7 @@ export type GameEventData =
   | { type: 'cards:drawn'; playerId: string; count: number }
   | { type: 'cards:revealed'; playerId: string; cards: Card[]; purpose: string }
   | { type: 'pancake:flipped'; playerId: string; count: number }
-  | { type: 'cards:held'; playerId: string; kind: 'fanwen' | 'jianjiaoji'; count: number }
+  | { type: 'cards:held'; playerId: string; kind: 'fanwen' | 'jianjiaoji' | 'zhuohen'; count: number }
   | { type: 'cards:heldBack'; playerId: string; count: number }
   | { type: 'cards:heldGiven'; playerId: string; toPlayerId: string; count: number }
   | { type: 'deck:recycled'; count: number }

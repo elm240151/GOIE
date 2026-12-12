@@ -71,42 +71,87 @@ function holdAt(engine: GameEngine, kind: '范文（至多 4 张花色互不相�
 }
 
 describe('苗条：苗条技 + 尖叫', () => {
-  it('苗条技：打出 n 种花色摸 n 张（王取最有利单花色：小王 ♠♣ + ♠5 = 1 种 → 摸 1）', () => {
+  it('苗条技：起牌不摸牌；接牌打出 n 种花色摸 n+1 张（王取最有利单花色：小王 ♠♣ + ♠5 = 1 种 → 摸 2）', () => {
     const hands = {
       p0: [deck[2]!, deck[3]!, deck[52]!, deck[4]!], // ♠5 ♠6 小王 ♠7
-      p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
+      p1: [deck[1]!, deck[14]!, deck[0]!, deck[13]!], // ♠4 ♥4 ♠3 ♥3（对 4 起牌）
     };
     pad(hands, { p0: 8, p1: 4 }, [109, 159]);
     const engine = mkEngine(hands, { p0: miaoTiao });
+    // 先手 p0 起牌不摸牌：♠6 领出
     expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    const rLead = engine.playCards('p0', [hands.p0[1]!.id]);
+    expect(rLead.ok).toBe(true);
+    expect(rLead.ok && rLead.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(false);
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(7); // 8 − 1（起牌不摸）
 
-    // 对 55（小王当 ♠5）：王的 ♠♣ 可并进已有的 ♠ → 只算 1 种花色 → 摸 1（2026-12-06 用户修正）
-    const r = engine.playCards('p0', [hands.p0[2]!.id, hands.p0[0]!.id]);
+    // p1 过牌，轮末 p0 得牌权摸 1（7 → 8）；再让 p1 起牌（或用新引擎直接测试 p1 起对 4）
+    expect(engine.pass('p1').ok).toBe(true);
+    expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true);
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8);
+
+    // 新对局由 p1 起牌对 44，p0 接牌对 55（小王当 ♠5）：王的 ♠♣ 可并进已有的 ♠ → 1 种花色 → 摸 1+1 = 2
+    const hands2 = {
+      p0: [deck[2]!, deck[52]!, deck[4]!, deck[5]!], // ♠5 小王 ♠7 ♠8
+      p1: [deck[1]!, deck[14]!, deck[0]!, deck[13]!], // ♠4 ♥4 ♠3 ♥3
+    };
+    const e2 = mkEngine(hands2, { p0: miaoTiao }, 'p1');
+    expect(e2.resolveAsk('p0', { askId: ask(e2).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    expect(e2.playCards('p1', [hands2.p1[0]!.id, hands2.p1[1]!.id]).ok).toBe(true);
+    const r = e2.playCards('p0', [hands2.p0[0]!.id, hands2.p0[1]!.id]);
     expect(r.ok).toBe(true);
     expect(r.ok && r.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(true);
-    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(7); // 8 − 2 + 1
+    expect(e2.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(4); // 4 − 2 + (1+1)
+    assertConserved(engine);
+    assertConserved(e2);
+  });
 
-    expect(engine.pass('p1').ok).toBe(true); // 2 人局过即轮末，苗条持牌权再摸 1（7 → 8）
-    expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 新回合开始的尖叫弃权
-    const r2 = engine.playCards('p0', [hands.p0[1]!.id]); // ♠6：1 种花色 → 摸 1
-    expect(r2.ok && r2.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(true);
-    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8); // 8 − 1 + 1
+  it('苗条技：接牌时王并不进已出现花色算 2 种 → 摸 3（不双计）', () => {
+    const hands = {
+      p0: [deck[2]!, deck[5]!, deck[53]!, deck[4]!], // ♠5 ♠8 大王（♥♦） ♠7
+      p1: [deck[1]!, deck[14]!, deck[0]!, deck[13]!], // ♠4 ♥4 ♠3 ♥3
+    };
+    pad(hands, { p0: 8, p1: 4 }, [109, 159]);
+    const engine = mkEngine(hands, { p0: miaoTiao }, 'p1');
+    expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    // p1 领出对 44 → p0 接对 55（大王当 ♥5）：♠ + ♥ = 2 种 → 摸 2+1 = 3
+    expect(engine.playCards('p1', [hands.p1[0]!.id, hands.p1[1]!.id]).ok).toBe(true);
+    const r = engine.playCards('p0', [hands.p0[2]!.id, hands.p0[0]!.id]);
+    expect(r.ok).toBe(true);
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(9); // 8 − 2 + (2+1)
     assertConserved(engine);
   });
 
-  it('苗条技：王能并进已出现花色时只算 1 种，并不进时仍按两种颜色计 1 种（不双计）', () => {
+  it('苗条必接：有能接的牌时不能跳过（pass 被拒），无能接的牌时可以正常过牌', () => {
     const hands = {
-      p0: [deck[2]!, deck[1]!, deck[53]!], // ♠5 ♠4 大王（♥♦）
-      p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
+      p0: [deck[3]!, deck[10]!], // ♠6 ♠K
+      p1: [deck[2]!, deck[9]!], // ♠5 ♠Q
     };
-    pad(hands, { p0: 8, p1: 4 }, [109, 159]);
-    const engine = mkEngine(hands, { p0: miaoTiao });
+    const engine = mkEngine(hands, { p0: miaoTiao }, 'p1');
     expect(engine.resolveAsk('p0', { askId: ask(engine).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
-    // 对 55（大王当 ♥5）：王只取一种花色，♠ + ♥ = 2 种 → 摸 2（旧「王双计」会摸 3）
-    const r = engine.playCards('p0', [hands.p0[2]!.id, hands.p0[0]!.id]);
-    expect(r.ok).toBe(true);
-    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(8); // 8 − 2 + 2
+    expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true); // p1 出 ♠5
+    expect(engine.snapshotFor('p0').mustPlay).toBe(true);
+    const failPass = engine.pass('p0');
+    expect(failPass.ok).toBe(false);
+    expect(!failPass.ok && failPass.reason).toContain('不能跳过');
+
+    // 打出 ♠6 接牌成功并摸 1+1 = 2 张
+    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
+    expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(3); // 2 − 1 + 2
+
+    // 无合法接牌时可正常过牌（p1 出 ♠Q，p0 手里无 K 可接了）
+    // 先让 p1 过、p0 弃掉多余牌或直接另起一局测无牌可接
+    const hands2 = {
+      p0: [deck[2]!], // ♠5
+      p1: [deck[9]!, deck[10]!], // ♠Q ♠K
+    };
+    const e2 = mkEngine(hands2, { p0: miaoTiao }, 'p1');
+    expect(e2.resolveAsk('p0', { askId: ask(e2).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    expect(e2.playCards('p1', [hands2.p1[0]!.id]).ok).toBe(true); // p1 出 ♠Q
+    expect(e2.snapshotFor('p0').mustPlay).toBe(false);
+    expect(e2.pass('p0').ok).toBe(true);
     assertConserved(engine);
+    assertConserved(e2);
   });
 
   it('尖叫范文 + 亡语：打光实体手牌不算空手（扣置也算手牌）——范文摸回 + 苗条技照常摸牌，不获胜', () => {
@@ -120,16 +165,16 @@ describe('苗条：苗条技 + 尖叫', () => {
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(2);
     expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(1);
 
-    const r = engine.playCards('p0', [hands.p0[0]!.id]); // ♠7 打光实体手牌（扣置 ♥6 仍在）
+    const r = engine.playCards('p0', [hands.p0[0]!.id]); // ♠7 打光实体手牌（扣置 ♥6 仍在），起牌不触发【苗条】
     expect(r.ok).toBe(true);
     // 尖叫（亡语）：♠ 命中范文 → 摸回 ♠5（只摸回被扣花色对应的牌，不收回全部）
     expect(r.ok && r.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'jian-jiao')).toBe(true);
-    // 空手口径 = 手牌+扣置全空：扣置仍在 → 不算打完 → 苗条技照常摸 1（旧方案「自动收回全部」已作废）
-    expect(r.ok && r.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(true);
+    // 起牌不触发苗条技摸牌
+    expect(r.ok && r.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'miao-tiao')).toBe(false);
     snap = engine.snapshotFor('p0');
     expect(snap.phase).toBe('playing');
     expect(snap.winnerId).toBeNull();
-    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(2); // ♠5 + 苗条技摸 1
+    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(1); // 摸回 ♠5
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(1); // ♥6 保留继续等
 
     expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true); // ♠8：♠ 已无扣置 → 不触发
@@ -144,14 +189,14 @@ describe('苗条：苗条技 + 尖叫', () => {
     const engine = mkEngine(hands, { p0: miaoTiao });
     holdAt(engine, '范文（至多 4 张花色互不相同）', [hands.p0[2]!.id, hands.p0[3]!.id]);
 
-    engine.playCards('p0', [hands.p0[0]!.id]); // ♠7：打出 ♠ → 摸回 ♠5（自己打出的也算）
+    engine.playCards('p0', [hands.p0[0]!.id]); // ♠7：打出 ♠ → 摸回 ♠5（起牌不摸苗条）
     let snap = engine.snapshotFor('p0');
-    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(3); // ♥7 + 苗条技摸 1 + 摸回 ♠5
+    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(2); // ♥7 + 摸回 ♠5
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(1); // ♥6 继续等
 
     expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true); // ♠8 压：♠ 已无扣置
     expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p1')!.handCount).toBe(1);
-    expect(engine.pass('p0').ok).toBe(true); // 苗条压不了 8（摸到的是王，无 9）
+    expect(engine.pass('p0').ok).toBe(true); // 苗条无 9 压不了 8
     // 轮末：p1 持牌权 → 新回合开始：已有扣置牌（♥6 未收回）→ 不再询问
     expect(engine.snapshotFor('p0').pendingAsk).toBeNull();
     // 领出 ♥8 → 打出 ♥ → 摸回 ♥6（发给实际打出者）
@@ -191,38 +236,42 @@ describe('苗条：苗条技 + 尖叫', () => {
     const engine = mkEngine(hands, { p0: miaoTiao });
     holdAt(engine, '范文（至多 4 张花色互不相同）', [hands.p0[2]!.id, hands.p0[3]!.id]);
 
-    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // ♠7 领出 → 轮到 p1
+    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // ♠7 领出（起牌不摸） → 轮到 p1
     // 非苗条回合（anyTime）：部分收回 ♥6
     const r1 = engine.useSkillAction('p0', { skillId: 'jian-jiao', cardIds: [hands.p0[2]!.id] });
     expect(r1.ok).toBe(true);
     let snap = engine.snapshotFor('p0');
-    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(3);
+    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(2);
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(1);
     // 全部收回
     const r2 = engine.useSkillAction('p0', { skillId: 'jian-jiao' });
     expect(r2.ok).toBe(true);
     snap = engine.snapshotFor('p0');
-    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(4);
+    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(3);
     expect(snap.players.find((p) => p.id === 'p0')!.heldCount).toBe(0);
     assertConserved(engine);
   });
 
-  it('扣置牌也算手牌：手牌 + 扣置 > 20 → 轮末摸牌触发淘汰', () => {
+  it('扣置牌也算手牌：手牌 + 扣置 > 20 → 接牌与轮末摸牌触发淘汰', () => {
     const hands = {
-      p0: [deck[4]!, deck[16]!, deck[29]!], // ♠7 + 扣置 ♥6 ♣6（20 张满手）
-      p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
+      p0: [deck[2]!, deck[4]!, deck[16]!, deck[29]!], // ♠5 ♠7 + 扣置 ♥6 ♣6（20 张满手）
+      p1: [deck[3]!, deck[12]!, deck[27]!, deck[41]!], // ♠6 ♠2 ♦4 ♣5
     };
     pad(hands, { p0: 20, p1: 4 }, [109, 159]);
     const engine = mkEngine(hands, { p0: miaoTiao });
-    holdAt(engine, '范文（至多 4 张花色互不相同）', [hands.p0[1]!.id, hands.p0[2]!.id]);
+    holdAt(engine, '范文（至多 4 张花色互不相同）', [hands.p0[2]!.id, hands.p0[3]!.id]);
     expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(18);
     expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.heldCount).toBe(2);
 
-    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // ♠7（♠ 不匹配被扣 ♥/♣）→ 苗条技 +1
-    expect(engine.pass('p1').ok).toBe(true); // 轮末：苗条摸 1 张 → 手牌 19 + 扣置 2 = 21 > 20 → 淘汰
+    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // p0 领出 ♠5（17）
+    expect(engine.playCards('p1', [hands.p1[1]!.id]).ok).toBe(true); // p1 出 ♠2 压制
+    expect(engine.pass('p0').ok).toBe(true); // p0 无炸弹过牌 → p1 得牌权摸 1 并领出 ♠6
+    expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true); // p1 领出 ♠6
+    expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true); // p0 接 ♠7 → 苗条摸 2（17 - 1 + 2 = 18）
+    expect(engine.pass('p1').ok).toBe(true); // 轮末：p0 摸 1 → 手牌 19 + 扣置 2 = 21 > 20 → 淘汰
     const snap = engine.snapshotFor('p0');
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(true);
-    expect(snap.phase).toBe('finished'); // 2 人局剩 1 人
+    expect(snap.phase).toBe('finished');
     expect(snap.winnerId).toBe('p1');
     assertConserved(engine);
   });

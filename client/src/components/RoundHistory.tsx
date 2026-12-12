@@ -37,7 +37,7 @@ export default function RoundHistory({ variant = 'strip' }: Props) {
         const retagged = latest && !!snap?.tableRankNote;
         return (
           <div
-            key={entry.combo.cards[0]!.id}
+            key={`${entry.playerId}-${i}-${entry.combo.cards[0]?.id ?? 'empty'}`}
             className={`round-history-item ${latest ? 'round-history-latest' : ''}`}
           >
             <span className="round-history-name">{name}</span>

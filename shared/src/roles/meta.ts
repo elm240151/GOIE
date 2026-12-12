@@ -22,12 +22,12 @@ export const ROLE_META: Record<string, RoleMeta> = {
   patrick: { faction: 'top8', gender: 'male' },
   zecheng: { faction: 'top8', gender: 'male' },
 
-  // ── 教谕院（18） ──
+  // ── 教谕院（19） ──
   princess: { faction: 'teachers', gender: 'female' },
   queen: { faction: 'teachers', gender: 'female' },
   juyuan: { faction: 'teachers', gender: 'female' },
   'xiang-rui': { faction: 'teachers', gender: 'female' },
-  conquer: { faction: 'teachers', gender: 'male' },
+  leshan: { faction: 'teachers', gender: 'male' },
   antique: { faction: 'teachers', gender: 'female' },
   'bao-guo': { faction: 'teachers', gender: 'male' },
   captain: { faction: 'teachers', gender: 'male' },
@@ -42,8 +42,9 @@ export const ROLE_META: Record<string, RoleMeta> = {
   'xiao-yan': { faction: 'teachers', gender: 'male' },
   'zu-zhang': { faction: 'teachers', gender: 'female' },
   qiong: { faction: 'teachers', gender: 'female' },
+  yuxin: { faction: 'teachers', gender: 'female' },
 
-  // ── 群星署（12） ──
+  // ── 群星署（14） ──
   starjolt: { faction: 'stars', gender: 'male' },
   sleepyhead: { faction: 'stars', gender: 'male' },
   'ms-qiu': { faction: 'stars', gender: 'female' },
@@ -51,24 +52,33 @@ export const ROLE_META: Record<string, RoleMeta> = {
   amo: { faction: 'stars', gender: 'female' },
   button: { faction: 'stars', gender: 'female' },
   lam: { faction: 'stars', gender: 'female' },
+  pivot: { faction: 'stars', gender: 'female' },
   rf: { faction: 'stars', gender: 'male' },
   su: { faction: 'stars', gender: 'female' },
   toto: { faction: 'stars', gender: 'male' },
   'xin-jian': { faction: 'stars', gender: 'female' },
   yicheng: { faction: 'stars', gender: 'male' },
   dreamer: { faction: 'stars', gender: 'male' },
+  'qm-hou': { faction: 'stars', gender: 'male' },
 
-  // ── 衍生形态（10，继承同源本体阵营与性别） ──
+  // ── 衍生形态（16，继承同源本体阵营与性别） ──
   'false-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   'smoke-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   elmy: { faction: 'top8', gender: 'male', originRoleId: 'elm-yao' },
+  elmyyy: { faction: 'top8', gender: 'male', originRoleId: 'elm-yao' },
   director: { faction: 'top8', gender: 'male', originRoleId: 'unhumanity' },
+  'mou-unhumanity': { faction: 'top8', gender: 'male', originRoleId: 'unhumanity' },
   'mou-flashpoint': { faction: 'top8', gender: 'male', originRoleId: 'flashpoint' },
   'smoke-yy-xue': { faction: 'top8', gender: 'male', originRoleId: 'yy-xue' },
   'mou-yy-xue': { faction: 'top8', gender: 'male', originRoleId: 'yy-xue' },
+  'mou-cs-champion': { faction: 'top8', gender: 'male', originRoleId: 'cs-champion' },
   'mou-patrick': { faction: 'top8', gender: 'male', originRoleId: 'patrick' },
   dukko: { faction: 'top8', gender: 'male', originRoleId: 'zecheng' },
+  'nash-zero': { faction: 'top8', gender: 'male', originRoleId: 'zecheng' },
+  nash: { faction: 'top8', gender: 'male', originRoleId: 'zecheng' },
   'jing-zai': { faction: 'teachers', gender: 'female', originRoleId: 'princess' },
+  conquer: { faction: 'teachers', gender: 'male', originRoleId: 'leshan' },
+  man: { faction: 'stars', gender: 'male', originRoleId: 'rf' },
 };
 
 /** 查询角色所属的同源本体 id（衍生物返回其 originRoleId，本体返回自身 id） */

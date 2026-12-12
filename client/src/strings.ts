@@ -359,6 +359,7 @@ export const STR = {
     heldAskBusy: '有技能询问进行中，暂不能收回',
     heldFanwen: '范文',
     heldJianjiaoji: '尖叫鸡',
+    heldZhuohen: '灼痕',
     heldGroupLine: '{kind} {n} 张',
     heldTipTitle: '{name} 的扣置牌',
     roleTitle: '{name} · {role}',

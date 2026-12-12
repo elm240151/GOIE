@@ -1306,6 +1306,29 @@ describe('人机系统', () => {
     expect(after.deckCount).toBe(147); // 162 − 发牌 10 − 亮 5
   });
 
+  it('房主可为人机选角色（含同源冲突拒绝）与清回白板，非房主被拒', () => {
+    const { sockets } = setupRoom(2);
+    const [host, p1] = sockets;
+    manager.addBot(host!.id);
+    let st = lastEmit<RoomState>(host!, SERVER_EVENTS.roomUpdated)!;
+    const botId = st.players.find((p) => p.isBot)!.id;
+    expect(st.players.find((p) => p.id === botId)!.roleId).toBe(''); // 默认白板
+
+    // 非房主为人机选角色被拒
+    expect(() => manager.selectRole(p1!.id, 'yuxin', botId)).toThrow('只有房主');
+
+    // 房主为人机选屿昕成功；其他人选同角色被拒
+    manager.selectRole(host!.id, 'yuxin', botId);
+    st = lastEmit<RoomState>(host!, SERVER_EVENTS.roomUpdated)!;
+    expect(st.players.find((p) => p.id === botId)!.roleId).toBe('yuxin');
+    expect(() => manager.selectRole(host!.id, 'yuxin')).toThrow('已被别人选择');
+
+    // 清回白板
+    manager.selectRole(host!.id, '', botId);
+    st = lastEmit<RoomState>(host!, SERVER_EVENTS.roomUpdated)!;
+    expect(st.players.find((p) => p.id === botId)!.roleId).toBe('');
+  });
+
   it('对局中不能加入/移除人机', () => {
     vi.useFakeTimers();
     const s = mkBotSetup({ hands: [[3, 4], [0, 7]], startIdx: 1 });

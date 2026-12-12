@@ -21,7 +21,7 @@ export interface SnapshotPlayer {
   /** 尖叫（苗条）：扣置组明细（仅查看者本人可见，其他人 null） */
   held: HeldGroup[] | null;
   /** 尖叫（苗条）：扣置组公开信息（每组类型 + 张数，所有人可见——别人点扣置堆看是尖叫鸡还是范文） */
-  heldGroups: { kind: 'fanwen' | 'jianjiaoji'; count: number }[];
+  heldGroups: { kind: 'fanwen' | 'jianjiaoji' | 'zhuohen'; count: number }[];
 }
 
 /** 快照中的询问元信息（完整载荷经 game:skill-ask 定向发给被问者） */
@@ -101,6 +101,26 @@ export interface GameSnapshot {
   directorStudents: { playerId: string; directorId: string; honorary: boolean }[];
   /** 房导【传道】/【表彰】：查看者此刻作为学员且有牌可响应，必须出牌（客户端禁用「过」） */
   directorMustPlay: boolean;
+  /** 角色锁定技（苗条）：查看者此刻有能接的牌必须打出，不能跳过（客户端禁用「过」） */
+  mustPlay?: boolean;
+  /** 进步（兰登伯爵）：查看者手牌中被技能标记为「视作王」的牌 id */
+  wildCardIds?: number[];
+  /** 两面（屿昕）：查看者当前复制的老师技能列表 */
+  copiedRoles?: { sourcePlayerId: string; roleId: string; roundsLeft: number }[];
+  /** 必胜（屿昕）：查看者当前剩余【必胜】轮数 */
+  biShengRounds?: number;
+  /** 两面（屿昕）：当前被封锁技能的玩家 id 列表 */
+  sealedSkillIds?: string[];
+  /** 灼痕（裸阳）：各玩家的「灼」标记实体牌（明置，不算手牌） */
+  zhuoMarks?: { playerId: string; cards: Card[] }[];
+  /** 炽白（裸阳）：查看者通过【炽白】永久获得的技能 key 列表 */
+  grantedSkills?: string[];
+  /** 脚滑男【务国】：当前拥有「国务卿」标记的玩家 id（无则 null） */
+  secretaryId: string | null;
+  /** 支枢【微面】：扣置或已翻开的暗牌（未翻开前仅本人可见牌面，他人仅见张数） */
+  pivotHidden: { ownerId: string; count: number; cards: Card[] | null; revealed: boolean } | null;
+  /** 纳什零世【记念】：全场失去技能剩余轮数（0 = 未封技） */
+  globalSkillsDisabledRounds: number;
   scoreDeltas: Record<string, number> | null;
   /** 跨局累计分 */
   totals: Record<string, number>;

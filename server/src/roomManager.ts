@@ -68,9 +68,9 @@ export class RoomManager {
     room.setMode(playerId, mode);
   }
 
-  selectRole(socketId: string, roleId: string): void {
+  selectRole(socketId: string, roleId: string, targetPlayerId?: string): void {
     const { room, playerId } = this.locate(socketId);
-    room.selectRole(playerId, roleId);
+    room.selectRole(playerId, roleId, targetPlayerId);
   }
 
   bpBan(socketId: string, roleId: string): void {

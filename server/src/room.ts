@@ -20,6 +20,7 @@ import {
 } from '@gdys/shared';
 import { autoPlayFallback, generatePlayerSecret } from './reconnect';
 import { botBallotVote, BotMemoryTracker, planBotTurn, viewFromSnapshot } from './bot';
+import { pickBotSkillAction, planBotAskAnswer } from './botSkill';
 import type { ScoreStore } from './scoreStore';
 import type { AskAnswer } from '@gdys/shared';
 
@@ -108,6 +109,9 @@ export class Room {
   private bpBotTimer: ReturnType<typeof setTimeout> | null = null;
   /** 人机公牌记忆（纯观察公开事件：已现牌张数 + 对手过牌推断，绝不窥视手牌） */
   private botMemory = new BotMemoryTracker();
+  /** 人机技能防死循环：本回合已尝试过的主动技 + 连续技能询问计数 */
+  private botTriedSkills = new Map<string, Set<string>>();
+  private botConsecutiveAsks = 0;
   /** 房间级整场战绩聚合（同一房间多小局合并一条 SessionRecord） */
   private readonly sessionId = randomUUID();
   private readonly sessionStartedAt = new Date().toISOString();
@@ -280,15 +284,27 @@ export class Room {
     this.broadcastState();
   }
 
-  selectRole(playerId: string, roleId: string): void {
+  selectRole(playerId: string, roleId: string, targetPlayerId?: string): void {
     if (this.phase !== 'lobby') throw new Error('游戏中不能更换角色');
     if (this.mode === 'match') throw new Error('比赛模式请在开始后于 BP 阶段选将');
-    const seat = this.seatOf(playerId);
+    let seat = this.seatOf(playerId);
+    if (targetPlayerId && targetPlayerId !== playerId) {
+      if (playerId !== this.hostId) throw new Error('只有房主可以为人机选角色');
+      const botSeat = this.seats.find((s) => s.id === targetPlayerId);
+      if (!botSeat || !botSeat.isBot) throw new Error('只能为人机座位指定角色');
+      seat = botSeat;
+    }
+    if (roleId === '') {
+      if (!seat.isBot) throw new Error('角色不存在');
+      seat.roleId = '';
+      this.broadcastState();
+      return;
+    }
     const role = this.roles.get(roleId);
     if (!role) throw new Error('角色不存在');
     const originId = getRoleOriginId(roleId);
     const taken = this.seats.filter(
-      (s) => s.roleId && getRoleOriginId(s.roleId) === originId && s.id !== playerId,
+      (s) => s.roleId && getRoleOriginId(s.roleId) === originId && s.id !== seat.id,
     ).length;
     if (taken >= (role.maxPerRoom ?? 1)) throw new Error('该角色（含衍生形态）已被别人选择');
     seat.roleId = roleId;
@@ -463,6 +479,8 @@ export class Room {
         });
     this.phase = 'playing';
     this.botMemory.reset();
+    this.botTriedSkills.clear();
+    this.botConsecutiveAsks = 0;
     this.engine.start();
     this.dispatchEvents(this.engine.drainEvents());
     this.syncSnapshots();
@@ -486,6 +504,7 @@ export class Room {
       this.sendTo(playerId, SERVER_EVENTS.error, r.reason);
       return;
     }
+    this.botConsecutiveAsks = 0;
     this.afterAction(r);
   }
 
@@ -502,6 +521,7 @@ export class Room {
       this.sendTo(playerId, SERVER_EVENTS.error, r.reason);
       return;
     }
+    this.botConsecutiveAsks = 0;
     this.afterAction(r);
   }
 
@@ -631,7 +651,15 @@ export class Room {
     this.syncSnapshots();
     this.handlePendingAsk();
     const ruChiPauseMs = allEvents.some((e) => e.type === 'round:ended' && e.byRuChi) ? 1800 : 0;
-    this.scheduleBotTurn(ruChiPauseMs);
+    const revealPauseCount = allEvents
+      .filter((e) => {
+        if (e.type !== 'cards:revealed') return false;
+        const p = (e as { purpose?: string }).purpose;
+        return typeof p === 'string' && (p.includes('黑脸') || p.includes('韬战'));
+      })
+      .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
+    const revealPauseMs = revealPauseCount > 0 ? Math.min(4000, 1400 + revealPauseCount * 400) : 0;
+    this.scheduleBotTurn(Math.max(ruChiPauseMs, revealPauseMs));
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();
   }
@@ -682,7 +710,7 @@ export class Room {
     const ask = engine.currentAsk(askedId);
     if (!ask) return;
     this.sendTo(askedId, SERVER_EVENTS.skillAsk, ask);
-    // 被问者是人机：快速自动作答（弃权；不可弃权询问由引擎按默认处理——choice 取第一项、pickCards 取最前牌）
+    // 被问者是人机：智能作答（超连续上限或失败时安全回退 decline，防止死循环）
     const askedSeat = this.seats.find((s) => s.id === askedId);
     if (askedSeat?.isBot) {
       this.askTimer = setTimeout(() => {
@@ -690,7 +718,15 @@ export class Room {
         try {
           const cur = this.engine?.currentAsk(askedId);
           if (!cur || this.phase !== 'playing') return;
-          const r = this.engine!.resolveAsk(askedId, { askId: cur.askId!, choice: 'decline' });
+          this.botConsecutiveAsks++;
+          const ans =
+            this.botConsecutiveAsks > 8
+              ? { askId: cur.askId!, choice: 'decline' }
+              : planBotAskAnswer(cur, this.engine!.snapshotFor(askedId), askedId, this.engine!.soloJokerAllowed(askedId));
+          let r = this.engine!.resolveAsk(askedId, ans);
+          if (!r.ok && ans.choice !== 'decline') {
+            r = this.engine!.resolveAsk(askedId, { askId: cur.askId!, choice: 'decline' });
+          }
           if (r.ok) this.afterAction(r);
         } catch (e) {
           this.abortGame(e);
@@ -831,6 +867,21 @@ export class Room {
     if (engine.snapshotFor(this.seats[0]!.id).turnPlayerId !== botId) return;
     const mySnap = engine.snapshotFor(botId);
     this.botMemory.syncDeckCount(mySnap.deckCount);
+    // 先尝试发动合适的主动技（含复制来的老师主动技）；本回合已试过的不再重复试
+    let tried = this.botTriedSkills.get(botId);
+    if (!tried) {
+      tried = new Set<string>();
+      this.botTriedSkills.set(botId, tried);
+    }
+    const skillId = pickBotSkillAction(mySnap, botId, tried);
+    if (skillId) {
+      tried.add(skillId);
+      const sr = engine.useSkillAction(botId, { skillId });
+      if (sr.ok) {
+        this.afterAction(sr);
+        return;
+      }
+    }
     const plan = planBotTurn(
       viewFromSnapshot(mySnap, botId, {
         soloJoker: engine.soloJokerAllowed(botId),
@@ -859,6 +910,8 @@ export class Room {
       this.abortGame(new Error('人机无牌可出且不能过（引擎死锁守卫未兜住）'));
       return;
     }
+    this.botTriedSkills.delete(botId);
+    this.botConsecutiveAsks = 0;
     this.afterAction(r);
   }
 

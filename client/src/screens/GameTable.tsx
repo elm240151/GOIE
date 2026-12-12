@@ -129,7 +129,11 @@ export default function GameTable() {
       : undefined;
   const amDirectorStudent = !!snap?.directorStudents?.some((s) => s.playerId === myId);
   const roomMe = room?.players.find((p) => p.id === myId); // 房间视图：含 isDev/devDraw（快照无）
-  const opponents = players.filter((p) => p.id !== myId);
+  const myIdx = players.findIndex((p) => p.id === myId);
+  const opponents =
+    myIdx >= 0
+      ? [...players.slice(myIdx + 1), ...players.slice(0, myIdx)]
+      : players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
   const myHand: readonly CardT[] = me?.hand ?? [];
   const myRole = getRole(me?.roleId ?? '');
@@ -370,11 +374,11 @@ export default function GameTable() {
           const orderRev = snap?.orderReversed ?? false;
           if (inSelection) {
             const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse)) {
+            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds)) {
               void play();
             }
           } else {
-            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse);
+            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds);
             if (singleCombo) {
               useStore.setState({ selectedCardIds: [cardId] });
               void play();
@@ -466,7 +470,11 @@ export default function GameTable() {
   // 实时预览：所选牌 → parseCombo（与服务端同一套解析器；倒序随快照；单王按角色解锁）；
   // 端庄（轴承）翻面选中时走翻面接牌校验（与服务端同一套 validateFlipResponse）
   const rev = snap?.orderReversed ?? false;
-  const canFlip = myTurn && !finished && !!myRole?.canFlipResponse && snap?.table !== null;
+  const canFlip =
+    myTurn &&
+    !finished &&
+    (!!myRole?.canFlipResponse || (snap?.grantedSkills?.includes('duan-zhuang') ?? false)) &&
+    snap?.table !== null;
   const preview = useMemo((): {
     selected: readonly CardT[];
     combo: ReturnType<typeof parseCombo>;
@@ -501,7 +509,7 @@ export default function GameTable() {
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
     // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】：分别响应每一张牌
-    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse);
+    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -577,7 +585,7 @@ export default function GameTable() {
     snap?.tableRankNote && snap?.table ? (parseCombo(snap.table.cards, defaultRules, rev)?.label ?? '') : '';
 
   const isLeader = snap?.table === null;
-  const noPass = snap?.pancakeNoPass === true || snap?.directorMustPlay === true; // 吐饼 / 房导学员：能响应时不能过
+  const noPass = snap?.pancakeNoPass === true || snap?.directorMustPlay === true || snap?.mustPlay === true; // 吐饼 / 房导学员 / 苗条：能响应时不能过
   const turnPlayer = snap?.turnPlayerId ? players.find((p) => p.id === snap.turnPlayerId) : null;
 
   // 自动过牌：轮到我、桌面有牌、手里没有任何能管的组合时才自动过（随机 1.2–2s，避免对手用速度读牌）
@@ -597,10 +605,11 @@ export default function GameTable() {
         myRole?.mystic ?? false,
         myRole?.wildRanks,
         myRole?.straightAsBomb,
-        myRole?.elmySplitResponse
+        myRole?.elmySplitResponse,
+        snap?.wildCardIds
       ).length === 0
     );
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, snap?.wildCardIds]);
   const autoPassing = useRef(false);
   useEffect(() => {
     if (!noResponse || selectedCardIds.length > 0) return;
@@ -615,22 +624,49 @@ export default function GameTable() {
     return () => clearTimeout(timer);
   }, [noResponse, selectedCardIds.length, snap?.turnPlayerId, snap?.table?.label, pass]);
 
-  // 主动技按钮（角色声明 skillActions，通用渲染）
+  // 主动技按钮（角色声明 skillActions + 屿昕【两面】复制老师的主动技，通用渲染）
   const skillActions = useMemo(() => {
     if (!me || finished) return [];
-    return (getRole(me.roleId)?.skillActions ?? []).filter((a) => {
-      // hidden：不在按钮行渲染（苗条查看/收回扣置牌走手牌上方扣置区弹窗）
-      if (a.hidden) return false;
-      // visible：状态门槛（如公主【楼兰】只有中诅咒时才出现按钮）——不是次数，不能拿 remaining 代替
-      if (a.visible && !a.visible(me.roleState, players.length)) return false;
-      // anyTime：不限于自己回合（共舞/尖叫收回），只要没有挂起询问就能点
-      if (a.anyTime) return !skillAsk;
-      // 见习/反力矩（陈正）：仅拥有牌权（起牌回合）时显示
-      if (a.onlyWhenLeader && snap?.roundLeaderId !== me.id) return false;
-      if (a.when === 'leading') return myTurn && snap?.table === null;
-      return a.when === 'myTurn' ? myTurn : myTurn && snap?.table !== null;
-    });
-  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, skillAsk]);
+    const entries: {
+      skillId: string;
+      label: string;
+      remainingFn?: (state: unknown, playerCount: number) => number | null;
+      state: unknown;
+      sourceRoleId?: string;
+    }[] = [];
+    const seen = new Set<string>();
+    const collect = (roleId: string, state: unknown, tag?: string) => {
+      const roleDef = getRole(roleId);
+      for (const a of roleDef?.skillActions ?? []) {
+        if (seen.has(a.skillId)) continue;
+        if (a.hidden) continue;
+        if (a.visible && !a.visible(state, players.length)) continue;
+        if (a.anyTime) {
+          if (skillAsk) continue;
+        } else {
+          if (a.onlyWhenLeader && snap?.roundLeaderId !== me.id) continue;
+          if (a.when === 'leading' && !(myTurn && snap?.table === null)) continue;
+          if (a.when === 'myTurn' && !myTurn) continue;
+          if (a.when === 'following' && !(myTurn && snap?.table !== null)) continue;
+        }
+        seen.add(a.skillId);
+        const skillDef = roleDef?.skills.find((s) => s.id === a.skillId);
+        entries.push({
+          skillId: a.skillId,
+          label: tag ? `${a.label}（${tag}）` : a.label,
+          remainingFn: a.remaining ?? skillDef?.remaining,
+          state,
+        });
+      }
+    };
+    collect(me.roleId, me.roleState);
+    for (const cr of snap?.copiedRoles ?? []) {
+      const srcPlayer = players.find((p) => p.id === cr.sourcePlayerId);
+      const srcRoleName = getRole(cr.roleId)?.name ?? cr.roleId;
+      collect(cr.roleId, srcPlayer?.roleState, `${srcRoleName} ${cr.roundsLeft}轮`);
+    }
+    return entries;
+  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, snap?.copiedRoles, players, skillAsk]);
 
   // 我的技能说明（点开可读；当前可发动的高亮）
   const activeSkillIds = useMemo(() => new Set(skillActions.map((a) => a.skillId)), [skillActions]);
@@ -950,12 +986,12 @@ export default function GameTable() {
         ) : (
           <div className="table-empty">{finished ? '' : STR.game.tableEmpty}</div>
         )}
-        {/* 公开弃置的牌（澜猜想替换的两牌、凌星静夜密贱、重铸等）放在 snap.table 之外，确保起牌前也立即可见 */}
+        {/* 公开弃置的牌（澜猜想替换的两牌、凌星静夜密贱、兰登伯爵范文、重铸等）横向紧凑条展示，不挤压桌面 */}
         {!finished && stagedDiscards.length > 0 && (
-          <div className="table-pile-judged" title={STR.game.discardStageTitle}>
+          <div className="table-staged-strip" title={STR.game.discardStageTitle}>
             <span className="table-pile-name">{STR.game.discardStageLabel}</span>
-            {stagedDiscards.map((e) => (
-              <div className="table-pile-discard" key={e.cards[0]!.id}>
+            {stagedDiscards.map((e, idx) => (
+              <div className="table-staged-entry" key={`${e.playerId}-${idx}-${e.cards[0]?.id ?? 0}`}>
                 <span className="table-pile-discard-owner">
                   {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
                 </span>
@@ -983,6 +1019,28 @@ export default function GameTable() {
             <div className="table-fog-card">
               <Card card={snap.fogCard} />
             </div>
+          </div>
+        )}
+        {!finished && snap?.pivotHidden && !snap.pivotHidden.revealed && (
+          <div className="table-fog-zone" title="支枢【微面】扣置暗牌：明牌被响应时立即翻开">
+            <div className="table-fog-meta">
+              <span className="table-fog-badge">🂠 支枢暗牌 ×{snap.pivotHidden.count}</span>
+              <span className="table-fog-rule">
+                {snap.pivotHidden.cards ? '（仅你可见牌面）' : '明牌被响应后翻开'}
+              </span>
+            </div>
+            <div className="table-fog-card" style={{ display: 'flex', gap: 4 }}>
+              {snap.pivotHidden.cards
+                ? snap.pivotHidden.cards.map((c) => <Card key={c.id} card={c} />)
+                : Array.from({ length: snap.pivotHidden.count }, (_, i) => (
+                    <Card key={i} card={{ id: -4000 - i, deck: 0, suit: 0, rank: 3 }} faceDown />
+                  ))}
+            </div>
+          </div>
+        )}
+        {!finished && (snap?.globalSkillsDisabledRounds ?? 0) > 0 && (
+          <div className="order-badge" title="纳什零世【记念】：全场玩家失去所有技能">
+            🔇 记念封技（剩 {snap!.globalSkillsDisabledRounds} 轮）
           </div>
         )}
         {!finished && rev && (
@@ -1195,6 +1253,62 @@ export default function GameTable() {
               </b>
             </button>
           )}
+          {me?.roleId === 'man' && !!me.roleState && (
+            <span
+              className={`game-qiu-chip${(me.roleState as { awakened?: boolean }).awakened ? ' is-on' : ''}`}
+              title="兰登伯爵【插队】与【进步】觉醒状态"
+            >
+              <span className="game-qiu-chip-icon">{(me.roleState as { awakened?: boolean }).awakened ? '✨' : '♟'}</span>
+              <b>
+                {(me.roleState as { awakened?: boolean }).awakened
+                  ? '进步已觉醒'
+                  : `插队 ${(me.roleState as { cutCount?: number }).cutCount ?? 0}/2`}
+              </b>
+            </span>
+          )}
+          {me?.roleId === 'qm-hou' && !!me.roleState && (() => {
+            const st = me.roleState as { awakened?: boolean; skillCost?: number };
+            const marks = snap?.zhuoMarks?.find((z) => z.playerId === me.id)?.cards.length ?? 0;
+            const granted = snap?.grantedSkills ?? [];
+            const nameMap: Record<string, string> = {
+              'zhong-zhu': '中柱',
+              'kuang-fei': '狂吠',
+              'wu-ming': '无名',
+              'guan-gu': '观股',
+              'yin-ni': '隐匿',
+              'jiang-ti': '讲题',
+              'zan-xin': '暂信',
+              'duan-zhuang': '端庄',
+            };
+            return (
+              <span
+                className={`game-qiu-chip${st.awakened ? ' is-on' : ''}`}
+                title="裸阳【灼痕】与【炽白】觉醒状态"
+              >
+                <span className="game-qiu-chip-icon">☀️</span>
+                <b>
+                  灼 {marks}
+                  {st.awakened ? ` · 已觉醒(技耗${st.skillCost ?? 3})` : ' · 未觉醒禁出(4灼觉醒)'}
+                  {granted.length > 0 ? ` · [${granted.map((k) => nameMap[k] ?? k).join('/')}]` : ''}
+                </b>
+              </span>
+            );
+          })()}
+          {me?.roleId === 'yuxin' && !!me.roleState && (
+            <span
+              className={`game-qiu-chip${(snap?.biShengRounds ?? 0) > 0 ? ' is-on' : ''}`}
+              title="屿昕【档案】、【必胜】与【两面】复制状态"
+            >
+              <span className="game-qiu-chip-icon">{(snap?.biShengRounds ?? 0) > 0 ? '🔥' : '📁'}</span>
+              <b>
+                档案 {(me.roleState as { archives?: number }).archives ?? 0}
+                {(snap?.biShengRounds ?? 0) > 0 ? ` · 必胜剩 ${snap!.biShengRounds} 轮` : ''}
+                {(snap?.copiedRoles?.length ?? 0) > 0
+                  ? ` · 复制 ${snap!.copiedRoles!.map((r) => `${getRole(r.roleId)?.name ?? r.roleId}(${r.roundsLeft}轮)`).join('/')}`
+                  : ''}
+              </b>
+            </span>
+          )}
           {organize && (
             <>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => sortHand('rank')}>
@@ -1246,6 +1360,7 @@ export default function GameTable() {
           giveMode={!!giveAsk || !!directHandPickAsk || !!handComboAsk}
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
+          wildIds={snap?.wildCardIds}
         />
 
         <div className="game-actions">
@@ -1261,15 +1376,21 @@ export default function GameTable() {
             disabled={!myTurn || finished || isLeader || noPass || !!skillAsk}
             onClick={onPassClick}
           >
-            {noPass
+            {snap?.pancakeNoPass
               ? STR.game.rfNoPass.replace('{rank}', rev ? '3' : '2')
-              : isLeader
-                ? STR.game.cannotPassLeader
-                : passArmed
-                  ? STR.game.passConfirm
-                  : STR.game.pass}
+              : snap?.directorMustPlay || snap?.mustPlay
+                ? '有牌必接'
+                : isLeader
+                  ? STR.game.cannotPassLeader
+                  : passArmed
+                    ? STR.game.passConfirm
+                    : STR.game.pass}
           </button>
-          {myRole?.declaration && myTurn && !finished && !skillAsk && selectedCardIds.length > 0 && (
+          {(myRole?.declaration || (snap?.grantedSkills?.includes('zan-xin') ?? false)) &&
+            myTurn &&
+            !finished &&
+            !skillAsk &&
+            selectedCardIds.length > 0 && (
             <button
               className="btn btn-big btn-gold"
               onClick={() => {
@@ -1290,11 +1411,7 @@ export default function GameTable() {
         {skillActions.length > 0 && (
           <div className="skill-actions">
             {skillActions.map((a) => {
-              // 次数类技能（2026-10-07 用户反馈）：按钮直接标剩余次数；用尽灰显
-              // 动作本身没写 remaining 时，回落到技能定义上的 remaining（如虚假的天空行者【仁德】）
-              const skillDef = getRole(me!.roleId)?.skills.find((s) => s.id === a.skillId);
-              const remainingFn = a.remaining ?? skillDef?.remaining;
-              const remaining = remainingFn ? remainingFn(me!.roleState, players.length) : null;
+              const remaining = a.remainingFn ? a.remainingFn(a.state, players.length) : null;
               const exhausted = remaining === 0;
               return (
                 <button
@@ -1791,7 +1908,14 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
           <div key={i} className="held-group">
             <span className="held-group-kind">
               {STR.game.heldGroupLine
-                .replace('{kind}', g.kind === 'fanwen' ? STR.game.heldFanwen : STR.game.heldJianjiaoji)
+                .replace(
+                  '{kind}',
+                  g.kind === 'fanwen'
+                    ? STR.game.heldFanwen
+                    : g.kind === 'zhuohen'
+                      ? STR.game.heldZhuohen
+                      : STR.game.heldJianjiaoji
+                )
                 .replace('{n}', String(g.cards.length))}
             </span>
             <div className="peek-cards">
@@ -1807,7 +1931,7 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
             className="btn btn-primary"
             title={pendingAsk ? STR.game.heldAskBusy : STR.game.heldTakeBackHint}
             disabled={pendingAsk !== null}
-            onClick={() => void useSkillAction('jian-jiao')}
+            onClick={() => void useSkillAction(held.every((g) => g.kind === 'zhuohen') ? 'zhuo-hen' : 'jian-jiao')}
           >
             {STR.game.heldTakeBack}
           </button>

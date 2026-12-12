@@ -237,6 +237,8 @@ export interface EngineFacade {
   isBannedThisRound(playerId: string): boolean;
   /** 锁喉（南丁格尔）/ 滚出去（古董）：目标玩家本回合仅不得出牌（不免疫别人技能）；轮末解除 */
   banPlayOnlyThisRound(targetPlayerId: string): void;
+  /** 灼痕（裸阳）：解除目标玩家本回合的仅禁出状态（集齐 4 灼觉醒时立即解除） */
+  unbanPlayOnlyThisRound(targetPlayerId: string): void;
   /** 该玩家是否本回合被仅禁出（锁喉/滚出去） */
   isPlayOnlyBanned(playerId: string): boolean;
   /** 滚出去（古董）：目标玩家本回合失去所有技能（跳过被动钩子、拒绝主动技）；轮末解除 */
@@ -370,11 +372,83 @@ export interface EngineFacade {
   exchangeCards(playerA: string, cardIdsA: number[], playerB: string, cardIdsB: number[]): void;
   /** 房导【解惑】：两名玩家各按引擎 seeded rng 随机抽取 count 张手牌互换 */
   exchangeRandomCards(playerA: string, playerB: string, count: number): void;
+  /** 脚滑男【脚滑】：两名玩家互换全部手牌 */
+  swapHands(playerA: string, playerB: string): void;
+  /** 谋·企鹅【骚骚】：将指定牌从 fromId 手牌转移到 toId 手牌 */
+  giveCardsTo(fromId: string, toId: string, cardIds: number[]): Card[];
+  /** 脚滑男【务国】：设置/清除国务卿 */
+  setSecretary(targetId: string | null): void;
+  /** 脚滑男【务国】：查询当前国务卿 id */
+  secretaryId(): string | null;
+  /** 谋·儒艮【黑脸】：把指定红色判定牌（从 revealedPool 移除）与手中所有红牌随机均分给其他玩家 */
+  distributeRedCardsRandomly(playerId: string, extraRevealedIds: number[]): { distributedCount: number; won: boolean };
+  /** 谋·儒艮【黑脸】：跳过指定牌权拥有者本轮轮末摸牌 */
+  suppressRoundDraw(playerId: string): void;
+  /** 乐山【大佛】：覆盖本轮轮末摸牌张数（取代默认摸 1 张） */
+  setRoundDrawCount(count: number): void;
+  /** 支枢【微面】：按本玩家当前规则解析一手牌 */
+  parseComboForSelf(cards: Card[]): Combo | null;
+  /** 支枢【微面】：打出明牌并扣置暗牌 */
+  playPivotWeiMian(mingCombo: Combo, anCombo: Combo): void;
+  /** 纳什零世【记念】：令全场玩家失去技能持续 rounds 轮（不受任何技能影响） */
+  setGlobalSkillsDisabled(rounds: number): void;
+  /** 纳什零世【朽绩】/ 萧望【数略】：弃置全部手牌并重摸 drawCount 张牌 */
+  replaceAllHandWithDraw(playerId: string, drawCount: number): number;
+  /** 纳什零世【朽绩】：令指定玩家随机弃置 1 张手牌 */
+  discardRandomCard(playerId: string): Card | null;
+  /** 萧望【谋算】：查询某玩家的活跃上家与下家 id */
+  prevAndNextSeats(playerId: string): { prevId: string; nextId: string };
+  /** 范文（兰登伯爵）：本回合其他玩家已打出且仍在桌面/桌旁/暂存弃牌中的牌（排除打牌直接进弃牌堆的角色） */
+  roundOthersPlayedCards(excludePlayerId: string): Card[];
+  /** 范文（兰登伯爵）：从桌面/桌旁/弃牌堆取出 targetCardId 进手牌，同时将手中 handCardId 置入弃牌暂存区 */
+  replacePlayedCardWithHand(playerId: string, targetCardId: number, handCardId: number): Card | null;
+  /** 插队（兰登伯爵）：将 playerId 永久移动至 afterPlayerId 之后 */
+  moveSeatAfter(playerId: string, afterPlayerId: string): boolean;
+  /** 进步（兰登伯爵）：标记某张手牌永久视作王（离手或清除后失效） */
+  addWildCard(playerId: string, cardId: number): void;
+  /** 进步（兰登伯爵）：清除该玩家所有手牌的「视作王」标记 */
+  clearWildCards(playerId: string): void;
+  /** 摸 n 张牌并返回摸到的具体牌 */
+  drawAndReturn(playerId: string, n: number): Card[];
+  /** 双方各随机抽取对方 1 张手牌交换 */
+  randomSwapOneCard(p1: string, p2: string): { fromP1: Card; fromP2: Card } | null;
+  /** 两面（屿昕）：叠加复制一名老师角色的技能 rounds 轮（共享原老师的 roleState） */
+  copyTeacherSkills(sourcePlayerId: string, rounds: number): boolean;
+  /** 两面（屿昕）：封锁一名学生角色的技能 rounds 轮 */
+  sealStudentSkills(targetPlayerId: string, rounds: number): boolean;
+  /** 必胜（屿昕）：开启 rounds 轮无视接牌顺位与无限延续两面 */
+  activateBiSheng(rounds: number): void;
+  /** 必胜（屿昕）：查询剩余轮数 */
+  biShengRoundsOf(playerId: string): number;
+  /** 两面（屿昕）：查询某玩家当前复制的老师技能列表 */
+  copiedRolesOf(playerId: string): { sourcePlayerId: string; roleId: string; roundsLeft: number }[];
+  /** 灼痕（裸阳）：扣置 1 张手牌（算手牌） */
+  holdZhuoHenCard(cardId: number): Card | null;
+  /** 灼痕（裸阳）：从当前桌面抽取 1 张实体牌收入「灼」标记区（不影响桌面判定与归属） */
+  takeTableCardAsZhuoMark(cardId: number): Card | null;
+  /** 炽白（裸阳）：弃置 count 张「灼」标记牌回弃牌堆 */
+  discardZhuoMarks(count: number): Card[];
+  /** 灼痕（裸阳）：查询某玩家的「灼」标记牌 */
+  zhuoMarksOf(playerId: string): readonly Card[];
+  /** 炽白（裸阳）：永久授予 8 选 1 技能之一 */
+  grantSkill(skillKey: GrantedSkillKey): boolean;
+  /** 炽白（裸阳）：查询某玩家已获得的授予技能 key 列表 */
+  grantedSkillsOf(playerId: string): GrantedSkillKey[];
 }
 
-/** 尖叫（苗条）扣置组：范文 = 至多 4 张花色互不同；尖叫鸡 = 至多 3 张同花色 */
+export type GrantedSkillKey =
+  | 'zhong-zhu'
+  | 'kuang-fei'
+  | 'wu-ming'
+  | 'guan-gu'
+  | 'yin-ni'
+  | 'jiang-ti'
+  | 'zan-xin'
+  | 'duan-zhuang';
+
+/** 尖叫（苗条）扣置组 / 灼痕（裸阳）扣置组 */
 export interface HeldGroup {
-  kind: 'fanwen' | 'jianjiaoji';
+  kind: 'fanwen' | 'jianjiaoji' | 'zhuohen';
   cards: Card[];
 }
 
@@ -431,6 +505,12 @@ export interface RoleHooks {
     ctx: HookContext,
     info: { studentId: string; nonSequential: boolean; honorary: boolean }
   ): HookResult | void;
+  /** 脚滑男【务国】：对局进行中任意玩家从牌堆摸牌后通知（不含发牌期） */
+  onAnyDraw?(ctx: HookContext, info: { playerId: string; count: number }): HookResult | void;
+  /** 谋·儒艮【黑脸】：手牌张数从 ≤10 跨过 >10 时触发（动作收尾挂起） */
+  onHandCrossTen?(ctx: HookContext, info: { prevCount: number; curCount: number }): HookResult | void;
+  /** 纳什零世【朽绩】：手牌张数超过 7 张（≥8）时自动触发 */
+  onHandOverSeven?(ctx: HookContext): HookResult | void;
 }
 
 export const HOOK_NAMES = [
@@ -448,6 +528,9 @@ export const HOOK_NAMES = [
   'onEliminate',
   'onFogPlaced',
   'onDirectorStudentPlay',
+  'onAnyDraw',
+  'onHandCrossTen',
+  'onHandOverSeven',
 ] as const;
 
 /** 单个技能（一名角色可有 1-4 个；陈正为四技能角色） */
@@ -469,6 +552,8 @@ export interface RoleDef {
   /** 席位顺序（选角列表展示排序：1 = 首席…8 = 末席）；缺省排在已编号角色之后 */
   seatOrder?: number;
   name: string;
+  /** 纳什零世【记念】：onRoundStart 不受其他技能封禁影响 */
+  bypassSkillDisableOnRoundStart?: boolean;
   /** 技能列表（1-2 个） */
   skills: SkillDef[];
   /** 同一房间最多几人选（默认 1） */
@@ -613,6 +698,18 @@ export interface RoleDef {
    * 如痴（呓述者）：一轮内累计出牌次数达到当前存活人数 X 时，本轮立即结束且牌权归最后出牌者。
    */
   ruChi?: boolean;
+  /**
+   * 苗条：面对桌面牌有合法接牌时必须打出，不能过牌跳过。
+   */
+  mustFollowIfAble?: boolean;
+  /**
+   * 猜想锁定技（澜）：打出的牌视作直接进入弃牌堆，不进入【范文】等可替换暂存池。
+   */
+  playedCardsEnterDiscard?: boolean;
+  /**
+   * 持恒技（裸阳【灼痕】）：免疫个人失技/滚出去/两面封技（但不免疫纳什零世【记念】全局封技）。
+   */
+  persistentHooks?: (keyof RoleHooks)[];
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

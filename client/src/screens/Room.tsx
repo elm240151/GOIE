@@ -25,6 +25,7 @@ export default function Room() {
   const [roleQuery, setRoleQuery] = useState('');
   const [filter, setFilter] = useState<RoleFilter>('all');
   const [rollingId, setRollingId] = useState<string | null>(null);
+  const [pickingForId, setPickingForId] = useState<string | null>(null);
   const rollTimer = useRef<number | null>(null);
   const tileRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
@@ -104,10 +105,17 @@ export default function Room() {
   const inspectedForms = inspectedOriginId ? (formsByOrigin.get(inspectedOriginId) ?? (inspectedRole ? [inspectedRole] : [])) : [];
   const inspectedOriginTaken = inspectedOriginId ? (takenOriginMap.get(inspectedOriginId) ?? null) : null;
   const inspectedTakenBy = inspectedOriginTaken ? inspectedOriginTaken.name : null;
-  const inspectedIsMine = !!inspectedRole && me?.roleId === inspectedRole.id;
-  const inspectedTakenByOther = inspectedOriginTaken !== null && inspectedOriginTaken.playerId !== myId;
-
   const isMatch = room.mode === 'match';
+  const pickingSeat =
+    me?.isHost && room.phase === 'lobby' && !isMatch && pickingForId
+      ? (room.players.find((p) => p.id === pickingForId && p.isBot) ?? null)
+      : null;
+  const targetSeatId = pickingSeat ? pickingSeat.id : myId;
+  const targetSeat = pickingSeat ?? me;
+
+  const inspectedIsMine = !!inspectedRole && targetSeat?.roleId === inspectedRole.id;
+  const inspectedTakenByOther = inspectedOriginTaken !== null && inspectedOriginTaken.playerId !== targetSeatId;
+
   const isBp = room.phase === 'bp' && !!room.bp;
   const bp = room.bp;
   const bpActorId = bp ? (bp.order[bp.actorIndex] ?? null) : null;
@@ -144,8 +152,8 @@ export default function Room() {
     if (isBp) return; // BP 阶段先查看详情，再点右侧「禁用此形态 / 锁定选用」防误触
     if (isMatch) return; // 比赛模式大厅仅预览角色，BP 阶段再选
     const taken = takenOriginMap.get(getRoleOriginId(roleId));
-    if (room.phase === 'lobby' && (!taken || taken.playerId === myId)) {
-      if (me?.roleId !== roleId) void selectRole(roleId);
+    if (room.phase === 'lobby' && (!taken || taken.playerId === targetSeatId)) {
+      if (targetSeat?.roleId !== roleId) void selectRole(roleId, pickingSeat?.id);
     }
   };
 
@@ -156,9 +164,9 @@ export default function Room() {
     const allForms = basePool.flatMap((b) => formsByOrigin.get(b.id) ?? [b]);
     const avail = allForms.filter((f) => {
       const taken = takenOriginMap.get(getRoleOriginId(f.id));
-      return !taken || taken.playerId === myId;
+      return !taken || taken.playerId === targetSeatId;
     });
-    const candidates = avail.length > 1 ? avail.filter((f) => f.id !== me?.roleId) : avail;
+    const candidates = avail.length > 1 ? avail.filter((f) => f.id !== targetSeat?.roleId) : avail;
     if (candidates.length === 0) return;
 
     const finalRole = candidates[Math.floor(Math.random() * candidates.length)]!;
@@ -172,7 +180,7 @@ export default function Room() {
         setInspectId(finalRole.id);
         const originId = getRoleMeta(finalRole.id).originRoleId ?? finalRole.id;
         tileRefs.current.get(originId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        void selectRole(finalRole.id);
+        void selectRole(finalRole.id, pickingSeat?.id);
         return;
       }
       const next = candidates[Math.floor(Math.random() * candidates.length)]!;
@@ -255,12 +263,20 @@ export default function Room() {
         <section className="room-seats-strip">
           {room.players.map((p) => {
             const pRole = p.roleId ? roles.find((r) => r.id === p.roleId) : null;
-            const roleName = p.isBot ? STR.room.bot : pRole?.name ?? STR.room.noRole;
+            const roleName = pRole ? pRole.name : p.isBot ? STR.room.bot : STR.room.noRole;
+            const isPickingThis = pickingSeat?.id === p.id;
+            const canPickBot = !!me?.isHost && room.phase === 'lobby' && !isMatch && p.isBot;
             return (
               <div
                 key={p.id}
-                className={`seat-pill ${p.id === myId ? 'is-me' : ''} ${p.ready ? 'is-ready' : ''}`}
+                className={`seat-pill ${p.id === myId ? 'is-me' : ''} ${p.ready ? 'is-ready' : ''} ${isPickingThis ? 'is-me' : ''}`}
+                title={canPickBot ? '点击为该人机指定角色' : undefined}
                 onClick={() => {
+                  if (canPickBot) {
+                    setPickingForId(isPickingThis ? null : p.id);
+                  } else if (p.id === myId) {
+                    setPickingForId(null);
+                  }
                   if (pRole) setInspectId(pRole.id);
                 }}
               >
@@ -361,7 +377,26 @@ export default function Room() {
           <section className="roster-left">
             <div className="roster-toolbar">
               <div className="roster-toolbar-left">
-                <h2>{STR.room.selectRole}</h2>
+                <h2>{pickingSeat ? `为 ${pickingSeat.name} 选角` : STR.room.selectRole}</h2>
+                {pickingSeat && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      disabled={!pickingSeat.roleId}
+                      onClick={() => void selectRole('', pickingSeat.id)}
+                    >
+                      设为白板
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      onClick={() => setPickingForId(null)}
+                    >
+                      切回自己
+                    </button>
+                  </>
+                )}
                 <span className="roster-count">
                   {q || filter !== 'all'
                     ? STR.room.roleMatchCount.replace('{n}', String(filteredBases.length)).replace('{total}', String(baseRoles.length))
@@ -428,13 +463,13 @@ export default function Room() {
               <div className="roster-grid">
                 {filteredBases.map((base) => {
                   const forms = formsByOrigin.get(base.id) ?? [base];
-                  const myForm = forms.find((f) => me?.roleId === f.id) ?? null;
+                  const myForm = forms.find((f) => targetSeat?.roleId === f.id) ?? null;
                   const rollingForm = rollingId ? (forms.find((f) => f.id === rollingId) ?? null) : null;
                   const queryMatchForm = q ? (forms.find(roleMatchesQuery) ?? base) : base;
                   const displayRole = rollingForm ?? myForm ?? queryMatchForm;
 
                   const originTaken = takenOriginMap.get(base.id);
-                  const allTakenByOther = !!originTaken && originTaken.playerId !== myId;
+                  const allTakenByOther = !!originTaken && originTaken.playerId !== targetSeatId;
                   const takenBy = allTakenByOther ? originTaken.name : null;
                   const allFormsBanned = isBp && forms.every((f) => bannedSet.has(f.id));
                   const usedByMeGlobal = isBp && bp?.step === 'pick' && myUsedOrigins.has(base.id);
@@ -583,9 +618,9 @@ export default function Room() {
                     <button
                       type="button"
                       className="btn detail-pick-btn"
-                      onClick={() => void selectRole(inspectedRole.id)}
+                      onClick={() => void selectRole(inspectedRole.id, pickingSeat?.id)}
                     >
-                      {STR.room.roleSelectBtn}
+                      {pickingSeat ? `为 ${pickingSeat.name} 选用` : STR.room.roleSelectBtn}
                     </button>
                   )}
                   <div className="detail-actions-row">

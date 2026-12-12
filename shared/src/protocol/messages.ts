@@ -70,6 +70,8 @@ export interface RoomRejoinPayload {
 
 export interface RoleSelectPayload {
   roleId: string;
+  /** 房主为人机选角色时传入该人机的 playerId；缺省为选自己 */
+  targetPlayerId?: string;
 }
 
 export interface ReadyPayload {

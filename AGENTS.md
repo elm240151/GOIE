@@ -55,6 +55,8 @@ dev-log/  YYYY-MM-DD.md 每日进展 + todos.md 待办
 - 多阶段技能询问必须显式处理 `ctx.answer?.choice === 'decline'`，否则「点放弃又弹一次」像卡死。
 - 新增答案字段要整包透传：`types.ts` 的 `AskAnswer` → `server/src/room.ts` 的 `toAskAnswer` → `socketHandlers` 不要按白名单重建。
 - 客户端 askKey 变化会重置已选状态：一步能完成的交互不要拆成两步。
+- `cards:revealed` 的 `purpose` 只要含「判定」就会被 `client/src/store.ts` 路由到轮末即清的 `judgedCards`；需要让全场看清的公开翻牌（如黑脸、韬战）必须避开「判定」字样走 `RevealPanel`，并同步在 `store.ts` 轮末保留缓冲与 `room.ts` `afterAction` 加人机停顿。
+- `kind: 'pickTarget'` 询问由客户端提交 `targetPlayerId`（不是 `choice`），角色钩子读取目标务必写 `ctx.answer?.targetPlayerId ?? ctx.answer?.choice`。
 
 ## 工作方式（用户偏好）
 

@@ -171,7 +171,7 @@ interface AppStore {
   joinRoom(code: string): Promise<boolean>;
   leaveRoom(): void;
   setRoomMode(mode: RoomMode): Promise<void>;
-  selectRole(roleId: string): Promise<void>;
+  selectRole(roleId: string, targetPlayerId?: string): Promise<void>;
   bpBan(roleId: string): Promise<void>;
   bpPick(roleId: string): Promise<void>;
   setReady(ready: boolean): Promise<void>;
@@ -452,8 +452,11 @@ export const useStore = create<AppStore>((set, get) => ({
     if (!res.ok) get().toast('error', (res as { error: string }).error);
   },
 
-  async selectRole(roleId) {
-    const res = await emitAck(CLIENT_EVENTS.roleSelect, { roleId });
+  async selectRole(roleId, targetPlayerId) {
+    const res = await emitAck(CLIENT_EVENTS.roleSelect, {
+      roleId,
+      ...(targetPlayerId ? { targetPlayerId } : {}),
+    });
     if (!res.ok) get().toast('error', (res as { error: string }).error);
   },
 
@@ -883,7 +886,9 @@ export const useStore = create<AppStore>((set, get) => ({
         set((s) => {
           const log = [...s.roundPlayLog];
           const last = log[log.length - 1];
-          if (last && last.combo.cards[0]!.id === (e.combo as Combo).cards[0]!.id) {
+          const c0 = last?.combo.cards[0]?.id;
+          const e0 = (e.combo as Combo).cards[0]?.id;
+          if (last && c0 !== undefined && c0 === e0) {
             log[log.length - 1] = { playerId: to, combo: last.combo };
           }
           return { tablePlayerId: to, roundPlayLog: log };
@@ -900,12 +905,14 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       case 'round:ended': {
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
-        cancelRevealClear();
+        const curRev = get().revealed;
+        const keepReveal = !!curRev && (curRev.purpose.includes('黑脸') || curRev.purpose.includes('韬战'));
+        if (!keepReveal) cancelRevealClear();
         cancelRuChiClear();
         if ((e as { byRuChi?: boolean }).byRuChi) {
           // 如痴（呓述者）瞬间收轮：先清空展示牌与新牌高亮，保留桌面出牌记录 1.8s 作为视觉缓冲
           set({
-            revealed: null,
+            ...(keepReveal ? {} : { revealed: null }),
             freshCardIds: [],
           });
           ruChiClearTimer = setTimeout(() => {
@@ -918,15 +925,18 @@ export const useStore = create<AppStore>((set, get) => ({
             });
           }, 1800);
         } else {
-          // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、展示区
+          // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、展示区（黑脸/韬战展示保留缓冲后自动清）
           set({
             tablePlayerId: null,
             roundPlayLog: [],
             judgedCards: [],
             tableSideCards: [],
-            revealed: null,
+            ...(keepReveal ? {} : { revealed: null }),
             freshCardIds: [],
           });
+        }
+        if (keepReveal && curRev) {
+          scheduleRevealClear(curRev.cards.length);
         }
         const last = room?.players.find((p) => p.id === e.lastPlayerId);
         if (e.byDeferred) {
@@ -951,8 +961,16 @@ export const useStore = create<AppStore>((set, get) => ({
         const prefix = `【${skillName}】`;
         if (text.startsWith(prefix)) text = text.slice(prefix.length);
         const toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
-        toast('skill', toastText);
-        if (e.banner) set({ banner: { kind: 'skill', text: `【${skillName}】${text}` } });
+        if (e.skillId === 'tao-zhan' && e.banner) {
+          const bannerText = `【${skillName}】${text}`;
+          setTimeout(() => {
+            toast('skill', toastText);
+            set({ banner: { kind: 'skill', text: bannerText } });
+          }, 1300);
+        } else {
+          toast('skill', toastText);
+          if (e.banner) set({ banner: { kind: 'skill', text: `【${skillName}】${text}` } });
+        }
         break;
       }
       case 'deck:recycled': {
@@ -989,8 +1007,9 @@ export const useStore = create<AppStore>((set, get) => ({
         if (cards.length > 0) {
           const purpose =
             (e.purpose as string | undefined) ?? get().revealed?.purpose ?? STR.game.defaultRevealPurpose;
-          // 判定牌（巨石/地坛/旺旺/黑脸等 purpose 含「判定」）：暂存到中央暂存区，回合结束统一弃置
-          if (purpose.includes('判定')) {
+          // 判定牌（巨石/地坛/旺旺等 purpose 含「判定」且非黑脸）：暂存到中央暂存区，回合结束统一弃置
+          // 黑脸判定（儒艮/谋·儒艮）路由至 RevealPanel，逐张 0.4s 依次翻开并留缓冲时间
+          if (purpose.includes('判定') && !purpose.includes('黑脸')) {
             cancelRevealClear();
             set((s) => ({ judgedCards: [...s.judgedCards, ...cards] }));
             const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);

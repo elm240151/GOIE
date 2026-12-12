@@ -6,11 +6,20 @@ import { canBeat, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, l
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
-/** 手牌里「可当王用」的牌 id（按角色 wildRanks；无此技能返回空集） */
-export function wildIdsOf(hand: readonly Card[], wildRanks?: readonly Rank[]): ReadonlySet<number> {
-  if (!wildRanks || wildRanks.length === 0) return EMPTY;
-  const ranks = wildRanks as readonly number[];
-  return new Set(hand.filter((c) => ranks.includes(c.rank)).map((c) => c.id));
+/** 手牌里「可当王用」的牌 id（按角色 wildRanks + 技能动态 wildCardIds；无此技能返回空集） */
+export function wildIdsOf(
+  hand: readonly Card[],
+  wildRanks?: readonly Rank[],
+  extraWildIds?: readonly number[]
+): ReadonlySet<number> {
+  const hasRanks = !!wildRanks && wildRanks.length > 0;
+  const hasExtra = !!extraWildIds && extraWildIds.length > 0;
+  if (!hasRanks && !hasExtra) return EMPTY;
+  const ranks = (wildRanks ?? []) as readonly number[];
+  const extra = hasExtra ? new Set(extraWildIds) : null;
+  return new Set(
+    hand.filter((c) => (hasRanks && ranks.includes(c.rank)) || (extra !== null && extra.has(c.id))).map((c) => c.id)
+  );
 }
 
 /** 出牌解析：先按本来的点数解析；解析不出、或解析出来压不过桌面时，再按「这些牌是王」解析一次；
@@ -23,11 +32,12 @@ export function parseComboWithWild(
   wildRanks: readonly Rank[] | undefined,
   table: Combo | null,
   straightAsBomb?: boolean,
-  elmySplitResponse?: boolean
+  elmySplitResponse?: boolean,
+  extraWildIds?: readonly number[]
 ): Combo | null {
   const wrap = (c: Combo | null): Combo | null => (c && straightAsBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
   const plain = wrap(parseCombo(cards, defaultRules, rev, soloJoker));
-  const wild = wildIdsOf(hand, wildRanks);
+  const wild = wildIdsOf(hand, wildRanks, extraWildIds);
   let best = plain;
   if (wild.size > 0) {
     const alt = wrap(parseCombo(cards, defaultRules, rev, soloJoker, wild));
@@ -52,10 +62,11 @@ export function playableWithWild(
   liu2Exempt: boolean,
   wildRanks: readonly Rank[] | undefined,
   straightAsBomb?: boolean,
-  elmySplitResponse?: boolean
+  elmySplitResponse?: boolean,
+  extraWildIds?: readonly number[]
 ): Combo[] {
   const base = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt);
-  const wild = wildIdsOf(hand, wildRanks);
+  const wild = wildIdsOf(hand, wildRanks, extraWildIds);
   const key = (c: Combo) => `${c.type}:${c.rank}:${c.length}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
   let out = [...base];
   const seen = new Set(out.map(key));

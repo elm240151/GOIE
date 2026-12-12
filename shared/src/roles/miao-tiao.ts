@@ -1,8 +1,8 @@
 // 角色：苗条 —— 技能【苗条】【尖叫】。
-// 【苗条】锁定技：打出 n 种不同花色的牌 → 摸 n 张（出牌后立即，每次出牌都触发；王的花色灵活取
-//   对苗条最有利的一种——2026-12-06 用户修正：能并进已出现的花色就并，否则只算 1 种，尽量少摸；
-//   王双花色可选、见 miaoTiaoSuitCount；归属改写后不算自己打出——看 roundLastPlayerId；打光所有牌（手牌+扣置全空）
-//   时引擎亡语门控自动跳过本技能，直接进入获胜判定）。
+// 【苗条】锁定技：起牌时不出牌摸牌；接牌时打出 n 种不同花色的牌 → 摸 n+1 张（出牌后立即触发；王的花色灵活取
+//   对苗条最有利的一种——能并进已出现的花色就并，否则只算 1 种，尽量少摸；
+//   归属改写后不算自己打出——看 roundLastPlayerId；打光所有牌（手牌+扣置全空）
+//   时引擎亡语门控自动跳过本技能，直接进入获胜判定）。且有能接的牌时必须打出，不能跳过。
 // 【尖叫】(亡语) 每局 X+2 次（X = 人数；成功扣置才消耗次数，弃权/收回/非法提交不消耗）：每回合（轮）
 //   开始前扣置手牌——范文（至多 4 张花色互不相同）/ 尖叫鸡（至多 3 张花色相同、点数无要求）；
 //   扣置后手牌 ≥1；扣置牌也算手牌（手牌 + 扣置 > 上限即淘汰——引擎 checkHandLimit 同口径）。
@@ -120,12 +120,13 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
 const miaoTiao: RoleDef = {
   id: 'miao-tiao',
   name: '苗条',
+  mustFollowIfAble: true,
   skills: [
     {
       id: 'miao-tiao',
       name: '苗条',
       locked: true,
-      description: '锁定技：打出 n 种不同花色的牌 → 摸 n 张（王按对其最有利的单花色计，尽量少摸）。',
+      description: '锁定技：起牌时不摸牌；接牌时打出 n 种不同花色的牌 → 摸 n+1 张（王按对其最有利的单花色计）；有能接的牌时必须打出，不能跳过。',
     },
     {
       id: 'jian-jiao',
@@ -144,10 +145,12 @@ const miaoTiao: RoleDef = {
     afterPlay(ctx, played) {
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return; // 归属改写后不算我打出
+      if (ctx.game.respondedTo() === null) return; // 起牌（领出）不摸牌
       const n = miaoTiaoSuitCount(played.cards);
       if (n < 1) return;
-      ctx.game.draw(ctx.self.id, n);
-      ctx.game.announce('miao-tiao', 'miao-tiao', `【苗条】打出 ${n} 种花色，摸 ${n} 张牌`);
+      const drawN = n + 1;
+      ctx.game.draw(ctx.self.id, drawN);
+      ctx.game.announce('miao-tiao', 'miao-tiao', `【苗条】接牌打出 ${n} 种花色，摸 ${drawN} 张牌`);
     },
     onPlayInterrupt(ctx, played) {
       const st = ctx.state as MiaoTiaoState;

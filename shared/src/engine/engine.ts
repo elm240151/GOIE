@@ -17,6 +17,7 @@ import {
   type AskAnswer,
   type DevCardSpec,
   type EngineFacade,
+  type GrantedSkillKey,
   type HeldGroup,
   type HookContext,
   type HookResult,
@@ -60,6 +61,10 @@ interface HookEntry {
   role: RoleDef;
   priority: number;
   hook: (...args: never[]) => HookResult | void;
+  /** 共享状态所有者（如屿昕【两面】复制老师技能时指向原老师 playerId） */
+  stateOwnerId?: string;
+  /** 授予技能独立状态键（裸阳【炽白】获得的技能使用独立状态） */
+  grantedStateKey?: string;
 }
 
 type HookOutcome =
@@ -229,6 +234,23 @@ export class GameEngine {
   private skillsLost = new Set<string>();
   /** 房导【传道】/【表彰】：学员 id → { directorId, shouYe, honorary } */
   private directorStudents = new Map<string, { directorId: string; shouYe: boolean; honorary: boolean }>();
+  /** 脚滑男【务国】：国务卿 id 与脚滑男本人 id */
+  private secretaryIdVal: string | null = null;
+  private secretaryOwnerId: string | null = null;
+  /** onAnyDraw 防递归重入 */
+  private inAnyDraw = false;
+  /** 谋·儒艮【黑脸】：追踪每位玩家上次已知手牌数（用于检测从 ≤10 跨过 >10） */
+  private lastHandCounts = new Map<string, number>();
+  private pendingHandCrossTen: { playerId: string; prevCount: number; curCount: number }[] = [];
+  /** 乐山【大佛】：覆盖本轮轮末摸牌张数（2 或 3，取代默认 1 张） */
+  private roundDrawCountOverride: number | null = null;
+  /** 支枢【微面】：扣置或已翻开的暗牌 */
+  private pivotHidden: { ownerId: string; combo: Combo; revealed: boolean } | null = null;
+  /** 纳什零世【记念】：全场玩家失去技能剩余轮数 */
+  private globalSkillsDisabledRounds = 0;
+  /** 纳什零世【朽绩】：防止重摸时递归触发 */
+  private inXiuJi = false;
+  private pendingHandOverSeven = new Set<string>();
   /** 私看牌堆顶（嘟嘟可【织命】(1)）：玩家 → 已取下、只给他看的牌（挑完剩下的放回牌堆顶） */
   private peekPools = new Map<string, Card[]>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
@@ -250,6 +272,22 @@ export class GameEngine {
   private fogJustPlaced = false;
   /** 猜想（澜）：本回合之前已打在牌桌暂存区（后被压入弃牌堆）的牌，供「替换暂存区所有牌」查找；轮末清空 */
   private roundPrevCards: Card[] = [];
+  /** 范文（兰登伯爵）：本回合已打出且未直接进弃牌堆的牌 id → 实际打出者 id */
+  private roundPlayedOwnerByCard = new Map<number, string>();
+  /** 进步（兰登伯爵）：各玩家手牌中被技能标记为「视作王」的牌 id */
+  private playerWildCardIds = new Map<string, Set<number>>();
+  /** 两面（屿昕）：玩家 → 叠加复制的老师技能列表（共享原老师 roleState） */
+  private copiedRoles = new Map<string, { sourcePlayerId: string; roleId: string; roundsLeft: number }[]>();
+  /** 两面（屿昕）：被封锁技能的学生 playerId → { 施放者, 剩余轮数 } */
+  private sealedSkills = new Map<string, { byPlayerId: string; roundsLeft: number }>();
+  /** 必胜（屿昕）：玩家 → 剩余轮数（期间无视接牌顺位且两面不衰减，归 0 淘汰） */
+  private yuxinBiShengRounds = new Map<string, number>();
+  /** 灼痕（裸阳）：各玩家身上的「灼」标记实体牌（明置、不算手牌，弃置/淘汰归回弃牌堆） */
+  private zhuoMarks = new Map<string, Card[]>();
+  /** 炽白（裸阳）：各玩家永久获得的 8 选 1 技能集合 */
+  private grantedSkills = new Map<string, Set<GrantedSkillKey>>();
+  /** 炽白（裸阳）：授予技能的独立私有状态（key = `${playerId}:${skillKey}`） */
+  private grantedSkillStates = new Map<string, unknown>();
   /** 石巨（烟·雪灾）：各玩家身上的烟雾标记牌（明置，不计手牌，淘汰时回弃牌堆；红+黑双色即淘汰） */
   private smokeMarks = new Map<string, Card[]>();
   /** 诱瑶（茕莜）：当前「淑瑶」身份（permanent=true 时第二席及其衍生物全场常驻，否则轮末清除） */
@@ -364,6 +402,9 @@ export class GameEngine {
       }
     }
     this.phase = 'playing';
+    for (const p of this.players) {
+      this.lastHandCounts.set(p.id, this.hands.get(p.id)?.length ?? 0);
+    }
     this.emit({ type: 'game:started', leaderId: this.startPlayerId });
     this.emit({ type: 'deal:done' });
     this.checkYaoWu(); // 耀武（阿摩）：发牌时就满足 → 立即获胜（phase 已置 playing，rawDraw 内的检查在发牌期跳过）
@@ -436,7 +477,7 @@ export class GameEngine {
   private playDeclared(playerId: string, cards: Card[], declared: { cardId: number; rank: number }, rev: boolean): ActionResult {
     const me = this.players.find((p) => p.id === playerId)!;
     const def = this.roles.get(me.roleId);
-    const rule = def?.declaration;
+    const rule = this.declarationFor(playerId);
     if (!rule) return fail('你没有【暂信】技能');
     const real = cards.find((c) => c.id === declared.cardId);
     if (!real) return fail('要盖下的牌必须在这次要打出的牌里');
@@ -454,7 +495,7 @@ export class GameEngine {
     const fogReason = this.fogBlockedReason(subst, combo.resolved);
     if (fogReason) return fail(fogReason);
     const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
-    const ouYaLegal = !!def.ouYa && ouYaCovers(combo, this.tableCombo);
+    const ouYaLegal = !!def?.ouYa && ouYaCovers(combo, this.tableCombo);
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
       cards.length === hand.length &&
@@ -523,8 +564,7 @@ export class GameEngine {
 
 
   private playFlipResponse(playerId: string, cards: Card[], flippedCardId: number, rev: boolean): ActionResult {
-    const myRole = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
-    if (!myRole?.canFlipResponse) return fail('你没有【端庄】技能');
+    if (!this.canFlipFor(playerId)) return fail('你没有【端庄】技能');
     const hand = this.hands.get(playerId)!;
     const res = validateFlipResponse(
       this.tableCombo,
@@ -569,6 +609,9 @@ export class GameEngine {
     }
     if (this.tableCombo !== null && this.isDirectorMustPlay(playerId)) {
       return fail('【传道】作为房导学员，能响应时必须打出手牌');
+    }
+    if (this.tableCombo !== null && this.isRoleMustPlay(playerId)) {
+      return fail('【苗条】有能接的牌时必须打出，不能跳过');
     }
     this.forcedPass.delete(playerId);
     if (!this.cfg.follow.voluntaryPassAllowed && this.legalResponses(playerId).length > 0) {
@@ -616,8 +659,21 @@ export class GameEngine {
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
     // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技
     if (this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
-    const role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
-    const action = role?.skillActions?.find((a) => a.skillId === req.skillId);
+    let role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
+    let action = role?.skillActions?.find((a) => a.skillId === req.skillId);
+    let stateOwnerId: string | undefined;
+    if (!action) {
+      for (const rec of this.copiedRoles.get(playerId) ?? []) {
+        const cr = this.roles.get(rec.roleId);
+        const ca = cr?.skillActions?.find((a) => a.skillId === req.skillId);
+        if (cr && ca) {
+          role = cr;
+          action = ca;
+          stateOwnerId = rec.sourcePlayerId;
+          break;
+        }
+      }
+    }
     if (!role || !action) return fail('技能不存在');
     // anyTime（尖叫收回扣置牌等）：不受「轮到出牌」限制，随时可用（有挂起询问时除外）
     if (!action.anyTime && playerId !== this.turnPlayerId) return fail('不是你的回合');
@@ -626,7 +682,7 @@ export class GameEngine {
     if (action.onlyWhenLeader && this.roundLeaderId !== playerId) return fail('只有拥有牌权（起牌回合）时才能发动');
     const hook = role.hooks?.onSkillAction;
     if (!hook) return fail('技能无法发动');
-    const entry: HookEntry = { playerId, role, priority: role.priority ?? 0, hook };
+    const entry: HookEntry = { playerId, role, priority: role.priority ?? 0, hook, stateOwnerId };
     const r = this.runHook(entry, [req]);
     if (r.vetoed) return fail(r.reason);
     if (r.result?.ask) {
@@ -741,7 +797,7 @@ export class GameEngine {
         return this.reaskCutIn(playerId, `【抽你】本回合只能由指定玩家响应`);
       }
       const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
-      if (cutterRole?.canCutIn) {
+      if (cutterRole?.canCutIn || this.hasGrantedSkill(playerId, 'wu-ming')) {
         const playedSuits = this.suitsOf(this.tableCombo!.cards);
         const sameSuit = combo.cards.some((c) => this.suitsMatch(playedSuits, c));
         if (!sameSuit) {
@@ -924,6 +980,29 @@ export class GameEngine {
       })),
       directorMustPlay:
         viewerId === this.turnPlayerId && this.tableCombo !== null && this.isDirectorMustPlay(viewerId),
+      mustPlay:
+        viewerId === this.turnPlayerId && this.tableCombo !== null && this.isRoleMustPlay(viewerId),
+      wildCardIds: this.wildCardIdsForSnapshot(viewerId),
+      copiedRoles: this.copiedRoles.get(viewerId)?.map((r) => ({ ...r })),
+      biShengRounds: this.yuxinBiShengRounds.get(viewerId),
+      sealedSkillIds: [...this.sealedSkills.keys()],
+      zhuoMarks: [...this.zhuoMarks.entries()]
+        .filter(([, cards]) => cards.length > 0)
+        .map(([playerId, cards]) => ({ playerId, cards: [...cards] })),
+      grantedSkills: [...(this.grantedSkills.get(viewerId) ?? [])],
+      secretaryId: this.secretaryIdVal,
+      pivotHidden: this.pivotHidden
+        ? {
+            ownerId: this.pivotHidden.ownerId,
+            count: this.pivotHidden.combo.cards.length,
+            cards:
+              this.pivotHidden.revealed || viewerId === this.pivotHidden.ownerId
+                ? [...this.pivotHidden.combo.cards]
+                : null,
+            revealed: this.pivotHidden.revealed,
+          }
+        : null,
+      globalSkillsDisabledRounds: this.globalSkillsDisabledRounds,
       turnPlayerId: this.turnPlayerId,
       roundLeaderId: this.roundLeaderId,
       winnerId: this.winnerId,
@@ -962,13 +1041,30 @@ export class GameEngine {
     return !!p && !!this.roles.get(p.roleId)?.publicHand;
   }
 
-  /** 视作王（党委【闪击】）：该玩家手牌里「可当王用」的牌 id 集合（无此技能 → 空集） */
+  /** 视作王（党委【闪击】+ 兰登伯爵【进步】♦）：该玩家手牌里「可当王用」的牌 id 集合 */
   private wildIdsOf(playerId: string): ReadonlySet<number> {
+    if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return EMPTY_WILD;
     const p = this.players.find((x) => x.id === playerId);
     const ranks = p ? this.roles.get(p.roleId)?.wildRanks : undefined;
-    if (!ranks || ranks.length === 0) return EMPTY_WILD;
+    const dyn = this.playerWildCardIds.get(playerId);
+    if ((!ranks || ranks.length === 0) && (!dyn || dyn.size === 0)) return EMPTY_WILD;
     const hand = this.hands.get(playerId) ?? [];
-    return new Set(hand.filter((c) => isRank(c.rank) && ranks.includes(c.rank)).map((c) => c.id));
+    const out = new Set<number>();
+    for (const c of hand) {
+      if ((ranks && isRank(c.rank) && ranks.includes(c.rank)) || (dyn && dyn.has(c.id))) {
+        out.add(c.id);
+      }
+    }
+    return out;
+  }
+
+  private wildCardIdsForSnapshot(viewerId: string): number[] | undefined {
+    if (this.hasSkillsDisabled(viewerId) || this.isPetrified(viewerId)) return undefined;
+    const dyn = this.playerWildCardIds.get(viewerId);
+    if (!dyn || dyn.size === 0) return undefined;
+    const handIds = new Set((this.hands.get(viewerId) ?? []).map((c) => c.id));
+    const list = [...dyn].filter((id) => handIds.has(id));
+    return list.length > 0 ? list : undefined;
   }
 
   /** 无问（德育·常侍）：该玩家的顺子是否视作均数炸弹（被石化或失去技能时失效） */
@@ -1160,6 +1256,7 @@ export class GameEngine {
       }
       this.fogJustPlaced = false;
       this.roundPrevCards = [];
+      this.roundPlayedOwnerByCard.clear();
       this.tableCombo = null;
       this.tableSide = [];
       this.tableSideHidden = [];
@@ -1171,6 +1268,7 @@ export class GameEngine {
       this.prevTableSuits = new Set();
       this.prevTableCombo = null;
       this.resetPassCount();
+      this.roundDrawCountOverride = null;
       this.roundLastPlayerId = null;
       this.provisionalLeadId = null;
       this.pancakeNoPassId = null;
@@ -1253,6 +1351,10 @@ export class GameEngine {
    * 由 finishRoundEnd 在**摸牌之前**调用（先发动技能、再进入摸牌阶段），done = 接下来的摸牌/起轮动作。
    */
   private runRoundStartHooks(index: number, done: () => void): void {
+    if (index === 0) {
+      this.tickYuxinEffects();
+      if (this.phase !== 'playing') return;
+    }
     const hooks = this.orderedHooks('onRoundStart');
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
@@ -1375,6 +1477,9 @@ export class GameEngine {
       if (Object.keys(mods).length === 0) this.pendingMods.delete(this.turnPlayerId!);
     }
     this.turnPlayerId = this.nextSeat(this.turnPlayerId!, skip);
+    if (this.tableCombo && this.pivotHidden?.revealed && this.turnPlayerId === this.tableOwnerId) {
+      this.turnPlayerId = this.nextSeat(this.turnPlayerId);
+    }
     // 楼兰（公主）诅咒：他永远最后一个接牌——把回合转到他时，只要还有别人没过完就先跳过
     const defer = this.deferredResponderId;
     if (
@@ -1395,6 +1500,28 @@ export class GameEngine {
   private endRound(): void {
     const lastId = this.provisionalLeadId ?? this.roundLastPlayerId!;
     this.provisionalLeadId = null;
+    if (this.pivotHidden) {
+      const ph = this.pivotHidden;
+      this.pivotHidden = null;
+      if (ph.revealed) this.tableCombo = null; // 已翻开的暗牌归还支枢手牌，避免 startRound 重复弃置
+      const hand = this.hands.get(ph.ownerId);
+      if (hand && !this.eliminated.has(ph.ownerId) && !this.isPetrified(ph.ownerId)) {
+        hand.push(...ph.combo.cards);
+        this.trackHandCount(ph.ownerId);
+        this.checkHandLimit(ph.ownerId);
+        this.checkYaoWu();
+      } else {
+        this.discardCards(ph.combo.cards);
+      }
+      this.emit({
+        type: 'skill:triggered',
+        playerId: ph.ownerId,
+        roleId: this.players.find((p) => p.id === ph.ownerId)?.roleId ?? 'pivot',
+        skillId: 'kan-po',
+        text: '【看破】暗牌未被成功响应，支枢收回暗牌！',
+      });
+      if (this.phase !== 'playing') return;
+    }
     this.runRoundEndHooks(lastId, 0);
   }
 
@@ -1450,6 +1577,7 @@ export class GameEngine {
   private commitPlay(playerId: string, combo: Combo, attrOwner?: string): ActionResult {
     const revBefore = this.orderReversed();
     const prevCombo = this.tableCombo;
+    const beatenPivotOwner = this.consumeBeatenPivotDarkOwner();
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, prevCombo, revBefore);
     // 讲题（硝烟）/ 传道（房导）：attrOwner = 代打归属改写「视作其打出」——亢奋判定按归属者（其牌 ≥20 仍可再归惰戈），
     // 洄游等物理出牌者技能不触发；无 attrOwner 时亢奋按物理出牌者判定
@@ -1475,6 +1603,10 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：实际打出者（归属改写前）
+    const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
+    if (!physRole?.playedCardsEnterDiscard) {
+      for (const c of combo.cards) this.roundPlayedOwnerByCard.set(c.id, playerId);
+    }
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     // 楼兰（公主）诅咒：她是本轮最后一个接牌的人（别人都已过完才轮到她）——她接上就直接收轮，
@@ -1486,9 +1618,14 @@ export class GameEngine {
     this.provisionalLeadId = null; // 吐饼（R.F）：有人打出新牌，吃饼暂存的起牌权作废、牌权正常更迭
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
-    this.emit({ type: 'cards:played', playerId, combo });
+    this.emit({
+      type: 'cards:played',
+      playerId,
+      combo: { ...combo, cards: [...combo.cards], resolved: [...combo.resolved] },
+    });
     if (effOwner) this.attributeTable(effOwner); // 归属惰戈/房导：轮转从其下家、判定对其生效（发出 table:attributed）
     if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
+    if (beatenPivotOwner) this.triggerPivotKanPoDraw(beatenPivotOwner);
     this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
@@ -1505,6 +1642,7 @@ export class GameEngine {
     pressedKind: 'top' | 'prev'
   ): ActionResult {
     const revBefore = this.orderReversed();
+    const beatenPivotOwner = this.consumeBeatenPivotDarkOwner();
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：翻面接同样适用
@@ -1537,9 +1675,14 @@ export class GameEngine {
     this.provisionalLeadId = null; // 吐饼（R.F）：同上，翻面接也是打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
-    this.emit({ type: 'cards:played', playerId, combo });
+    this.emit({
+      type: 'cards:played',
+      playerId,
+      combo: { ...combo, cards: [...combo.cards], resolved: [...combo.resolved] },
+    });
     if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：翻面接归属
     if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
+    if (beatenPivotOwner) this.triggerPivotKanPoDraw(beatenPivotOwner);
     this.finishingThisPlay = !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0;
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
@@ -1797,6 +1940,42 @@ export class GameEngine {
       this.endRound();
       return this.ok();
     }
+    // 支枢【微面】：明牌被他人成功响应（未当场获胜）→ 立刻翻开暗牌作为当前桌面，从响应者本人开始继续接暗牌
+    if (this.pivotHidden && !this.pivotHidden.revealed && this.lastPlayPhysicalId !== this.pivotHidden.ownerId) {
+      const responderId = this.lastPlayPhysicalId!;
+      const ph = this.pivotHidden;
+      ph.revealed = true;
+      if (this.tableCombo) {
+        this.roundPrevCards.push(...this.tableCombo.cards, ...this.tableSide);
+        this.discardCards([...this.tableCombo.cards, ...this.tableSide]);
+      }
+      this.tableSide = [];
+      this.tableSideHidden = [];
+      this.tableResponderRestrict = null;
+      this.tableRankNote = null;
+      this.tableCombo = ph.combo;
+      this.tableOwnerId = ph.ownerId;
+      this.roundLastPlayerId = ph.ownerId;
+      this.lastPlayPhysicalId = ph.ownerId;
+      this.resetPassCount();
+      this.emit({ type: 'cards:played', playerId: ph.ownerId, combo: ph.combo });
+      this.emit({
+        type: 'skill:triggered',
+        playerId: ph.ownerId,
+        roleId: this.players.find((p) => p.id === ph.ownerId)?.roleId ?? 'pivot',
+        skillId: 'wei-mian',
+        text: `【微面】明牌被响应！支枢翻开暗牌 ${ph.combo.label}，从响应者开始继续接此暗牌`,
+        banner: true,
+      });
+      let nextTurn =
+        !this.eliminated.has(responderId) && !this.isPetrified(responderId)
+          ? responderId
+          : this.nextSeat(responderId);
+      if (nextTurn === ph.ownerId) nextTurn = this.nextSeat(ph.ownerId);
+      this.turnPlayerId = nextTurn;
+      this.beginTurn();
+      return this.ok();
+    }
     const ownerId = this.roundLastPlayerId!;
     // 插队后续（无名）：受害者摸 X 张，轮转从无名的下家继续（插队跳过了中间的人）；
     // 归属改写（亢奋）：桌面视作惰戈打出 → 无名技能不触发（与普通响应分支同口径，2026-10-06 用户实机 bug）
@@ -1808,7 +1987,7 @@ export class GameEngine {
       const owner = this.players.find((p) => p.id === ownerId);
       if (
         owner &&
-        this.roles.get(owner.roleId)?.canCutIn &&
+        (this.roles.get(owner.roleId)?.canCutIn || this.hasGrantedSkill(ownerId, 'wu-ming')) &&
         x > 0 &&
         this.phase === 'playing' &&
         !this.eliminated.has(victimId) &&
@@ -1846,7 +2025,7 @@ export class GameEngine {
     ) {
       const owner = this.players.find((p) => p.id === ownerId);
       const x = this.matchSuitDrawX();
-      if (owner && this.roles.get(owner.roleId)?.canCutIn && x > 0) {
+      if (owner && (this.roles.get(owner.roleId)?.canCutIn || this.hasGrantedSkill(ownerId, 'wu-ming')) && x > 0) {
         // 障目（辛歼）：指向性技能以辛歼为目标（被响应者）须先猜手牌数；猜错跳过加牌
         this.zhangMuGateRun(
           ownerId,
@@ -1875,10 +2054,12 @@ export class GameEngine {
   private canSelfFollowNow(): boolean {
     const selfId = this.roundLastPlayerId;
     if (!selfId || !this.tableCombo) return false;
+    const role = this.roles.get(this.players.find((p) => p.id === selfId)!.roleId);
+    const hasSkill = !this.hasSkillsDisabled(selfId) && (!!role?.canSelfFollow || this.hasGrantedSkill(selfId, 'kuang-fei'));
     return (
       !this.eliminated.has(selfId) &&
       !this.playBanned(selfId) &&
-      !!this.roles.get(this.players.find((p) => p.id === selfId)!.roleId)?.canSelfFollow &&
+      hasSkill &&
       this.playableOf(selfId, this.tableCombo, this.liu2ExemptFor(selfId)).length > 0
     );
   }
@@ -2176,6 +2357,7 @@ export class GameEngine {
   /** 狂吠提交：压自己的牌（无插队后续），走完整流水线——获胜判定/打断钩子/狂吠连压照常 */
   private commitSelfFollow(playerId: string, combo: Combo): ActionResult {
     const revBefore = this.orderReversed();
+    const beatenPivotOwner = this.consumeBeatenPivotDarkOwner();
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：狂吠连压同样适用
@@ -2206,9 +2388,14 @@ export class GameEngine {
     this.provisionalLeadId = null; // 吐饼（R.F）：狂吠连压同样打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = false;
-    this.emit({ type: 'cards:played', playerId, combo });
+    this.emit({
+      type: 'cards:played',
+      playerId,
+      combo: { ...combo, cards: [...combo.cards], resolved: [...combo.resolved] },
+    });
     if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：狂吠连压归属
     if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
+    if (beatenPivotOwner) this.triggerPivotKanPoDraw(beatenPivotOwner);
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -2297,36 +2484,43 @@ export class GameEngine {
     const nextAfterLast = this.roundLastPlayerId ? this.nextSeat(this.roundLastPlayerId) : null;
     const cutter = this.players.find((p) => {
       const role = this.roles.get(p.roleId);
-      const isSuitCut = !!role?.canCutIn;
+      const isSuitCut = !!role?.canCutIn || this.hasGrantedSkill(p.id, 'wu-ming');
       // 跪（古董）：上家出牌本来就轮到自己，不需要抢先接牌（但若上家是修勾且能【狂吠】，仍可抢先打断）
       const isFreeCut =
         !!role?.canFreeCutIn &&
         !this.freeCutInUsedRound.has(p.id) &&
         !this.freeCutInSkippedRound.has(p.id) &&
         (p.id !== nextAfterLast || this.canSelfFollowNow());
-      if (!isSuitCut && !isFreeCut) return false;
+      const isBiShengCut =
+        (this.yuxinBiShengRounds.get(p.id) ?? 0) > 0 &&
+        (p.id !== nextAfterLast || this.canSelfFollowNow());
+      if (!isSuitCut && !isFreeCut && !isBiShengCut) return false;
       if (this.hasSkillsDisabled(p.id)) return false;
       if (this.eliminated.has(p.id) || this.isPetrified(p.id) || this.isAsleep(p.id) || this.playBanned(p.id)) return false;
       if (p.id === this.roundLastPlayerId || p.id === this.lastPlayPhysicalId) return false;
       if (this.babies.has(p.id) && this.tableOwnerId === this.babyOwnerId) return false;
       if (this.tableResponderRestrict && p.id !== this.tableResponderRestrict) return false;
       const playable = this.playableOf(p.id, this.tableCombo, this.liu2ExemptFor(p.id));
-      if (isFreeCut) return playable.length > 0;
+      if (isFreeCut || isBiShengCut) return playable.length > 0;
       return playable.some((c) => c.cards.some((card) => this.suitsMatch(playedSuits, card)));
     });
     if (!cutter) {
       return this.offerSelfFollowOrAdvance();
     }
     const role = this.roles.get(cutter.roleId);
-    const ask: SkillAsk = role?.canFreeCutIn
-      ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
-      : { kind: 'cutIn', prompt: '是否抢先接牌？' };
+    const isBiSheng = (this.yuxinBiShengRounds.get(cutter.id) ?? 0) > 0;
+    const ask: SkillAsk = isBiSheng
+      ? { kind: 'cutIn', prompt: '【必胜】无视顺位抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
+      : role?.canFreeCutIn
+        ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
+        : { kind: 'cutIn', prompt: '是否抢先接牌？' };
     this.suspend(cutter.id, null, null, [], () => {}, ask);
     return this.suspendedOk();
   }
 
   private commitCutIn(playerId: string, combo: Combo): ActionResult {
     const revBefore = this.orderReversed();
+    const beatenPivotOwner = this.consumeBeatenPivotDarkOwner();
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：插队打出同样适用
@@ -2355,9 +2549,14 @@ export class GameEngine {
     this.provisionalLeadId = null; // 吐饼（R.F）：插队打出新牌
     this.pancakeNoPassId = null;
     this.lastPlayWasCutIn = true;
-    this.emit({ type: 'cards:played', playerId, combo });
+    this.emit({
+      type: 'cards:played',
+      playerId,
+      combo: { ...combo, cards: [...combo.cards], resolved: [...combo.resolved] },
+    });
     if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：插队归属（受害者仍是旧桌面所有者，已在上面捕获）
     if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);
+    if (beatenPivotOwner) this.triggerPivotKanPoDraw(beatenPivotOwner);
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
@@ -2430,6 +2629,7 @@ export class GameEngine {
     // 新一轮开始前先清上一轮的「本轮禁出 / 本轮失技能 / 自由插队次数」，避免冲掉接下来 onRoundStart 新施加的锁喉
     this.roundPlayOnlyBan.clear();
     this.roundSkillsDisabled.clear();
+    if (this.globalSkillsDisabledRounds > 0) this.globalSkillsDisabledRounds--;
     this.freeCutInUsedRound.clear();
     this.freeCutInSkippedRound.clear();
     this.pendingRoundLeaderId = drawId;
@@ -2469,11 +2669,14 @@ export class GameEngine {
           );
           return;
         }
-        const drew = this.drawCards(drawId, this.cfg.roundEnd.drawCount);
+        const drawN = this.roundDrawCountOverride ?? this.cfg.roundEnd.drawCount;
+        this.roundDrawCountOverride = null;
+        const drew = this.drawCards(drawId, drawN);
         if (this.phase !== 'playing') return;
         this.afterRoundEndDraw(lastId, drew, drawId);
         return;
       }
+      this.roundDrawCountOverride = null;
       this.afterRoundEndDraw(lastId, 0, drawId);
     };
     this.runRoundStartHooks(0, drawAndStart);
@@ -2600,7 +2803,11 @@ export class GameEngine {
     }
     // 自定义摸牌（Elm）：刚摸到的牌记入待换牌记录（动作收尾逐张询问换牌）
     if (this.devDrawOn.has(playerId) && drawn.length > 0) this.recordDevDraw(playerId, 'deck', drawn);
-    if (this.phase === 'playing') this.checkYaoWu(); // 耀武（阿摩）：摸牌后立即判定（发牌阶段的检查统一在 start 末尾做）
+    if (this.phase === 'playing') {
+      this.trackHandCount(playerId);
+      if (actual > 0 && !this.inAnyDraw) this.runAnyDrawHooks(playerId, actual);
+      this.checkYaoWu(); // 耀武（阿摩）：摸牌后立即判定（发牌阶段的检查统一在 start 末尾做）
+    }
     return actual;
   }
 
@@ -2620,7 +2827,11 @@ export class GameEngine {
     }
     // 自定义摸牌（Elm）：独立牌堆摸的牌同样可换
     if (this.devDrawOn.has(playerId) && drawn.length > 0) this.recordDevDraw(playerId, 'private', drawn);
-    if (this.phase === 'playing') this.checkYaoWu(); // 耀武（阿摩）：摸牌后立即判定
+    if (this.phase === 'playing') {
+      this.trackHandCount(playerId);
+      if (actual > 0 && !this.inAnyDraw) this.runAnyDrawHooks(playerId, actual);
+      this.checkYaoWu(); // 耀武（阿摩）：摸牌后立即判定
+    }
     return actual;
   }
 
@@ -2648,6 +2859,7 @@ export class GameEngine {
     const hand = this.hands.get(playerId)!;
     const ids = new Set(cards.map((c) => c.id));
     this.hands.set(playerId, hand.filter((c) => !ids.has(c.id)));
+    this.trackHandCount(playerId);
   }
 
   private takeDrawBonus(playerId: string): number {
@@ -2697,8 +2909,11 @@ export class GameEngine {
     // 石巨（烟·雪灾）：烟雾标记牌一并进弃牌堆（牌守恒）
     const smokeCards = this.smokeMarks.get(playerId) ?? [];
     this.smokeMarks.delete(playerId);
-    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0) {
-      this.discardCards([...hand, ...heldCards, ...smokeCards]);
+    // 灼痕（裸阳）：灼标记实体牌一并进弃牌堆（牌守恒）
+    const zhuoCards = this.zhuoMarks.get(playerId) ?? [];
+    this.zhuoMarks.delete(playerId);
+    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0 || zhuoCards.length > 0) {
+      this.discardCards([...hand, ...heldCards, ...smokeCards, ...zhuoCards]);
     }
     // 诱瑶（茕莜）：淑瑶或茕莜淘汰时解除淑瑶身份
     if (this.shuYao.targetId === playerId || this.shuYao.masterId === playerId) {
@@ -2707,6 +2922,17 @@ export class GameEngine {
     // 房导【传道】/【表彰】：淘汰者是学员则移除；是房导则清空其名下学员
     this.directorStudents.delete(playerId);
     this.clearDirectorStudents(playerId);
+    // 脚滑男【务国】：国务卿或脚滑男本人淘汰时清除标记
+    if (this.secretaryIdVal === playerId || this.secretaryOwnerId === playerId) {
+      this.secretaryIdVal = null;
+      this.secretaryOwnerId = null;
+    }
+    // 支枢【微面】：支枢被淘汰时若仍有未翻开暗牌则一并进弃牌堆
+    if (this.pivotHidden && this.pivotHidden.ownerId === playerId) {
+      if (!this.pivotHidden.revealed) this.discardCards(this.pivotHidden.combo.cards);
+      this.pivotHidden = null;
+    }
+    this.lastHandCounts.set(playerId, 0);
     this.pendingMods.delete(playerId);
     this.forcedPass.delete(playerId);
     this.activeBan.delete(playerId);
@@ -2854,6 +3080,7 @@ export class GameEngine {
     }
     hand.push(...taken);
     if (exempt) this.handLimitExempt.set(playerId, (this.handLimitExempt.get(playerId) ?? 0) + taken.length);
+    this.trackHandCount(playerId);
     this.checkHandLimit(playerId);
     if (this.phase === 'playing') this.checkYaoWu(); // 耀武（阿摩）：拿回/收下牌后立即判定
   }
@@ -2877,10 +3104,53 @@ export class GameEngine {
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
       if (this.isPetrified(p.id)) continue; // 石化（幻·乐山）：被踢两轮，不跑任何被动钩子
-      if (this.hasSkillsDisabled(p.id)) continue; // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能
       const role = this.roles.get(p.roleId);
+      const bypass = name === 'onRoundStart' && role?.bypassSkillDisableOnRoundStart === true;
+      // 持恒技（裸阳【灼痕】）：免疫个人失技/封技，但不免疫纳什零世【记念】全局封技
+      const isPersistent = !!role?.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
+      if (!bypass && !isPersistent && this.hasSkillsDisabled(p.id)) continue; // 星枢/滚出去/两面封技/记念
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
+      if (!this.hasSkillsDisabled(p.id)) {
+        for (const rec of this.copiedRoles.get(p.id) ?? []) {
+          const cr = this.roles.get(rec.roleId);
+          const ch = cr?.hooks?.[name];
+          if (cr && ch) {
+            entries.push({
+              playerId: p.id,
+              role: cr,
+              priority: cr.priority ?? 0,
+              hook: ch as never,
+              stateOwnerId: rec.sourcePlayerId,
+            });
+          }
+        }
+        for (const gk of this.grantedSkills.get(p.id) ?? []) {
+          const map: Partial<Record<GrantedSkillKey, { roleId: string; hookName: keyof RoleHooks }>> = {
+            'zhong-zhu': { roleId: 'elm-yao', hookName: 'beforePlay' },
+            'guan-gu': { roleId: 'zecheng', hookName: 'onRoundEnd' },
+            'yin-ni': { roleId: 'fishy', hookName: 'onRoundEnd' },
+            'jiang-ti': { roleId: 'xiao-yan', hookName: 'onTurnStart' },
+          };
+          const spec = map[gk];
+          if (!spec || spec.hookName !== name) continue;
+          const gr = this.roles.get(spec.roleId);
+          const gh = gr?.hooks?.[name];
+          if (!gr || !gh) continue;
+          const stateKey = `${p.id}:${gk}`;
+          if (!this.grantedSkillStates.has(stateKey)) {
+            const init = gr.setup ? gr.setup({ game: this.facadeFor(p.id), self: this.viewOf(p.id), rng: this.rng }) : {};
+            this.grantedSkillStates.set(stateKey, init);
+          }
+          entries.push({
+            playerId: p.id,
+            role: gr,
+            priority: gr.priority ?? 0,
+            hook: gh as never,
+            grantedStateKey: stateKey,
+          });
+        }
+      }
     }
     const seatOf = (id: string) => this.players.findIndex((p) => p.id === id);
     return entries.sort((a, b) => b.priority - a.priority || seatOf(a.playerId) - seatOf(b.playerId));
@@ -2895,7 +3165,10 @@ export class GameEngine {
     const prevEntry = this.runningEntry;
     this.runningEntry = entry;
     try {
-      const result = (entry.hook as (...a: unknown[]) => HookResult | void)(this.makeCtx(entry.playerId, opts), ...args);
+      const result = (entry.hook as (...a: unknown[]) => HookResult | void)(
+        this.makeCtx(entry.playerId, { ...opts, stateOwnerId: entry.stateOwnerId, grantedStateKey: entry.grantedStateKey }),
+        ...args
+      );
       if (result && result.ok === false) return { vetoed: true, reason: result.reason };
       if (result && result.ok) {
         // 干跑（死锁守卫）：ask 不挂起、modify 不生效
@@ -2928,11 +3201,16 @@ export class GameEngine {
     if (r.ok) for (const e of r.events) this.pendingEvents.push(e);
   }
 
-  private makeCtx(playerId: string, opts?: { answer?: AskAnswer; votes?: Record<string, string>; dryRun?: boolean }): HookContext {
+  private makeCtx(
+    playerId: string,
+    opts?: { answer?: AskAnswer; votes?: Record<string, string>; dryRun?: boolean; stateOwnerId?: string; grantedStateKey?: string }
+  ): HookContext {
     return {
       game: this.facadeFor(playerId, opts),
       self: this.viewOf(playerId),
-      state: this.roleStates.get(playerId),
+      state: opts?.grantedStateKey
+        ? this.grantedSkillStates.get(opts.grantedStateKey)
+        : this.roleStates.get(opts?.stateOwnerId ?? playerId),
       rng: this.rng,
       answer: opts?.answer,
       votes: opts?.votes,
@@ -3052,6 +3330,9 @@ export class GameEngine {
       banPlayOnlyThisRound: (targetId) => {
         if (!engine.eliminated.has(targetId)) engine.roundPlayOnlyBan.add(targetId);
       },
+      unbanPlayOnlyThisRound: (targetId) => {
+        engine.roundPlayOnlyBan.delete(targetId);
+      },
       isPlayOnlyBanned: (id) => engine.roundPlayOnlyBan.has(id),
       disableSkillsThisRound: (targetId) => {
         if (!engine.eliminated.has(targetId)) engine.roundSkillsDisabled.add(targetId);
@@ -3126,6 +3407,42 @@ export class GameEngine {
       loseAllSkills: (id, reason) => engine.loseAllSkills(id, reason),
       exchangeCards: (a, idsA, b, idsB) => engine.exchangeCards(a, idsA, b, idsB),
       exchangeRandomCards: (a, b, count) => engine.exchangeRandomCards(a, b, count),
+      swapHands: (a, b) => engine.swapHands(a, b),
+      giveCardsTo: (fromId, toId, ids) => engine.giveCardsTo(fromId, toId, ids),
+      setSecretary: (targetId) => engine.setSecretary(playerId, targetId),
+      secretaryId: () => engine.secretaryIdVal,
+      distributeRedCardsRandomly: (id, extraIds) => engine.distributeRedCardsRandomly(id, extraIds),
+      suppressRoundDraw: (id) => engine.applyMods(id, { suppressDraw: true }),
+      setRoundDrawCount: (count) => {
+        engine.roundDrawCountOverride = count;
+      },
+      parseComboForSelf: (cards) => engine.parseForPlayer(playerId, cards),
+      playPivotWeiMian: (mingCombo, anCombo) => engine.playPivotWeiMian(playerId, mingCombo, anCombo),
+      setGlobalSkillsDisabled: (rounds) => {
+        engine.globalSkillsDisabledRounds = Math.max(engine.globalSkillsDisabledRounds, rounds);
+      },
+      replaceAllHandWithDraw: (id, drawCount) => engine.replaceAllHandWithDraw(id, drawCount),
+      discardRandomCard: (id) => engine.discardRandomCard(id),
+      prevAndNextSeats: (id) => engine.prevAndNextSeats(id),
+      roundOthersPlayedCards: (excludeId) => engine.roundOthersPlayedCards(excludeId),
+      replacePlayedCardWithHand: (id, targetCardId, handCardId) =>
+        engine.replacePlayedCardWithHand(id, targetCardId, handCardId),
+      moveSeatAfter: (id, afterId) => engine.moveSeatAfter(id, afterId),
+      addWildCard: (id, cardId) => engine.addWildCard(id, cardId),
+      clearWildCards: (id) => engine.clearWildCards(id),
+      drawAndReturn: (id, n) => engine.drawAndReturn(id, n),
+      randomSwapOneCard: (p1, p2) => engine.randomSwapOneCard(p1, p2),
+      copyTeacherSkills: (sourceId, rounds) => engine.copyTeacherSkills(playerId, sourceId, rounds),
+      sealStudentSkills: (targetId, rounds) => engine.sealStudentSkills(playerId, targetId, rounds),
+      activateBiSheng: (rounds) => engine.activateBiSheng(playerId, rounds),
+      biShengRoundsOf: (id) => engine.yuxinBiShengRounds.get(id) ?? 0,
+      copiedRolesOf: (id) => (engine.copiedRoles.get(id) ?? []).map((r) => ({ ...r })),
+      holdZhuoHenCard: (cardId) => engine.holdZhuoHenCard(playerId, cardId),
+      takeTableCardAsZhuoMark: (cardId) => engine.takeTableCardAsZhuoMark(playerId, cardId),
+      discardZhuoMarks: (count) => engine.discardZhuoMarks(playerId, count),
+      zhuoMarksOf: (id) => engine.zhuoMarks.get(id) ?? [],
+      grantSkill: (skillKey) => engine.grantSkill(playerId, skillKey),
+      grantedSkillsOf: (id) => [...(engine.grantedSkills.get(id) ?? [])],
     };
   }
 
@@ -3227,6 +3544,16 @@ export class GameEngine {
     return this.legalResponses(playerId).length > 0;
   }
 
+  /** 角色锁定技（苗条）：有能接的牌时必须打出，不能跳过 */
+  private isRoleMustPlay(playerId: string): boolean {
+    if (this.tableCombo === null) return false;
+    if (this.eliminated.has(playerId) || this.hasSkillsDisabled(playerId)) return false;
+    const p = this.players.find((x) => x.id === playerId);
+    if (!p || !this.roles.get(p.roleId)?.mustFollowIfAble) return false;
+    if (this.playGateBlocked(playerId)) return false;
+    return this.legalResponses(playerId).length > 0;
+  }
+
   /** 房导：学员响应出牌时归属房导、普通学员立即结业（解除学员状态）并返回猿啼判定信息 */
   private consumeDirectorStudentPlay(
     playerId: string,
@@ -3296,6 +3623,8 @@ export class GameEngine {
     if (giveA.length === 0 || giveA.length !== giveB.length) return;
     this.hands.set(playerA, [...handA.filter((c) => !setA.has(c.id)), ...giveB]);
     this.hands.set(playerB, [...handB.filter((c) => !setB.has(c.id)), ...giveA]);
+    this.trackHandCount(playerA);
+    this.trackHandCount(playerB);
   }
 
   /** 房导【解惑】：两名玩家按引擎 seeded rng 各随机抽取 count 张互换 */
@@ -3309,6 +3638,278 @@ export class GameEngine {
     const pickA = shuffle([...handA], this.rng).slice(0, k).map((c) => c.id);
     const pickB = shuffle([...handB], this.rng).slice(0, k).map((c) => c.id);
     this.exchangeCards(playerA, pickA, playerB, pickB);
+  }
+
+  /** 脚滑男【脚滑】：两名玩家互换全部手牌（检查各自上限与耀武/空手） */
+  private swapHands(playerA: string, playerB: string): void {
+    if (this.eliminated.has(playerA) || this.eliminated.has(playerB)) return;
+    const handA = this.hands.get(playerA);
+    const handB = this.hands.get(playerB);
+    if (!handA || !handB) return;
+    this.hands.set(playerA, [...handB]);
+    this.hands.set(playerB, [...handA]);
+    this.trackHandCount(playerA);
+    this.trackHandCount(playerB);
+    this.checkHandLimit(playerA);
+    this.checkHandLimit(playerB);
+    if (this.phase === 'playing') {
+      this.checkYaoWu();
+      this.checkEmptyHandWin();
+    }
+  }
+
+  /** 谋·企鹅【骚骚】：将指定牌从 fromId 手牌转移到 toId 手牌 */
+  private giveCardsTo(fromId: string, toId: string, cardIds: number[]): Card[] {
+    if (this.eliminated.has(fromId) || this.eliminated.has(toId) || cardIds.length === 0) return [];
+    const fromHand = this.hands.get(fromId);
+    const toHand = this.hands.get(toId);
+    if (!fromHand || !toHand) return [];
+    const ids = new Set(cardIds);
+    const moved = fromHand.filter((c) => ids.has(c.id));
+    if (moved.length === 0) return [];
+    this.hands.set(fromId, fromHand.filter((c) => !ids.has(c.id)));
+    this.trackHandCount(fromId);
+    if (this.isPetrified(toId)) {
+      this.discardCards(moved);
+    } else {
+      toHand.push(...moved);
+      this.trackHandCount(toId);
+      this.checkHandLimit(toId);
+    }
+    if (this.phase === 'playing') {
+      this.checkYaoWu();
+      this.checkEmptyHandWin();
+    }
+    return moved;
+  }
+
+  /** 脚滑男【务国】：设置/清除国务卿 */
+  private setSecretary(ownerId: string, targetId: string | null): void {
+    if (!targetId) {
+      this.secretaryIdVal = null;
+      this.secretaryOwnerId = null;
+      return;
+    }
+    if (this.eliminated.has(targetId) || this.eliminated.has(ownerId)) return;
+    this.secretaryOwnerId = ownerId;
+    this.secretaryIdVal = targetId;
+  }
+
+  /** 谋·儒艮【黑脸】：把指定红色判定牌与手中所有红牌随机均分给其他玩家 */
+  private distributeRedCardsRandomly(
+    playerId: string,
+    extraRevealedIds: number[],
+  ): { distributedCount: number; won: boolean } {
+    const idSet = new Set(extraRevealedIds);
+    const extraReds = this.revealedPool.filter((c) => idSet.has(c.id));
+    if (extraReds.length > 0) {
+      this.revealedPool = this.revealedPool.filter((c) => !idSet.has(c.id));
+    }
+    const hand = this.hands.get(playerId) ?? [];
+    const handReds = hand.filter((c) => cardColor(c) === 'red');
+    if (handReds.length > 0) {
+      this.hands.set(playerId, hand.filter((c) => cardColor(c) !== 'red'));
+      this.trackHandCount(playerId);
+    }
+    const redPool = shuffle([...handReds, ...extraReds], this.rng);
+    if (redPool.length === 0) return { distributedCount: 0, won: false };
+
+    const recipients = shuffle(
+      this.players.filter(
+        (p) => p.id !== playerId && !this.eliminated.has(p.id) && !this.isPetrified(p.id) && !this.isAsleep(p.id),
+      ),
+      this.rng,
+    );
+    if (recipients.length === 0) {
+      this.discardCards(redPool);
+    } else {
+      for (let i = 0; i < redPool.length; i++) {
+        const target = recipients[i % recipients.length]!;
+        const tHand = this.hands.get(target.id);
+        if (tHand) {
+          tHand.push(redPool[i]!);
+          this.trackHandCount(target.id);
+        }
+      }
+      for (const r of recipients) this.checkHandLimit(r.id);
+      if (this.phase === 'playing') this.checkYaoWu();
+    }
+    const won = this.phase === 'playing' && this.checkEmptyHandWin();
+    return { distributedCount: redPool.length, won };
+  }
+
+  /** 脚滑男【务国】：摸牌广播钩子（防递归） */
+  private runAnyDrawHooks(playerId: string, count: number): void {
+    if (this.inAnyDraw) return;
+    this.inAnyDraw = true;
+    try {
+      for (const entry of this.orderedHooks('onAnyDraw')) {
+        const r = this.runHook(entry, [{ playerId, count }]);
+        if (!r.vetoed && r.result?.modify) {
+          this.applyMods(entry.playerId, r.result.modify);
+          if (this.phase !== 'playing') return;
+        }
+      }
+    } finally {
+      this.inAnyDraw = false;
+    }
+  }
+
+  /** 谋·儒艮【黑脸】：记录手牌数并检测从 ≤10 跨过 >10 的事件 */
+  private trackHandCount(playerId: string): void {
+    const cur = this.hands.get(playerId)?.length ?? 0;
+    const prev = this.lastHandCounts.get(playerId) ?? cur;
+    this.lastHandCounts.set(playerId, cur);
+    if (this.phase !== 'playing' || this.eliminated.has(playerId) || this.hasSkillsDisabled(playerId)) return;
+    if (prev <= 10 && cur > 10) {
+      const p = this.players.find((x) => x.id === playerId);
+      const role = p ? this.roles.get(p.roleId) : undefined;
+      if (role?.hooks?.onHandCrossTen && !this.pendingHandCrossTen.some((x) => x.playerId === playerId)) {
+        this.pendingHandCrossTen.push({ playerId, prevCount: prev, curCount: cur });
+      }
+    }
+    if (!this.inXiuJi && cur > 7) {
+      const p = this.players.find((x) => x.id === playerId);
+      const role = p ? this.roles.get(p.roleId) : undefined;
+      if (role?.hooks?.onHandOverSeven) {
+        this.pendingHandOverSeven.add(playerId);
+      }
+    }
+  }
+
+  /** 纳什零世【朽绩】：动作收尾检查手牌 > 7 的玩家并自动弃光重摸 7 张 */
+  private flushHandOverSeven(): void {
+    if (this.inXiuJi || this.phase !== 'playing' || this.pendingHandOverSeven.size === 0) return;
+    const ids = [...this.pendingHandOverSeven];
+    this.pendingHandOverSeven.clear();
+    this.inXiuJi = true;
+    try {
+      for (const pid of ids) {
+        if (this.phase !== 'playing' || this.eliminated.has(pid) || this.hasSkillsDisabled(pid)) continue;
+        if ((this.hands.get(pid)?.length ?? 0) <= 7) continue;
+        const entry = this.orderedHooks('onHandOverSeven').find((e) => e.playerId === pid);
+        if (!entry) continue;
+        const r = this.runHook(entry, []);
+        if (!r.vetoed && r.result?.modify) {
+          this.applyMods(entry.playerId, r.result.modify);
+        }
+      }
+    } finally {
+      this.inXiuJi = false;
+    }
+  }
+
+  /** 纳什零世【朽绩】/ 萧望【数略】：弃置全部手牌并重摸 drawCount 张 */
+  private replaceAllHandWithDraw(playerId: string, drawCount: number): number {
+    if (this.eliminated.has(playerId) || this.isPetrified(playerId)) return 0;
+    const hand = this.hands.get(playerId);
+    if (!hand) return 0;
+    const prevInXiuJi = this.inXiuJi;
+    this.inXiuJi = true;
+    try {
+      if (hand.length > 0) {
+        this.stagedDiscards.push({ playerId, cards: [...hand] });
+        this.hands.set(playerId, []);
+        this.trackHandCount(playerId);
+      }
+      const drew = drawCount > 0 ? this.rawDraw(playerId, drawCount) : 0;
+      if (drew > 0 && this.phase === 'playing') {
+        this.emit({ type: 'cards:drawn', playerId, count: drew });
+      }
+      return drew;
+    } finally {
+      this.inXiuJi = prevInXiuJi;
+    }
+  }
+
+  /** 纳什零世【朽绩】：令指定玩家随机弃置 1 张手牌 */
+  private discardRandomCard(playerId: string): Card | null {
+    if (this.eliminated.has(playerId) || this.isPetrified(playerId)) return null;
+    const hand = this.hands.get(playerId);
+    if (!hand || hand.length === 0) return null;
+    const idx = Math.floor(this.rng() * hand.length);
+    const [card] = hand.splice(idx, 1);
+    if (!card) return null;
+    this.trackHandCount(playerId);
+    this.stagedDiscards.push({ playerId, cards: [card] });
+    return card;
+  }
+
+  /** 萧望【谋算】：查询某玩家的活跃上家与下家 id */
+  private prevAndNextSeats(playerId: string): { prevId: string; nextId: string } {
+    const alive = this.players.filter((p) => !this.eliminated.has(p.id));
+    const idx = alive.findIndex((p) => p.id === playerId);
+    if (idx < 0 || alive.length <= 1) return { prevId: playerId, nextId: playerId };
+    const prevId = alive[(idx - 1 + alive.length) % alive.length]!.id;
+    const nextId = alive[(idx + 1) % alive.length]!.id;
+    return { prevId, nextId };
+  }
+
+  /** 动作收尾弹出谋·儒艮【黑脸】跨 10 阈值询问 */
+  private flushHandCrossTen(): void {
+    while (this.phase === 'playing' && !this.pendingAsk && this.pendingHandCrossTen.length > 0) {
+      const item = this.pendingHandCrossTen.shift()!;
+      if (this.eliminated.has(item.playerId) || this.hasSkillsDisabled(item.playerId)) continue;
+      if ((this.hands.get(item.playerId)?.length ?? 0) <= 10) continue;
+      const entry = this.orderedHooks('onHandCrossTen').find((e) => e.playerId === item.playerId);
+      if (!entry) continue;
+      const info = { prevCount: item.prevCount, curCount: item.curCount };
+      const r = this.runHook(entry, [info]);
+      if (!r.vetoed && r.result?.ask) {
+        const resume = (outcome: HookOutcome): void => {
+          if (outcome.vetoed) return;
+          if (outcome.result?.ask) {
+            this.suspend(entry.playerId, entry, 'onHandCrossTen', [info], resume, outcome.result.ask);
+            return;
+          }
+          this.applyOutcome(entry, outcome);
+          this.finishResumed(this.ok(), entry.playerId);
+        };
+        this.suspend(entry.playerId, entry, 'onHandCrossTen', [info], resume, r.result.ask);
+        return;
+      }
+      if (!r.vetoed && r.result?.modify) {
+        this.applyMods(entry.playerId, r.result.modify);
+      }
+    }
+  }
+
+  /** 支枢【微面】：打出明牌并扣置暗牌 */
+  private playPivotWeiMian(playerId: string, mingCombo: Combo, anCombo: Combo): void {
+    if (this.playGateBlocked(playerId)) return;
+    const hand = this.hands.get(playerId);
+    if (!hand || mingCombo.cards.length + anCombo.cards.length >= hand.length) return;
+    const mingIds = new Set(mingCombo.cards.map((c) => c.id));
+    if (anCombo.cards.some((c) => mingIds.has(c.id))) return;
+    if (!canBeat(mingCombo, this.tableCombo, this.cfg, this.orderReversed())) return;
+    this.removeCards(playerId, anCombo.cards);
+    this.pivotHidden = { ownerId: playerId, combo: anCombo, revealed: false };
+    this.requeue(this.commitPlay(playerId, mingCombo));
+  }
+
+  /** 若当前桌面正是已翻开的支枢暗牌，消费并返回支枢 id 供【看破】摸 1 张 */
+  private consumeBeatenPivotDarkOwner(): string | null {
+    if (!this.pivotHidden || !this.pivotHidden.revealed) return null;
+    const owner = this.pivotHidden.ownerId;
+    this.pivotHidden = null;
+    return owner;
+  }
+
+  /** 支枢【看破】：明牌与暗牌均被响应，摸 1 张牌 */
+  private triggerPivotKanPoDraw(ownerId: string): void {
+    if (this.phase !== 'playing' || this.eliminated.has(ownerId) || this.isPetrified(ownerId)) return;
+    const drawn = this.rawDraw(ownerId, 1);
+    if (drawn > 0 && this.phase === 'playing') {
+      this.emit({ type: 'cards:drawn', playerId: ownerId, count: drawn });
+      this.emit({
+        type: 'skill:triggered',
+        playerId: ownerId,
+        roleId: this.players.find((p) => p.id === ownerId)?.roleId ?? 'pivot',
+        skillId: 'kan-po',
+        text: '【看破】明牌与暗牌均被响应，支枢摸 1 张牌！',
+        banner: true,
+      });
+    }
   }
 
   /** 迷雾（德育·常侍）：将指定手牌公开置入本回合迷雾展示区（全场可见，轮末进弃牌堆） */
@@ -3365,11 +3966,16 @@ export class GameEngine {
     // 2. 当前桌面这一手里的同点数牌
     if (this.tableCombo) {
       const tIdx = this.tableCombo.cards.findIndex((c) => !isJoker(c) && c.rank === handCard.rank);
+      const replaced = this.tableCombo.cards[tIdx]!;
       if (tIdx >= 0) {
-        const [replaced] = this.tableCombo.cards.splice(tIdx, 1);
+        this.tableCombo = {
+          ...this.tableCombo,
+          cards: this.tableCombo.cards.filter((_, i) => i !== tIdx),
+          resolved: this.tableCombo.resolved.filter((r) => r.cardId !== replaced.id),
+        };
         hand.splice(hIdx, 1);
-        this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
-        return { replaced: replaced!, clearedFog: false };
+        this.stagedDiscards.push({ playerId, cards: [handCard, replaced] });
+        return { replaced, clearedFog: false };
       }
     }
     // 3. 桌旁牌（圆规/再问）
@@ -3529,6 +4135,7 @@ export class GameEngine {
     const taken = hand.filter((c) => ids.has(c.id));
     if (taken.length === 0) return;
     this.hands.set(playerId, hand.filter((c) => !ids.has(c.id)));
+    this.trackHandCount(playerId);
     this.stagedDiscards.push({ playerId, cards: taken });
   }
 
@@ -3543,7 +4150,7 @@ export class GameEngine {
   // ---------- 尖叫（苗条）扣置区 ----------
 
   /** 扣置手牌为范文/尖叫鸡（引擎校验牌在手、扣后手牌 ≥1）；牌离开手牌进扣置区，牌背对其他人不可见 */
-  private holdCards(playerId: string, kind: 'fanwen' | 'jianjiaoji', cardIds: number[]): void {
+  private holdCards(playerId: string, kind: 'fanwen' | 'jianjiaoji' | 'zhuohen', cardIds: number[]): void {
     const hand = this.hands.get(playerId);
     if (!hand || cardIds.length === 0) return;
     const cards: Card[] = [];
@@ -3552,7 +4159,7 @@ export class GameEngine {
       if (!c) throw new Error('扣置牌不在手牌中');
       cards.push(c);
     }
-    if (cards.length >= hand.length) throw new Error('扣置后手牌不能为空');
+    if (kind !== 'zhuohen' && cards.length >= hand.length) throw new Error('扣置后手牌不能为空');
     for (const c of cards) hand.splice(hand.indexOf(c), 1);
     const groups = this.held.get(playerId) ?? [];
     groups.push({ kind, cards });
@@ -4099,7 +4706,138 @@ export class GameEngine {
     if (idx < 0) return;
     const [card] = hand.splice(idx, 1);
     this.tableSide.push(card!);
+    const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
+    if (!physRole?.playedCardsEnterDiscard) {
+      this.roundPlayedOwnerByCard.set(card!.id, playerId);
+    }
     this.emit({ type: 'table:side', playerId, card: card! });
+  }
+
+  private roundOthersPlayedCards(excludePlayerId: string): Card[] {
+    const out: Card[] = [];
+    const seen = new Set<number>();
+    const pushIf = (c: Card) => {
+      if (seen.has(c.id)) return;
+      const owner = this.roundPlayedOwnerByCard.get(c.id);
+      if (!owner || owner === excludePlayerId) return;
+      seen.add(c.id);
+      out.push(c);
+    };
+    if (this.tableCombo) {
+      for (const c of this.tableCombo.cards) pushIf(c);
+    }
+    for (const c of this.tableSide) pushIf(c);
+    const discIds = new Set([...this.discarded.map((c) => c.id), ...this.privateDiscard.map((c) => c.id)]);
+    for (const c of this.roundPrevCards) {
+      if (discIds.has(c.id)) pushIf(c);
+    }
+    return out;
+  }
+
+  private replacePlayedCardWithHand(playerId: string, targetCardId: number, handCardId: number): Card | null {
+    const hand = this.hands.get(playerId);
+    if (!hand) return null;
+    const hIdx = hand.findIndex((c) => c.id === handCardId);
+    if (hIdx < 0) return null;
+    const owner = this.roundPlayedOwnerByCard.get(targetCardId);
+    if (!owner || owner === playerId) return null;
+
+    let taken: Card | null = null;
+    if (this.tableCombo) {
+      const tIdx = this.tableCombo.cards.findIndex((c) => c.id === targetCardId);
+      if (tIdx >= 0) {
+        taken = this.tableCombo.cards[tIdx]!;
+        this.tableCombo = {
+          ...this.tableCombo,
+          cards: this.tableCombo.cards.filter((_, i) => i !== tIdx),
+          resolved: this.tableCombo.resolved.filter((r) => r.cardId !== targetCardId),
+        };
+      }
+    }
+    if (!taken) {
+      const sIdx = this.tableSide.findIndex((c) => c.id === targetCardId);
+      if (sIdx >= 0) taken = this.tableSide.splice(sIdx, 1)[0]!;
+    }
+    if (!taken) {
+      const pIdx = this.roundPrevCards.findIndex((c) => c.id === targetCardId);
+      if (pIdx >= 0) {
+        const dIdx = this.discarded.findIndex((c) => c.id === targetCardId);
+        if (dIdx >= 0) {
+          taken = this.discarded.splice(dIdx, 1)[0]!;
+          this.roundPrevCards.splice(pIdx, 1);
+        } else {
+          const pvIdx = this.privateDiscard.findIndex((c) => c.id === targetCardId);
+          if (pvIdx >= 0) {
+            taken = this.privateDiscard.splice(pvIdx, 1)[0]!;
+            this.roundPrevCards.splice(pIdx, 1);
+          }
+        }
+      }
+    }
+    if (!taken) return null;
+
+    const [handCard] = hand.splice(hIdx, 1);
+    hand.push(taken);
+    this.stagedDiscards.push({ playerId, cards: [handCard!] });
+    this.roundPlayedOwnerByCard.delete(targetCardId);
+    this.trackHandCount(playerId);
+    this.checkHandLimit(playerId);
+    if (this.phase === 'playing') this.checkYaoWu();
+    return taken;
+  }
+
+  private moveSeatAfter(playerId: string, afterPlayerId: string): boolean {
+    if (playerId === afterPlayerId) return false;
+    const curIdx = this.players.findIndex((p) => p.id === playerId);
+    const targetIdx = this.players.findIndex((p) => p.id === afterPlayerId);
+    if (curIdx < 0 || targetIdx < 0) return false;
+    if (this.nextSeat(afterPlayerId) === playerId) return false;
+    const [moving] = this.players.splice(curIdx, 1);
+    const newTargetIdx = this.players.findIndex((p) => p.id === afterPlayerId);
+    this.players.splice(newTargetIdx + 1, 0, moving!);
+    return true;
+  }
+
+  private addWildCard(playerId: string, cardId: number): void {
+    let set = this.playerWildCardIds.get(playerId);
+    if (!set) {
+      set = new Set<number>();
+      this.playerWildCardIds.set(playerId, set);
+    }
+    set.add(cardId);
+  }
+
+  private clearWildCards(playerId: string): void {
+    this.playerWildCardIds.delete(playerId);
+  }
+
+  private drawAndReturn(playerId: string, n: number): Card[] {
+    const hand = this.hands.get(playerId);
+    if (!hand || n <= 0) return [];
+    const prevIds = new Set(hand.map((c) => c.id));
+    const count = this.rawDraw(playerId, n);
+    if (count <= 0) return [];
+    this.emit({ type: 'cards:drawn', playerId, count });
+    const after = this.hands.get(playerId) ?? [];
+    return after.filter((c) => !prevIds.has(c.id));
+  }
+
+  private randomSwapOneCard(p1: string, p2: string): { fromP1: Card; fromP2: Card } | null {
+    if (this.eliminated.has(p1) || this.eliminated.has(p2)) return null;
+    if (this.isPetrified(p1) || this.isPetrified(p2)) return null;
+    const h1 = this.hands.get(p1);
+    const h2 = this.hands.get(p2);
+    if (!h1 || !h2 || h1.length === 0 || h2.length === 0) return null;
+    const i1 = Math.floor(this.rng() * h1.length);
+    const i2 = Math.floor(this.rng() * h2.length);
+    const [fromP1] = h1.splice(i1, 1);
+    const [fromP2] = h2.splice(i2, 1);
+    h1.push(fromP2!);
+    h2.push(fromP1!);
+    this.trackHandCount(p1);
+    this.trackHandCount(p2);
+    if (this.phase === 'playing') this.checkYaoWu();
+    return { fromP1: fromP1!, fromP2: fromP2! };
   }
 
   private nextSeat(id: string, skip = 0): string {
@@ -4136,9 +4874,136 @@ export class GameEngine {
     return this.activeBan.has(playerId) || this.roundBanned.has(playerId) || this.roundPlayOnlyBan.has(playerId);
   }
 
-  /** 该玩家当前是否失去所有技能（永久星枢空 或 本回合被滚出去封禁） */
+  /** 该玩家当前是否失去所有技能（永久星枢空 或 本回合被滚出去封禁 或 记念全局封技） */
   private hasSkillsDisabled(playerId: string): boolean {
-    return this.skillsLost.has(playerId) || this.roundSkillsDisabled.has(playerId);
+    return (
+      this.skillsLost.has(playerId) ||
+      this.roundSkillsDisabled.has(playerId) ||
+      this.globalSkillsDisabledRounds > 0 ||
+      (this.sealedSkills.get(playerId)?.roundsLeft ?? 0) > 0
+    );
+  }
+
+  private tickYuxinEffects(): void {
+    for (const [pid, rounds] of [...this.yuxinBiShengRounds.entries()]) {
+      const next = rounds - 1;
+      if (next <= 0) {
+        this.yuxinBiShengRounds.delete(pid);
+        if (!this.eliminated.has(pid) && this.phase === 'playing') {
+          this.eliminate(pid, '【必胜】6 回合已结束，自动踢出游戏');
+        }
+      } else {
+        this.yuxinBiShengRounds.set(pid, next);
+      }
+    }
+    for (const [pid, list] of [...this.copiedRoles.entries()]) {
+      if ((this.yuxinBiShengRounds.get(pid) ?? 0) > 0) continue; // 【必胜】期间无限延续
+      const next = list
+        .map((r) => ({ ...r, roundsLeft: r.roundsLeft - 1 }))
+        .filter((r) => r.roundsLeft > 0);
+      if (next.length > 0) this.copiedRoles.set(pid, next);
+      else this.copiedRoles.delete(pid);
+    }
+    for (const [tid, rec] of [...this.sealedSkills.entries()]) {
+      if ((this.yuxinBiShengRounds.get(rec.byPlayerId) ?? 0) > 0) continue; // 【必胜】期间无限延续
+      rec.roundsLeft--;
+      if (rec.roundsLeft <= 0) this.sealedSkills.delete(tid);
+    }
+  }
+
+  private copyTeacherSkills(playerId: string, sourcePlayerId: string, rounds: number): boolean {
+    const src = this.players.find((p) => p.id === sourcePlayerId);
+    if (!src || this.eliminated.has(sourcePlayerId) || this.bpProtected(sourcePlayerId)) return false;
+    const list = this.copiedRoles.get(playerId) ?? [];
+    const existing = list.find((r) => r.sourcePlayerId === sourcePlayerId);
+    if (existing) {
+      existing.roundsLeft = Math.max(existing.roundsLeft, rounds);
+    } else {
+      list.push({ sourcePlayerId, roleId: src.roleId, roundsLeft: rounds });
+    }
+    this.copiedRoles.set(playerId, list);
+    return true;
+  }
+
+  private sealStudentSkills(byPlayerId: string, targetPlayerId: string, rounds: number): boolean {
+    if (this.eliminated.has(targetPlayerId) || this.bpProtected(targetPlayerId)) return false;
+    const cur = this.sealedSkills.get(targetPlayerId);
+    if (cur) {
+      cur.byPlayerId = byPlayerId;
+      cur.roundsLeft = Math.max(cur.roundsLeft, rounds);
+    } else {
+      this.sealedSkills.set(targetPlayerId, { byPlayerId, roundsLeft: rounds });
+    }
+    return true;
+  }
+
+  private hasGrantedSkill(playerId: string, key: GrantedSkillKey): boolean {
+    if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
+    return this.grantedSkills.get(playerId)?.has(key) ?? false;
+  }
+
+  private declarationFor(playerId: string): { minRank: number; maxRank: number } | undefined {
+    const me = this.players.find((p) => p.id === playerId);
+    const def = me ? this.roles.get(me.roleId) : undefined;
+    if (def?.declaration) return def.declaration;
+    if (this.hasGrantedSkill(playerId, 'zan-xin')) return { minRank: 3, maxRank: 15 };
+    return undefined;
+  }
+
+  private canFlipFor(playerId: string): boolean {
+    const me = this.players.find((p) => p.id === playerId);
+    const def = me ? this.roles.get(me.roleId) : undefined;
+    return !!def?.canFlipResponse || this.hasGrantedSkill(playerId, 'duan-zhuang');
+  }
+
+  private holdZhuoHenCard(playerId: string, cardId: number): Card | null {
+    const hand = this.hands.get(playerId);
+    if (!hand) return null;
+    const card = hand.find((c) => c.id === cardId);
+    if (!card) return null;
+    this.holdCards(playerId, 'zhuohen', [cardId]);
+    return card;
+  }
+
+  private takeTableCardAsZhuoMark(playerId: string, cardId: number): Card | null {
+    if (!this.tableCombo) return null;
+    const idx = this.tableCombo.cards.findIndex((c) => c.id === cardId);
+    if (idx < 0) return null;
+    const card = this.tableCombo.cards[idx]!;
+    this.tableCombo = {
+      ...this.tableCombo,
+      cards: this.tableCombo.cards.filter((_, i) => i !== idx),
+      resolved: this.tableCombo.resolved.filter((r) => r.cardId !== cardId),
+    };
+    this.roundPlayedOwnerByCard.delete(cardId);
+    const list = this.zhuoMarks.get(playerId) ?? [];
+    list.push(card);
+    this.zhuoMarks.set(playerId, list);
+    return card;
+  }
+
+  private discardZhuoMarks(playerId: string, count: number): Card[] {
+    const list = this.zhuoMarks.get(playerId);
+    if (!list || count <= 0 || list.length < count) return [];
+    const removed = list.splice(0, count);
+    this.discardCards(removed);
+    return removed;
+  }
+
+  private grantSkill(playerId: string, skillKey: GrantedSkillKey): boolean {
+    let set = this.grantedSkills.get(playerId);
+    if (!set) {
+      set = new Set<GrantedSkillKey>();
+      this.grantedSkills.set(playerId, set);
+    }
+    if (set.has(skillKey)) return false;
+    set.add(skillKey);
+    return true;
+  }
+
+  private activateBiSheng(playerId: string, rounds: number): void {
+    if (rounds <= 0 || this.eliminated.has(playerId)) return;
+    this.yuxinBiShengRounds.set(playerId, rounds);
   }
 
   // ── 星枢（嘟嘟可）：私有暗置区（只有本人开局见过牌面与顺序），她的一切摸牌都从这里取 ──
@@ -4455,6 +5320,10 @@ export class GameEngine {
     if (this.revealedPool.length > 0 && !this.pendingAsk) throw new Error('翻牌池未清空（角色技能泄漏）');
     // 障目延迟摸牌：动作链收尾时兑现（技能先生效、再摸 1-3；若期间又挂起新询问则留到该询问结算完）
     this.flushZhangMuDraws();
+    // 纳什零世【朽绩】：手牌 > 7 张自动弃光重摸 7 张
+    this.flushHandOverSeven();
+    // 谋·儒艮【黑脸】：手牌跨过 10 阈值触发红牌判定询问
+    if (this.phase === 'playing' && !this.pendingAsk) this.flushHandCrossTen();
     // 自定义摸牌（Elm）：动作收尾挂起换牌询问（挂起时事件照常排空广播，逐张答完自动收尾）
     this.startDevSwapAsk(() => {});
     const events = this.pendingEvents;

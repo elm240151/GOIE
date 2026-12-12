@@ -57,6 +57,7 @@ function tryAskGuess(ctx: HookContext, st: LamState): HookResult | void {
 const lam: RoleDef = {
   id: 'lam',
   name: '澜',
+  playedCardsEnterDiscard: true,
   skills: [
     {
       id: 'cai-xiang',
