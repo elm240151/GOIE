@@ -27,10 +27,11 @@ interface Props {
 }
 
 export default function ComboBadge({ combo, small, retagged, onCardClick, flippedCardId }: Props) {
-  // 按解析结果重建牌面顺序（王放到它补的位置），复用 resolved 顺序
-  const cards = combo.resolved.map((r) => {
-    const c = combo.cards.find((x) => x.id === r.cardId)!;
-    return isJoker(c) ? { ...c, asRank: r.rank } : { ...c, asRank: undefined };
+  // 按解析结果重建牌面顺序（王放到它补的位置），复用 resolved 顺序（缺牌安全跳过防白屏）
+  const cards = combo.resolved.flatMap((r) => {
+    const c = combo.cards.find((x) => x.id === r.cardId);
+    if (!c) return [];
+    return [isJoker(c) ? { ...c, asRank: r.rank } : { ...c, asRank: undefined }];
   });
   return (
     <span className={`combo-badge ${TYPE_CLASS[combo.type]} ${small ? 'combo-small' : ''} ${retagged ? 'combo-retagged' : ''}`}>

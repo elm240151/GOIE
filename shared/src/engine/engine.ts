@@ -601,12 +601,6 @@ export class GameEngine {
     if (this.pendingAsk) return fail('等待技能响应');
     if (playerId !== this.turnPlayerId) return fail('不是你的回合');
     if (this.tableCombo === null) return fail('新一轮起牌者必须出牌');
-    // 吐饼（R.F）：吃过饼后同一手轮到自己不能再过——只能打 2（倒序 3）/炸弹；两者都没有时 beginTurn 已自动过
-    if (this.pancakeNoPassId === playerId && this.restrictedFollows(playerId).length > 0) {
-      return fail(
-        this.orderReversed() ? '【吐饼】吃过饼后不能过牌（只能打出 3 或炸弹）' : '【吐饼】吃过饼后不能过牌（只能打出 2 或炸弹）'
-      );
-    }
     if (this.tableCombo !== null && this.isDirectorMustPlay(playerId)) {
       return fail('【传道】作为房导学员，能响应时必须打出手牌');
     }
@@ -968,11 +962,8 @@ export class GameEngine {
       roundPlayOnlyBannedIds: [...this.roundPlayOnlyBan],
       /** 滚出去（古董）：本回合失去所有技能的玩家，界面展示标记 */
       roundSkillsDisabledIds: [...this.roundSkillsDisabled],
-      /** 吐饼（R.F）：本手吃过饼、轮到自己且不能过（只能打 2/炸弹——客户端禁用「过」并提示） */
-      pancakeNoPass:
-        viewerId === this.turnPlayerId &&
-        this.pancakeNoPassId === viewerId &&
-        this.restrictedFollows(viewerId).length > 0,
+      /** 吐饼（R.F）：已取消「吃过饼不能过」限制，保留字段兼容 */
+      pancakeNoPass: false,
       directorStudents: [...this.directorStudents.entries()].map(([playerId, s]) => ({
         playerId,
         directorId: s.directorId,

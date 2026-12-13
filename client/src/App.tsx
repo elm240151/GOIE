@@ -4,6 +4,8 @@ import Lobby from './screens/Lobby';
 import Room from './screens/Room';
 import GameTable from './screens/GameTable';
 import Scoreboard from './screens/Scoreboard';
+import ErrorBoundary from './components/ErrorBoundary';
+import Toast from './components/Toast';
 
 export default function App() {
   const screen = useStore((s) => s.screen);
@@ -14,11 +16,14 @@ export default function App() {
   }, [init]);
 
   return (
-    <div className="app">
-      {screen === 'lobby' && <Lobby />}
-      {screen === 'room' && <Room />}
-      {screen === 'game' && <GameTable />}
-      {screen === 'scoreboard' && <Scoreboard />}
-    </div>
+    <ErrorBoundary>
+      <div className="app">
+        <Toast />
+        {screen === 'lobby' && <Lobby />}
+        {screen === 'room' && <Room />}
+        {screen === 'game' && <GameTable />}
+        {screen === 'scoreboard' && <Scoreboard />}
+      </div>
+    </ErrorBoundary>
   );
 }

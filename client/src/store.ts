@@ -501,28 +501,49 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   async fetchScores() {
-    const res = await emitAck<ScoreListAck>(CLIENT_EVENTS.scoreList);
-    if (res.ok) set({ records: res.records, sessions: res.sessions ?? [] });
-    else get().toast('error', (res as { error: string }).error);
+    try {
+      const res = await emitAck<ScoreListAck>(CLIENT_EVENTS.scoreList);
+      if (res.ok) set({ records: res.records, sessions: res.sessions ?? [] });
+      else get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      set({ records: [], sessions: [] });
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
   },
 
   async deleteSession(sessionId) {
-    const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { sessionId });
-    if (res.ok) {
-      set({ sessions: res.sessions });
-      get().toast('info', STR.scoreboard.deletedToast);
-    } else {
-      get().toast('error', (res as { error: string }).error);
+    const prev = get().sessions;
+    if (prev) set({ sessions: prev.filter((s) => s.id !== sessionId) });
+    try {
+      const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { sessionId });
+      if (res.ok) {
+        set({ sessions: res.sessions });
+        get().toast('info', STR.scoreboard.deletedToast);
+      } else {
+        set({ sessions: prev });
+        get().toast('error', (res as { error: string }).error);
+      }
+    } catch (e) {
+      set({ sessions: prev });
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
     }
   },
 
   async clearSessions() {
-    const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { clearAll: true });
-    if (res.ok) {
-      set({ sessions: res.sessions });
-      get().toast('info', STR.scoreboard.clearedToast);
-    } else {
-      get().toast('error', (res as { error: string }).error);
+    const prev = get().sessions;
+    set({ sessions: [] });
+    try {
+      const res = await emitAck<ScoreDeleteAck>(CLIENT_EVENTS.scoreDelete, { clearAll: true });
+      if (res.ok) {
+        set({ sessions: res.sessions });
+        get().toast('info', STR.scoreboard.clearedToast);
+      } else {
+        set({ sessions: prev });
+        get().toast('error', (res as { error: string }).error);
+      }
+    } catch (e) {
+      set({ sessions: prev });
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
     }
   },
 

@@ -23,8 +23,14 @@ function setup() {
     },
   };
   const useSkill = vi.fn();
-  registerHandlers(io as unknown as Server, { useSkill } as unknown as RoomManager);
-  return { handlers, useSkill };
+  const deleteSession = vi.fn(async (id: string) => id === 'sess-1');
+  const clearSessions = vi.fn(async () => undefined);
+  const listSessions = vi.fn(async () => []);
+  registerHandlers(
+    io as unknown as Server,
+    { useSkill, deleteSession, clearSessions, listSessions } as unknown as RoomManager,
+  );
+  return { handlers, useSkill, deleteSession, clearSessions, listSessions };
 }
 
 describe('socketHandlers：技能答案透传', () => {
@@ -61,5 +67,26 @@ describe('socketHandlers：技能答案透传', () => {
     const [, req] = useSkill.mock.calls[0] as [string, Record<string, unknown>];
     expect(req).toMatchObject({ askId: 'ask-2', choice: 'yes', targetPlayerId: 'p2' });
     expect(req.cardIds).toBeUndefined();
+  });
+
+  it('score:delete 单条删除命中/未命中与全部清空返回正确 ack', async () => {
+    const { handlers, deleteSession, clearSessions, listSessions } = setup();
+    const handler = handlers.get(CLIENT_EVENTS.scoreDelete)!;
+    expect(handler).toBeTypeOf('function');
+
+    const ackFound = vi.fn();
+    await handler({ sessionId: 'sess-1' }, ackFound);
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(listSessions).toHaveBeenCalledTimes(1);
+    expect(ackFound).toHaveBeenCalledWith({ ok: true, sessions: [] });
+
+    const ackMissing = vi.fn();
+    await handler({ sessionId: 'missing' }, ackMissing);
+    expect(ackMissing).toHaveBeenCalledWith({ ok: false, error: '未找到该战绩记录' });
+
+    const ackClear = vi.fn();
+    await handler({ clearAll: true }, ackClear);
+    expect(clearSessions).toHaveBeenCalledTimes(1);
+    expect(ackClear).toHaveBeenCalledWith({ ok: true, sessions: [] });
   });
 });

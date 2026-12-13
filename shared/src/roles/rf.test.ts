@@ -575,7 +575,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     expect(ended && (ended as { winnerId: string | null }).winnerId).toBe('p0');
   });
 
-  it('吃过饼后轮到自己不能再过：有 2 必须打', () => {
+  it('吃过饼后轮到自己可自由选择过牌或打 2/炸弹', () => {
     const hands = {
       p0: byRank(5, 5),
       p1: [pick(6, 0), pick(15, 0)], // R.F：单6 + 单2
@@ -590,11 +590,9 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![0]!.id] });
     expect(a3.ok).toBe(true);
-    // 轮转来到 R.F：不能过（手上有 2）
-    const blocked = engine.pass('p1');
-    expect(blocked.ok).toBe(false);
-    expect((blocked as { reason: string }).reason).toContain('吐饼');
-    expect(engine.playCards('p1', [hands.p1[1]!.id]).ok).toBe(true); // 单2 压一切 ✓
+    // 轮转来到 R.F：手上有 2 也能自由选择过牌
+    expect(engine.snapshotFor('p1').pancakeNoPass).toBe(false);
+    expect(engine.pass('p1').ok).toBe(true);
   });
 
   it('2/炸弹响应不触发询问（压一切不算恰好），可直接打出', () => {

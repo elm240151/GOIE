@@ -1,6 +1,6 @@
 // 单张牌面。王：双角标「王」+ 中央星徽与大小徽章，颜色用共享 cardColor（大王红、小王黑）。
 import { cardColor, isJoker, JOKER_BIG, rankLabel, SUITS, type Card as CardT, type Rank } from '@gdys/shared';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { memo, type PointerEvent as ReactPointerEvent } from 'react';
 import { STR } from '../strings';
 
 interface Props {
@@ -20,7 +20,7 @@ interface Props {
   wildMarked?: boolean;
 }
 
-export default function Card({ card, asRank, selected, onClick, disabled, faceDown, onPointerDown, dimmed, wildMarked }: Props) {
+export default memo(function Card({ card, asRank, selected, onClick, disabled, faceDown, onPointerDown, dimmed, wildMarked }: Props) {
   const joker = isJoker(card);
   const red = cardColor(card) === 'red';
   const label = asRank !== undefined ? rankLabel(asRank) : rankLabel(card.rank);
@@ -85,4 +85,4 @@ export default function Card({ card, asRank, selected, onClick, disabled, faceDo
       )}
     </button>
   );
-}
+});

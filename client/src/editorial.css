@@ -453,10 +453,9 @@ body:has(.scoreboard-page) {
   min-width: 0;
 }
 
-/* 磨砂玻璃悬浮顶栏 */
+/* 悬浮顶栏（去重度 blur，保证滚动跟手） */
 .room-banner {
-  background: var(--m3-surface);
-  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.94);
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 22px;
   padding: 12px 18px;
@@ -572,8 +571,7 @@ body:has(.scoreboard-page) {
 .seat-pill {
   min-width: 0;
   width: 100%;
-  background: var(--m3-surface);
-  backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.92);
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
   padding: 10px 12px;
@@ -712,8 +710,7 @@ body:has(.scoreboard-page) {
 }
 
 .roster-left {
-  background: var(--m3-surface);
-  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.92);
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 26px;
   padding: 20px;
@@ -865,11 +862,13 @@ body:has(.scoreboard-page) {
   max-height: calc(100vh - 285px);
   overflow-y: auto;
   padding: 2px 6px 4px 2px;
+  contain: layout style;
+  will-change: scroll-position;
 }
 
 .roster-tile {
   position: relative;
-  background: rgba(255, 255, 255, 0.74);
+  background: rgba(255, 255, 255, 0.78);
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
   padding: 10px 6px 9px;
@@ -878,8 +877,9 @@ body:has(.scoreboard-page) {
   align-items: center;
   gap: 7px;
   cursor: pointer;
+  contain: layout style paint;
   box-shadow: 0 2px 6px rgba(32, 52, 98, 0.05);
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.08s ease-out, border-color 0.08s ease-out, background-color 0.08s ease-out;
 }
 .roster-tile:hover {
   background: #ffffff;
@@ -967,8 +967,7 @@ body:has(.scoreboard-page) {
 .roster-detail {
   position: sticky;
   top: 18px;
-  background: var(--m3-surface);
-  backdrop-filter: blur(22px);
+  background: rgba(255, 255, 255, 0.94);
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   border-radius: 26px;
   overflow: hidden;

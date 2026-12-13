@@ -25,6 +25,8 @@ export default function Scoreboard() {
   const [active, setActive] = useState<SessionRecord | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     void fetchScores();
@@ -32,34 +34,46 @@ export default function Scoreboard() {
 
   useEffect(() => {
     if (!confirmId) return;
-    const t = window.setTimeout(() => setConfirmId(null), 3000);
+    const t = window.setTimeout(() => setConfirmId(null), 5000);
     return () => window.clearTimeout(t);
   }, [confirmId]);
 
   useEffect(() => {
     if (!confirmClear) return;
-    const t = window.setTimeout(() => setConfirmClear(false), 3000);
+    const t = window.setTimeout(() => setConfirmClear(false), 5000);
     return () => window.clearTimeout(t);
   }, [confirmClear]);
 
-  const handleDeleteOne = (id: string) => {
+  const handleDeleteOne = async (id: string) => {
+    if (deletingId === id) return;
     if (confirmId !== id) {
       setConfirmId(id);
       return;
     }
     setConfirmId(null);
+    setDeletingId(id);
     if (active?.id === id) setActive(null);
-    void deleteSession(id);
+    try {
+      await deleteSession(id);
+    } finally {
+      setDeletingId((cur) => (cur === id ? null : cur));
+    }
   };
 
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
+    if (clearing) return;
     if (!confirmClear) {
       setConfirmClear(true);
       return;
     }
     setConfirmClear(false);
+    setClearing(true);
     setActive(null);
-    void clearSessions();
+    try {
+      await clearSessions();
+    } finally {
+      setClearing(false);
+    }
   };
 
   return (
@@ -79,7 +93,8 @@ export default function Scoreboard() {
                 <button
                   type="button"
                   className={`sb-clear-btn ${confirmClear ? 'is-confirm' : ''}`}
-                  onClick={handleClearAll}
+                  disabled={clearing}
+                  onClick={() => void handleClearAll()}
                 >
                   {confirmClear ? STR.scoreboard.clearAllConfirm : STR.scoreboard.clearAll}
                 </button>
@@ -138,9 +153,10 @@ export default function Scoreboard() {
                         <button
                           type="button"
                           className={`sb-del-btn ${confirming ? 'is-confirm' : ''}`}
+                          disabled={deletingId === s.id}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteOne(s.id);
+                            void handleDeleteOne(s.id);
                           }}
                         >
                           {confirming ? STR.scoreboard.deleteConfirm : STR.scoreboard.deleteOne}
@@ -189,7 +205,8 @@ export default function Scoreboard() {
                 <button
                   type="button"
                   className={`sb-del-btn ${confirmId === active.id ? 'is-confirm' : ''}`}
-                  onClick={() => handleDeleteOne(active.id)}
+                  disabled={deletingId === active.id}
+                  onClick={() => void handleDeleteOne(active.id)}
                 >
                   {confirmId === active.id ? STR.scoreboard.deleteConfirm : STR.scoreboard.deleteOne}
                 </button>

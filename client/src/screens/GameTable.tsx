@@ -18,9 +18,10 @@ import Toast from '../components/Toast';
 
 /** 按解析顺序还原一手牌的实体牌面（王标出所当点数，与 ComboBadge 同口径）——中央暂存区用真实牌面展示 */
 function comboFaces(combo: Combo): { card: CardT; asRank?: Rank }[] {
-  return combo.resolved.map((r) => {
-    const c = combo.cards.find((x) => x.id === r.cardId)!;
-    return isJoker(c) ? { card: c, asRank: r.rank as Rank } : { card: c };
+  return combo.resolved.flatMap((r) => {
+    const c = combo.cards.find((x) => x.id === r.cardId);
+    if (!c) return [];
+    return [isJoker(c) ? { card: c, asRank: r.rank as Rank } : { card: c }];
   });
 }
 
@@ -66,8 +67,8 @@ export default function GameTable() {
   const setAskExchange = useStore((s) => s.setAskExchange);
 
   // 回合倒计时（以 turnSeq 为基准：同一玩家连续两轮持牌权也会重置；无轮次/终局清零）
+  // 由局部倒计时组件按秒更新，避免 GameTable 每 250ms 全树重渲染导致操作卡顿
   const [deadline, setDeadline] = useState(0);
-  const [now, setNow] = useState(Date.now());
 
   // 尖叫（苗条）：查看扣置牌弹窗（点手牌上方的扣置牌背堆打开）
   const [heldViewOpen, setHeldViewOpen] = useState(false);
@@ -84,18 +85,10 @@ export default function GameTable() {
   useEffect(() => {
     if (snap?.phase === 'playing' && snap?.turnPlayerId) {
       setDeadline(Date.now() + TURN_SECONDS * 1000);
-      setNow(Date.now());
     } else {
       setDeadline(0);
     }
   }, [snap?.turnPlayerId, snap?.phase, turnSeq]);
-  // 只在有倒计时时运行 interval（无轮次零定时器零重渲染）
-  useEffect(() => {
-    if (!deadline) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [deadline]);
-  const turnLeft = deadline > 0 ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
 
   const players = snap?.players ?? [];
   const me = players.find((p) => p.id === myId);
@@ -198,11 +191,11 @@ export default function GameTable() {
     card: CardT;
     extraCount: number;
     dropLabel?: string;
-    x: number;
-    y: number;
     overSeat: string | null;
     overTable: boolean;
   } | null>(null);
+  const dragGhostRef = useRef<HTMLDivElement | null>(null);
+  const dragPosRef = useRef({ x: 0, y: 0 });
   /** 拖拽落点后短时间内屏蔽 click（防止松手触发点座位查看技能或重复点牌） */
   const suppressClickUntil = useRef(0);
   const dragActive = useRef(false);
@@ -241,18 +234,22 @@ export default function GameTable() {
     let started = false;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
 
+    let lastOverSeat: string | null = null;
+    let lastOverTable = false;
+
     const begin = (x: number, y: number) => {
       started = true;
       dragActive.current = true;
+      dragPosRef.current = { x, y };
+      lastOverSeat = mode === 'seat' ? seatAt(x, y) : null;
+      lastOverTable = mode === 'table' ? isOverTableDrop(x, y, startY) : false;
       setDrag({
         mode,
         card,
         extraCount,
         dropLabel,
-        x,
-        y,
-        overSeat: mode === 'seat' ? seatAt(x, y) : null,
-        overTable: mode === 'table' ? isOverTableDrop(x, y, startY) : false,
+        overSeat: lastOverSeat,
+        overTable: lastOverTable,
       });
       document.body.classList.add('is-card-dragging');
     };
@@ -274,9 +271,14 @@ export default function GameTable() {
     const onMove = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
       if (!started) {
-        if (mode === 'table' && isTouch && startY - e.clientY > 18 && Math.abs(e.clientX - startX) < 32) {
-          begin(e.clientX, e.clientY);
-        } else if (dist > (isTouch ? 10 : 7)) {
+        if (mode === 'table') {
+          if (startY - e.clientY > (isTouch ? 18 : 14) && Math.abs(e.clientX - startX) < 36) {
+            begin(e.clientX, e.clientY);
+          } else if (isTouch && dist > 10) {
+            cleanup();
+            return;
+          }
+        } else if (dist > (isTouch ? 10 : 16)) {
           if (isTouch) {
             cleanup();
             return;
@@ -285,17 +287,17 @@ export default function GameTable() {
         }
         if (!started) return;
       }
-      setDrag((d) =>
-        d
-          ? {
-              ...d,
-              x: e.clientX,
-              y: e.clientY,
-              overSeat: mode === 'seat' ? seatAt(e.clientX, e.clientY) : null,
-              overTable: mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false,
-            }
-          : d,
-      );
+      dragPosRef.current = { x: e.clientX, y: e.clientY };
+      if (dragGhostRef.current) {
+        dragGhostRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      }
+      const nextOverSeat = mode === 'seat' ? seatAt(e.clientX, e.clientY) : null;
+      const nextOverTable = mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
+      if (nextOverSeat !== lastOverSeat || nextOverTable !== lastOverTable) {
+        lastOverSeat = nextOverSeat;
+        lastOverTable = nextOverTable;
+        setDrag((d) => (d ? { ...d, overSeat: nextOverSeat, overTable: nextOverTable } : d));
+      }
     };
 
     const onUp = (e: PointerEvent) => {
@@ -774,7 +776,6 @@ export default function GameTable() {
 
   return (
     <div className={`screen game${skillAsk ? ' game-asking' : ''}`}>
-      <Toast />
       <Banner />
 
       <header className="game-top">
@@ -809,7 +810,7 @@ export default function GameTable() {
               key={p.id}
               player={p}
               isMe={false}
-              turnLeft={snap?.turnPlayerId === p.id ? turnLeft : null}
+              turnDeadline={snap?.turnPlayerId === p.id ? deadline : 0}
               giveTarget={seatDropTarget}
               giveOver={seatDropTarget && drag?.mode === 'seat' && drag.overSeat === p.id}
               giveCount={seatGiveCount}
@@ -972,16 +973,16 @@ export default function GameTable() {
                 )}
               </div>
             )}
-            {canFlip && (
-              <div className="flip-hint">
-                {flippedCardId != null
-                  ? STR.game.flipPicked.replace(
-                      '{label}',
-                      rankLabel(snap.table.cards.find((c) => c.id === flippedCardId)!.rank)
-                    )
-                  : STR.game.flipHint}
-              </div>
-            )}
+            {canFlip && (() => {
+              const flippedCard = flippedCardId != null ? snap.table?.cards.find((c) => c.id === flippedCardId) : undefined;
+              return (
+                <div className="flip-hint">
+                  {flippedCard
+                    ? STR.game.flipPicked.replace('{label}', rankLabel(flippedCard.rank))
+                    : STR.game.flipHint}
+                </div>
+              );
+            })()}
           </>
         ) : (
           <div className="table-empty">{finished ? '' : STR.game.tableEmpty}</div>
@@ -1102,9 +1103,7 @@ export default function GameTable() {
               </span>
             );
           })()}
-          {myTurn && turnLeft !== null && (
-            <span className={`my-countdown ${turnLeft <= 5 ? 'urgent' : ''}`}>⏱ {turnLeft}s</span>
-          )}
+          {myTurn && deadline > 0 && <MyTurnCountdown deadline={deadline} />}
           {roomMe?.isDev && (
             <label className="dev-draw-switch dev-draw-switch-game" title={STR.room.devDrawHint}>
               <input
@@ -1124,7 +1123,7 @@ export default function GameTable() {
               const active = !finished && activeSkillIds.has(s.id);
               const expanded = expandedSkill === s.id;
               // 被动技（无按钮）剩余次数：chip 直接标（2026-10-07 用户反馈），0 = 灰显
-              const remaining = s.remaining ? s.remaining(me!.roleState, players.length) : null;
+              const remaining = s.remaining && me ? s.remaining(me.roleState, players.length) : null;
               const exhausted = remaining === 0;
               return (
                 <div key={s.id} className={`my-skill ${active ? 'my-skill-active' : ''}`}>
@@ -1432,15 +1431,18 @@ export default function GameTable() {
 
       {finished && room && showFinishModal && <FinishedModal />}
 
-      {/* 拖拽中的幽灵牌：跟手，pointer-events:none 不影响 elementFromPoint 落点判定 */}
+      {/* 拖拽中的幽灵牌：直接改 transform 跟手，pointer-events:none 不影响 elementFromPoint 落点判定 */}
       {drag && (
         <div
+          ref={dragGhostRef}
           className={`card-drag-ghost${drag.overSeat || drag.overTable ? ' is-over' : ''}`}
-          style={{ left: drag.x, top: drag.y }}
+          style={{ transform: `translate3d(${dragPosRef.current.x}px, ${dragPosRef.current.y}px, 0)` }}
         >
-          {drag.extraCount > 0 && <span className="card-drag-stack-bg" aria-hidden="true" />}
-          <Card card={drag.card} />
-          {drag.extraCount > 0 && <span className="card-drag-count">×{drag.extraCount + 1}</span>}
+          <div className="card-drag-ghost-inner">
+            {drag.extraCount > 0 && <span className="card-drag-stack-bg" aria-hidden="true" />}
+            <Card card={drag.card} />
+            {drag.extraCount > 0 && <span className="card-drag-count">×{drag.extraCount + 1}</span>}
+          </div>
         </div>
       )}
 
@@ -2001,4 +2003,19 @@ function FinishedModal() {
       </div>
     </div>
   );
+}
+
+/** 自己回合局部倒计时：每秒变化时更新自身，避免 GameTable 整桌重渲染 */
+function MyTurnCountdown({ deadline }: { deadline: number }) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+  useEffect(() => {
+    setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    if (deadline <= 0) return;
+    const t = setInterval(() => {
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setLeft((prev) => (prev === next ? prev : next));
+    }, 500);
+    return () => clearInterval(t);
+  }, [deadline]);
+  return <span className={`my-countdown ${left <= 5 ? 'urgent' : ''}`}>⏱ {left}s</span>;
 }

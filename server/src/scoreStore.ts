@@ -50,16 +50,26 @@ export class MemoryScoreStore implements ScoreStore {
 /** 落盘 JSON 文件；文件不存在或损坏当作空（战绩丢失优于服务崩溃） */
 export class JsonFileScoreStore implements ScoreStore {
   private readonly sessionsFile: string;
+  /** 串行化磁盘写入，避免连续删除/落盘竞态相互覆盖 */
+  private writeQueue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly file: string) {
     this.sessionsFile = join(dirname(file), 'sessions.json');
   }
 
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const task = this.writeQueue.then(fn, fn);
+    this.writeQueue = task.catch(() => undefined);
+    return task;
+  }
+
   async add(rec: GameRecord): Promise<void> {
-    const all = await this.list();
-    all.push(rec);
-    await mkdir(dirname(this.file), { recursive: true });
-    await writeFile(this.file, JSON.stringify(all, null, 2), 'utf8');
+    return this.enqueue(async () => {
+      const all = await this.list();
+      all.push(rec);
+      await mkdir(dirname(this.file), { recursive: true });
+      await writeFile(this.file, JSON.stringify(all, null, 2), 'utf8');
+    });
   }
 
   async list(): Promise<GameRecord[]> {
@@ -72,12 +82,14 @@ export class JsonFileScoreStore implements ScoreStore {
   }
 
   async upsertSession(session: SessionRecord): Promise<void> {
-    const all = await this.listSessionsRaw();
-    const idx = all.findIndex((s) => s.id === session.id);
-    if (idx >= 0) all[idx] = session;
-    else all.push(session);
-    await mkdir(dirname(this.sessionsFile), { recursive: true });
-    await writeFile(this.sessionsFile, JSON.stringify(all, null, 2), 'utf8');
+    return this.enqueue(async () => {
+      const all = await this.listSessionsRaw();
+      const idx = all.findIndex((s) => s.id === session.id);
+      if (idx >= 0) all[idx] = session;
+      else all.push(session);
+      await mkdir(dirname(this.sessionsFile), { recursive: true });
+      await writeFile(this.sessionsFile, JSON.stringify(all, null, 2), 'utf8');
+    });
   }
 
   async listSessions(): Promise<SessionRecord[]> {
@@ -86,17 +98,21 @@ export class JsonFileScoreStore implements ScoreStore {
   }
 
   async deleteSession(id: string): Promise<boolean> {
-    const all = await this.listSessionsRaw();
-    const next = all.filter((s) => s.id !== id);
-    if (next.length === all.length) return false;
-    await mkdir(dirname(this.sessionsFile), { recursive: true });
-    await writeFile(this.sessionsFile, JSON.stringify(next, null, 2), 'utf8');
-    return true;
+    return this.enqueue(async () => {
+      const all = await this.listSessionsRaw();
+      const next = all.filter((s) => s.id !== id);
+      if (next.length === all.length) return false;
+      await mkdir(dirname(this.sessionsFile), { recursive: true });
+      await writeFile(this.sessionsFile, JSON.stringify(next, null, 2), 'utf8');
+      return true;
+    });
   }
 
   async clearSessions(): Promise<void> {
-    await mkdir(dirname(this.sessionsFile), { recursive: true });
-    await writeFile(this.sessionsFile, '[]', 'utf8');
+    return this.enqueue(async () => {
+      await mkdir(dirname(this.sessionsFile), { recursive: true });
+      await writeFile(this.sessionsFile, '[]', 'utf8');
+    });
   }
 
   private async listSessionsRaw(): Promise<SessionRecord[]> {

@@ -1,5 +1,5 @@
 // 角色头像组件：自动尝试加载 client/public/avatars/<roleId>.png，无图时回落为清爽现代色调首字占位。
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { RoleDef } from '@gdys/shared';
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
 const TONES = ['tone-blue', 'tone-indigo', 'tone-lavender', 'tone-rose', 'tone-amber', 'tone-slate'] as const;
 /** 每次打开/刷新页面生成唯一版本号，强制绕过浏览器曾存下的旧图强缓存 */
 const AVATAR_SESSION_V = Date.now();
+/** 缓存已确认无头像文件的角色 id，避免切换筛选或重渲染时反复请求 404 */
+const failedAvatars = new Set<string>();
 
 function toneOf(id: string): string {
   let h = 0;
@@ -25,11 +27,11 @@ export function roleInitial(name: string): string {
   return (clean || name).slice(0, 1);
 }
 
-export default function RoleAvatar({ role, size = 'md', className = '' }: Props) {
-  const [failed, setFailed] = useState(false);
+export default memo(function RoleAvatar({ role, size = 'md', className = '' }: Props) {
+  const [failed, setFailed] = useState(() => failedAvatars.has(role.id));
 
   useEffect(() => {
-    setFailed(false);
+    setFailed(failedAvatars.has(role.id));
   }, [role.id]);
 
   const tone = toneOf(role.id);
@@ -43,11 +45,15 @@ export default function RoleAvatar({ role, size = 'md', className = '' }: Props)
           alt={role.name}
           className="role-avatar-img"
           loading="lazy"
-          onError={() => setFailed(true)}
+          decoding="async"
+          onError={() => {
+            failedAvatars.add(role.id);
+            setFailed(true);
+          }}
         />
       ) : (
         <span className="role-avatar-fallback">{roleInitial(role.name)}</span>
       )}
     </div>
   );
-}
+});

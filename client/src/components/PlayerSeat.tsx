@@ -11,6 +11,8 @@ interface Props {
   isMe: boolean;
   /** 剩余秒数（仅轮到该座位时显示） */
   turnLeft?: number | null;
+  /** 回合截止时间戳（ms）：由座位内部倒计时组件局部更新，避免整桌重渲染 */
+  turnDeadline?: number;
   /** 点击座位查看该玩家的角色技能（缺省不可点） */
   onView?: () => void;
   /** 公主【大风】/党委【博学】拖拽分牌：这个座位可以接牌（高亮虚线圈） */
@@ -37,6 +39,7 @@ export default function PlayerSeat({
   player,
   isMe,
   turnLeft,
+  turnDeadline = 0,
   onView,
   giveTarget,
   giveOver,
@@ -182,8 +185,8 @@ export default function PlayerSeat({
     >
       <div className="seat-avatar">
         {player.eliminated ? '✕' : player.name.slice(0, 1)}
-        {isTurn && turnLeft !== null && turnLeft !== undefined && (
-          <span className={`seat-countdown ${turnLeft <= 5 ? 'seat-countdown-urgent' : ''}`}>{turnLeft}s</span>
+        {isTurn && (turnDeadline > 0 || (turnLeft !== null && turnLeft !== undefined)) && (
+          <SeatCountdown deadline={turnDeadline} fallback={turnLeft ?? null} />
         )}
       </div>
       <div className="seat-name">
@@ -434,4 +437,21 @@ export default function PlayerSeat({
       </div>
     </div>
   );
+}
+
+/** 座位局部倒计时：仅每秒变化时更新自身，不触发外层 GameTable 重渲染 */
+function SeatCountdown({ deadline, fallback }: { deadline: number; fallback: number | null }) {
+  const calc = () => (deadline > 0 ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : fallback);
+  const [left, setLeft] = useState<number | null>(calc);
+  useEffect(() => {
+    setLeft(calc());
+    if (deadline <= 0) return;
+    const t = setInterval(() => {
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setLeft((prev) => (prev === next ? prev : next));
+    }, 500);
+    return () => clearInterval(t);
+  }, [deadline, fallback]);
+  if (left === null) return null;
+  return <span className={`seat-countdown ${left <= 5 ? 'seat-countdown-urgent' : ''}`}>{left}s</span>;
 }

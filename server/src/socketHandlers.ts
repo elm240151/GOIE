@@ -204,8 +204,15 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
       CLIENT_EVENTS.scoreDelete,
       async (payload: ScoreDeletePayload | undefined, ack?: (res: AckResult<ScoreDeleteAck>) => void) => {
         try {
-          if (payload?.clearAll) await rooms.clearSessions();
-          else await rooms.deleteSession(String(payload?.sessionId ?? ''));
+          if (payload?.clearAll) {
+            await rooms.clearSessions();
+          } else {
+            const deleted = await rooms.deleteSession(String(payload?.sessionId ?? ''));
+            if (!deleted) {
+              ack?.({ ok: false, error: '未找到该战绩记录' });
+              return;
+            }
+          }
           ack?.({ ok: true, sessions: await rooms.listSessions() });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });

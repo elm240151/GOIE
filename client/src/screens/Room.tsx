@@ -29,7 +29,7 @@ export default function Room() {
   const rollTimer = useRef<number | null>(null);
   const tileRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
-  const roles = listRoles();
+  const roles = useMemo(() => listRoles(), []);
   const me = room?.players.find((p) => p.id === myId);
   const [inspectId, setInspectId] = useState<string>(() => me?.roleId || roles[0]?.id || '');
 
