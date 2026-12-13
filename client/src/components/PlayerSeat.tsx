@@ -388,9 +388,11 @@ export default function PlayerSeat({
       {!player.eliminated && !isMe && player.hand ? (
         <div
           className="seat-hand-chips"
-          title={(getRole(player.roleId)?.publicHand ? STR.game.publicHandTitle : STR.game.devHandTitle)
-            .replace('{name}', player.name)
-            .replace('{n}', String(player.hand.length))}
+          title={(snap?.phase === 'finished'
+            ? `终局摊牌：${player.name} 剩余 ${player.hand.length} 张`
+            : (getRole(player.roleId)?.publicHand ? STR.game.publicHandTitle : STR.game.devHandTitle)
+                .replace('{name}', player.name)
+                .replace('{n}', String(player.hand.length)))}
         >
           {player.hand.map((c) => (
             <span key={c.id} className={`seat-hand-chip ${c.suit === 1 || c.suit === 3 ? 'is-red' : ''}`}>

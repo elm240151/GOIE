@@ -652,13 +652,11 @@ export class Room {
     this.handlePendingAsk();
     const ruChiPauseMs = allEvents.some((e) => e.type === 'round:ended' && e.byRuChi) ? 1800 : 0;
     const revealPauseCount = allEvents
-      .filter((e) => {
-        if (e.type !== 'cards:revealed') return false;
-        const p = (e as { purpose?: string }).purpose;
-        return typeof p === 'string' && (p.includes('黑脸') || p.includes('韬战'));
-      })
+      .filter((e) => e.type === 'cards:revealed')
       .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
-    const revealPauseMs = revealPauseCount > 0 ? Math.min(4000, 1400 + revealPauseCount * 400) : 0;
+    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出阅读缓冲；高速单测跳过
+    const revealPauseMs =
+      this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(4000, 1800 + revealPauseCount * 450) : 0;
     this.scheduleBotTurn(Math.max(ruChiPauseMs, revealPauseMs));
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();

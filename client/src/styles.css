@@ -1997,10 +1997,39 @@ body {
     opacity: 1;
   }
 }
+.finish-modal {
+  max-width: 680px;
+}
 .finish-modal h2 {
   text-align: center;
   font-size: 24px;
   margin-bottom: 14px;
+}
+.finish-hand-cell {
+  max-width: 300px;
+}
+.finish-hand-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.finish-hand-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid #d5deec;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1f2937;
+}
+.finish-hand-chip.is-red {
+  color: #c4362c;
+}
+.finish-hand-empty {
+  font-size: 12px;
+  color: var(--text-dim);
 }
 /* 窃笑（轴承）：私密查看手牌弹窗 */
 .peek-modal {

@@ -4,6 +4,7 @@ import { defaultRules } from '../config';
 import { GameEngine } from '../engine/engine';
 import { mulberry32 } from '../engine/rng';
 import { ROLE_META } from './meta';
+import doggie from './doggie';
 import yuxin from './yuxin';
 import type { RoleDef, RoleRegistry } from './types';
 
@@ -250,5 +251,52 @@ describe('角色：屿昕 Yuxin', () => {
     expect(engine.pass('s').ok).toBe(true);
     expect(engine.pass('b').ok).toBe(true);
     expect(engine.snapshotFor('y').players.find((p) => p.id === 'y')!.eliminated).toBe(true);
+  });
+
+  it('【仿制】复制修勾（doggie）后同时继承引擎级 canSelfFollow 标志，可发动【狂吠】连压且终局全员摊牌', () => {
+    ROLE_META.doggie = { faction: 'teachers', gender: 'female' };
+    const y4 = c(4, 0);
+    const y6 = c(6, 0);
+    const y7 = c(7, 0);
+    const d5 = c(5, 1);
+    const dK = c(13, 1);
+    const engine = new GameEngine(
+      defaultRules,
+      [
+        { id: 'y', name: '屿昕', roleId: 'yuxin' },
+        { id: 'd', name: '修勾', roleId: 'doggie' },
+      ],
+      {
+        rng: mulberry32(964),
+        startPlayerId: 'y',
+        roles: mkRegistry(yuxin, doggie),
+        handsOverride: { y: [y4, y6, y7], d: [d5, dK] },
+      },
+    );
+    engine.start();
+
+    const skip1 = engine.currentAsk('y')!;
+    expect(engine.resolveAsk('y', { askId: skip1.askId!, choice: 'decline' }).ok).toBe(true);
+    expect(engine.playCards('y', [y4.id]).ok).toBe(true);
+
+    // 修勾用 5 压 屿昕的 4 → 触发【仿制】复制修勾（含 canSelfFollow）
+    expect(engine.playCards('d', [d5.id]).ok).toBe(true);
+    const copyAsk = engine.currentAsk('y')!;
+    expect(copyAsk.prompt).toContain('复制');
+    expect(engine.resolveAsk('y', { askId: copyAsk.askId!, choice: 'yes' }).ok).toBe(true);
+    expect(engine.snapshotFor('y').copiedRoles?.some((r) => r.roleId === 'doggie')).toBe(true);
+
+    // 若修勾有后续询问则先处理（如答疑等），再由屿昕用 6 压 5 → 立即触发复制来的【狂吠】（selfFollow），并用 7 连压打光获胜！
+    const dSelf = engine.currentAsk('d');
+    if (dSelf) expect(engine.resolveAsk('d', { askId: dSelf.askId!, choice: 'decline' }).ok).toBe(true);
+    expect(engine.playCards('y', [y6.id]).ok).toBe(true);
+    const ySelf = engine.currentAsk('y')!;
+    expect(ySelf.kind).toBe('selfFollow');
+    expect(engine.resolveAsk('y', { askId: ySelf.askId!, choice: 'yes', cardIds: [y7.id] }).ok).toBe(true);
+
+    // 终局快照：全员手牌摊开（y 视角也能看到 d 剩余手牌 dK）
+    const endSnap = engine.snapshotFor('y');
+    expect(endSnap.phase).toBe('finished');
+    expect(endSnap.players.find((p) => p.id === 'd')!.hand?.map((x) => x.id)).toEqual([dK.id]);
   });
 });

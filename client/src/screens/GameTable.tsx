@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -130,6 +130,24 @@ export default function GameTable() {
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
   const myHand: readonly CardT[] = me?.hand ?? [];
   const myRole = getRole(me?.roleId ?? '');
+  const effRoles = useMemo(() => {
+    const list = myRole ? [myRole] : [];
+    for (const cr of snap?.copiedRoles ?? []) {
+      const def = getRole(cr.roleId);
+      if (def) list.push(def);
+    }
+    return list;
+  }, [myRole, snap?.copiedRoles]);
+  const effSoloJoker = effRoles.some((r) => !!r.soloJoker);
+  const effWildRanks = useMemo(() => {
+    const set = new Set<Rank>();
+    for (const r of effRoles) for (const wr of r.wildRanks ?? []) set.add(wr);
+    return set.size > 0 ? [...set] : undefined;
+  }, [effRoles]);
+  const effStraightAsBomb = effRoles.some((r) => !!r.straightAsBomb);
+  const effElmySplit = effRoles.some((r) => !!r.elmySplitResponse);
+  const effCanFlip = effRoles.some((r) => !!r.canFlipResponse);
+  const effDeclaration = effRoles.find((r) => !!r.declaration)?.declaration;
   const finished = room?.phase === 'finished';
 
   // 终局弹窗延迟 1.6s：先让桌面/出牌记录停留，看清最后打出的牌再盖弹窗（2026-12-06 用户反馈）
@@ -376,11 +394,11 @@ export default function GameTable() {
           const orderRev = snap?.orderReversed ?? false;
           if (inSelection) {
             const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-            if (parseComboWithWild(myHand, pickedCards, orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds)) {
+            if (parseComboWithWild(myHand, pickedCards, orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds)) {
               void play();
             }
           } else {
-            const singleCombo = parseComboWithWild(myHand, [card], orderRev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds);
+            const singleCombo = parseComboWithWild(myHand, [card], orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
             if (singleCombo) {
               useStore.setState({ selectedCardIds: [cardId] });
               void play();
@@ -475,7 +493,7 @@ export default function GameTable() {
   const canFlip =
     myTurn &&
     !finished &&
-    (!!myRole?.canFlipResponse || (snap?.grantedSkills?.includes('duan-zhuang') ?? false)) &&
+    (effCanFlip || (snap?.grantedSkills?.includes('duan-zhuang') ?? false)) &&
     snap?.table !== null;
   const preview = useMemo((): {
     selected: readonly CardT[];
@@ -504,14 +522,14 @@ export default function GameTable() {
         selected,
         defaultRules,
         rev,
-        myRole?.soloJoker
+        effSoloJoker
       );
       if (!res.ok) return { selected, combo: null, hint: res.reason };
       return { selected, combo: res.combo, hint: null };
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
     // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】：分别响应每一张牌
-    const combo = parseComboWithWild(myHand, selected, rev, myRole?.soloJoker, myRole?.wildRanks, snap?.table ?? null, myRole?.straightAsBomb, myRole?.elmySplitResponse, snap?.wildCardIds);
+    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -560,7 +578,7 @@ export default function GameTable() {
       return { selected, combo, hint: STR.game.rfRestrict.replace('{rank}', rev ? '3' : '2'), pancake: true };
     }
     // 界·柱神【巨能柱】：同牌型差 0/1 或多张逐一差 0/1 响应——「压不过」不再是警告
-    if (myRole?.elmySplitResponse && snap?.table && !finish) {
+    if (effElmySplit && snap?.table && !finish) {
       if (snap.table.length >= 2 && selected.length === snap.table.length && (combo.type === 'gap' || (warn && matchElementwiseDiff1(selected, snap.table, rev)))) {
         return { selected, combo, hint: STR.game.elmySplitHint, wuWen: true };
       }
@@ -569,7 +587,7 @@ export default function GameTable() {
       }
     }
     // 无问（德育·常侍）：顺子视作均数炸弹——保留顺子原牌型与实际炸弹提示
-    if (!warn && myRole?.straightAsBomb && combo.type === 'bomb' && combo.label.includes('视作')) {
+    if (!warn && effStraightAsBomb && combo.type === 'bomb' && combo.label.includes('视作')) {
       return {
         selected,
         combo,
@@ -580,7 +598,7 @@ export default function GameTable() {
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -603,15 +621,15 @@ export default function GameTable() {
         myHand,
         snap.table,
         rev,
-        myRole?.soloJoker ?? false,
+        effSoloJoker,
         myRole?.mystic ?? false,
-        myRole?.wildRanks,
-        myRole?.straightAsBomb,
-        myRole?.elmySplitResponse,
+        effWildRanks,
+        effStraightAsBomb,
+        effElmySplit,
         snap?.wildCardIds
       ).length === 0
     );
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, snap?.wildCardIds]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds]);
   const autoPassing = useRef(false);
   useEffect(() => {
     if (!noResponse || selectedCardIds.length > 0) return;
@@ -1385,7 +1403,7 @@ export default function GameTable() {
                     ? STR.game.passConfirm
                     : STR.game.pass}
           </button>
-          {(myRole?.declaration || (snap?.grantedSkills?.includes('zan-xin') ?? false)) &&
+          {(effDeclaration || (snap?.grantedSkills?.includes('zan-xin') ?? false)) &&
             myTurn &&
             !finished &&
             !skillAsk &&
@@ -1946,9 +1964,10 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
-/** 终局弹窗：胜负 + 记分表 + 再来一局投票 */
+/** 终局弹窗：胜负 + 记分表 + 终局摊牌（全部玩家剩余手牌） + 再来一局投票 */
 function FinishedModal() {
   const room = useStore((s) => s.room)!;
+  const snap = useStore((s) => s.snap);
   const myId = useStore((s) => s.myId);
   const rematch = useStore((s) => s.rematch);
   const leaveRoom = useStore((s) => s.leaveRoom);
@@ -1968,23 +1987,46 @@ function FinishedModal() {
           <thead>
             <tr>
               <th>{STR.scoreboard.players}</th>
+              <th>剩余手牌</th>
               <th>±</th>
               <th>{STR.game.totalLabel}</th>
             </tr>
           </thead>
           <tbody>
-            {room.players.map((p) => (
-              <tr key={p.id} className={p.id === room.winnerId ? 'score-row-winner' : ''}>
-                <td>
-                  {p.name}
-                  <em className="score-role">{getRole(p.roleId)?.name ?? ''}</em>
-                </td>
-                <td className={p.id === room.winnerId ? 'score-plus' : 'score-minus'}>
-                  {room.scoreDeltas?.[p.id] ?? 0}
-                </td>
-                <td>{room.totals[p.id] ?? 0}</td>
-              </tr>
-            ))}
+            {room.players.map((p) => {
+              const sp = snap?.players.find((x) => x.id === p.id);
+              const cards = sp?.hand ? [...sp.hand].sort((a, b) => a.rank - b.rank || a.suit - b.suit) : null;
+              return (
+                <tr key={p.id} className={p.id === room.winnerId ? 'score-row-winner' : ''}>
+                  <td>
+                    {p.name}
+                    <em className="score-role">{getRole(p.roleId)?.name ?? ''}</em>
+                  </td>
+                  <td className="finish-hand-cell">
+                    {sp?.eliminated ? (
+                      <span className="finish-hand-empty">已淘汰</span>
+                    ) : cards && cards.length > 0 ? (
+                      <div className="finish-hand-chips">
+                        {cards.map((c) => (
+                          <span
+                            key={c.id}
+                            className={`finish-hand-chip ${cardColor(c) === 'red' ? 'is-red' : ''}`}
+                          >
+                            {cardLabel(c)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="finish-hand-empty">已出完</span>
+                    )}
+                  </td>
+                  <td className={p.id === room.winnerId ? 'score-plus' : 'score-minus'}>
+                    {room.scoreDeltas?.[p.id] ?? 0}
+                  </td>
+                  <td>{room.totals[p.id] ?? 0}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         <div className="finish-actions">

@@ -755,8 +755,7 @@ export class GameEngine {
     if (p.kind === 'cutIn') {
       if (answer.choice !== 'yes') {
         if (answer.choice === 'skipRound') {
-          const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
-          if (cutterRole?.canFreeCutIn) this.freeCutInSkippedRound.add(playerId);
+          if (this.hasRoleFlag(playerId, 'canFreeCutIn')) this.freeCutInSkippedRound.add(playerId);
         }
         return this.offerSelfFollowOrAdvance();
       }
@@ -790,15 +789,14 @@ export class GameEngine {
       if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
         return this.reaskCutIn(playerId, `【抽你】本回合只能由指定玩家响应`);
       }
-      const cutterRole = this.roles.get(this.players.find((x) => x.id === playerId)!.roleId);
-      if (cutterRole?.canCutIn || this.hasGrantedSkill(playerId, 'wu-ming')) {
+      if (this.hasRoleFlag(playerId, 'canCutIn') || this.hasGrantedSkill(playerId, 'wu-ming')) {
         const playedSuits = this.suitsOf(this.tableCombo!.cards);
         const sameSuit = combo.cards.some((c) => this.suitsMatch(playedSuits, c));
         if (!sameSuit) {
           return this.reaskCutIn(playerId, '响应牌中需要与被压的牌相同花色的牌（王按颜色算）');
         }
       }
-      if (cutterRole?.canFreeCutIn) {
+      if (this.hasRoleFlag(playerId, 'canFreeCutIn')) {
         this.freeCutInUsedRound.add(playerId);
       }
       this.requeue(this.commitCutIn(playerId, combo));
@@ -881,19 +879,20 @@ export class GameEngine {
    *  revealAll：开发者账号（Elm / 挂哥）测试用，把所有人的手牌与真实手牌数一并下发。 */
   snapshotFor(viewerId: string, opts: { revealAll?: boolean } = {}): GameSnapshot {
     const revealAll = opts.revealAll === true;
+    const isFinished = this.phase === 'finished';
     return {
       phase: this.phase === 'playing' ? 'playing' : 'finished',
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,
         roleId: p.roleId,
-        // 神秘（辛歼）：手牌数不可探查——对其他玩家发 -1（客户端显示 ??）
+        // 神秘（辛歼）：手牌数不可探查——对其他玩家发 -1（客户端显示 ??）；终局摊牌公开全部真实手牌
         handCount:
-          !revealAll && p.id !== viewerId && p.id === this.mysticPlayerId
+          !revealAll && !isFinished && p.id !== viewerId && p.id === this.mysticPlayerId
             ? -1
             : this.hands.get(p.id)?.length ?? 0,
         hand:
-          p.id === viewerId || revealAll || this.publicHandFor(p.id)
+          p.id === viewerId || revealAll || isFinished || this.publicHandFor(p.id)
             ? [...(this.hands.get(p.id) ?? [])]
             : null,
         connected: true,
@@ -1020,10 +1019,36 @@ export class GameEngine {
     return this.players.map((p) => p.id);
   }
 
+  /** 获取玩家自身角色 + 当前未被封禁的复制角色定义列表（屿昕【仿制】） */
+  private effectiveRolesOf(playerId: string): RoleDef[] {
+    const out: RoleDef[] = [];
+    const p = this.players.find((x) => x.id === playerId);
+    const own = p ? this.roles.get(p.roleId) : undefined;
+    if (own) out.push(own);
+    if (!this.hasSkillsDisabled(playerId)) {
+      for (const rec of this.copiedRoles.get(playerId) ?? []) {
+        const cr = this.roles.get(rec.roleId);
+        if (cr) out.push(cr);
+      }
+    }
+    return out;
+  }
+
+  /** 玩家自身或已复制角色是否具有某引擎级标志 */
+  private hasRoleFlag<K extends keyof RoleDef>(playerId: string, key: K): boolean {
+    return this.effectiveRolesOf(playerId).some((r) => Boolean(r[key]));
+  }
+
+  /** 洄游（海棠）：该玩家出牌是否切换正/倒序（含复制海棠） */
+  private flipsOrderFor(playerId: string): boolean {
+    if (this.orderFlippers.has(playerId)) return true;
+    if (this.hasSkillsDisabled(playerId)) return false;
+    return (this.copiedRoles.get(playerId) ?? []).some((rec) => !!this.roles.get(rec.roleId)?.flipsOrderOnPlay);
+  }
+
   /** 该玩家是否可单王单独打出（橐驼诅咒；服务端掉线兜底/测试用） */
   soloJokerAllowed(playerId: string): boolean {
-    const p = this.players.find((x) => x.id === playerId);
-    return !!p && !!this.roles.get(p.roleId)?.soloJoker;
+    return this.hasRoleFlag(playerId, 'soloJoker');
   }
 
   /** 自信（星劫）：该玩家手牌是否对所有人公开（快照下发真实手牌） */
@@ -1035,14 +1060,16 @@ export class GameEngine {
   /** 视作王（党委【闪击】+ 兰登伯爵【进步】♦）：该玩家手牌里「可当王用」的牌 id 集合 */
   private wildIdsOf(playerId: string): ReadonlySet<number> {
     if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return EMPTY_WILD;
-    const p = this.players.find((x) => x.id === playerId);
-    const ranks = p ? this.roles.get(p.roleId)?.wildRanks : undefined;
+    const rankSet = new Set<Rank>();
+    for (const r of this.effectiveRolesOf(playerId)) {
+      for (const wr of r.wildRanks ?? []) rankSet.add(wr);
+    }
     const dyn = this.playerWildCardIds.get(playerId);
-    if ((!ranks || ranks.length === 0) && (!dyn || dyn.size === 0)) return EMPTY_WILD;
+    if (rankSet.size === 0 && (!dyn || dyn.size === 0)) return EMPTY_WILD;
     const hand = this.hands.get(playerId) ?? [];
     const out = new Set<number>();
     for (const c of hand) {
-      if ((ranks && isRank(c.rank) && ranks.includes(c.rank)) || (dyn && dyn.has(c.id))) {
+      if ((isRank(c.rank) && rankSet.has(c.rank)) || (dyn && dyn.has(c.id))) {
         out.add(c.id);
       }
     }
@@ -1061,15 +1088,13 @@ export class GameEngine {
   /** 无问（德育·常侍）：该玩家的顺子是否视作均数炸弹（被石化或失去技能时失效） */
   private straightAsBombFor(playerId: string): boolean {
     if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
-    const p = this.players.find((x) => x.id === playerId);
-    return !!p && !!this.roles.get(p.roleId)?.straightAsBomb;
+    return this.hasRoleFlag(playerId, 'straightAsBomb');
   }
 
   /** 巨能柱（界·柱神）：对方出牌张数 ≥2 时可分别响应每一张牌（被石化或失去技能时失效） */
   private elmySplitFor(playerId: string): boolean {
     if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
-    const p = this.players.find((x) => x.id === playerId);
-    return !!p && !!this.roles.get(p.roleId)?.elmySplitResponse;
+    return this.hasRoleFlag(playerId, 'elmySplitResponse');
   }
 
   /** 迷雾（德育·常侍）：校验一手牌是否违反本回合迷雾禁令（同花色或同点数不得打出） */
@@ -1574,7 +1599,7 @@ export class GameEngine {
     // 洄游等物理出牌者技能不触发；无 attrOwner 时亢奋按物理出牌者判定
     const baseAttr = attrOwner ?? dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo);
-    const flips = this.orderFlippers.has(effOwner ?? playerId);
+    const flips = this.flipsOrderFor(effOwner ?? playerId);
     this.lastPlayOrderReversed = revBefore; // 洄游先判后切：本手按切换前顺序判定（巨石触发镜像用）
     if (flips) this.orderFlipCount++; // 洄游：物理出牌即切换（先判后切，本手按切换前顺序判定）
     this.removeCards(playerId, combo.cards);
@@ -1637,7 +1662,7 @@ export class GameEngine {
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：翻面接同样适用
-    const flips = this.orderFlippers.has(effOwner ?? playerId);
+    const flips = this.flipsOrderFor(effOwner ?? playerId);
     this.lastPlayOrderReversed = revBefore; // 洄游先判后切：本手按切换前顺序判定
     if (flips) this.orderFlipCount++;
     this.removeCards(playerId, combo.cards);
@@ -2046,7 +2071,7 @@ export class GameEngine {
     const selfId = this.roundLastPlayerId;
     if (!selfId || !this.tableCombo) return false;
     const role = this.roles.get(this.players.find((p) => p.id === selfId)!.roleId);
-    const hasSkill = !this.hasSkillsDisabled(selfId) && (!!role?.canSelfFollow || this.hasGrantedSkill(selfId, 'kuang-fei'));
+    const hasSkill = !this.hasSkillsDisabled(selfId) && (this.hasRoleFlag(selfId, 'canSelfFollow') || this.hasGrantedSkill(selfId, 'kuang-fei'));
     return (
       !this.eliminated.has(selfId) &&
       !this.playBanned(selfId) &&
@@ -2352,7 +2377,7 @@ export class GameEngine {
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：狂吠连压同样适用
-    const flips = this.orderFlippers.has(effOwner ?? playerId);
+    const flips = this.flipsOrderFor(effOwner ?? playerId);
     this.lastPlayOrderReversed = revBefore; // 同上：狂吠连压也按切换前顺序判定
     if (flips) this.orderFlipCount++;
     this.removeCards(playerId, combo.cards);
@@ -2474,11 +2499,10 @@ export class GameEngine {
     const playedSuits = this.suitsOf(this.tableCombo.cards);
     const nextAfterLast = this.roundLastPlayerId ? this.nextSeat(this.roundLastPlayerId) : null;
     const cutter = this.players.find((p) => {
-      const role = this.roles.get(p.roleId);
-      const isSuitCut = !!role?.canCutIn || this.hasGrantedSkill(p.id, 'wu-ming');
+      const isSuitCut = this.hasRoleFlag(p.id, 'canCutIn') || this.hasGrantedSkill(p.id, 'wu-ming');
       // 跪（古董）：上家出牌本来就轮到自己，不需要抢先接牌（但若上家是修勾且能【狂吠】，仍可抢先打断）
       const isFreeCut =
-        !!role?.canFreeCutIn &&
+        this.hasRoleFlag(p.id, 'canFreeCutIn') &&
         !this.freeCutInUsedRound.has(p.id) &&
         !this.freeCutInSkippedRound.has(p.id) &&
         (p.id !== nextAfterLast || this.canSelfFollowNow());
@@ -2498,11 +2522,10 @@ export class GameEngine {
     if (!cutter) {
       return this.offerSelfFollowOrAdvance();
     }
-    const role = this.roles.get(cutter.roleId);
     const isBiSheng = (this.yuxinBiShengRounds.get(cutter.id) ?? 0) > 0;
     const ask: SkillAsk = isBiSheng
       ? { kind: 'cutIn', prompt: '【必胜】无视顺位抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
-      : role?.canFreeCutIn
+      : this.hasRoleFlag(cutter.id, 'canFreeCutIn')
         ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
         : { kind: 'cutIn', prompt: '是否抢先接牌？' };
     this.suspend(cutter.id, null, null, [], () => {}, ask);
@@ -2515,7 +2538,7 @@ export class GameEngine {
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, this.tableCombo, revBefore);
     const baseAttr = dirPlay?.directorId;
     const effOwner = baseAttr ? (this.exciteOwnerFor(baseAttr, combo) ?? baseAttr) : this.exciteOwnerFor(playerId, combo); // 亢奋：插队打出同样适用
-    const flips = this.orderFlippers.has(effOwner ?? playerId);
+    const flips = this.flipsOrderFor(effOwner ?? playerId);
     if (flips) this.orderFlipCount++; // 插队也是物理出牌：洄游照常切换
     this.aftermathMode = 'cutIn';
     this.cutInVictimId = this.tableOwnerId;
@@ -3539,8 +3562,7 @@ export class GameEngine {
   private isRoleMustPlay(playerId: string): boolean {
     if (this.tableCombo === null) return false;
     if (this.eliminated.has(playerId) || this.hasSkillsDisabled(playerId)) return false;
-    const p = this.players.find((x) => x.id === playerId);
-    if (!p || !this.roles.get(p.roleId)?.mustFollowIfAble) return false;
+    if (!this.hasRoleFlag(playerId, 'mustFollowIfAble')) return false;
     if (this.playGateBlocked(playerId)) return false;
     return this.legalResponses(playerId).length > 0;
   }
@@ -4683,8 +4705,9 @@ export class GameEngine {
   /** 亢奋归属候选：惰戈中第一个未淘汰且不是 excludeId 的玩家（无则 null）。
    *  答疑改判归属（retagTable）复用同一候选逻辑。 */
   private exciteOwnerExcept(excludeId: string): string | null {
-    for (const id of this.exciteOwners) {
-      if (id !== excludeId && !this.eliminated.has(id)) return id;
+    for (const p of this.players) {
+      if (p.id === excludeId || this.eliminated.has(p.id)) continue;
+      if (this.exciteOwners.has(p.id) || this.hasRoleFlag(p.id, 'exciteOnPlay')) return p.id;
     }
     return null;
   }
@@ -4855,7 +4878,7 @@ export class GameEngine {
     const p = this.players.find((x) => x.id === playerId);
     if (!p || this.eliminated.has(playerId)) return false;
     if (this.hasSkillsDisabled(playerId)) return false;
-    if (!this.roles.get(p.roleId)?.bloodPressure) return false;
+    if (!this.hasRoleFlag(playerId, 'bloodPressure')) return false;
     return (this.hands.get(playerId)?.length ?? 0) >= 8;
   }
 
@@ -4934,17 +4957,15 @@ export class GameEngine {
   }
 
   private declarationFor(playerId: string): { minRank: number; maxRank: number } | undefined {
-    const me = this.players.find((p) => p.id === playerId);
-    const def = me ? this.roles.get(me.roleId) : undefined;
-    if (def?.declaration) return def.declaration;
+    for (const def of this.effectiveRolesOf(playerId)) {
+      if (def.declaration) return def.declaration;
+    }
     if (this.hasGrantedSkill(playerId, 'zan-xin')) return { minRank: 3, maxRank: 15 };
     return undefined;
   }
 
   private canFlipFor(playerId: string): boolean {
-    const me = this.players.find((p) => p.id === playerId);
-    const def = me ? this.roles.get(me.roleId) : undefined;
-    return !!def?.canFlipResponse || this.hasGrantedSkill(playerId, 'duan-zhuang');
+    return this.hasRoleFlag(playerId, 'canFlipResponse') || this.hasGrantedSkill(playerId, 'duan-zhuang');
   }
 
   private holdZhuoHenCard(playerId: string, cardId: number): Card | null {

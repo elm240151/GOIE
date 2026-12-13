@@ -252,7 +252,7 @@ function scheduleRevealClear(n: number) {
     if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
       useStore.setState({ revealed: null });
     }
-  }, 1400 + Math.min(n, 8) * 450);
+  }, 2200 + Math.min(n, 8) * 450);
 }
 
 function cancelRevealClear() {
@@ -930,7 +930,7 @@ export const useStore = create<AppStore>((set, get) => ({
       case 'round:ended': {
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
         const curRev = get().revealed;
-        const keepReveal = !!curRev && (curRev.purpose.includes('黑脸') || curRev.purpose.includes('韬战'));
+        const keepReveal = !!curRev;
         if (!keepReveal) cancelRevealClear();
         cancelRuChiClear();
         if ((e as { byRuChi?: boolean }).byRuChi) {
@@ -1031,10 +1031,9 @@ export const useStore = create<AppStore>((set, get) => ({
         if (cards.length > 0) {
           const purpose =
             (e.purpose as string | undefined) ?? get().revealed?.purpose ?? STR.game.defaultRevealPurpose;
-          // 判定牌（巨石/地坛/旺旺等 purpose 含「判定」且非黑脸）：暂存到中央暂存区，回合结束统一弃置
-          // 黑脸判定（儒艮/谋·儒艮）路由至 RevealPanel，逐张 0.4s 依次翻开并留缓冲时间
+          // 判定牌（巨石/地坛/旺旺等 purpose 含「判定」且非黑脸）：既入中央暂存区，也同步路由到 RevealPanel 留出统一缓冲
+          let toastedInJudge = false;
           if (purpose.includes('判定') && !purpose.includes('黑脸')) {
-            cancelRevealClear();
             set((s) => ({ judgedCards: [...s.judgedCards, ...cards] }));
             const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
             toast(
@@ -1044,9 +1043,9 @@ export const useStore = create<AppStore>((set, get) => ({
                 .replace('{n}', String(cards.length))
                 .replace('{purpose}', purpose)
             );
-            break;
+            toastedInJudge = true;
           }
-          // 其余公开亮牌（茄汤亮牌/观股流等）：追加进展示区流（同 id 去重），渲染层做逐张入场动画
+          // 其余公开亮牌（及判定牌统一高亮展示）：追加进展示区流（同 id 去重），渲染层做逐张入场动画
           // 不同用途的翻牌流不混合：新流开始先清空旧的
           cancelRevealClear(); // 新翻牌流开始，作废上一次的延迟清除
           const prev = get().revealed;
@@ -1057,8 +1056,8 @@ export const useStore = create<AppStore>((set, get) => ({
           if (fresh.length > 0) {
             set({ revealed: { cards: [...base, ...fresh], purpose } });
             scheduleRevealClear(fresh.length);
-            // 新流开始才播报一次（同一用途的流式翻牌不刷屏）
-            if (isNewStream) {
+            // 新流开始才播报一次（同一用途的流式翻牌不刷屏；已在判定分支播报过则跳过）
+            if (isNewStream && !toastedInJudge) {
               const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
               toast(
                 'info',
@@ -1096,18 +1095,19 @@ export const useStore = create<AppStore>((set, get) => ({
         break;
       }
       case 'game:ended': {
-        cancelRevealClear();
         cancelDrawnToast();
+        const curRev = get().revealed;
+        if (!curRev) cancelRevealClear();
         // 胜负走顶部横幅 + 终局弹窗，不再发重复 info toast
         const winner = room?.players.find((p) => p.id === e.winnerId);
         set({
-          revealed: null,
-          // 终局保留最后一手出牌记录：弹窗延迟出现，让玩家看清最后打出的牌
+          // 终局保留最后一手出牌记录与未播完的判定/展示牌，弹窗延迟出现让玩家看清
           judgedCards: [],
           banner: winner
             ? { kind: 'win', text: STR.game.winnerTitle.replace('{name}', winner.name) }
             : { kind: 'draw', text: STR.game.drawTitle },
         });
+        if (curRev) scheduleRevealClear(curRev.cards.length);
         break;
       }
       default:
