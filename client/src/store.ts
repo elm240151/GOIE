@@ -19,6 +19,8 @@ import {
   type SessionRecord,
   type SkillAsk,
   type SkillUsePayload,
+  type StatsModeFilter,
+  type StatsSummaryAck,
 } from '@gdys/shared';
 import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
@@ -183,6 +185,7 @@ interface AppStore {
   fetchScores(): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   clearSessions(): Promise<void>;
+  fetchStatsSummary(mode: StatsModeFilter): Promise<StatsSummaryAck | null>;
 
   // 出牌
   toggleSelect(cardId: number): void;
@@ -547,6 +550,18 @@ export const useStore = create<AppStore>((set, get) => ({
     } catch (e) {
       set({ sessions: prev });
       get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async fetchStatsSummary(mode) {
+    try {
+      const res = await emitAck<StatsSummaryAck>(CLIENT_EVENTS.statsSummary, { mode });
+      if (res.ok) return res;
+      get().toast('error', (res as { error: string }).error);
+      return null;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return null;
     }
   },
 

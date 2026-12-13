@@ -18,6 +18,8 @@ import {
   type ScoreDeletePayload,
   type ScoreListAck,
   type SkillUsePayload,
+  type StatsSummaryAck,
+  type StatsSummaryPayload,
 } from '@gdys/shared';
 import type { RoomManager } from './roomManager';
 
@@ -214,6 +216,18 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
             }
           }
           ack?.({ ok: true, sessions: await rooms.listSessions() });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.statsSummary,
+      async (payload: StatsSummaryPayload | undefined, ack?: (res: AckResult<StatsSummaryAck>) => void) => {
+        try {
+          const mode = payload?.mode === 'match' ? 'match' : 'all';
+          ack?.({ ok: true, ...(await rooms.getStatsSummary(mode)) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
         }

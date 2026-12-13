@@ -1,13 +1,15 @@
 // 房间管理：建房/加入/回收（6 位数字房间号），socket → 房间路由。
-import type { RoleRegistry, RoomMode, SkillUsePayload } from '@gdys/shared';
+import type { RoleRegistry, RoomMode, SkillUsePayload, StatsModeFilter, StatsSummaryAck } from '@gdys/shared';
 import { Room, type RoomOptions, type RoomSocket } from './room';
 import type { ScoreStore } from './scoreStore';
+import { computeAnalyticsFromSessions, type AnalyticsStore } from './supabaseStore';
 
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly route = new Map<string, { room: Room; playerId: string }>();
   private readonly roles: RoleRegistry;
   private readonly scoreStore: ScoreStore;
+  private readonly analyticsStore?: AnalyticsStore;
   private readonly autoPassMs: number;
   private readonly botTurnMs: number;
   private readonly botAskMs: number;
@@ -16,6 +18,7 @@ export class RoomManager {
   constructor(opts: {
     roles: RoleRegistry;
     scoreStore: ScoreStore;
+    analyticsStore?: AnalyticsStore;
     autoPassMs?: number;
     botTurnMs?: number;
     botAskMs?: number;
@@ -23,6 +26,7 @@ export class RoomManager {
   }) {
     this.roles = opts.roles;
     this.scoreStore = opts.scoreStore;
+    this.analyticsStore = opts.analyticsStore;
     this.autoPassMs = opts.autoPassMs ?? 30_000;
     this.botTurnMs = opts.botTurnMs ?? 800;
     this.botAskMs = opts.botAskMs ?? 400;
@@ -35,6 +39,7 @@ export class RoomManager {
       mode,
       roles: this.roles,
       scoreStore: this.scoreStore,
+      analyticsStore: this.analyticsStore,
       autoPassMs: this.autoPassMs,
       botTurnMs: this.botTurnMs,
       botAskMs: this.botAskMs,
@@ -161,6 +166,17 @@ export class RoomManager {
 
   async clearSessions() {
     return this.scoreStore.clearSessions();
+  }
+
+  async getStatsSummary(mode: StatsModeFilter): Promise<StatsSummaryAck> {
+    if (this.analyticsStore?.enabled) {
+      try {
+        return await this.analyticsStore.getSummary(mode);
+      } catch (e) {
+        console.error('[Supabase] getSummary 失败，降级使用本地战绩:', e);
+      }
+    }
+    return computeAnalyticsFromSessions(await this.scoreStore.listSessions(), mode);
   }
 
   get roomCount(): number {

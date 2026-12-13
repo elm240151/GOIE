@@ -10,6 +10,7 @@ import { loadAllRoles } from '@gdys/shared/roles/loader.node';
 import { RoomManager } from './roomManager';
 import { JsonFileScoreStore } from './scoreStore';
 import { registerHandlers } from './socketHandlers';
+import { SupabaseAnalyticsStore } from './supabaseStore';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -38,7 +39,8 @@ function getLanAddresses(): { name: string; address: string }[] {
 await loadAllRoles();
 const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
 const scoreStore = new JsonFileScoreStore(join(here, '..', 'data', 'scores.json'));
-const rooms = new RoomManager({ roles, scoreStore });
+const analyticsStore = new SupabaseAnalyticsStore();
+const rooms = new RoomManager({ roles, scoreStore, analyticsStore });
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

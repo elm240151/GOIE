@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@gdys/shared": "*",
+    "@supabase/supabase-js": "^2.120.0",
     "socket.io": "^4.8.1",
     "tsx": "^4.19.2"
   },

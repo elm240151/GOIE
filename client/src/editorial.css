@@ -1776,3 +1776,162 @@ body:has(.scoreboard-page) {
   background: #c44943;
   color: #ffffff;
 }
+
+/* ── 首页「历史战绩与角色统计」弹窗 ── */
+.g-lobby-foot {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.stats-modal {
+  max-width: 960px;
+  width: min(960px, 95vw);
+}
+.stats-source-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--m3-outline);
+}
+.stats-source-pill.is-cloud {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+.stats-source-pill.is-local {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+.stats-summary-count {
+  font-size: 12px;
+  color: var(--m3-ink-muted);
+}
+.stats-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--m3-outline);
+  background: rgba(248, 250, 255, 0.75);
+}
+.stats-filter-group,
+.stats-tabs,
+.stats-export-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stats-tab-btn,
+.stats-export-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--m3-outline);
+  background: #ffffff;
+  color: var(--m3-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stats-tab-btn.is-active {
+  background: var(--m3-primary);
+  border-color: var(--m3-primary);
+  color: #ffffff;
+}
+.stats-export-btn {
+  border-color: rgba(26, 115, 232, 0.3);
+  color: #1557b0;
+}
+.stats-export-btn:hover:not(:disabled) {
+  background: #eff6ff;
+}
+.stats-export-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.stats-body {
+  max-height: 64vh;
+  overflow: auto;
+}
+.stats-table th,
+.stats-table td {
+  white-space: nowrap;
+}
+.stats-strong {
+  font-weight: 700;
+  color: var(--m3-ink);
+}
+.stats-bp-cell {
+  font-weight: 700;
+  color: #4338ca;
+}
+.stats-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stats-match-card {
+  border: 1px solid var(--m3-outline);
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stats-match-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.stats-meta-dim {
+  color: var(--m3-ink-muted);
+}
+.stats-match-winner {
+  margin-left: auto;
+  font-weight: 700;
+  color: #15803d;
+}
+.stats-match-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stats-player-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f3f6fb;
+  font-size: 12px;
+  color: var(--m3-ink-2);
+}
+.stats-player-pill.is-win {
+  background: #ecfdf5;
+  color: #166534;
+  font-weight: 600;
+}
+.stats-player-pill em {
+  font-style: normal;
+  font-weight: 700;
+}
+.stats-match-bans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.stats-bans-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+}

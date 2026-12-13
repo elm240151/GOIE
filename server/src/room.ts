@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   defaultRules,
   GameEngine,
+  getRoleMeta,
   getRoleOriginId,
   mulberry32,
   SERVER_EVENTS,
@@ -22,6 +23,7 @@ import { autoPlayFallback, generatePlayerSecret } from './reconnect';
 import { botBallotVote, BotMemoryTracker, planBotTurn, viewFromSnapshot } from './bot';
 import { pickBotSkillAction, planBotAskAnswer } from './botSkill';
 import type { ScoreStore } from './scoreStore';
+import type { AnalyticsStore } from './supabaseStore';
 import type { AskAnswer } from '@gdys/shared';
 
 /** 客户端询问答案 → 引擎答案；**逐字段映射，新增字段必须同步**（漏字段 = 答案被当成超时/弃权） */
@@ -71,6 +73,7 @@ export interface RoomOptions {
   mode?: RoomMode;
   roles: RoleRegistry;
   scoreStore: ScoreStore;
+  analyticsStore?: AnalyticsStore;
   autoPassMs: number;
   /** 人机出牌/过牌延迟（毫秒，缺省 800） */
   botTurnMs?: number;
@@ -94,6 +97,7 @@ export class Room {
   private readonly sockets = new Map<string, RoomSocket>();
   private readonly roles: RoleRegistry;
   private readonly scoreStore: ScoreStore;
+  private readonly analyticsStore?: AnalyticsStore;
   private readonly autoPassMs: number;
   private readonly botTurnMs: number;
   private readonly botAskMs: number;
@@ -117,6 +121,18 @@ export class Room {
   private readonly sessionStartedAt = new Date().toISOString();
   private sessionRounds: SessionRound[] = [];
   private lastBannedRoleIds: string[] = [];
+  /** 本局云端战绩采集：BP Ban 详情、Pick 顺位、开局时间与总回合数 */
+  private lastBpBans: {
+    roleId: string;
+    roleName: string;
+    bannedByPlayerId: string;
+    bannedByName: string;
+    bannedByFaction: string;
+    banOrder: number;
+  }[] = [];
+  private lastBpPickOrder = new Map<string, number>();
+  private gameStartedAtMs = 0;
+  private gameRoundCount = 1;
   /** 比赛模式全局 BP：玩家 id -> 本场已用过的同源本体 id 集合 */
   private usedOriginsByPlayer = new Map<string, Set<string>>();
   /** 比赛模式 BP 阶段进度 */
@@ -127,6 +143,7 @@ export class Room {
     this.mode = opts.mode ?? 'casual';
     this.roles = opts.roles;
     this.scoreStore = opts.scoreStore;
+    this.analyticsStore = opts.analyticsStore;
     this.autoPassMs = opts.autoPassMs;
     this.botTurnMs = opts.botTurnMs ?? 800;
     this.botAskMs = opts.botAskMs ?? 400;
@@ -367,6 +384,16 @@ export class Room {
     this.bp.bannedRoleIds.push(roleId);
     this.bp.bansByPlayer[playerId] = [...(this.bp.bansByPlayer[playerId] ?? []), roleId];
     this.bp.bannedInTurn++;
+    const actorSeat = this.seats.find((s) => s.id === playerId);
+    const bannedRole = this.roles.get(roleId);
+    this.lastBpBans.push({
+      roleId,
+      roleName: bannedRole?.name ?? roleId,
+      bannedByPlayerId: playerId,
+      bannedByName: actorSeat?.name ?? playerId,
+      bannedByFaction: actorSeat?.roleId ? getRoleMeta(actorSeat.roleId).faction : 'unknown',
+      banOrder: this.bp.bannedRoleIds.length,
+    });
 
     if (this.bp.bannedInTurn >= 2) {
       this.bp.bannedInTurn = 0;
@@ -398,6 +425,7 @@ export class Room {
     if (myUsed?.has(originId)) throw new Error('你在本场比赛已使用过该系列角色（全局 BP）');
 
     this.seatOf(playerId).roleId = roleId;
+    this.lastBpPickOrder.set(playerId, this.bp.actorIndex + 1);
     this.bp.actorIndex++;
 
     if (this.bp.actorIndex >= this.bp.order.length) {
@@ -478,6 +506,8 @@ export class Room {
           devDrawPlayerIds,
         });
     this.phase = 'playing';
+    this.gameStartedAtMs = Date.now();
+    this.gameRoundCount = 1;
     this.botMemory.reset();
     this.botTriedSkills.clear();
     this.botConsecutiveAsks = 0;
@@ -650,6 +680,7 @@ export class Room {
     }
     this.syncSnapshots();
     this.handlePendingAsk();
+    if (allEvents.some((e) => e.type === 'round:ended')) this.gameRoundCount++;
     const ruChiPauseMs = allEvents.some((e) => e.type === 'round:ended' && e.byRuChi) ? 1800 : 0;
     const revealPauseCount = allEvents
       .filter((e) => e.type === 'cards:revealed')
@@ -778,7 +809,11 @@ export class Room {
         : {}),
       players: roundPlayers,
     });
+    const bansSnapshot = [...this.lastBpBans];
+    const pickOrderSnapshot = new Map(this.lastBpPickOrder);
     this.lastBannedRoleIds = [];
+    this.lastBpBans = [];
+    this.lastBpPickOrder.clear();
     void this.scoreStore
       .add({
         at: endedAt,
@@ -802,6 +837,40 @@ export class Room {
         rounds: this.sessionRounds.map((r) => ({ ...r, players: r.players.map((p) => ({ ...p })) })),
       })
       .catch((e) => console.error('[战绩] 会话写入失败', e));
+    if (this.analyticsStore?.enabled && snap.winnerId !== null) {
+      const winnerSeat = this.seats.find((s) => s.id === snap.winnerId);
+      const winnerRoleId = winnerSeat?.roleId || null;
+      const durationSeconds = this.gameStartedAtMs > 0 ? Math.max(1, Math.round((Date.now() - this.gameStartedAtMs) / 1000)) : 0;
+      void this.analyticsStore.recordMatch({
+        roomCode: this.code,
+        mode: this.mode,
+        durationSeconds,
+        totalRounds: this.gameRoundCount,
+        winnerPlayerId: snap.winnerId,
+        winnerName: winnerSeat?.name ?? null,
+        winnerRoleId,
+        winnerRoleName: winnerRoleId ? (this.roles.get(winnerRoleId)?.name ?? winnerRoleId) : null,
+        winnerFaction: winnerRoleId ? getRoleMeta(winnerRoleId).faction : null,
+        players: this.seats.map((s) => {
+          const sp = snap.players.find((p) => p.id === s.id);
+          const rId = s.roleId || 'blank';
+          const rName = s.roleId ? (this.roles.get(s.roleId)?.name ?? s.roleId) : '白板';
+          return {
+            playerId: s.id,
+            playerName: s.name,
+            roleId: rId,
+            roleName: rName,
+            faction: s.roleId ? getRoleMeta(s.roleId).faction : 'unknown',
+            pickOrder: this.mode === 'match' ? (pickOrderSnapshot.get(s.id) ?? null) : null,
+            isWinner: s.id === snap.winnerId,
+            scoreDelta: snap.scoreDeltas?.[s.id] ?? 0,
+            remainingCards: Math.max(0, sp?.handCount ?? 0),
+            isEliminated: sp?.eliminated ?? false,
+          };
+        }),
+        bans: this.mode === 'match' ? bansSnapshot : [],
+      });
+    }
   }
 
   private scheduleAutoPass(playerId: string): void {

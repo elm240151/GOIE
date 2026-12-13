@@ -24,6 +24,7 @@ export const CLIENT_EVENTS = {
   gameUseSkill: 'game:useSkill',
   scoreList: 'score:list',
   scoreDelete: 'score:delete',
+  statsSummary: 'stats:summary',
 } as const;
 
 export const SERVER_EVENTS = {
@@ -209,4 +210,76 @@ export interface ScoreDeletePayload {
 
 export interface ScoreDeleteAck {
   sessions: SessionRecord[];
+}
+
+export type StatsModeFilter = 'all' | 'match';
+
+export interface StatsSummaryPayload {
+  mode?: StatsModeFilter;
+}
+
+export interface RoleBpStat {
+  roleId: string;
+  roleName: string;
+  faction: string;
+  picks: number;
+  wins: number;
+  winRatePct: number;
+  matchPicks: number;
+  matchWins: number;
+  banCount: number;
+  banRatePct: number;
+  bpPresencePct: number;
+}
+
+export interface PlayerRankStat {
+  playerName: string;
+  totalGames: number;
+  wins: number;
+  winRatePct: number;
+  totalScore: number;
+  favoriteRoleId: string;
+  favoriteRoleName: string;
+}
+
+export interface RecentMatchBan {
+  roleId: string;
+  roleName: string;
+  bannedByName: string;
+  bannedByFaction: string;
+  banOrder: number;
+}
+
+export interface RecentMatchPlayer {
+  playerName: string;
+  roleId: string;
+  roleName: string;
+  faction: string;
+  pickOrder: number | null;
+  isWinner: boolean;
+  scoreDelta: number;
+  remainingCards: number;
+}
+
+export interface RecentMatchReport {
+  id: string;
+  roomCode: string;
+  mode: RoomMode;
+  durationSeconds: number;
+  totalRounds: number;
+  winnerName: string | null;
+  winnerRoleName: string | null;
+  createdAt: string;
+  players: RecentMatchPlayer[];
+  bans: RecentMatchBan[];
+}
+
+export interface StatsSummaryAck {
+  source: 'supabase' | 'local';
+  mode: StatsModeFilter;
+  totalMatches: number;
+  matchModeTotal: number;
+  roles: RoleBpStat[];
+  players: PlayerRankStat[];
+  recentMatches: RecentMatchReport[];
 }

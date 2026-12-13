@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { listRoles, type RoomMode } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
+import StatsModal from '../components/StatsModal';
 
 /** 极简现代四芒星徽（Google 蓝紫渐变） */
 function GoogleSparkEmblem() {
@@ -33,6 +34,7 @@ export default function Lobby() {
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<RoomMode>('casual');
   const [busy, setBusy] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
 
   const roleCount = listRoles().length;
   const setName = (name: string) => useStore.setState({ playerName: name.slice(0, 12) });
@@ -149,12 +151,21 @@ export default function Lobby() {
             type="button"
             className="g-text-btn"
             disabled={busy || !connected}
+            onClick={() => setStatsOpen(true)}
+          >
+            历史战绩与角色统计
+          </button>
+          <button
+            type="button"
+            className="g-text-btn"
+            disabled={busy || !connected}
             onClick={() => setScreen('scoreboard')}
           >
             {STR.lobby.scores} →
           </button>
         </footer>
       </main>
+      <StatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
     </div>
   );
 }
