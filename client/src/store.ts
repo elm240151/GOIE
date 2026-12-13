@@ -343,14 +343,17 @@ export const useStore = create<AppStore>((set, get) => ({
       set({ connected: true });
       const { identity } = get();
       if (identity) {
-        // 自动重连恢复座位
-        void emitAck(CLIENT_EVENTS.roomRejoin, identity).then((res) => {
-          if (!res.ok) {
-            localStorage.removeItem(LS_IDENTITY);
-            set({ identity: null, myId: '', screen: 'lobby' });
-            get().toast('error', (res as { error: string }).error);
-          }
-        });
+        // 自动重连恢复座位：若在大厅初次打开且旧房间已销毁（如服务端重启），静默清掉过期凭证，不再弹「房间不存在」
+        void emitAck(CLIENT_EVENTS.roomRejoin, identity)
+          .then((res) => {
+            if (!res.ok) {
+              const inLobby = get().screen === 'lobby';
+              localStorage.removeItem(LS_IDENTITY);
+              set({ identity: null, myId: '', screen: 'lobby' });
+              if (!inLobby) get().toast('error', (res as { error: string }).error);
+            }
+          })
+          .catch(() => undefined);
       }
     });
     socket.on('disconnect', () => set({ connected: false }));
