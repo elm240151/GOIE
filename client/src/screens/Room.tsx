@@ -135,7 +135,25 @@ export default function Room() {
   const allReady = totalPlayers >= 2 && readyCount === totalPlayers;
 
   const copyCode = () => {
-    void navigator.clipboard.writeText(room.code).then(() => toast('info', STR.room.copied));
+    const done = () => toast('info', STR.room.copied);
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = room.code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        if (document.execCommand('copy')) done();
+      } finally {
+        document.body.removeChild(ta);
+      }
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(room.code).then(done, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
   };
 
   let startHint = '';

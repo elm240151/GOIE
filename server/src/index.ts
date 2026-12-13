@@ -11,7 +11,8 @@ import { RoomManager } from './roomManager';
 import { JsonFileScoreStore } from './scoreStore';
 import { registerHandlers } from './socketHandlers';
 
-const PORT = Number(process.env.PORT ?? 3000);
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const distDir = join(here, '..', '..', 'client', 'dist');
 const publicAvatarsDir = join(here, '..', '..', 'client', 'public', 'avatars');
@@ -107,25 +108,31 @@ const httpServer = createServer((req, res) => {
   if (existsSync(distDir)) serveStatic(req, res);
   else {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('干瞪眼服务器运行中（开发模式请访问 Vite 端口）');
+    res.end('干瞪眼服务器运行中（请先执行 npm run build 构建前端，或访问开发模式 Vite 端口）');
   }
 });
 
-const io = new Server(httpServer, { cors: { origin: '*' } });
+const io = new Server(httpServer, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST'],
+  },
+});
 registerHandlers(io, rooms);
 
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, HOST, () => {
   const lans = getLanAddresses();
   console.log('');
   console.log('==================================================');
   console.log(`  干瞪眼服务器已启动（已加载 ${roles.size} 个角色）`);
+  console.log(`  监听地址:   http://${HOST}:${PORT}`);
   console.log(`  本机访问:   http://localhost:${PORT}`);
   if (lans.length > 0) {
     for (const { name, address } of lans) {
-      console.log(`  局域网分享: http://${address}:${PORT}  (${name})`);
+      console.log(`  外网/内网:  http://${address}:${PORT}  (${name})`);
     }
   } else {
-    console.log('  局域网分享: 未检测到局域网 IPv4 地址');
+    console.log('  外网/内网:  未检测到非回环 IPv4 地址');
   }
   console.log('==================================================');
   console.log('');
