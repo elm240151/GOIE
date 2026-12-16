@@ -215,6 +215,8 @@ export class RoomManager {
     }
     return {
       roomCode: input.roomCode,
+      bpRoomId: input.bpRoomId ?? input.roomCode,
+      gameNo: input.gameNo ?? 1,
       storage: this.analyticsStore?.enabled ? 'supabase' : 'local',
       savedAt,
     };

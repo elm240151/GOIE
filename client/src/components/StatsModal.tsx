@@ -1,14 +1,15 @@
 // 首页「历史战绩与角色统计」入口弹窗：支持全部/仅比赛筛选、角色BP榜、玩家榜、近期战报与 Excel CSV 导出。
 import { useEffect, useMemo, useState } from 'react';
-import { bpFactionLabel, type StatsModeFilter, type StatsSummaryAck } from '@gdys/shared';
+import { bpFactionLabel, formatBpScore, type StatsModeFilter, type StatsSummaryAck } from '@gdys/shared';
 import { useStore } from '../store';
+import { copyBpRoomSummary, downloadCsvFile, exportBpRoomCsv } from '../utils/bpExport';
 
 interface Props {
   open: boolean;
   onClose: () => void;
 }
 
-type StatsTab = 'roles' | 'players' | 'matches';
+type StatsTab = 'roles' | 'players' | 'matches' | 'bpRooms';
 
 const FACTION_LABEL: Record<string, string> = {
   top8: '前八席',
@@ -16,25 +17,6 @@ const FACTION_LABEL: Record<string, string> = {
   stars: '群星署',
   unknown: '—',
 };
-
-function csvCell(v: string | number | boolean | null | undefined): string {
-  const s = v == null ? '' : String(v);
-  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
-function downloadCsv(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]): void {
-  const lines = [headers.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))];
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -44,8 +26,10 @@ function formatTime(iso: string): string {
 
 export default function StatsModal({ open, onClose }: Props) {
   const fetchStatsSummary = useStore((s) => s.fetchStatsSummary);
+  const toast = useStore((s) => s.toast);
   const [mode, setMode] = useState<StatsModeFilter>('all');
   const [tab, setTab] = useState<StatsTab>('roles');
+  const [expandedRoomId, setExpandedRoomId] = useState<string | null>(null);
   const [data, setData] = useState<StatsSummaryAck | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -79,7 +63,7 @@ export default function StatsModal({ open, onClose }: Props) {
   const exportRoleCsv = () => {
     if (!data) return;
     const tag = filterTag(mode);
-    downloadCsv(
+    downloadCsvFile(
       `干瞪眼_角色BP统计_${tag}.csv`,
       ['角色ID', '角色名', '阵营', '总出场', '总胜场', '胜率(%)', '比赛出场', '比赛胜场', '比赛被Ban次数', '被Ban率(%)', 'BP参与率(%)'],
       sortedRoles.map((r) => [
@@ -101,19 +85,25 @@ export default function StatsModal({ open, onClose }: Props) {
   const exportMatchesCsv = () => {
     if (!data) return;
     const tag = filterTag(mode);
-    downloadCsv(
+    downloadCsvFile(
       `干瞪眼_对战明细_${tag}.csv`,
-      ['时间', '房间号', '模式', '总回合', '时长(秒)', '胜者', '胜者角色', '对局Players明细', '比赛Ban位明细'],
+      ['时间', '房间号', '局号', '模式', '总回合', '时长(秒)', '胜者', '胜者角色', '对局Players明细', '比赛Ban位明细'],
       data.recentMatches.map((m) => [
         formatTime(m.createdAt),
-        m.roomCode,
+        m.bpRoomId ?? m.roomCode,
+        m.gameNo ? `第${m.gameNo}局` : '—',
         modeTag(m.mode),
         m.totalRounds,
         m.durationSeconds,
         m.winnerName ?? '流局',
         m.winnerRoleName ?? '—',
         m.players
-          .map((p) => `${p.playerName}(${p.roleName}${p.pickOrder ? `#${p.pickOrder}` : ''}:${p.scoreDelta >= 0 ? `+${p.scoreDelta}` : p.scoreDelta})`)
+          .map(
+            (p) =>
+              `${p.playerName}(${p.roleName}${p.pickOrder ? `#${p.pickOrder}` : ''}:${formatBpScore(p.scoreDelta)}${
+                p.tributeCount ? `·赞${p.tributeCount}` : ''
+              })`,
+          )
           .join(' | '),
         m.bans.map((b) => `#${b.banOrder} ${b.roleName}(${b.bannedByName})`).join(' | '),
       ]),
@@ -190,6 +180,13 @@ export default function StatsModal({ open, onClose }: Props) {
             >
               近期对局战报
             </button>
+            <button
+              type="button"
+              className={`stats-tab-btn ${tab === 'bpRooms' ? 'is-active' : ''}`}
+              onClick={() => setTab('bpRooms')}
+            >
+              房间整场战报
+            </button>
           </div>
 
           <div className="stats-export-group">
@@ -261,13 +258,131 @@ export default function StatsModal({ open, onClose }: Props) {
                       <td>{p.wins}</td>
                       <td className={p.winRatePct >= 50 ? 'is-plus' : ''}>{p.winRatePct}%</td>
                       <td className={p.totalScore > 0 ? 'is-plus' : p.totalScore < 0 ? 'is-minus' : ''}>
-                        {p.totalScore > 0 ? `+${p.totalScore}` : p.totalScore}
+                        {formatBpScore(p.totalScore)}
                       </td>
                       <td>{p.favoriteRoleName}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            )
+          ) : tab === 'bpRooms' ? (
+            !data.bpRooms || data.bpRooms.length === 0 ? (
+              <p className="sb-empty">暂无纯 BP 房间整场战报</p>
+            ) : (
+              <ul className="stats-match-list">
+                {data.bpRooms.map((room) => {
+                  const expanded = expandedRoomId === room.bpRoomId;
+                  const top = room.standings[0];
+                  return (
+                    <li key={room.bpRoomId} className="stats-match-card bp2-stats-room-card">
+                      <div className="stats-match-head">
+                        <span className="sb-mode-tag is-bp">BP 整场</span>
+                        <span className="sb-room">房间 {room.bpRoomId}</span>
+                        <span className="stats-meta-dim">共 {room.totalGames} 局</span>
+                        <span className="sb-time">{formatTime(room.updatedAt)}</span>
+                        {top && (
+                          <span className="stats-match-winner">
+                            榜首：{top.playerName}（{formatBpScore(top.totalScore)}）
+                          </span>
+                        )}
+                        <div className="bp2-stats-room-actions">
+                          <button
+                            type="button"
+                            className="roster-filter-chip"
+                            onClick={() => setExpandedRoomId(expanded ? null : room.bpRoomId)}
+                          >
+                            {expanded ? '收起明细' : '展开整合汇总'}
+                          </button>
+                          <button
+                            type="button"
+                            className="roster-filter-chip"
+                            onClick={() => exportBpRoomCsv(room)}
+                          >
+                            导出整场 CSV
+                          </button>
+                          <button
+                            type="button"
+                            className="roster-filter-chip"
+                            onClick={() =>
+                              void copyBpRoomSummary(room).then((ok) =>
+                                toast(ok ? 'info' : 'error', ok ? `已复制房间 ${room.bpRoomId} 战报摘要` : '复制失败'),
+                              )
+                            }
+                          >
+                            复制战报
+                          </button>
+                        </div>
+                      </div>
+
+                      {expanded && (
+                        <div className="bp2-stats-room-detail">
+                          <table className="sb-matrix stats-table">
+                            <thead>
+                              <tr>
+                                <th>排名</th>
+                                <th>玩家</th>
+                                <th>胜/局</th>
+                                <th>胜率</th>
+                                <th>基础分</th>
+                                <th>获致敬</th>
+                                <th>总积分</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {room.standings.map((st, idx) => (
+                                <tr key={st.playerName}>
+                                  <td>#{idx + 1}</td>
+                                  <td className="stats-strong">{st.playerName}</td>
+                                  <td>
+                                    {st.wins}/{st.games}
+                                  </td>
+                                  <td>{st.winRatePct}%</td>
+                                  <td>{formatBpScore(st.baseScore)}</td>
+                                  <td>
+                                    {st.tributeCount} 次 ({formatBpScore(st.tributeScore)})
+                                  </td>
+                                  <td className={st.totalScore > 0 ? 'is-plus' : st.totalScore < 0 ? 'is-minus' : ''}>
+                                    {formatBpScore(st.totalScore)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+
+                          <div className="bp2-stats-games-list">
+                            {room.games.map((g, gIdx) => (
+                              <div key={g.id} className="bp2-game-item">
+                                <div className="bp2-game-item-head">
+                                  <b>第 {g.gameNo ?? gIdx + 1} 局</b>
+                                  <span>
+                                    胜者：{g.winnerName ?? '—'}
+                                    {g.winnerRoleName ? `（${g.winnerRoleName}）` : ''}
+                                  </span>
+                                  <small>{formatTime(g.createdAt)}</small>
+                                </div>
+                                <div className="bp2-game-item-picks">
+                                  {g.players.map((p, pIdx) => (
+                                    <span key={`${g.id}-p-${pIdx}`} className={`bp2-game-pill ${p.isWinner ? 'is-win' : ''}`}>
+                                      {p.playerName}·{p.roleName} {formatBpScore(p.scoreDelta)}
+                                      {p.tributeCount ? ` (赞${p.tributeCount})` : ''}
+                                    </span>
+                                  ))}
+                                </div>
+                                {g.bans.length > 0 && (
+                                  <div className="bp2-game-item-bans">
+                                    Ban：{g.bans.map((b) => `#${b.banOrder}${b.roleName}`).join('、')}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )
           ) : data.recentMatches.length === 0 ? (
             <p className="sb-empty">暂无近期对局战报</p>
@@ -284,7 +399,10 @@ export default function StatsModal({ open, onClose }: Props) {
                       {modeTag(m.mode)}
                     </span>
                     <span className="sb-time">{formatTime(m.createdAt)}</span>
-                    <span className="sb-room">房间 {m.roomCode}</span>
+                    <span className="sb-room">
+                      房间 {m.bpRoomId ?? m.roomCode}
+                      {m.gameNo ? ` · 第${m.gameNo}局` : ''}
+                    </span>
                     {m.durationSeconds > 0 && <span className="stats-meta-dim">{m.durationSeconds}s · {m.totalRounds} 轮</span>}
                     <span className="stats-match-winner">
                       胜者：{m.winnerName ?? '流局'}
@@ -296,7 +414,10 @@ export default function StatsModal({ open, onClose }: Props) {
                       <span key={`${m.id}-p-${idx}`} className={`stats-player-pill ${p.isWinner ? 'is-win' : ''}`}>
                         {p.pickOrder ? `#${p.pickOrder} ` : ''}
                         {p.playerName} · {p.roleName}
-                        <em>{p.scoreDelta > 0 ? `+${p.scoreDelta}` : p.scoreDelta}</em>
+                        <em>
+                          {formatBpScore(p.scoreDelta)}
+                          {p.tributeCount ? ` ·赞${p.tributeCount}` : ''}
+                        </em>
                       </span>
                     ))}
                   </div>

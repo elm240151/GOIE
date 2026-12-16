@@ -3,6 +3,7 @@ import {
   BP_BANS_PER_PLAYER,
   BP_CHARACTERS,
   BP_FACTIONS,
+  aggregateBpRoomStandings,
   bpBanBlockReason,
   bpCharacterAvailability,
   bpPickBlockReason,
@@ -17,8 +18,12 @@ import {
   bpSimShuffleSeats,
   bpSimUndo,
   bpSimUsedCount,
+  buildBpRoomCsvData,
+  computeBpGameScores,
   createBpSim,
   defaultSeatNames,
+  formatBpRoomSummaryText,
+  formatBpScore,
   getBpCharacter,
   listBpCharacters,
 } from '../index';
@@ -221,5 +226,51 @@ describe('纯 BP 状态机', () => {
     s = must(bpSimPick(s, 'button'));
     expect(s.phase).toBe('done');
     expect(bpCharacterAvailability(s, 'button').status).toBe('picked');
+  });
+
+  it('赛后致敬加分(+0.5)与房间多局战绩整合/导出格式正确', () => {
+    const seats = [
+      { id: 'seat-1', name: '甲' },
+      { id: 'seat-2', name: '乙' },
+      { id: 'seat-3', name: '丙' },
+    ];
+    // 乙获胜(+2)，甲和丙致敬给甲/丙/乙（自赞应被忽略）
+    const scores = computeBpGameScores(seats, 'seat-2', {
+      'seat-1': 'seat-2',
+      'seat-2': 'seat-2', // 自己点自己忽略
+      'seat-3': 'seat-1',
+    });
+    expect(scores[0]!).toMatchObject({ playerName: '甲', baseScore: -1, tributeCount: 1, tributeScore: 0.5, totalScore: -0.5 });
+    expect(scores[1]!).toMatchObject({ playerName: '乙', baseScore: 2, tributeCount: 1, tributeScore: 0.5, totalScore: 2.5 });
+    expect(scores[2]!).toMatchObject({ playerName: '丙', baseScore: -1, tributeCount: 0, tributeScore: 0, totalScore: -1 });
+    expect(formatBpScore(2.5)).toBe('+2.5');
+    expect(formatBpScore(-1)).toBe('-1');
+
+    const standings = aggregateBpRoomStandings([
+      { players: scores },
+      {
+        players: [
+          { playerName: '甲', isWinner: true, baseScore: 2, tributeCount: 1, tributeScore: 0.5, totalScore: 2.5 },
+          { playerName: '乙', isWinner: false, baseScore: -1, tributeCount: 0, tributeScore: 0, totalScore: -1 },
+          { playerName: '丙', isWinner: false, baseScore: -1, tributeCount: 0, tributeScore: 0, totalScore: -1 },
+        ],
+      },
+    ]);
+    expect(standings[0]!.playerName).toBe('甲');
+    expect(standings[0]!.totalScore).toBe(2);
+    expect(standings[0]!.tributeCount).toBe(2);
+
+    const report = {
+      bpRoomId: 'BP-888888',
+      totalGames: 1,
+      startedAt: '2026-12-16T00:00:00.000Z',
+      updatedAt: '2026-12-16T00:10:00.000Z',
+      standings,
+      games: [],
+    };
+    expect(formatBpRoomSummaryText(report)).toContain('BP-888888');
+    const csv = buildBpRoomCsvData(report);
+    expect(csv.headers).toContain('致敬加分');
+    expect(csv.rows.length).toBe(3);
   });
 });

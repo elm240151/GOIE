@@ -1,8 +1,11 @@
 // Supabase 云端战绩入库与 BP/胜率统计聚合；未配置环境变量时自动降级跳过，不影响正常游玩。
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  aggregateBpRoomStandings,
   getRole,
   getRoleMeta,
+  roundHalf,
+  type BpRoomReport,
   type MatchMode,
   type PlayerRankStat,
   type RecentMatchBan,
@@ -32,12 +35,17 @@ export interface MatchPlayerInput {
   pickOrder: number | null;
   isWinner: boolean;
   scoreDelta: number;
+  baseScore?: number;
+  tributeCount?: number;
+  tributeScore?: number;
   remainingCards: number;
   isEliminated: boolean;
 }
 
 export interface MatchAnalyticsInput {
   roomCode: string;
+  bpRoomId?: string | null;
+  gameNo?: number | null;
   mode: MatchMode;
   durationSeconds: number;
   totalRounds: number;
@@ -61,6 +69,8 @@ export interface AnalyticsStore {
 export interface RawMatchRow {
   id: string;
   room_code: string;
+  bp_room_id?: string | null;
+  game_no?: number | null;
   mode: MatchMode;
   duration_seconds: number;
   total_rounds: number;
@@ -179,7 +189,7 @@ export function computeAnalyticsFromRecords(
       }
       ps.totalGames++;
       if (p.isWinner) ps.wins++;
-      ps.totalScore += p.scoreDelta;
+      ps.totalScore = roundHalf(ps.totalScore + p.scoreDelta);
       const rc = ps.roleCounts.get(p.roleId || 'blank');
       if (rc) rc.count++;
       else ps.roleCounts.set(p.roleId || 'blank', { roleName: p.roleName || roleDisplayName(p.roleId), count: 1 });
@@ -241,6 +251,8 @@ export function computeAnalyticsFromRecords(
     .map((m) => ({
       id: m.id,
       roomCode: m.room_code,
+      bpRoomId: m.bp_room_id ?? null,
+      gameNo: m.game_no ?? null,
       mode: m.mode,
       durationSeconds: m.duration_seconds,
       totalRounds: m.total_rounds,
@@ -252,6 +264,45 @@ export function computeAnalyticsFromRecords(
       bans: [...m.bans].sort((a, b) => a.banOrder - b.banOrder),
     }));
 
+  // 按纯 BP 房间聚合整场多局战报
+  const bpRoomGroups = new Map<string, RecentMatchReport[]>();
+  for (const m of allBpModeMatches) {
+    const key = (m.bp_room_id ?? '').trim() || m.room_code;
+    if (!key) continue;
+    const list = bpRoomGroups.get(key) ?? [];
+    list.push({
+      id: m.id,
+      roomCode: m.room_code,
+      bpRoomId: key,
+      gameNo: m.game_no ?? null,
+      mode: m.mode,
+      durationSeconds: m.duration_seconds,
+      totalRounds: m.total_rounds,
+      winnerName: m.winner_name,
+      winnerRoleName: m.winner_role_name,
+      note: m.note ?? null,
+      createdAt: m.created_at,
+      players: m.players,
+      bans: [...m.bans].sort((a, b) => a.banOrder - b.banOrder),
+    });
+    bpRoomGroups.set(key, list);
+  }
+  const bpRooms: BpRoomReport[] = [...bpRoomGroups.entries()]
+    .map(([bpRoomId, list]) => {
+      const sortedGames = [...list].sort(
+        (a, b) => (a.gameNo ?? 0) - (b.gameNo ?? 0) || a.createdAt.localeCompare(b.createdAt),
+      );
+      return {
+        bpRoomId,
+        totalGames: sortedGames.length,
+        startedAt: sortedGames[0]?.createdAt ?? '',
+        updatedAt: sortedGames[sortedGames.length - 1]?.createdAt ?? '',
+        standings: aggregateBpRoomStandings(sortedGames),
+        games: sortedGames,
+      };
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
   return {
     source,
     mode: modeFilter,
@@ -261,6 +312,7 @@ export function computeAnalyticsFromRecords(
     roles,
     players,
     recentMatches,
+    bpRooms,
   };
 }
 
@@ -349,14 +401,21 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
         winner_faction: input.winnerFaction,
       };
       const note = (input.note ?? '').trim();
-      let insertRow: Record<string, unknown> = note ? { ...baseRow, note } : baseRow;
+      const bpRoomId = (input.bpRoomId ?? '').trim();
+      const gameNo = input.gameNo ?? null;
+      let insertRow: Record<string, unknown> = {
+        ...baseRow,
+        ...(note ? { note } : {}),
+        ...(bpRoomId ? { bp_room_id: bpRoomId } : {}),
+        ...(gameNo != null ? { game_no: gameNo } : {}),
+      };
       let { data: matchRow, error: matchErr } = await this.client
         .from('matches')
         .insert(insertRow)
         .select('id')
         .single();
-      // 旧库还没执行 schema 升级（没有 note 列）时，退回不带 note 再写一次，保证战绩不丢
-      if (matchErr && note && /note|column/i.test(matchErr.message ?? '')) {
+      // 旧库还没执行 schema 升级（缺 note/bp_room_id/game_no 列）时，退回基础列再写一次，保证战绩不丢
+      if (matchErr && /note|bp_room_id|game_no|column/i.test(matchErr.message ?? '')) {
         insertRow = baseRow;
         ({ data: matchRow, error: matchErr } = await this.client
           .from('matches')
@@ -372,8 +431,26 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
       const matchId = String(matchRow.id);
 
       if (input.players.length > 0) {
-        const { error: playersErr } = await this.client.from('match_players').insert(
-          input.players.map((p) => ({
+        const fullPlayers = input.players.map((p) => ({
+          match_id: matchId,
+          player_id: p.playerId,
+          player_name: p.playerName,
+          role_id: p.roleId,
+          role_name: p.roleName,
+          faction: p.faction,
+          pick_order: p.pickOrder,
+          is_winner: p.isWinner,
+          score_delta: p.scoreDelta,
+          base_score: p.baseScore ?? p.scoreDelta,
+          tribute_count: p.tributeCount ?? 0,
+          tribute_score: p.tributeScore ?? 0,
+          remaining_cards: p.remainingCards,
+          is_eliminated: p.isEliminated,
+        }));
+        let { error: playersErr } = await this.client.from('match_players').insert(fullPlayers);
+        // 旧库还没升级致敬列或 score_delta 仍为 integer 时，降级为兼容写入
+        if (playersErr && /base_score|tribute|column|integer|numeric/i.test(playersErr.message ?? '')) {
+          const fallbackPlayers = input.players.map((p) => ({
             match_id: matchId,
             player_id: p.playerId,
             player_name: p.playerName,
@@ -382,11 +459,12 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
             faction: p.faction,
             pick_order: p.pickOrder,
             is_winner: p.isWinner,
-            score_delta: p.scoreDelta,
+            score_delta: Math.round(p.scoreDelta),
             remaining_cards: p.remainingCards,
             is_eliminated: p.isEliminated,
-          })),
-        );
+          }));
+          ({ error: playersErr } = await this.client.from('match_players').insert(fallbackPlayers));
+        }
         if (playersErr) console.error('[Supabase] match_players 写入失败:', playersErr.message);
       }
 
@@ -418,13 +496,13 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
     let mErr: any = null;
     const first = await this.client
       .from('matches')
-      .select(`id, room_code, mode, duration_seconds, total_rounds, winner_name, winner_role_name, note, created_at`)
+      .select(`id, room_code, bp_room_id, game_no, mode, duration_seconds, total_rounds, winner_name, winner_role_name, note, created_at`)
       .order('created_at', { ascending: false })
       .limit(300);
     matchRows = first.data ?? null;
     mErr = first.error;
-    // 旧库还没执行 schema 升级（没有 note 列）时退回不带 note 的查询
-    if (mErr && /note|column/i.test(mErr.message ?? '')) {
+    // 旧库还没执行 schema 升级（缺 note/bp_room_id/game_no 列）时退回基础列查询
+    if (mErr && /note|bp_room_id|game_no|column/i.test(mErr.message ?? '')) {
       const fallback = await this.client
         .from('matches')
         .select(baseCols)
@@ -443,16 +521,29 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
       return computeAnalyticsFromRecords([], mode, 'supabase');
     }
 
-    const [{ data: playerRows, error: pErr }, { data: banRows, error: bErr }] = await Promise.all([
+    const [playerResFirst, { data: banRows, error: bErr }] = await Promise.all([
       this.client
         .from('match_players')
-        .select('match_id, player_name, role_id, role_name, faction, pick_order, is_winner, score_delta, remaining_cards')
+        .select(
+          'match_id, player_name, role_id, role_name, faction, pick_order, is_winner, score_delta, base_score, tribute_count, tribute_score, remaining_cards',
+        )
         .in('match_id', matchIds),
       this.client
         .from('match_bans')
         .select('match_id, role_id, role_name, banned_by_name, banned_by_faction, ban_order')
         .in('match_id', matchIds),
     ]);
+
+    let playerRows: any[] | null = playerResFirst.data ?? null;
+    let pErr = playerResFirst.error;
+    if (pErr && /base_score|tribute|column/i.test(pErr.message ?? '')) {
+      const fallbackPlayers = await this.client
+        .from('match_players')
+        .select('match_id, player_name, role_id, role_name, faction, pick_order, is_winner, score_delta, remaining_cards')
+        .in('match_id', matchIds);
+      playerRows = fallbackPlayers.data ?? null;
+      pErr = fallbackPlayers.error;
+    }
 
     if (pErr) throw new Error(pErr.message);
     if (bErr) throw new Error(bErr.message);
@@ -470,6 +561,9 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
         isWinner: Boolean(pr.is_winner),
         scoreDelta: Number(pr.score_delta ?? 0),
         remainingCards: Number(pr.remaining_cards ?? 0),
+        ...(pr.base_score != null ? { baseScore: Number(pr.base_score) } : {}),
+        ...(pr.tribute_count != null ? { tributeCount: Number(pr.tribute_count) } : {}),
+        ...(pr.tribute_score != null ? { tributeScore: Number(pr.tribute_score) } : {}),
       });
       playersByMatch.set(mid, list);
     }
@@ -493,6 +587,8 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
       return {
         id,
         room_code: String(m.room_code ?? ''),
+        bp_room_id: m.bp_room_id ? String(m.bp_room_id) : null,
+        game_no: m.game_no != null ? Number(m.game_no) : null,
         mode: m.mode === 'match' ? 'match' : m.mode === 'bp' ? 'bp' : 'casual',
         duration_seconds: Number(m.duration_seconds ?? 0),
         total_rounds: Number(m.total_rounds ?? 1),

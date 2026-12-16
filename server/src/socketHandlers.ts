@@ -6,6 +6,16 @@ import {
   type BpActionPayload,
   type BpMatchSaveAck,
   type BpMatchSavePayload,
+  type BpRoomActionPayload,
+  type BpRoomClaimSeatPayload,
+  type BpRoomCreateAck,
+  type BpRoomCreatePayload,
+  type BpRoomJoinPayload,
+  type BpRoomNextGamePayload,
+  type BpRoomRejoinPayload,
+  type BpRoomSetProxyPayload,
+  type BpRoomSetResultPayload,
+  type BpRoomUpdateSeatsPayload,
   type PlayPayload,
   type ReadyPayload,
   type RoleSelectPayload,
@@ -24,12 +34,13 @@ import {
   type StatsSummaryPayload,
 } from '@gdys/shared';
 import type { RoomManager } from './roomManager';
+import type { BpRoomManager } from './bpRoomManager';
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function registerHandlers(io: Server, rooms: RoomManager): void {
+export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoomManager): void {
   io.on('connection', (socket: Socket) => {
     socket.on(CLIENT_EVENTS.roomCreate, (payload: RoomCreatePayload | undefined, ack?: (res: AckResult<RoomCreateAck>) => void) => {
       try {
@@ -249,8 +260,158 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
       },
     );
 
+    // ── 纯 BP 联机房间 ──
+    socket.on(
+      CLIENT_EVENTS.bpRoomCreate,
+      (payload: BpRoomCreatePayload | undefined, ack?: (res: AckResult<BpRoomCreateAck>) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          ack?.({ ok: true, ...bpRooms.create(String(payload?.name ?? ''), socket, payload?.seatNames) });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomJoin,
+      (payload: BpRoomJoinPayload | undefined, ack?: (res: AckResult<BpRoomCreateAck>) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          ack?.({ ok: true, ...bpRooms.join(String(payload?.bpRoomId ?? ''), String(payload?.name ?? ''), socket) });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(CLIENT_EVENTS.bpRoomRejoin, (payload: BpRoomRejoinPayload | undefined, ack?: (res: AckResult) => void) => {
+      try {
+        if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+        bpRooms.rejoin(
+          String(payload?.bpRoomId ?? ''),
+          String(payload?.memberId ?? ''),
+          String(payload?.secret ?? ''),
+          socket,
+        );
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
+    socket.on(CLIENT_EVENTS.bpRoomLeave, (_payload: unknown, ack?: (res: AckResult) => void) => {
+      try {
+        bpRooms?.leave(socket.id);
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomClaimSeat,
+      (payload: BpRoomClaimSeatPayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.claimSeat(socket.id, {
+            seatId: payload?.seatId ?? null,
+            ...(payload?.targetMemberId ? { targetMemberId: String(payload.targetMemberId) } : {}),
+          });
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomSetProxy,
+      (payload: BpRoomSetProxyPayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.setProxy(socket.id, payload ?? {});
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomUpdateSeats,
+      (payload: BpRoomUpdateSeatsPayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.updateSeats(socket.id, payload as BpRoomUpdateSeatsPayload);
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomAction,
+      (payload: BpRoomActionPayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.action(socket.id, payload as BpRoomActionPayload);
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomSetResult,
+      (payload: BpRoomSetResultPayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.setResult(socket.id, payload ?? {});
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(CLIENT_EVENTS.bpRoomSaveGame, async (_payload: unknown, ack?: (res: AckResult<BpMatchSaveAck>) => void) => {
+      try {
+        if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+        ack?.({ ok: true, ...(await bpRooms.saveGame(socket.id)) });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
+    socket.on(
+      CLIENT_EVENTS.bpRoomNextGame,
+      (payload: BpRoomNextGamePayload | undefined, ack?: (res: AckResult) => void) => {
+        try {
+          if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+          bpRooms.nextGame(socket.id, payload);
+          ack?.({ ok: true });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(CLIENT_EVENTS.bpRoomClose, (_payload: unknown, ack?: (res: AckResult) => void) => {
+      try {
+        if (!bpRooms) throw new Error('纯 BP 联机服务未启用');
+        bpRooms.close(socket.id);
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
     socket.on('disconnect', () => {
       rooms.disconnect(socket.id);
+      bpRooms?.disconnect(socket.id);
     });
   });
 }

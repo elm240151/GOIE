@@ -12,3 +12,4 @@ export * from './roles/types';
 export * from './protocol/messages';
 export * from './bp/characters';
 export * from './bp/rules';
+export * from './bp/standings';

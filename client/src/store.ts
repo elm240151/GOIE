@@ -10,6 +10,13 @@ import {
   isJoker,
   type BpMatchSaveAck,
   type BpMatchSavePayload,
+  type BpOnlineRoomState,
+  type BpRoomActionPayload,
+  type BpRoomCreateAck,
+  type BpRoomNextGamePayload,
+  type BpRoomSetProxyPayload,
+  type BpRoomSetResultPayload,
+  type BpRoomUpdateSeatsPayload,
   type Card,
   type Combo,
   type GameRecord,
@@ -87,6 +94,12 @@ function loadOrder(playerId: string): number[] | null {
 export interface RejoinIdentity {
   roomId: string;
   playerId: string;
+  secret: string;
+}
+
+export interface BpRoomIdentity {
+  bpRoomId: string;
+  memberId: string;
   secret: string;
 }
 
@@ -191,6 +204,24 @@ interface AppStore {
   /** 纯 BP 模拟器：保存本局结果（写云端 + 本地备份） */
   saveBpMatch(payload: BpMatchSavePayload): Promise<BpMatchSaveAck | null>;
 
+  /** 纯 BP 联机房间 */
+  bpRoomIdentity: BpRoomIdentity | null;
+  bpRoom: BpOnlineRoomState | null;
+  bpMyMemberId: string;
+  pendingBpRoomCode: string;
+  clearPendingBpRoomCode(): void;
+  bpRoomCreate(seatNames?: string[]): Promise<boolean>;
+  bpRoomJoin(bpRoomId: string): Promise<boolean>;
+  bpRoomLeave(): Promise<void>;
+  bpRoomClaimSeat(seatId: string | null, targetMemberId?: string): Promise<void>;
+  bpRoomSetProxy(payload: BpRoomSetProxyPayload): Promise<void>;
+  bpRoomUpdateSeats(op: BpRoomUpdateSeatsPayload['op']): Promise<void>;
+  bpRoomAction(payload: BpRoomActionPayload): Promise<void>;
+  bpRoomSetResult(payload: BpRoomSetResultPayload): Promise<void>;
+  bpRoomSaveGame(): Promise<BpMatchSaveAck | null>;
+  bpRoomNextGame(orderMode?: BpRoomNextGamePayload['orderMode']): Promise<void>;
+  bpRoomClose(): Promise<void>;
+
   // 出牌
   toggleSelect(cardId: number): void;
   clearSelection(): void;
@@ -292,6 +323,30 @@ function cancelDrawnToast() {
   }
 }
 
+const LS_BP_ROOM_IDENTITY = 'gdys.bpRoom.identity';
+
+function loadBpRoomIdentity(): BpRoomIdentity | null {
+  try {
+    const raw = localStorage.getItem(LS_BP_ROOM_IDENTITY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as BpRoomIdentity;
+    if (v && typeof v.bpRoomId === 'string' && typeof v.memberId === 'string' && typeof v.secret === 'string') return v;
+  } catch {
+    /* 忽略损坏数据 */
+  }
+  return null;
+}
+
+function readUrlBpRoomCode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const q = new URLSearchParams(window.location.search).get('bpRoom');
+    return q ? q.trim().toUpperCase() : '';
+  } catch {
+    return '';
+  }
+}
+
 function loadIdentity(): RejoinIdentity | null {
   try {
     const raw = localStorage.getItem(LS_IDENTITY);
@@ -305,10 +360,14 @@ function loadIdentity(): RejoinIdentity | null {
 }
 
 export const useStore = create<AppStore>((set, get) => ({
-  screen: 'lobby',
+  screen: readUrlBpRoomCode() ? 'bp' : 'lobby',
   connected: false,
   playerName: localStorage.getItem(LS_NAME) ?? '',
   identity: loadIdentity(),
+  bpRoomIdentity: loadBpRoomIdentity(),
+  bpRoom: null,
+  bpMyMemberId: loadBpRoomIdentity()?.memberId ?? '',
+  pendingBpRoomCode: readUrlBpRoomCode(),
   room: null,
   snap: null,
   myId: loadIdentity()?.playerId ?? '',
@@ -351,26 +410,50 @@ export const useStore = create<AppStore>((set, get) => ({
     const socket = getSocket();
 
     const syncRoomState = () => {
-      const { identity } = get();
-      if (!identity || !socket.connected || syncingRoom) return;
+      const { identity, bpRoomIdentity } = get();
+      if (!socket.connected || syncingRoom) return;
+      if (!identity && !bpRoomIdentity) return;
       syncingRoom = true;
-      void emitAck(CLIENT_EVENTS.roomRejoin, {
-        code: identity.roomId,
-        playerId: identity.playerId,
-        secret: identity.secret,
-      })
-        .then((res) => {
-          if (!res.ok) {
-            const inLobby = get().screen === 'lobby';
-            localStorage.removeItem(LS_IDENTITY);
-            set({ identity: null, myId: '', screen: 'lobby' });
-            if (!inLobby) get().toast('error', (res as { error: string }).error);
-          }
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          syncingRoom = false;
-        });
+      const tasks: Promise<void>[] = [];
+      if (identity) {
+        tasks.push(
+          emitAck(CLIENT_EVENTS.roomRejoin, {
+            code: identity.roomId,
+            playerId: identity.playerId,
+            secret: identity.secret,
+          })
+            .then((res) => {
+              if (!res.ok) {
+                const inLobby = get().screen === 'lobby';
+                localStorage.removeItem(LS_IDENTITY);
+                set({ identity: null, myId: '', screen: inLobby || get().screen === 'bp' ? get().screen : 'lobby' });
+                if (!inLobby && get().screen !== 'bp') get().toast('error', (res as { error: string }).error);
+              }
+            })
+            .catch(() => undefined),
+        );
+      }
+      if (bpRoomIdentity) {
+        tasks.push(
+          emitAck(CLIENT_EVENTS.bpRoomRejoin, {
+            bpRoomId: bpRoomIdentity.bpRoomId,
+            memberId: bpRoomIdentity.memberId,
+            secret: bpRoomIdentity.secret,
+          })
+            .then((res) => {
+              if (!res.ok) {
+                const inBp = get().screen === 'bp';
+                localStorage.removeItem(LS_BP_ROOM_IDENTITY);
+                set({ bpRoomIdentity: null, bpMyMemberId: '', bpRoom: null });
+                if (inBp) get().toast('info', '之前的纯 BP 联机房间已过期，已切回本地模式');
+              }
+            })
+            .catch(() => undefined),
+        );
+      }
+      void Promise.all(tasks).finally(() => {
+        syncingRoom = false;
+      });
     };
 
     socket.on('connect', () => {
@@ -398,6 +481,9 @@ export const useStore = create<AppStore>((set, get) => ({
 
     socket.on(SERVER_EVENTS.roomUpdated, (room: RoomState) => {
       get().applyRoom(room);
+    });
+    socket.on(SERVER_EVENTS.bpRoomUpdated, (bpRoom: BpOnlineRoomState) => {
+      set({ bpRoom });
     });
     socket.on(SERVER_EVENTS.snapshot, (snap: GameSnapshot) => {
       get().applySnapshot(snap);
@@ -609,6 +695,137 @@ export const useStore = create<AppStore>((set, get) => ({
     } catch (e) {
       get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
       return null;
+    }
+  },
+
+  clearPendingBpRoomCode() {
+    set({ pendingBpRoomCode: '' });
+  },
+
+  async bpRoomCreate(seatNames) {
+    const name = get().playerName.trim() || '房主';
+    try {
+      const res = await emitAck<BpRoomCreateAck>(CLIENT_EVENTS.bpRoomCreate, { name, seatNames });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return false;
+      }
+      const idObj: BpRoomIdentity = { bpRoomId: res.bpRoomId, memberId: res.memberId, secret: res.secret };
+      localStorage.setItem(LS_NAME, name);
+      localStorage.setItem(LS_BP_ROOM_IDENTITY, JSON.stringify(idObj));
+      set({ bpRoomIdentity: idObj, bpMyMemberId: res.memberId, pendingBpRoomCode: '' });
+      return true;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return false;
+    }
+  },
+
+  async bpRoomJoin(bpRoomId) {
+    const name = get().playerName.trim();
+    if (!name) {
+      get().toast('error', '请先输入你的昵称');
+      return false;
+    }
+    try {
+      const res = await emitAck<BpRoomCreateAck>(CLIENT_EVENTS.bpRoomJoin, { bpRoomId, name });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return false;
+      }
+      const idObj: BpRoomIdentity = { bpRoomId: res.bpRoomId, memberId: res.memberId, secret: res.secret };
+      localStorage.setItem(LS_NAME, name);
+      localStorage.setItem(LS_BP_ROOM_IDENTITY, JSON.stringify(idObj));
+      set({ bpRoomIdentity: idObj, bpMyMemberId: res.memberId, pendingBpRoomCode: '' });
+      return true;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return false;
+    }
+  },
+
+  async bpRoomLeave() {
+    try {
+      await emitAck(CLIENT_EVENTS.bpRoomLeave);
+    } catch {
+      /* 忽略离线离开 */
+    }
+    localStorage.removeItem(LS_BP_ROOM_IDENTITY);
+    set({ bpRoomIdentity: null, bpMyMemberId: '', bpRoom: null });
+  },
+
+  async bpRoomClaimSeat(seatId, targetMemberId) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomClaimSeat, { seatId, targetMemberId });
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomSetProxy(payload) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomSetProxy, payload);
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomUpdateSeats(op) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomUpdateSeats, { op });
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomAction(payload) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomAction, payload);
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomSetResult(payload) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomSetResult, payload);
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomSaveGame() {
+    try {
+      const res = await emitAck<BpMatchSaveAck>(CLIENT_EVENTS.bpRoomSaveGame);
+      if (res.ok) return res;
+      get().toast('error', (res as { error: string }).error);
+      return null;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return null;
+    }
+  },
+
+  async bpRoomNextGame(orderMode) {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomNextGame, { orderMode });
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+    }
+  },
+
+  async bpRoomClose() {
+    try {
+      const res = await emitAck(CLIENT_EVENTS.bpRoomClose);
+      if (!res.ok) get().toast('error', (res as { error: string }).error);
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
     }
   },
 

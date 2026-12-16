@@ -17,6 +17,19 @@ export const CLIENT_EVENTS = {
   bpPick: 'bp:pick',
   /** 纯 BP 模拟器：保存本局 BP + 胜负结果 */
   bpMatchSave: 'bp:saveMatch',
+  /** 纯 BP 联机房间 */
+  bpRoomCreate: 'bpRoom:create',
+  bpRoomJoin: 'bpRoom:join',
+  bpRoomRejoin: 'bpRoom:rejoin',
+  bpRoomLeave: 'bpRoom:leave',
+  bpRoomClaimSeat: 'bpRoom:claimSeat',
+  bpRoomSetProxy: 'bpRoom:setProxy',
+  bpRoomUpdateSeats: 'bpRoom:updateSeats',
+  bpRoomAction: 'bpRoom:action',
+  bpRoomSetResult: 'bpRoom:setResult',
+  bpRoomSaveGame: 'bpRoom:saveGame',
+  bpRoomNextGame: 'bpRoom:nextGame',
+  bpRoomClose: 'bpRoom:close',
   roomReady: 'room:ready',
   roomStart: 'room:start',
   roomRematch: 'room:rematch',
@@ -39,6 +52,7 @@ export const SERVER_EVENTS = {
   error: 'game:error',
   scoreList: 'score:list',
   skillAsk: 'game:skill-ask',
+  bpRoomUpdated: 'bpRoom:updated',
 } as const;
 
 /** ack 回调的统一返回：ok:true 带数据，ok:false 带中文错误 */
@@ -73,11 +87,22 @@ export interface BpMatchSaveBan {
   banOrder: number;
 }
 
+export interface BpMatchTribute {
+  fromSeat: number;
+  toSeat: number;
+}
+
 export interface BpMatchSavePayload {
+  /** 所属大场房间标识（同房间多局整合用；缺省时服务端自动生成） */
+  bpRoomId?: string;
+  /** 本房间第几小局（1 起） */
+  gameNo?: number;
   players: BpMatchSavePlayer[];
   bans: BpMatchSaveBan[];
   /** 获胜座次（1 起） */
   winnerSeat: number;
+  /** 赛后致敬明细（每收到 1 次致敬 +0.5 分，不可点自己） */
+  tributes?: BpMatchTribute[];
   /** 可选：本局回合数 */
   rounds?: number;
   /** 可选：本局备注 */
@@ -87,9 +112,168 @@ export interface BpMatchSavePayload {
 export interface BpMatchSaveAck {
   /** 战绩编号 / room_code（如 BP-123456） */
   roomCode: string;
+  /** 所属大场房间标识 */
+  bpRoomId: string;
+  /** 本房间第几小局 */
+  gameNo: number;
   /** supabase = 已写入云端；local = 云端未配置，仅写入本地战绩 */
   storage: 'supabase' | 'local';
   savedAt: string;
+}
+
+/** 纯 BP 房间：整场总积分榜单项 */
+export interface BpRoomStanding {
+  playerName: string;
+  games: number;
+  wins: number;
+  winRatePct: number;
+  baseScore: number;
+  tributeCount: number;
+  tributeScore: number;
+  totalScore: number;
+}
+
+/** 纯 BP 房间：整场多局整合战报 */
+export interface BpRoomReport {
+  bpRoomId: string;
+  totalGames: number;
+  startedAt: string;
+  updatedAt: string;
+  standings: BpRoomStanding[];
+  games: RecentMatchReport[];
+}
+
+/** 纯 BP 联机房间：成员信息 */
+export interface BpOnlineMemberView {
+  id: string;
+  name: string;
+  connected: boolean;
+  isHost: boolean;
+  canProxy: boolean;
+  seatId: string | null;
+}
+
+/** 纯 BP 联机房间：已结算小局摘要 */
+export interface BpOnlineGameSummary {
+  gameNo: number;
+  roomCode: string;
+  storage: 'supabase' | 'local';
+  savedAt: string;
+  winnerSeatId: string;
+  winnerName: string;
+  winnerRoleId: string;
+  winnerRoleName: string;
+  rounds: number | null;
+  note: string;
+  bans: { order: number; seatId: string; seatName: string; roleId: string; roleName: string }[];
+  players: {
+    seatNo: number;
+    seatId: string;
+    playerName: string;
+    roleId: string;
+    roleName: string;
+    isWinner: boolean;
+    baseScore: number;
+    tributeCount: number;
+    tributeScore: number;
+    totalScore: number;
+  }[];
+  tributes: { fromSeatId: string; toSeatId: string }[];
+}
+
+/** 纯 BP 联机房间：赛后结算草稿 */
+export interface BpOnlineSettlement {
+  winnerSeatId: string | null;
+  /** fromSeatId -> toSeatId */
+  tributes: Record<string, string>;
+  rounds: number | null;
+  note: string;
+  saved: boolean;
+  saving: boolean;
+}
+
+/** 纯 BP 联机房间：全量同步状态 */
+export interface BpOnlineRoomState {
+  bpRoomId: string;
+  hostId: string;
+  allowAllProxy: boolean;
+  closed: boolean;
+  gameNo: number;
+  createdAt: string;
+  updatedAt: string;
+  members: BpOnlineMemberView[];
+  /** seatId -> memberId（null 表示空座/仅靠代点） */
+  seatOwners: Record<string, string | null>;
+  sim: {
+    seats: { id: string; name: string; roleId: string | null }[];
+    phase: 'ban' | 'pick' | 'done';
+    actorIndex: number;
+    bannedInTurn: number;
+    bans: { roleId: string; seatId: string; order: number }[];
+    picks: { seatId: string; roleId: string; order: number }[];
+    usedBySeat: Record<string, Record<string, number>>;
+    canUndo: boolean;
+  };
+  settlement: BpOnlineSettlement;
+  games: BpOnlineGameSummary[];
+  standings: BpRoomStanding[];
+}
+
+export interface BpRoomCreatePayload {
+  name: string;
+  seatNames?: string[];
+}
+
+export interface BpRoomCreateAck {
+  bpRoomId: string;
+  memberId: string;
+  secret: string;
+}
+
+export interface BpRoomJoinPayload {
+  bpRoomId: string;
+  name: string;
+}
+
+export interface BpRoomRejoinPayload {
+  bpRoomId: string;
+  memberId: string;
+  secret: string;
+}
+
+export interface BpRoomClaimSeatPayload {
+  seatId: string | null;
+  targetMemberId?: string;
+}
+
+export interface BpRoomSetProxyPayload {
+  allowAllProxy?: boolean;
+  memberId?: string;
+  canProxy?: boolean;
+}
+
+export interface BpRoomUpdateSeatsPayload {
+  op:
+    | { type: 'rename'; names: string[] }
+    | { type: 'setSeats'; names: string[] }
+    | { type: 'shuffle' }
+    | { type: 'move'; from: number; to: number };
+}
+
+export interface BpRoomActionPayload {
+  type: 'ban' | 'pick' | 'undo';
+  roleId?: string;
+}
+
+export interface BpRoomSetResultPayload {
+  winnerSeatId?: string | null;
+  rounds?: number | null;
+  note?: string;
+  tribute?: { fromSeatId: string; toSeatId: string | null };
+}
+
+export interface BpRoomNextGamePayload {
+  orderMode?: 'winnerFirst' | 'keep' | 'shuffle';
 }
 
 export interface RoomCreateAck {
@@ -299,11 +483,16 @@ export interface RecentMatchPlayer {
   isWinner: boolean;
   scoreDelta: number;
   remainingCards: number;
+  baseScore?: number;
+  tributeCount?: number;
+  tributeScore?: number;
 }
 
 export interface RecentMatchReport {
   id: string;
   roomCode: string;
+  bpRoomId?: string | null;
+  gameNo?: number | null;
   mode: MatchMode;
   durationSeconds: number;
   totalRounds: number;
@@ -326,4 +515,6 @@ export interface StatsSummaryAck {
   roles: RoleBpStat[];
   players: PlayerRankStat[];
   recentMatches: RecentMatchReport[];
+  /** 按纯 BP 大场房间整合的整场战报 */
+  bpRooms?: BpRoomReport[];
 }

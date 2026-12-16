@@ -190,3 +190,53 @@ describe('纯 BP 写入与统计打通', () => {
     expect(notice.players.map((p) => p.playerName)).toEqual(['Alice', 'Bob', 'Carol']);
   });
 });
+
+describe('纯 BP 房间多局整合与致敬加分', () => {
+  it('支持同 bpRoomId 多局整合、+0.5 致敬加分，并拒绝给自己致敬或重复致敬', async () => {
+    const bpStore = new MemoryBpMatchStore();
+    const manager = new RoomManager({
+      roles: new Map(),
+      scoreStore: new MemoryScoreStore(),
+      bpStore,
+    });
+
+    const p1 = validPayload();
+    p1.bpRoomId = 'BP-777888';
+    p1.gameNo = 1;
+    p1.tributes = [
+      { fromSeat: 1, toSeat: 2 },
+      { fromSeat: 3, toSeat: 2 },
+    ];
+    const ack1 = await manager.saveBpMatch(p1);
+    expect(ack1.bpRoomId).toBe('BP-777888');
+    expect(ack1.gameNo).toBe(1);
+
+    const p2 = validPayload();
+    p2.bpRoomId = 'BP-777888';
+    p2.gameNo = 2;
+    p2.winnerSeat = 1;
+    p2.tributes = [{ fromSeat: 2, toSeat: 1 }];
+    await manager.saveBpMatch(p2);
+
+    const summary = await manager.getStatsSummary('bp');
+    expect(summary.bpRooms?.length).toBe(1);
+    const room = summary.bpRooms![0]!;
+    expect(room.bpRoomId).toBe('BP-777888');
+    expect(room.totalGames).toBe(2);
+    const bob = room.standings.find((s) => s.playerName === 'Bob')!;
+    // 第1局 Bob 胜(+2) + 2次致敬(+1) = +3；第2局 -1 => +2
+    expect(bob.totalScore).toBe(2);
+    expect(bob.tributeCount).toBe(2);
+
+    expect(() => buildBpMatchInput({ ...p1, tributes: [{ fromSeat: 1, toSeat: 1 }] })).toThrow('不能给自己点致敬');
+    expect(() =>
+      buildBpMatchInput({
+        ...p1,
+        tributes: [
+          { fromSeat: 1, toSeat: 2 },
+          { fromSeat: 1, toSeat: 3 },
+        ],
+      }),
+    ).toThrow('同一座次每局只能致敬一次');
+  });
+});

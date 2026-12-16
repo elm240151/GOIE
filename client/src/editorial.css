@@ -36,16 +36,19 @@
 html:has(.lobby),
 html:has(.room-page),
 html:has(.scoreboard-page),
+html:has(.g-bp),
 body:has(.lobby),
 body:has(.room-page),
-body:has(.scoreboard-page) {
+body:has(.scoreboard-page),
+body:has(.g-bp) {
   background-color: var(--m3-bg);
 }
 
 /* ── 极光柔光画布（Google 蓝 + 薰衣草紫 + 珊瑚粉 + 暖琥珀微光，零绿色） ── */
 .lobby,
 .room-page,
-.scoreboard-page {
+.scoreboard-page,
+.g-bp {
   font-family: var(--m3-font);
   color: var(--m3-ink);
   background-color: var(--m3-bg);

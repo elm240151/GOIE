@@ -2,9 +2,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
+  BP_TRIBUTE_BONUS,
   getBpCharacter,
   getRole,
   getRoleMeta,
+  roundHalf,
   type BpMatchSavePayload,
   type RecentMatchBan,
   type RecentMatchPlayer,
@@ -67,11 +69,43 @@ export function buildBpMatchInput(payload: BpMatchSavePayload): MatchAnalyticsIn
   if (!Number.isInteger(winnerSeat) || winnerSeat < 1 || winnerSeat > rawPlayers.length) {
     throw new Error('请选择获胜座次');
   }
+
+  // 赛后致敬加分校验：每收到 1 次致敬 +0.5 分，不可点自己，同一座次不可重复致敬
+  const tributeCountBySeat = new Map<number, number>();
+  const seenTributeFrom = new Set<number>();
+  const rawTributes = Array.isArray(payload?.tributes) ? payload.tributes : [];
+  for (const t of rawTributes) {
+    const fromSeat = Number(t?.fromSeat);
+    const toSeat = Number(t?.toSeat);
+    if (!Number.isInteger(fromSeat) || fromSeat < 1 || fromSeat > rawPlayers.length) {
+      throw new Error('致敬发起座次不合法');
+    }
+    if (!Number.isInteger(toSeat) || toSeat < 1 || toSeat > rawPlayers.length) {
+      throw new Error('致敬目标座次不合法');
+    }
+    if (fromSeat === toSeat) {
+      throw new Error('不能给自己点致敬');
+    }
+    if (seenTributeFrom.has(fromSeat)) {
+      throw new Error('同一座次每局只能致敬一次');
+    }
+    seenTributeFrom.add(fromSeat);
+    tributeCountBySeat.set(toSeat, (tributeCountBySeat.get(toSeat) ?? 0) + 1);
+  }
+
   const winner = players[winnerSeat - 1]!;
   const others = players.length - 1;
   for (const p of players) {
-    p.isWinner = p.playerId === winner.playerId;
-    p.scoreDelta = p.isWinner ? others : -1;
+    const seatNo = p.pickOrder ?? 0;
+    const isWin = p.playerId === winner.playerId;
+    const baseScore = isWin ? others : -1;
+    const tributeCount = tributeCountBySeat.get(seatNo) ?? 0;
+    const tributeScore = roundHalf(tributeCount * BP_TRIBUTE_BONUS);
+    p.isWinner = isWin;
+    p.baseScore = baseScore;
+    p.tributeCount = tributeCount;
+    p.tributeScore = tributeScore;
+    p.scoreDelta = roundHalf(baseScore + tributeScore);
   }
 
   const seenBans = new Set<string>();
@@ -100,9 +134,15 @@ export function buildBpMatchInput(payload: BpMatchSavePayload): MatchAnalyticsIn
   const roundsRaw = Number(payload?.rounds);
   const totalRounds = Number.isFinite(roundsRaw) && roundsRaw > 0 ? Math.min(9999, Math.round(roundsRaw)) : 1;
   const note = String(payload?.note ?? '').trim().slice(0, 500);
+  const bpRoomRaw = String(payload?.bpRoomId ?? '').trim().slice(0, 32);
+  const bpRoomId = bpRoomRaw || newBpRoomCode();
+  const gameNoRaw = Number(payload?.gameNo);
+  const gameNo = Number.isInteger(gameNoRaw) && gameNoRaw >= 1 ? Math.min(999, gameNoRaw) : 1;
 
   return {
-    roomCode: newBpRoomCode(),
+    roomCode: bpRoomId,
+    bpRoomId,
+    gameNo,
     mode: 'bp',
     durationSeconds: 0,
     totalRounds,
@@ -132,6 +172,9 @@ export function bpInputToRawRow(input: MatchAnalyticsInput, id: string, createdA
     isWinner: p.isWinner,
     scoreDelta: p.scoreDelta,
     remainingCards: p.remainingCards,
+    ...(p.baseScore !== undefined ? { baseScore: p.baseScore } : {}),
+    ...(p.tributeCount !== undefined ? { tributeCount: p.tributeCount } : {}),
+    ...(p.tributeScore !== undefined ? { tributeScore: p.tributeScore } : {}),
   }));
   const bans: RecentMatchBan[] = input.bans.map((b) => ({
     roleId: b.roleId,
@@ -143,6 +186,8 @@ export function bpInputToRawRow(input: MatchAnalyticsInput, id: string, createdA
   return {
     id,
     room_code: input.roomCode,
+    bp_room_id: input.bpRoomId ?? input.roomCode,
+    game_no: input.gameNo ?? 1,
     mode: input.mode,
     duration_seconds: input.durationSeconds,
     total_rounds: input.totalRounds,

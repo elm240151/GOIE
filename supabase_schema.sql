@@ -7,6 +7,8 @@ create extension if not exists pgcrypto;
 create table if not exists public.matches (
   id uuid primary key default gen_random_uuid(),
   room_code text not null,
+  bp_room_id text,
+  game_no integer,
   mode text not null check (mode in ('casual', 'match', 'bp')),
   duration_seconds integer not null default 0 check (duration_seconds >= 0),
   total_rounds integer not null default 1 check (total_rounds >= 0),
@@ -21,6 +23,7 @@ create table if not exists public.matches (
 
 create index if not exists idx_matches_created_at on public.matches (created_at desc);
 create index if not exists idx_matches_mode on public.matches (mode);
+create index if not exists idx_matches_bp_room_id on public.matches (bp_room_id);
 
 -- 2. 单局玩家与角色表现表
 create table if not exists public.match_players (
@@ -33,7 +36,10 @@ create table if not exists public.match_players (
   faction text not null default 'unknown',
   pick_order integer,
   is_winner boolean not null default false,
-  score_delta integer not null default 0,
+  score_delta numeric(8,1) not null default 0,
+  base_score numeric(8,1) not null default 0,
+  tribute_count integer not null default 0,
+  tribute_score numeric(8,1) not null default 0,
   remaining_cards integer not null default 0,
   is_eliminated boolean not null default false,
   created_at timestamptz not null default now()
@@ -128,7 +134,7 @@ with player_agg as (
     mp.player_name,
     count(*)::bigint as total_games,
     count(*) filter (where mp.is_winner)::bigint as wins,
-    coalesce(sum(mp.score_delta), 0)::bigint as total_score
+    coalesce(sum(mp.score_delta), 0)::numeric(10,1) as total_score
   from public.match_players mp
   group by mp.player_name
 ),
@@ -172,4 +178,15 @@ alter table public.matches drop constraint if exists matches_mode_check;
 alter table public.matches
   add constraint matches_mode_check check (mode in ('casual', 'match', 'bp'));
 alter table public.matches add column if not exists note text;
--- 视图 v_role_bp_stats 已在上方用 create or replace 重建；把上面整段 v_role_bp_stats 重新执行一次即可生效。
+-- 2026-12-16 纯 BP 联机大场房间整合 + 赛后致敬加分（+0.5/次）：
+alter table public.matches add column if not exists bp_room_id text;
+alter table public.matches add column if not exists game_no integer;
+create index if not exists idx_matches_bp_room_id on public.matches (bp_room_id);
+
+alter table public.match_players add column if not exists base_score numeric(8,1) not null default 0;
+alter table public.match_players add column if not exists tribute_count integer not null default 0;
+alter table public.match_players add column if not exists tribute_score numeric(8,1) not null default 0;
+-- 视图 v_player_stats 依赖 score_delta 列，需先删后改类型再重建：
+drop view if exists public.v_player_stats;
+alter table public.match_players alter column score_delta type numeric(8,1) using score_delta::numeric(8,1);
+-- 视图 v_role_bp_stats 与 v_player_stats 已在上方用 create or replace 定义；执行上方两段视图 SQL 即可生效。

@@ -9,6 +9,7 @@ import { Server } from 'socket.io';
 import { listRoles, type RoleRegistry } from '@gdys/shared';
 import { loadAllRoles } from '@gdys/shared/roles/loader.node';
 import { RoomManager } from './roomManager';
+import { BpRoomManager } from './bpRoomManager';
 import { JsonFileScoreStore } from './scoreStore';
 import { registerHandlers } from './socketHandlers';
 import { SupabaseAnalyticsStore } from './supabaseStore';
@@ -44,6 +45,7 @@ const scoreStore = new JsonFileScoreStore(join(here, '..', 'data', 'scores.json'
 const bpStore = new JsonFileBpMatchStore(join(here, '..', 'data', 'bp-matches.json'));
 const analyticsStore = new SupabaseAnalyticsStore();
 const rooms = new RoomManager({ roles, scoreStore, analyticsStore, bpStore });
+const bpRooms = new BpRoomManager((payload) => rooms.saveBpMatch(payload));
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -180,7 +182,7 @@ const io = new Server(httpServer, {
     skipMiddlewares: true,
   },
 });
-registerHandlers(io, rooms);
+registerHandlers(io, rooms, bpRooms);
 
 httpServer.listen(PORT, HOST, () => {
   const lans = getLanAddresses();
