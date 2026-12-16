@@ -281,7 +281,7 @@ describe('纯 BP 状态机', () => {
     expect(BP_FACTION_LABEL.teachers).toBe('教谕院');
     expect(BP_FACTION_LABEL.stars).toBe('群星署');
     expect(BP_FACTION_LABEL.groups).toBe('群星群像');
-    expect(BP_FACTION_LABEL.unknown).toBe('逸客');
+    expect(BP_FACTION_LABEL.unknown).toBe('无阵营');
 
     expect(getBpCharacterSkills('bp:挂哥').map((s) => s.name)).toEqual(['挂哥', '藤甲']);
     expect(getBpCharacterSkills('bp:修仙者').map((s) => s.name)).toEqual(['隐匿', '得道', '弹劾']);

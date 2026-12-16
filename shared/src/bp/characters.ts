@@ -43,7 +43,7 @@ export const BP_FACTION_LABEL: Record<BpFaction, string> = {
   top8: '前八席',
   teachers: '教谕院',
   stars: '群星署',
-  unknown: '逸客',
+  unknown: '无阵营',
   groups: '群星群像',
 };
 

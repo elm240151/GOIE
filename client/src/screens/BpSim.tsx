@@ -1,4 +1,4 @@
-// 纯 BP 模拟器（极光电竞备战台）：
+// 纯 BP 模拟器（横向座次战况条 + 宽敞角色备战阵列 + 全高右侧技能详情/积分榜）：
 // 支持单人本地全代操 & 多人实时联机代点（断线重连防丢）、同房间多局战绩整合、赛后致敬加分（+0.5）与整场战报导出。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -257,8 +257,8 @@ export default function BpSim() {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [inspectSeatId, setInspectSeatId] = useState<string | null>(null);
-  const [boardTab, setBoardTab] = useState<'live' | 'standings'>('live');
-  const [mobileBoardOpen, setMobileBoardOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<'detail' | 'standings'>('detail');
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [seatDrawerOpen, setSeatDrawerOpen] = useState(false);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState(pendingBpRoomCode);
@@ -338,7 +338,6 @@ export default function BpSim() {
   );
 
   const currentSeat = bpSimCurrentSeat(sim);
-  // 视角座次：默认跟随当前行动者，也可点击右侧任意座次卡单独透视该玩家本场已用系列
   const focusSeat = useMemo(() => {
     if (inspectSeatId) {
       const hit = sim.seats.find((s) => s.id === inspectSeatId);
@@ -414,6 +413,25 @@ export default function BpSim() {
   const activeBanReason = activeRoleId && sim.phase === 'ban' ? bpBanBlockReason(sim, activeRoleId) : null;
   const activePickReason = activeRoleId && sim.phase === 'pick' ? bpPickBlockReason(sim, activeRoleId) : null;
 
+  const activeBanned = !!activeRoleId && sim.bans.some((b) => b.roleId === activeRoleId);
+  const activePick = activeRoleId ? sim.picks.find((p) => p.roleId === activeRoleId) : undefined;
+  const activeSeriesPick = activeSeriesId ? bpSimSeriesPick(sim, activeSeriesId) : null;
+  const activeStatusBadge = activePick
+    ? {
+        text: `已选 · ${sim.seats.find((s) => s.id === activePick.seatId)?.name ?? ''}`,
+        cls: 'is-picked',
+      }
+    : activeBanned
+      ? { text: '本局已禁', cls: 'is-banned' }
+      : activeSeriesPick
+        ? {
+            text: `系列已选 · ${sim.seats.find((s) => s.id === activeSeriesPick.seatId)?.name ?? ''}`,
+            cls: 'is-picked',
+          }
+        : activeUsed >= activeLimit
+          ? { text: `${focusSeat?.name ?? ''} 已用尽 (${activeUsed}/${activeLimit})`, cls: 'is-usedup' }
+          : { text: `可选 (${activeUsed}/${activeLimit})`, cls: 'is-avail' };
+
   const totalBans = sim.seats.length * BP_BANS_PER_PLAYER;
   const totalPicks = sim.seats.length;
   const progressText =
@@ -427,13 +445,13 @@ export default function BpSim() {
     isOnline && !!currentSeat && bpRoom.seatOwners[currentSeat.id] !== bpMyMemberId && hasProxyRights;
 
   // ── 动作处理 ──
-  const handleBan = () => {
-    if (!activeChar || roomClosed) return;
+  const executeBan = (charId: string) => {
+    if (roomClosed) return;
     if (bpRoom) {
-      void bpRoomAction({ type: 'ban', roleId: activeChar.id });
+      void bpRoomAction({ type: 'ban', roleId: charId });
       return;
     }
-    const res = bpSimBan(localSim, activeChar.id);
+    const res = bpSimBan(localSim, charId);
     if (!res.ok) {
       toast('error', res.reason);
       return;
@@ -441,18 +459,37 @@ export default function BpSim() {
     setLocalSim(res.state);
   };
 
-  const handlePick = () => {
-    if (!activeChar || roomClosed) return;
+  const executePick = (charId: string) => {
+    if (roomClosed) return;
     if (bpRoom) {
-      void bpRoomAction({ type: 'pick', roleId: activeChar.id });
+      void bpRoomAction({ type: 'pick', roleId: charId });
       return;
     }
-    const res = bpSimPick(localSim, activeChar.id);
+    const res = bpSimPick(localSim, charId);
     if (!res.ok) {
       toast('error', res.reason);
       return;
     }
     setLocalSim(res.state);
+  };
+
+  const handleBan = () => {
+    if (!activeChar) return;
+    executeBan(activeChar.id);
+  };
+
+  const handlePick = () => {
+    if (!activeChar) return;
+    executePick(activeChar.id);
+  };
+
+  const handleCardDoubleClick = (charId: string) => {
+    if (!canActCurrent || roomClosed) return;
+    if (sim.phase === 'ban' && !bpBanBlockReason(sim, charId)) {
+      executeBan(charId);
+    } else if (sim.phase === 'pick' && !bpPickBlockReason(sim, charId)) {
+      executePick(charId);
+    }
   };
 
   const handleUndo = () => {
@@ -536,7 +573,7 @@ export default function BpSim() {
       const res = await bpRoomSaveGame();
       if (res) {
         toast('info', res.storage === 'supabase' ? `第 ${res.gameNo} 局已写入云端战绩` : `第 ${res.gameNo} 局已保存到本地`);
-        setBoardTab('standings');
+        setRightTab('standings');
         void refreshStats();
       }
       return;
@@ -617,7 +654,7 @@ export default function BpSim() {
         .map(([fromSeatId, toSeatId]) => ({ fromSeatId, toSeatId })),
     };
     setLocalGames((prev) => [...prev, summary]);
-    setBoardTab('standings');
+    setRightTab('standings');
     toast('info', res.storage === 'supabase' ? `第 ${localGameNo} 局已写入云端战绩` : `第 ${localGameNo} 局已保存到本地`);
     void refreshStats();
   };
@@ -693,7 +730,7 @@ export default function BpSim() {
     if (ok) {
       setRoomModalOpen(false);
       clearPendingBpRoomCode();
-      toast('info', '已加入联机 BP 房间，可在右侧看板认领座次');
+      toast('info', '已加入联机 BP 房间，可在顶部座次栏认领座次');
     }
   };
 
@@ -705,7 +742,7 @@ export default function BpSim() {
       return (
         <button
           type="button"
-          className="bp3-claim-btn"
+          className="bp4-claim-btn"
           onClick={(e) => {
             e.stopPropagation();
             void bpRoomClaimSeat(seatId);
@@ -718,20 +755,12 @@ export default function BpSim() {
     }
     const isMe = owner.id === bpMyMemberId;
     return (
-      <span
-        className={`bp3-owner-pill ${owner.connected ? 'is-on' : 'is-off'}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <i className="bp3-dot" />
+      <span className={`bp4-owner-pill ${owner.connected ? 'is-on' : 'is-off'}`} onClick={(e) => e.stopPropagation()}>
+        <i className="bp4-dot" />
         {isMe ? '我' : owner.name}
         {!owner.connected && '·离线'}
         {isMe && !roomClosed && (
-          <button
-            type="button"
-            className="bp3-unclaim"
-            onClick={() => void bpRoomClaimSeat(null)}
-            title="释放座次"
-          >
+          <button type="button" className="bp4-unclaim" onClick={() => void bpRoomClaimSeat(null)} title="释放座次">
             ×
           </button>
         )}
@@ -739,201 +768,153 @@ export default function BpSim() {
     );
   };
 
-  const renderBoardContent = () => (
+  const renderRightPanel = () => (
     <>
-      <div className="bp3-board-tabs" role="tablist">
+      <div className="bp4-right-tabs" role="tablist">
         <button
           type="button"
           role="tab"
-          aria-selected={boardTab === 'live'}
-          className={`bp3-board-tab ${boardTab === 'live' ? 'is-active' : ''}`}
-          onClick={() => setBoardTab('live')}
+          aria-selected={rightTab === 'detail'}
+          className={`bp4-right-tab ${rightTab === 'detail' ? 'is-active' : ''}`}
+          onClick={() => setRightTab('detail')}
         >
-          本局战况 & 角色情报
+          角色详情与技能
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={boardTab === 'standings'}
-          className={`bp3-board-tab ${boardTab === 'standings' ? 'is-active' : ''}`}
-          onClick={() => setBoardTab('standings')}
+          aria-selected={rightTab === 'standings'}
+          className={`bp4-right-tab ${rightTab === 'standings' ? 'is-active' : ''}`}
+          onClick={() => setRightTab('standings')}
         >
           房间总积分榜 ({activeGames.length})
         </button>
       </div>
 
-      {boardTab === 'live' ? (
-        <div className="bp3-board-scroll">
-          {/* 1. 各座次实时战况 + 全局 BP 已用系列（头像 + 次数点直观呈现） */}
-          <div className="bp3-seat-list">
-            {sim.seats.map((seat, i) => {
-              const isCur = currentSeat?.id === seat.id;
-              const isFocus = focusSeat?.id === seat.id;
-              const pickedChar = seat.roleId ? getBpCharacter(seat.roleId) : null;
-              const seatBans = sim.bans.filter((b) => b.seatId === seat.id);
-              const usedEntries = Object.entries(sim.usedBySeat[seat.id] ?? {});
-
-              return (
-                <div
-                  key={seat.id}
-                  className={`bp3-seat-card ${isCur ? 'is-current' : ''} ${isFocus ? 'is-focused' : ''}`}
-                  onClick={() => setInspectSeatId((prev) => (prev === seat.id ? null : seat.id))}
-                  title="点击切换该玩家视角（在左侧直接查看其全局可用系列）"
-                >
-                  <div className="bp3-seat-head">
-                    <span className={`bp3-seat-num ${isCur ? 'is-cur' : ''}`}>{i + 1}</span>
-                    <strong className="bp3-seat-name">{seat.name}</strong>
-                    {isCur && (
-                      <span className={`bp3-turn-tag ${sim.phase}`}>
-                        {sim.phase === 'ban' ? '禁用中' : '选人中'}
-                      </span>
-                    )}
-                    {renderSeatOwnerBadge(seat.id)}
-                  </div>
-
-                  <div className="bp3-seat-bp-row">
-                    <div className="bp3-seat-pick">
-                      {pickedChar ? (
-                        <div className="bp3-pick-chip">
-                          <RoleAvatar role={pickedChar} size="sm" />
-                          <div className="bp3-pick-chip-meta">
-                            <b>{pickedChar.name}</b>
-                            <span className={`bp3-faction-text f-${pickedChar.faction}`}>
-                              {bpFactionLabel(pickedChar.faction)}
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="bp3-empty-slot">待选将</span>
-                      )}
-                    </div>
-
-                    <div className="bp3-seat-bans" aria-label="已禁用">
-                      {[0, 1].map((slotIdx) => {
-                        const b = seatBans[slotIdx];
-                        const bc = b ? getBpCharacter(b.roleId) : null;
-                        return bc ? (
-                          <div key={`${b!.roleId}-${slotIdx}`} className="bp3-ban-thumb" title={`已禁：${bc.name}`}>
-                            <RoleAvatar role={bc} size="sm" />
-                            <span className="bp3-ban-slash-sm" aria-hidden="true" />
-                          </div>
-                        ) : (
-                          <div key={slotIdx} className="bp3-ban-thumb is-empty" title="空 Ban 位">
-                            禁
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* 全局 BP：本场已用系列视觉条（头像 + 系列名 + 剩余次数点） */}
-                  <div className="bp3-used-section">
-                    <span className="bp3-used-label">本场已用</span>
-                    {usedEntries.length === 0 ? (
-                      <span className="bp3-used-none">尚未使用</span>
-                    ) : (
-                      <div className="bp3-used-pills">
-                        {usedEntries.map(([sid, cnt]) => {
-                          const g = SERIES_BY_ID.get(sid);
-                          const lim = g?.base.seriesLimit ?? 1;
-                          const full = cnt >= lim;
-                          return (
-                            <span
-                              key={sid}
-                              className={`bp3-used-pill ${full ? 'is-full' : 'is-warn'}`}
-                              title={`${g?.label ?? sid}：本场已用 ${cnt}/${lim} 次`}
-                            >
-                              {g?.base && <RoleAvatar role={g.base} size="sm" />}
-                              <span className="bp3-used-name">{g?.label ?? sid}</span>
-                              <span className="bp3-used-pips" aria-label={`${cnt}/${lim}`}>
-                                {lim === 2 ? (
-                                  <>
-                                    <i className="is-on" />
-                                    <i className={cnt >= 2 ? 'is-on' : ''} />
-                                  </>
-                                ) : (
-                                  <em className="bp3-lock-mini">锁</em>
-                                )}
-                              </span>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+      {rightTab === 'detail' ? (
+        activeChar ? (
+          <div className="bp4-detail-pane">
+            <div className={`bp4-detail-accent f-${activeChar.faction}`} />
+            <div className="bp4-detail-head">
+              <RoleAvatar role={activeChar} size="lg" />
+              <div className="bp4-detail-title">
+                <div className="bp4-detail-name-row">
+                  <h3>{activeChar.name}</h3>
+                  <span className={`bp4-faction-badge f-${activeChar.faction}`}>
+                    {bpFactionLabel(activeChar.faction)}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* 2. 选中角色情报与完整技能列表 */}
-          {activeChar && (
-            <div className="bp3-intel-card">
-              <div className={`bp3-intel-accent f-${activeChar.faction}`} />
-              <div className="bp3-intel-head">
-                <RoleAvatar role={activeChar} size="md" />
-                <div className="bp3-intel-title">
-                  <div className="bp3-intel-name-row">
-                    <strong>{activeChar.name}</strong>
-                    <span className={`bp3-faction-badge f-${activeChar.faction}`}>
-                      {bpFactionLabel(activeChar.faction)}
-                    </span>
-                    {!activeChar.engine && <span className="bp3-new-badge">纲要角色</span>}
-                  </div>
-                  <div className="bp3-intel-sub">
-                    <span>{activeChar.seriesName}系列</span>
-                    <span>
-                      {focusSeat?.name ?? '—'} 本场 {activeUsed}/{activeLimit}
-                    </span>
-                  </div>
+                <div className="bp4-detail-meta">
+                  <span>{activeChar.seriesName}系列</span>
+                  <span className={`bp4-status-pill ${activeStatusBadge.cls}`}>{activeStatusBadge.text}</span>
                 </div>
-              </div>
-
-              <div className="bp3-intel-stats">
-                <div>
-                  <span>历史胜率</span>
-                  <b>{activeStat ? `${activeStat.winRatePct}%` : '—'}</b>
-                </div>
-                <div>
-                  <span>被 Ban 率</span>
-                  <b>{activeStat ? `${activeStat.banRatePct}%` : '—'}</b>
-                </div>
-                <div>
-                  <span>BP 参与</span>
-                  <b>{activeStat ? `${activeStat.bpPresencePct}%` : '—'}</b>
-                </div>
-                <div>
-                  <span>历史出场</span>
-                  <b>{activeStat ? `${activeStat.picks}场` : '0场'}</b>
-                </div>
-              </div>
-
-              <div className="bp3-skills-list">
-                {activeSkills.length > 0 ? (
-                  activeSkills.map((sk) => (
-                    <div key={sk.name} className="bp3-skill-item">
-                      <div className="bp3-skill-head">
-                        <span className="bp3-skill-name">【{sk.name}】</span>
-                        {sk.tag && <span className="bp3-skill-tag">{sk.tag}</span>}
-                      </div>
-                      <p className="bp3-skill-desc">{sk.description}</p>
-                    </div>
-                  ))
-                ) : (
-                  <p className="bp3-intel-empty">该角色暂无录入技能描述。</p>
-                )}
               </div>
             </div>
-          )}
-        </div>
+
+            {activeGroup && activeGroup.forms.length > 1 && (
+              <div className="bp4-forms-switch" role="tablist" aria-label="切换形态">
+                {activeGroup.forms.map((f) => {
+                  const fAvail = bpCharacterAvailability(sim, f.id);
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={f.id === activeChar.id}
+                      className={`bp4-form-tab ${f.id === activeChar.id ? 'is-active' : ''} ${
+                        fAvail.status !== 'available' ? 'is-taken' : ''
+                      }`}
+                      onClick={() => setSelectedId(f.id)}
+                    >
+                      {f.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="bp4-detail-metrics">
+              <div>
+                <span>胜率</span>
+                <b>{activeStat ? `${activeStat.winRatePct}%` : '—'}</b>
+              </div>
+              <div>
+                <span>被 Ban</span>
+                <b>{activeStat ? `${activeStat.banRatePct}%` : '—'}</b>
+              </div>
+              <div>
+                <span>BP 率</span>
+                <b>{activeStat ? `${activeStat.bpPresencePct}%` : '—'}</b>
+              </div>
+              <div>
+                <span>出场</span>
+                <b>{activeStat ? `${activeStat.picks}场` : '0场'}</b>
+              </div>
+            </div>
+
+            <div className="bp4-skills-scroll">
+              {activeSkills.length > 0 ? (
+                activeSkills.map((sk) => (
+                  <div key={sk.name} className="bp4-skill-card">
+                    <div className="bp4-skill-head">
+                      <strong>【{sk.name}】</strong>
+                      {sk.tag && <span className="bp4-skill-tag">{sk.tag}</span>}
+                    </div>
+                    <p>{sk.description}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="bp4-skills-empty">该角色暂无录入技能描述。</p>
+              )}
+            </div>
+
+            <div className="bp4-detail-footer">
+              {sim.phase === 'ban' && (
+                <>
+                  <button
+                    type="button"
+                    className="bp4-act-btn is-ban"
+                    disabled={!!activeBanReason || !canActCurrent}
+                    onClick={handleBan}
+                  >
+                    {!canActCurrent
+                      ? `等待 ${currentSeat?.name ?? '队友'} 行动`
+                      : `${actingByProxy ? `代 ${currentSeat?.name} ` : ''}禁用【${activeChar.name}】`}
+                  </button>
+                  {activeBanReason && <p className="bp4-act-hint">{activeBanReason}</p>}
+                </>
+              )}
+              {sim.phase === 'pick' && (
+                <>
+                  <button
+                    type="button"
+                    className="bp4-act-btn is-pick"
+                    disabled={!!activePickReason || !canActCurrent}
+                    onClick={handlePick}
+                  >
+                    {!canActCurrent
+                      ? `等待 ${currentSeat?.name ?? '队友'} 行动`
+                      : `${actingByProxy ? `代 ${currentSeat?.name} ` : ''}锁定选用【${activeChar.name}】`}
+                  </button>
+                  {activePickReason && <p className="bp4-act-hint">{activePickReason}</p>}
+                </>
+              )}
+              {sim.phase === 'done' && (
+                <div className="bp4-act-done">本局 BP 已完成，请在左侧结算胜负与致敬</div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="bp4-empty-box">点击左侧任意角色查看完整技能与战绩</div>
+        )
       ) : (
-        <div className="bp3-board-scroll">
-          <div className="bp3-standings-head">
+        <div className="bp4-standings-pane">
+          <div className="bp4-standings-head">
             <div>
               <strong>房间 {activeRoomId}</strong>
               <small>已结算 {activeGames.length} 局</small>
             </div>
-            <div className="bp3-export-btns">
+            <div className="bp4-export-btns">
               <button
                 type="button"
                 className="roster-filter-chip"
@@ -958,55 +939,57 @@ export default function BpSim() {
           </div>
 
           {standings.length === 0 ? (
-            <div className="bp3-empty-board">
+            <div className="bp4-empty-box">
               <p>本房间还没有已结算的小局</p>
-              <small>完成 BP 并保存赛后结果后，总积分榜与明细会自动汇总到这里。</small>
+              <small>保存赛后结果后，总积分排名与各局明细会自动汇总到这里。</small>
             </div>
           ) : (
-            <div className="bp3-rank-list">
-              {standings.map((st, idx) => (
-                <div key={st.playerName} className={`bp3-rank-row ${idx === 0 ? 'is-first' : ''}`}>
-                  <span className={`bp3-rank-badge r-${Math.min(idx + 1, 4)}`}>{idx + 1}</span>
-                  <div className="bp3-rank-info">
-                    <strong>{st.playerName}</strong>
-                    <small>
-                      {st.wins}/{st.games} 胜 ({st.winRatePct}%) · 基础 {formatBpScore(st.baseScore)} · 致敬{' '}
-                      {st.tributeCount}次 ({formatBpScore(st.tributeScore)})
-                    </small>
-                  </div>
-                  <span className={`bp3-rank-score ${st.totalScore >= 0 ? 'is-plus' : 'is-minus'}`}>
-                    {formatBpScore(st.totalScore)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {activeGames.length > 0 && (
-            <div className="bp3-games-list">
-              <h4>各小局记录</h4>
-              {[...activeGames].reverse().map((g) => (
-                <div key={g.gameNo} className="bp3-game-card">
-                  <div className="bp3-game-card-head">
-                    <b>第 {g.gameNo} 局</b>
-                    <span>
-                      {g.winnerName} 胜{g.winnerRoleName ? `（${g.winnerRoleName}）` : ''}
+            <div className="bp4-standings-scroll">
+              <div className="bp4-rank-list">
+                {standings.map((st, idx) => (
+                  <div key={st.playerName} className={`bp4-rank-row ${idx === 0 ? 'is-first' : ''}`}>
+                    <span className={`bp4-rank-badge r-${Math.min(idx + 1, 4)}`}>{idx + 1}</span>
+                    <div className="bp4-rank-info">
+                      <strong>{st.playerName}</strong>
+                      <small>
+                        {st.wins}/{st.games} 胜 ({st.winRatePct}%) · 基础 {formatBpScore(st.baseScore)} · 致敬{' '}
+                        {st.tributeCount}次 ({formatBpScore(st.tributeScore)})
+                      </small>
+                    </div>
+                    <span className={`bp4-rank-score ${st.totalScore >= 0 ? 'is-plus' : 'is-minus'}`}>
+                      {formatBpScore(st.totalScore)}
                     </span>
-                    <small>{fmtTime(g.savedAt)}</small>
                   </div>
-                  <div className="bp3-game-card-picks">
-                    {g.players.map((p) => (
-                      <span key={p.seatNo} className={`bp3-game-pill ${p.isWinner ? 'is-win' : ''}`}>
-                        {p.playerName}·{p.roleName} {formatBpScore(p.totalScore)}
-                        {p.tributeCount > 0 ? ` 赞${p.tributeCount}` : ''}
-                      </span>
-                    ))}
-                  </div>
-                  {g.bans.length > 0 && (
-                    <div className="bp3-game-card-bans">Ban：{g.bans.map((b) => b.roleName).join('、')}</div>
-                  )}
+                ))}
+              </div>
+
+              {activeGames.length > 0 && (
+                <div className="bp4-games-list">
+                  <h4>各小局记录</h4>
+                  {[...activeGames].reverse().map((g) => (
+                    <div key={g.gameNo} className="bp4-game-card">
+                      <div className="bp4-game-card-head">
+                        <b>第 {g.gameNo} 局</b>
+                        <span>
+                          {g.winnerName} 胜{g.winnerRoleName ? `（${g.winnerRoleName}）` : ''}
+                        </span>
+                        <small>{fmtTime(g.savedAt)}</small>
+                      </div>
+                      <div className="bp4-game-card-picks">
+                        {g.players.map((p) => (
+                          <span key={p.seatNo} className={`bp4-game-pill ${p.isWinner ? 'is-win' : ''}`}>
+                            {p.playerName}·{p.roleName} {formatBpScore(p.totalScore)}
+                            {p.tributeCount > 0 ? ` 赞${p.tributeCount}` : ''}
+                          </span>
+                        ))}
+                      </div>
+                      {g.bans.length > 0 && (
+                        <div className="bp4-game-card-bans">Ban：{g.bans.map((b) => b.roleName).join('、')}</div>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
@@ -1015,47 +998,47 @@ export default function BpSim() {
   );
 
   return (
-    <div className="screen g-bp bp3-shell">
-      {/* ── 顶部指挥进度条 ── */}
-      <header className="bp3-topbar">
-        <div className="bp3-top-left">
-          <button type="button" className="btn g-btn-tonal bp3-btn-sm" onClick={() => setScreen('lobby')}>
+    <div className="screen g-bp bp4-shell">
+      {/* ── 第一层：极简指挥顶栏 ── */}
+      <header className="bp4-topbar">
+        <div className="bp4-top-left">
+          <button type="button" className="btn g-btn-tonal bp4-btn-sm" onClick={() => setScreen('lobby')}>
             ← 大厅
           </button>
           <button
             type="button"
-            className="bp3-room-badge"
+            className="bp4-room-badge"
             onClick={() => void handleCopyInvite()}
             title="点击复制房间号 / 邀请链接"
           >
-            <span className={`bp3-mode-dot ${isOnline ? 'is-online' : ''}`} />
+            <span className={`bp4-mode-dot ${isOnline ? 'is-online' : ''}`} />
             <strong>{activeRoomId}</strong>
             <span>{isOnline ? `联机 · ${bpRoom.members.filter((m) => m.connected).length}人` : '本地全代操'}</span>
           </button>
           <button
             type="button"
-            className={`btn ${isOnline ? 'g-btn-tonal' : 'g-btn-filled'} bp3-btn-sm`}
+            className={`btn ${isOnline ? 'g-btn-tonal' : 'g-btn-filled'} bp4-btn-sm`}
             onClick={() => setRoomModalOpen(true)}
           >
             {isOnline ? '联机设置' : '联机建房 / 加入'}
           </button>
         </div>
 
-        <div className="bp3-top-progress">
-          <span className="bp3-round-chip">第 {activeGameNo} 局</span>
-          <span className={`bp3-phase-chip ${sim.phase}`}>{progressText}</span>
+        <div className="bp4-top-progress">
+          <span className="bp4-round-chip">第 {activeGameNo} 局</span>
+          <span className={`bp4-phase-chip ${sim.phase}`}>{progressText}</span>
           {currentSeat ? (
-            <span className="bp3-actor-chip">
+            <span className="bp4-actor-chip">
               轮到 <b>{currentSeat.name}</b>
               {sim.phase === 'ban' && ` (${sim.bannedInTurn}/${BP_BANS_PER_PLAYER})`}
               {actingByProxy && <em>可代点</em>}
             </span>
           ) : (
-            <span className="bp3-actor-chip is-done">{roomClosed ? '房间已结束' : 'BP 完成 · 请结算'}</span>
+            <span className="bp4-actor-chip is-done">{roomClosed ? '房间已结束' : 'BP 完成 · 请结算'}</span>
           )}
         </div>
 
-        <div className="bp3-top-right">
+        <div className="bp4-top-right">
           <button type="button" className="roster-filter-chip" onClick={() => setSeatDrawerOpen((v) => !v)}>
             座次 ({sim.seats.length})
           </button>
@@ -1063,14 +1046,14 @@ export default function BpSim() {
             ↩ 撤回
           </button>
           {sim.phase === 'done' && !roomClosed && (
-            <button type="button" className="btn g-btn-filled bp3-btn-sm" onClick={handleNextGame}>
+            <button type="button" className="btn g-btn-filled bp4-btn-sm" onClick={handleNextGame}>
               开启第 {activeGameNo + 1} 局
             </button>
           )}
           {isOnline && isHost && !roomClosed && (
             <button
               type="button"
-              className="roster-filter-chip bp3-danger-chip"
+              className="roster-filter-chip bp4-danger-chip"
               onClick={() => {
                 if (window.confirm('确认手动结束该纯 BP 房间？结束后不可继续开局，战绩仍保留查看与导出。')) {
                   void bpRoomClose();
@@ -1092,10 +1075,10 @@ export default function BpSim() {
         <div className="g-bp-offline">未连接服务器：本地 BP 可继续操作，保存战绩或联机需等待重连成功。</div>
       )}
 
-      {/* ── 可折叠座次管理抽屉 ── */}
+      {/* ── 可折叠座次设置抽屉 ── */}
       {seatDrawerOpen && (
-        <section className="bp3-seat-drawer">
-          <div className="bp3-seat-drawer-head">
+        <section className="bp4-seat-drawer">
+          <div className="bp4-seat-drawer-head">
             <strong>座次顺序与昵称设置</strong>
             <div className="g-bp-seat-tools">
               <button
@@ -1122,10 +1105,10 @@ export default function BpSim() {
               </button>
             </div>
           </div>
-          <div className="bp3-seat-drawer-grid">
+          <div className="bp4-seat-drawer-grid">
             {sim.seats.map((s, i) => (
-              <div key={s.id} className="bp3-seat-edit-item">
-                <span className="bp3-seat-num">{i + 1}</span>
+              <div key={s.id} className="bp4-seat-edit-item">
+                <span className="bp4-seat-num">{i + 1}</span>
                 <input
                   value={s.name}
                   maxLength={12}
@@ -1155,15 +1138,111 @@ export default function BpSim() {
         </section>
       )}
 
-      {/* ── 主工作区：中间备战阵列 + 右侧双 Tab 看板 ── */}
-      <div className="bp3-workspace">
-        <main className="bp3-arena">
-          {/* 阵营筛选与搜索 */}
-          <div className="bp3-toolbar">
-            <div className="bp3-factions" role="tablist" aria-label="阵营筛选">
+      {/* ── 第二层：横向座次战况条（全局 BP 谁用过什么一目了然） ── */}
+      <section
+        className="bp4-seat-strip"
+        style={{ ['--seat-count' as string]: sim.seats.length }}
+        aria-label="各座次实时战况与本场已用系列"
+      >
+        {sim.seats.map((seat, i) => {
+          const isCur = currentSeat?.id === seat.id;
+          const isFocus = focusSeat?.id === seat.id;
+          const pickedChar = seat.roleId ? getBpCharacter(seat.roleId) : null;
+          const seatBans = sim.bans.filter((b) => b.seatId === seat.id);
+          const usedEntries = Object.entries(sim.usedBySeat[seat.id] ?? {});
+
+          return (
+            <div
+              key={seat.id}
+              className={`bp4-seat-tile ${isCur ? 'is-current' : ''} ${isFocus ? 'is-focused' : ''}`}
+              onClick={() => setInspectSeatId((prev) => (prev === seat.id ? null : seat.id))}
+              title="点击切换该玩家视角"
+            >
+              <div className="bp4-seat-tile-head">
+                <span className={`bp4-seat-num ${isCur ? 'is-cur' : ''}`}>{i + 1}</span>
+                <strong className="bp4-seat-tile-name">{seat.name}</strong>
+                {isCur && (
+                  <span className={`bp4-turn-tag ${sim.phase}`}>
+                    {sim.phase === 'ban' ? '禁用中' : '选人中'}
+                  </span>
+                )}
+                {renderSeatOwnerBadge(seat.id)}
+              </div>
+
+              <div className="bp4-seat-tile-mid">
+                <div className="bp4-seat-pick">
+                  {pickedChar ? (
+                    <div className="bp4-pick-chip">
+                      <RoleAvatar role={pickedChar} size="sm" />
+                      <span>{pickedChar.name}</span>
+                    </div>
+                  ) : (
+                    <span className="bp4-empty-slot">待选将</span>
+                  )}
+                </div>
+
+                <div className="bp4-seat-bans" aria-label="已禁用">
+                  {[0, 1].map((slotIdx) => {
+                    const b = seatBans[slotIdx];
+                    const bc = b ? getBpCharacter(b.roleId) : null;
+                    return bc ? (
+                      <div key={`${b!.roleId}-${slotIdx}`} className="bp4-ban-thumb" title={`已禁：${bc.name}`}>
+                        <RoleAvatar role={bc} size="sm" />
+                        <span className="bp4-ban-slash-sm" aria-hidden="true" />
+                      </div>
+                    ) : (
+                      <div key={slotIdx} className="bp4-ban-thumb is-empty" title="空 Ban 位">
+                        禁
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bp4-seat-tile-used">
+                {usedEntries.length === 0 ? (
+                  <span className="bp4-used-none">本场尚未使用</span>
+                ) : (
+                  usedEntries.map(([sid, cnt]) => {
+                    const g = SERIES_BY_ID.get(sid);
+                    const lim = g?.base.seriesLimit ?? 1;
+                    const full = cnt >= lim;
+                    return (
+                      <span
+                        key={sid}
+                        className={`bp4-used-chip ${full ? 'is-full' : 'is-warn'}`}
+                        title={`${g?.label ?? sid}：本场已用 ${cnt}/${lim} 次`}
+                      >
+                        {g?.base && <RoleAvatar role={g.base} size="sm" />}
+                        <span className="bp4-used-name">{g?.label ?? sid}</span>
+                        <span className="bp4-used-pips">
+                          {lim === 2 ? (
+                            <>
+                              <i className="is-on" />
+                              <i className={cnt >= 2 ? 'is-on' : ''} />
+                            </>
+                          ) : (
+                            <em>锁</em>
+                          )}
+                        </span>
+                      </span>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* ── 第三层：下方左右双栏主舞台 ── */}
+      <div className="bp4-stage">
+        <main className="bp4-pool-pane">
+          <div className="bp4-toolbar">
+            <div className="bp4-factions" role="tablist" aria-label="阵营筛选">
               <button
                 type="button"
-                className={`bp3-faction-pill ${faction === 'all' ? 'is-active' : ''}`}
+                className={`bp4-faction-pill ${faction === 'all' ? 'is-active' : ''}`}
                 onClick={() => setFaction('all')}
               >
                 全部 <span>{SERIES_GROUPS.length}</span>
@@ -1172,7 +1251,7 @@ export default function BpSim() {
                 <button
                   key={f.id}
                   type="button"
-                  className={`bp3-faction-pill f-${f.id} ${faction === f.id ? 'is-active' : ''}`}
+                  className={`bp4-faction-pill f-${f.id} ${faction === f.id ? 'is-active' : ''}`}
                   onClick={() => setFaction(f.id)}
                 >
                   {bpFactionLabel(f.id)} <span>{factionCounts.get(f.id) ?? 0}</span>
@@ -1181,7 +1260,7 @@ export default function BpSim() {
               {isCustomFocus && focusSeat && (
                 <button
                   type="button"
-                  className="bp3-focus-reset"
+                  className="bp4-focus-reset"
                   onClick={() => setInspectSeatId(null)}
                   title="点击恢复当前行动者视角"
                 >
@@ -1190,7 +1269,7 @@ export default function BpSim() {
               )}
             </div>
 
-            <div className="bp3-search">
+            <div className="bp4-search">
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -1205,16 +1284,15 @@ export default function BpSim() {
             </div>
           </div>
 
-          {/* 赛后结算面板（BP 完成后展示） */}
           {sim.phase === 'done' && (
-            <section className="bp3-settle">
-              <div className="bp3-settle-head">
+            <section className="bp4-settle">
+              <div className="bp4-settle-head">
                 <h2>第 {activeGameNo} 局 · 赛后结算</h2>
                 <span>每收到 1 次致敬 +0.5 分（不可点自己 · 支持房主/代点）</span>
               </div>
 
-              <div className="bp3-winner-row">
-                <span className="bp3-settle-label">本局胜者</span>
+              <div className="bp4-winner-row">
+                <span className="bp4-settle-label">胜者</span>
                 {sim.seats.map((s, i) => {
                   const c = s.roleId ? getBpCharacter(s.roleId) : null;
                   const active = curSettlement.winnerSeatId === s.id;
@@ -1223,7 +1301,7 @@ export default function BpSim() {
                       key={s.id}
                       type="button"
                       disabled={curSettlement.saved || roomClosed || !hasProxyRights}
-                      className={`bp3-winner-btn ${active ? 'is-active' : ''}`}
+                      className={`bp4-winner-btn ${active ? 'is-active' : ''}`}
                       onClick={() => handleSetWinner(s.id)}
                     >
                       <b>
@@ -1235,23 +1313,23 @@ export default function BpSim() {
                 })}
               </div>
 
-              <div className="bp3-tribute-list">
+              <div className="bp4-tribute-list">
                 {sim.seats.map((fromSeat, i) => {
                   const chosenTo = curSettlement.tributes[fromSeat.id] ?? '';
                   const scoreInfo = seatScoresPreview[i]!;
                   const editable = !curSettlement.saved && !roomClosed && canActSeat(fromSeat.id);
                   return (
-                    <div key={fromSeat.id} className="bp3-tribute-row">
-                      <div className="bp3-tribute-who">
-                        <span className="bp3-seat-num">{i + 1}</span>
+                    <div key={fromSeat.id} className="bp4-tribute-row">
+                      <div className="bp4-tribute-who">
+                        <span className="bp4-seat-num">{i + 1}</span>
                         <strong>{fromSeat.name}</strong>
-                        <span className="bp3-tribute-calc">
+                        <span className="bp4-tribute-calc">
                           基础 {formatBpScore(scoreInfo.baseScore)} + 致敬 {formatBpScore(scoreInfo.tributeScore)} ={' '}
                           <b>{formatBpScore(scoreInfo.totalScore)}</b>
                         </span>
                       </div>
-                      <div className="bp3-tribute-btns">
-                        <span className="bp3-tribute-hint">致敬：</span>
+                      <div className="bp4-tribute-btns">
+                        <span className="bp4-tribute-hint">致敬：</span>
                         {sim.seats
                           .filter((target) => target.id !== fromSeat.id)
                           .map((target) => (
@@ -1259,7 +1337,7 @@ export default function BpSim() {
                               key={target.id}
                               type="button"
                               disabled={!editable}
-                              className={`bp3-tribute-btn ${chosenTo === target.id ? 'is-active' : ''}`}
+                              className={`bp4-tribute-btn ${chosenTo === target.id ? 'is-active' : ''}`}
                               onClick={() => handleSetTribute(fromSeat.id, chosenTo === target.id ? null : target.id)}
                             >
                               {target.name}
@@ -1271,9 +1349,9 @@ export default function BpSim() {
                 })}
               </div>
 
-              <div className="bp3-settle-foot">
+              <div className="bp4-settle-foot">
                 <input
-                  className="bp3-input bp3-rounds"
+                  className="bp4-input bp4-rounds"
                   type="number"
                   min={1}
                   placeholder="回合数(可选)"
@@ -1290,7 +1368,7 @@ export default function BpSim() {
                   }}
                 />
                 <input
-                  className="bp3-input bp3-note"
+                  className="bp4-input bp4-note"
                   maxLength={200}
                   placeholder="本局备注（可选，如：线上友谊赛）"
                   disabled={curSettlement.saved || roomClosed || !hasProxyRights}
@@ -1310,7 +1388,7 @@ export default function BpSim() {
                     {curSettlement.saving ? '写入战绩中…' : `保存第 ${activeGameNo} 局战绩`}
                   </button>
                 ) : (
-                  <div className="bp3-next-wrap">
+                  <div className="bp4-next-wrap">
                     <select
                       aria-label="下一局座次顺序"
                       value={nextOrderMode}
@@ -1335,9 +1413,9 @@ export default function BpSim() {
             </section>
           )}
 
-          {/* 备战席角色卡片网格 */}
-          <div className="bp3-grid">
-            {filteredGroups.length === 0 && <p className="bp3-empty-grid">没有匹配的角色。</p>}
+          {/* 宽敞角色网格：2行完整名称 + 纯数字多形态角标 + 双击快捷 Ban/Pick */}
+          <div className="bp4-grid">
+            {filteredGroups.length === 0 && <p className="bp4-empty-grid">没有匹配的角色。</p>}
             {filteredGroups.map((g) => {
               const disp = matchedForm(g, kw);
               const seriesPick = bpSimSeriesPick(sim, g.seriesId);
@@ -1356,113 +1434,90 @@ export default function BpSim() {
                 <button
                   key={g.seriesId}
                   type="button"
-                  className={`bp3-card ${inspecting ? 'is-selected' : ''} ${isBanned ? 'is-banned' : ''} ${
+                  className={`bp4-card ${inspecting ? 'is-selected' : ''} ${isBanned ? 'is-banned' : ''} ${
                     isPicked ? 'is-picked' : ''
                   } ${usedUp && !isPicked && !isBanned ? 'is-usedup' : ''}`}
                   onClick={() => setSelectedId(disp.id)}
-                  title={`${disp.name} · ${bpFactionLabel(disp.faction)}`}
+                  onDoubleClick={() => handleCardDoubleClick(disp.id)}
+                  title={`${disp.name} · ${bpFactionLabel(disp.faction)}（双击快捷操作）`}
                 >
-                  <span className={`bp3-card-bar f-${disp.faction}`} />
-                  <div className="bp3-card-badges">
-                    {g.forms.length > 1 && <span className="bp3-forms-tag">{g.forms.length}态</span>}
-                    {focusUsed > 0 && (
-                      <span className={`bp3-used-dot ${usedUp ? 'is-full' : ''}`} title={`本场已用 ${focusUsed}/${limit}`}>
-                        {focusUsed}/{limit}
-                      </span>
-                    )}
-                  </div>
-                  <div className="bp3-card-avatar">
-                    <RoleAvatar role={disp} size="md" />
-                    {isBanned && <span className="bp3-ban-slash" aria-hidden="true" />}
-                  </div>
-                  <span className="bp3-card-name">{disp.name}</span>
-                  {isPicked && (
-                    <span className={`bp3-lock-tag ${isMine ? 'is-mine' : ''}`}>{pickSeat?.name ?? '已选'}</span>
+                  <span className={`bp4-card-bar f-${disp.faction}`} />
+                  {g.forms.length > 1 && (
+                    <span className="bp4-forms-num" title={`共 ${g.forms.length} 个形态`}>
+                      {g.forms.length}
+                    </span>
                   )}
-                  {!isPicked && isBanned && <span className="bp3-ban-tag">BAN</span>}
+                  {focusUsed > 0 && (
+                    <span className={`bp4-used-badge ${usedUp ? 'is-full' : ''}`} title={`本场已用 ${focusUsed}/${limit}`}>
+                      {focusUsed}/{limit}
+                    </span>
+                  )}
+                  <div className="bp4-card-avatar">
+                    <RoleAvatar role={disp} size="md" />
+                    {isBanned && <span className="bp4-ban-slash" aria-hidden="true" />}
+                  </div>
+                  <span className="bp4-card-name">{disp.name}</span>
+                  {isPicked && (
+                    <span className={`bp4-lock-tag ${isMine ? 'is-mine' : ''}`}>{pickSeat?.name ?? '已选'}</span>
+                  )}
+                  {!isPicked && isBanned && <span className="bp4-ban-tag">BAN</span>}
                 </button>
               );
             })}
           </div>
-
-          {/* 底部悬浮动作台 */}
-          {activeChar && (
-            <div className="bp3-dock">
-              <div className="bp3-dock-left">
-                <RoleAvatar role={activeChar} size="sm" />
-                <div className="bp3-dock-info">
-                  <strong>{activeChar.name}</strong>
-                  <span className={`bp3-faction-badge f-${activeChar.faction}`}>{bpFactionLabel(activeChar.faction)}</span>
-                </div>
-                {activeGroup && activeGroup.forms.length > 1 && (
-                  <div className="bp3-dock-forms">
-                    {activeGroup.forms.map((f) => {
-                      const fAvail = bpCharacterAvailability(sim, f.id);
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          className={`bp3-form-btn ${f.id === activeChar.id ? 'is-active' : ''} ${
-                            fAvail.status !== 'available' ? 'is-taken' : ''
-                          }`}
-                          onClick={() => setSelectedId(f.id)}
-                        >
-                          {f.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="bp3-dock-right">
-                {sim.phase === 'ban' && (
-                  <button
-                    type="button"
-                    className="bp3-action-btn is-ban"
-                    disabled={!!activeBanReason || !canActCurrent}
-                    onClick={handleBan}
-                  >
-                    {!canActCurrent
-                      ? `等待 ${currentSeat?.name ?? '队友'}`
-                      : activeBanReason ?? `${actingByProxy ? `代 ${currentSeat?.name} ` : ''}禁用 · ${activeChar.name}`}
-                  </button>
-                )}
-                {sim.phase === 'pick' && (
-                  <button
-                    type="button"
-                    className="bp3-action-btn is-pick"
-                    disabled={!!activePickReason || !canActCurrent}
-                    onClick={handlePick}
-                  >
-                    {!canActCurrent
-                      ? `等待 ${currentSeat?.name ?? '队友'}`
-                      : activePickReason ??
-                        `${actingByProxy ? `代 ${currentSeat?.name} ` : ''}锁定选用 · ${activeChar.name}`}
-                  </button>
-                )}
-                {sim.phase === 'done' && <span className="bp3-dock-done">BP 已完成，请在上方结算</span>}
-              </div>
-            </div>
-          )}
         </main>
 
-        <aside className="bp3-board-desktop">{renderBoardContent()}</aside>
+        {/* 右侧全高详情与积分榜面板（桌面端固定列） */}
+        <aside className="bp4-right-desktop">{renderRightPanel()}</aside>
       </div>
 
-      {/* 手机端底部可展开看板抽屉 */}
-      <div className={`bp3-mobile-drawer ${mobileBoardOpen ? 'is-open' : ''}`}>
-        <button type="button" className="bp3-mobile-handle" onClick={() => setMobileBoardOpen((v) => !v)}>
-          <span>{mobileBoardOpen ? '▼ 收起看板' : '▲ 展开本局战况 & 房间总积分榜'}</span>
-          <small>{activeGames.length} 局已汇总</small>
-        </button>
-        {mobileBoardOpen && <div className="bp3-mobile-body">{renderBoardContent()}</div>}
+      {/* 手机端底部紧凑操作栏 + 可展开详情/积分榜抽屉 */}
+      <div className="bp4-mobile-bar">
+        {activeChar && (
+          <div className="bp4-mobile-act-row">
+            <div className="bp4-mobile-char" onClick={() => setMobileDrawerOpen(true)}>
+              <RoleAvatar role={activeChar} size="sm" />
+              <div>
+                <strong>{activeChar.name}</strong>
+                <small>{bpFactionLabel(activeChar.faction)} · 点此看技能</small>
+              </div>
+            </div>
+            {sim.phase === 'ban' && (
+              <button
+                type="button"
+                className="bp4-act-btn is-ban bp4-mobile-btn"
+                disabled={!!activeBanReason || !canActCurrent}
+                onClick={handleBan}
+              >
+                {!canActCurrent ? '等待中' : '禁用'}
+              </button>
+            )}
+            {sim.phase === 'pick' && (
+              <button
+                type="button"
+                className="bp4-act-btn is-pick bp4-mobile-btn"
+                disabled={!!activePickReason || !canActCurrent}
+                onClick={handlePick}
+              >
+                {!canActCurrent ? '等待中' : '选用'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="roster-filter-chip"
+              onClick={() => setMobileDrawerOpen((v) => !v)}
+            >
+              {mobileDrawerOpen ? '收起' : `详情/榜(${activeGames.length})`}
+            </button>
+          </div>
+        )}
+        {mobileDrawerOpen && <div className="bp4-mobile-drawer">{renderRightPanel()}</div>}
       </div>
 
       {/* 联机房间与代点权限管理弹窗 */}
       {roomModalOpen && (
         <div className="sb-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setRoomModalOpen(false)}>
-          <div className="sb-modal bp3-room-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sb-modal bp4-room-modal" onClick={(e) => e.stopPropagation()}>
             <header className="sb-modal-head">
               <h2>{isOnline ? `联机 BP 房间 · ${bpRoom.bpRoomId}` : '多人联机纯 BP 房间'}</h2>
               <button type="button" className="sb-modal-close" onClick={() => setRoomModalOpen(false)}>
@@ -1471,8 +1526,8 @@ export default function BpSim() {
             </header>
 
             {!isOnline ? (
-              <div className="bp3-modal-body">
-                <div className="bp3-modal-block">
+              <div className="bp4-modal-body">
+                <div className="bp4-modal-block">
                   <h3>创建联机房间</h3>
                   <p className="g-bp-note">
                     将当前座次带入联机房间并生成邀请链接。队友加入后可认领座次，房主可随时替掉线或同屏队友代点。
@@ -1486,9 +1541,9 @@ export default function BpSim() {
                     创建多人联机 BP 房间
                   </button>
                 </div>
-                <div className="bp3-modal-block">
+                <div className="bp4-modal-block">
                   <h3>通过房间号加入</h3>
-                  <div className="bp3-join-row">
+                  <div className="bp4-join-row">
                     <input
                       value={joinCodeInput}
                       onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
@@ -1506,13 +1561,13 @@ export default function BpSim() {
                 </div>
               </div>
             ) : (
-              <div className="bp3-modal-body">
-                <div className="bp3-modal-invite">
-                  <button type="button" className="btn g-btn-tonal bp3-btn-sm" onClick={() => void handleCopyInvite()}>
+              <div className="bp4-modal-body">
+                <div className="bp4-modal-invite">
+                  <button type="button" className="btn g-btn-tonal bp4-btn-sm" onClick={() => void handleCopyInvite()}>
                     复制邀请链接 ({bpRoom.bpRoomId})
                   </button>
                   {isHost && (
-                    <label className="bp3-proxy-check">
+                    <label className="bp4-proxy-check">
                       <input
                         type="checkbox"
                         checked={bpRoom.allowAllProxy}
@@ -1524,21 +1579,21 @@ export default function BpSim() {
                   )}
                 </div>
 
-                <div className="bp3-modal-block">
+                <div className="bp4-modal-block">
                   <h3>房内成员与代点权限（{bpRoom.members.length} 人）</h3>
-                  <div className="bp3-member-list">
+                  <div className="bp4-member-list">
                     {bpRoom.members.map((m) => {
                       const seatIdx = m.seatId ? sim.seats.findIndex((s) => s.id === m.seatId) : -1;
                       return (
-                        <div key={m.id} className="bp3-member-row">
-                          <span className={`bp3-dot ${m.connected ? 'is-on' : 'is-off'}`} />
+                        <div key={m.id} className="bp4-member-row">
+                          <span className={`bp4-dot ${m.connected ? 'is-on' : 'is-off'}`} />
                           <strong>{m.name}</strong>
-                          {m.isHost && <span className="bp3-host-tag">房主</span>}
-                          <span className="bp3-member-seat">
+                          {m.isHost && <span className="bp4-host-tag">房主</span>}
+                          <span className="bp4-member-seat">
                             {seatIdx >= 0 ? `${seatIdx + 1}席 (${sim.seats[seatIdx]?.name})` : '未认领'}
                           </span>
                           {isHost && !m.isHost && (
-                            <label className="bp3-proxy-inline">
+                            <label className="bp4-proxy-inline">
                               <input
                                 type="checkbox"
                                 checked={m.canProxy}
@@ -1554,7 +1609,7 @@ export default function BpSim() {
                   </div>
                 </div>
 
-                <div className="bp3-modal-foot">
+                <div className="bp4-modal-foot">
                   <button
                     type="button"
                     className="btn g-btn-tonal"
