@@ -64,22 +64,13 @@ function jianXi(engine: GameEngine, target: string, giveId?: number): void {
   expect(done.ok).toBe(true);
 }
 
-/** 反力矩完整流程（选目标 → 陈正暗选 → 对方暗选）→ 返回拼点结算结果（获胜时带弃牌询问） */
-function fanLi(engine: GameEngine, target: string, myCardId: number, tCardId: number) {
+/** 反力矩完整流程（选目标 → 从牌堆顶翻 2 张公开拼点）→ 返回结算结果 */
+function fanLi(engine: GameEngine, target: string) {
   const r = engine.useSkillAction('p0', { skillId: 'fan-li-ju' });
   expect(r.ok).toBe(true);
   const pickAsk = r.ok ? (r.pendingAsk as SkillAsk) : null;
   expect(pickAsk?.kind).toBe('pickTarget');
-  const s1 = engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: target });
-  expect(s1.ok).toBe(true);
-  const selfAsk = s1.ok ? (s1.pendingAsk as SkillAsk) : null;
-  expect(selfAsk?.kind).toBe('pickCards');
-  const s2 = engine.resolveAsk('p0', { askId: selfAsk!.askId!, cardIds: [myCardId] });
-  expect(s2.ok).toBe(true);
-  const tAsk = s2.ok ? (s2.pendingAsk as SkillAsk) : null;
-  expect(tAsk?.kind).toBe('pickCards');
-  expect(tAsk?.askPlayerId).toBe(target);
-  return engine.resolveAsk(target, { askId: tAsk!.askId!, cardIds: [tCardId] });
+  return engine.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: target });
 }
 
 /** 测试角色：pickTarget 候选 = 所有其他未淘汰玩家（用于验证引擎对罚站玩家的候选过滤） */
@@ -229,109 +220,76 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     expect(total(engine)).toBe(162);
   });
 
-  it('反力矩：获胜——两张拼点牌交给对方 + 陈正自弃 1 张（之后照常出牌）', () => {
-    const hands = {
-      p0: [pick(13, 0), pick(5, 2), pick(3, 1), pick(9, 3)], // K♠ 5♣ 3♥ 9♦
-      p1: [pick(3, 0), ...byRank(10, 4)],
-      p2: byRank(6, 5),
-    };
-    const engine = mkEngine(hands, { p0: baoGuo });
-    const done = fanLi(engine, 'p1', hands.p0[0]!.id, hands.p1[0]!.id); // K(+2)=15 vs 3 → 胜
-    expect(done.ok).toBe(true);
-    expect(done.ok && done.events.some((e) => e.type === 'cards:revealed' && (e as { purpose?: string }).purpose === '反力矩拼点')).toBe(true);
-    expect(done.ok && done.events.some((e) => e.type === 'skill:triggered' && /拼点获胜/.test(e.text))).toBe(true);
-    let snap = engine.snapshotFor('p0');
-    expect(snap.players[1]!.handCount).toBe(6); // 5 - 1 + 2
-    expect(snap.players[0]!.handCount).toBe(3); // 4 - 1，待弃 1
-    const discardAsk = done.ok ? (done.pendingAsk as SkillAsk) : null;
-    expect(discardAsk?.kind).toBe('pickCards');
-    expect(discardAsk?.cards).toHaveLength(3);
-    // 自弃一张 → 照常出牌
-    const d = engine.resolveAsk('p0', { askId: discardAsk!.askId!, cardIds: [hands.p0[3]!.id] });
-    expect(d.ok).toBe(true);
-    expect(d.ok && !d.pendingAsk).toBe(true);
-    snap = engine.snapshotFor('p0');
-    expect(snap.players[0]!.handCount).toBe(2);
-    expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
-    expect(total(engine)).toBe(162);
-  });
-
-  it('反力矩：落败——陈正获得两张拼点牌；平局算陈正输', () => {
-    // 落败：3(+2)=5 vs K=13
-    const handsA = {
-      p0: [pick(3, 1), pick(5, 2), pick(9, 3), pick(10, 0)],
-      p1: [pick(13, 0), ...byRank(6, 4)],
-      p2: byRank(7, 5),
-    };
-    const engineA = mkEngine(handsA, { p0: baoGuo });
-    const doneA = fanLi(engineA, 'p1', handsA.p0[0]!.id, handsA.p1[0]!.id);
-    expect(doneA.ok).toBe(true);
-    expect(doneA.ok && !doneA.pendingAsk).toBe(true);
-    expect(doneA.ok && doneA.events.some((e) => e.type === 'skill:triggered' && /拼点落败/.test(e.text))).toBe(true);
-    const snapA = engineA.snapshotFor('p0');
-    expect(snapA.players[0]!.handCount).toBe(5); // 4 - 1 + 2
-    expect(snapA.players[1]!.handCount).toBe(4);
-    expect(total(engineA)).toBe(162);
-    // 平局：5(+2)=7 vs 7 → 算陈正输
-    const handsB = {
-      p0: [pick(5, 2), pick(3, 1), pick(9, 3), pick(10, 0)],
-      p1: [pick(7, 3), ...byRank(6, 4)],
-      p2: byRank(8, 5),
-    };
-    const engineB = mkEngine(handsB, { p0: baoGuo });
-    const doneB = fanLi(engineB, 'p1', handsB.p0[0]!.id, handsB.p1[0]!.id);
-    expect(doneB.ok).toBe(true);
-    expect(doneB.ok && doneB.events.some((e) => e.type === 'skill:triggered' && /拼点落败/.test(e.text))).toBe(true);
-    const snapB = engineB.snapshotFor('p0');
-    expect(snapB.players[0]!.handCount).toBe(5);
-    expect(snapB.players[1]!.handCount).toBe(4);
-    expect(total(engineB)).toBe(162);
-  });
-
-  it('反力矩：弃权作罢（选目标弃权 / 对方弃权都不动手牌）', () => {
+  it('反力矩：从牌堆顶翻 2 张拼点——获胜交给对方（不再自弃）；落败/平局归陈正', () => {
+    // 1) 确定性获胜（handsOverride 下牌堆首两张为 4♠(+2=6) vs 5♠(5)）
     const hands = {
       p0: [pick(13, 0), pick(5, 2), pick(3, 1), pick(9, 3)],
       p1: [pick(3, 0), ...byRank(10, 4)],
       p2: byRank(6, 5),
     };
-    // 选目标弃权
+    const winEngine = mkEngine(hands, { p0: baoGuo });
+    const winDone = fanLi(winEngine, 'p1');
+    expect(winDone.ok).toBe(true);
+    expect(winDone.ok && !winDone.pendingAsk).toBe(true);
+    expect(winDone.ok && winDone.events.some((e) => e.type === 'cards:revealed' && (e as { purpose?: string }).purpose === '反力矩拼点')).toBe(true);
+    expect(winDone.ok && winDone.events.some((e) => e.type === 'skill:triggered' && /拼点获胜/.test(e.text))).toBe(true);
+    const winSnap = winEngine.snapshotFor('p0');
+    expect(winSnap.players[1]!.handCount).toBe(7); // 5 + 2
+    expect(winSnap.players[0]!.handCount).toBe(4); // 不再自弃 1 张
+    expect(winEngine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
+    expect(total(winEngine)).toBe(162);
+
+    // 2) 洗牌牌堆（非 handsOverride）覆盖落败/平局：陈正获得两张拼点牌
+    let sawLose = false;
+    for (let seed = 1; seed <= 30 && !sawLose; seed++) {
+      const players: EnginePlayer[] = [
+        { id: 'p0', name: '玩家0', roleId: baoGuo.id },
+        { id: 'p1', name: '玩家1', roleId: '' },
+        { id: 'p2', name: '玩家2', roleId: '' },
+      ];
+      const engine = new GameEngine(defaultRules, players, {
+        rng: mulberry32(seed),
+        startPlayerId: 'p0',
+        roles: new Map([[baoGuo.id, baoGuo]]),
+      });
+      engine.start();
+      const beforeP0 = engine.snapshotFor('p0').players[0]!.handCount;
+      const beforeP1 = engine.snapshotFor('p0').players[1]!.handCount;
+      const done = fanLi(engine, 'p1');
+      expect(done.ok).toBe(true);
+      if (done.ok && done.events.some((e) => e.type === 'skill:triggered' && /拼点落败/.test(e.text))) {
+        sawLose = true;
+        const snap = engine.snapshotFor('p0');
+        expect(snap.players[0]!.handCount).toBe(beforeP0 + 2);
+        expect(snap.players[1]!.handCount).toBe(beforeP1);
+        expect(total(engine)).toBe(162);
+      }
+    }
+    expect(sawLose).toBe(true);
+  });
+
+  it('反力矩：选目标弃权作罢；手牌不足 3 张同样可发动（只要牌堆 ≥2 张）', () => {
+    const hands = {
+      p0: [pick(13, 0), pick(5, 2)],
+      p1: [pick(3, 0), ...byRank(10, 4)],
+      p2: byRank(6, 5),
+    };
     const engine = mkEngine(hands, { p0: baoGuo });
     const r = engine.useSkillAction('p0', { skillId: 'fan-li-ju' });
     const pickAsk = r.ok ? (r.pendingAsk as SkillAsk) : null;
     expect(engine.resolveAsk('p0', { askId: pickAsk!.askId!, choice: 'decline' }).ok).toBe(true);
     let snap = engine.snapshotFor('p0');
-    expect(snap.players[0]!.handCount).toBe(4);
+    expect(snap.players[0]!.handCount).toBe(2);
     expect(snap.pendingAsk).toBeNull();
-    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
-    // 对方弃权（暗选阶段）：选牌阶段不动手牌
-    const engine2 = mkEngine(hands, { p0: baoGuo });
-    const r2 = engine2.useSkillAction('p0', { skillId: 'fan-li-ju' });
-    const pickAsk2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    const s1 = engine2.resolveAsk('p0', { askId: pickAsk2!.askId!, targetPlayerId: 'p1' });
-    const selfAsk = s1.ok ? (s1.pendingAsk as SkillAsk) : null;
-    const s2 = engine2.resolveAsk('p0', { askId: selfAsk!.askId!, cardIds: [hands.p0[0]!.id] });
-    const tAsk = s2.ok ? (s2.pendingAsk as SkillAsk) : null;
-    expect(tAsk?.askPlayerId).toBe('p1');
-    const done = engine2.resolveAsk('p1', { askId: tAsk!.askId!, choice: 'decline' });
+    // 弃权不消耗次数，同轮仍可再次发动并完成牌堆顶拼点
+    const done = fanLi(engine, 'p1');
     expect(done.ok).toBe(true);
-    expect(done.ok && done.events.some((e) => e.type === 'cards:revealed')).toBe(false);
-    snap = engine2.snapshotFor('p0');
-    expect(snap.players[0]!.handCount).toBe(4);
-    expect(snap.players[1]!.handCount).toBe(5);
-    expect(total(engine2)).toBe(162);
-  });
-
-  it('反力矩：手牌不足 3 张不能发动', () => {
-    const hands = { p0: [pick(3, 1), pick(5, 2)], p1: byRank(10, 5), p2: byRank(6, 5) };
-    const engine = mkEngine(hands, { p0: baoGuo });
-    const r = engine.useSkillAction('p0', { skillId: 'fan-li-ju' });
-    expect(r.ok).toBe(false);
-    expect((r as { reason: string }).reason).toContain('手牌不足');
+    expect(total(engine)).toBe(162);
   });
 
   it('反力矩被动：牌权被抢夺时询问（弃权 / 完整拼点流程后轮到新起牌者）', () => {
     const hands = {
-      p0: [pick(3, 1), pick(6, 2), pick(9, 3), pick(13, 0)], // 6♥ 不与 p2 的 byRank(5,5) 重叠
+      p0: [pick(3, 1), pick(6, 2), pick(9, 3), pick(13, 0)],
       p1: byRank(4, 4),
       p2: byRank(5, 5),
     };
@@ -343,7 +301,6 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     expect(engine.pass('p0').ok).toBe(true);
     const r = engine.pass('p1');
     expect(r.ok).toBe(true);
-    // 轮在 p1 的过牌处结束：beginTurn 内 onTurnStart 的询问附加在结束回合的那次 pass 结果上
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
     expect(ask?.kind).toBe('confirm');
     expect(ask?.prompt).toContain('抢夺');
@@ -351,7 +308,7 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     let snap = engine.snapshotFor('p0');
     expect(snap.pendingAsk).toBeNull();
     expect(snap.turnPlayerId).toBe('p2');
-    expect(engine.playCards('p2', [hands.p2[1]!.id]).ok).toBe(true); // 新起牌者照常出牌
+    expect(engine.playCards('p2', [hands.p2[1]!.id]).ok).toBe(true);
     // 完整拼点路径（新引擎）
     const engine2 = mkEngine(hands, { p0: baoGuo });
     expect(engine2.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
@@ -366,24 +323,16 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
     expect(pickAsk?.kind).toBe('pickTarget');
     expect(pickAsk?.targetCandidates).toEqual(['p1', 'p2']);
-    const s1 = engine2.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' });
-    const selfAsk = s1.ok ? (s1.pendingAsk as SkillAsk) : null;
-    // 陈正轮末补摸 1 张后 4 张手牌，暗选 K♠
-    const s2 = engine2.resolveAsk('p0', { askId: selfAsk!.askId!, cardIds: [hands.p0[3]!.id] });
-    const tAsk = s2.ok ? (s2.pendingAsk as SkillAsk) : null;
-    expect(tAsk?.askPlayerId).toBe('p1');
-    const done = engine2.resolveAsk('p1', { askId: tAsk!.askId!, cardIds: [hands.p1[1]!.id] }); // 15 vs 4 → 胜
+    const done = engine2.resolveAsk('p0', { askId: pickAsk!.askId!, targetPlayerId: 'p1' });
     expect(done.ok).toBe(true);
-    const discardAsk = done.ok ? (done.pendingAsk as SkillAsk) : null;
-    expect(discardAsk?.kind).toBe('pickCards');
-    expect(engine2.resolveAsk('p0', { askId: discardAsk!.askId!, choice: 'decline' }).ok).toBe(true); // 自动弃第一张
+    expect(done.ok && !done.pendingAsk).toBe(true);
     snap = engine2.snapshotFor('p0');
     expect(snap.turnPlayerId).toBe('p2');
     expect(engine2.playCards('p2', [hands.p2[1]!.id]).ok).toBe(true);
     expect(total(engine2)).toBe(162);
   });
 
-  it('反力矩被动：陈正保住牌权不询问；手牌不足 3 张不询问', () => {
+  it('反力矩被动：陈正保住牌权不询问；每轮限 1 次同轮重复被拦截', () => {
     // 保住牌权（轮末最后出牌者 = 陈正）
     const hands = {
       p0: [pick(3, 1), pick(5, 2), pick(9, 3), pick(13, 0)],
@@ -398,17 +347,17 @@ describe('陈正（见习/反力矩/五连鞭/压腿）', () => {
     expect(engine.snapshotFor('p0').pendingAsk).toBeNull();
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p0');
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
-    // 手牌不足 3 张：被抢夺也不询问
-    const hands2 = { p0: [pick(3, 1), pick(6, 2)], p1: byRank(4, 4), p2: byRank(5, 5) }; // 6♥ 不与 p2 重叠
-    const engine2 = mkEngine(hands2, { p0: baoGuo });
-    expect(engine2.playCards('p0', [hands2.p0[0]!.id]).ok).toBe(true);
-    expect(engine2.playCards('p1', [hands2.p1[0]!.id]).ok).toBe(true);
-    expect(engine2.playCards('p2', [hands2.p2[0]!.id]).ok).toBe(true);
-    expect(engine2.pass('p0').ok).toBe(true);
-    const r2 = engine2.pass('p1'); // 轮在 p1 的过牌处结束
-    expect(r2.ok).toBe(true);
-    expect(r2.ok ? r2.pendingAsk : null).toBeFalsy(); // 手牌 1 < 3（ok() 无询问时 pendingAsk 为 undefined）
-    expect(engine2.snapshotFor('p0').turnPlayerId).toBe('p2');
+
+    // 每轮限 1 次：同一轮内反力矩成功拼点后，再次点击按钮被拦截
+    const hands3 = {
+      p0: [pick(3, 1), pick(5, 2), pick(9, 3), pick(13, 0), pick(7, 1)],
+      p1: byRank(10, 5),
+      p2: byRank(6, 5),
+    };
+    const e3 = mkEngine(hands3, { p0: baoGuo });
+    expect(fanLi(e3, 'p1').ok).toBe(true);
+    const repeat = e3.useSkillAction('p0', { skillId: 'fan-li-ju' });
+    expect(repeat.ok).toBe(false);
   });
 
   it('五连鞭：≥5 张触发（含自己），yes 令出牌者摸 1 张；decline 则出牌者打光即胜', () => {

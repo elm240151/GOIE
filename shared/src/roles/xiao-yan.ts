@@ -10,7 +10,9 @@
 //   （讲题强制代打优先于禁打）；温柔「宝贝」也不得代打组长的牌（resolveProxyPlay 守卫）。
 // 【血压】锁定技（引擎守卫 RoleDef.bloodPressure）：手牌 ≥8 时其余人的技能一律不能对硝烟生效
 //   （含增益，引擎各技能守卫 bpProtected）；禁打对其无效（playBanned 豁免）；动态生效。
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const JIANG_TI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface XiaoYanState {
   /** 本回合是否已发动讲题（每回合限一次，发动即消耗；轮末重置） */
@@ -48,6 +50,7 @@ const xiaoYan: RoleDef = {
       name: '讲题',
       description:
         '每回合限一次：轮到你接牌（响应桌面牌）且未被禁打时，摸 1 张并指定一人替你出牌（其打出视作你打出）；其未能打出则选择：令你弃置一张牌或他自己摸一张牌。结算后你仍可继续出牌。',
+      limit: JIANG_TI_LIMIT,
     },
     {
       id: 'xue-ya',
@@ -79,6 +82,7 @@ const xiaoYan: RoleDef = {
             if (g.ok) {
               st.stage = 0;
               st.jiangtiUsed = false; // 障目猜错：技能失效、不扣次数（发动时摸的牌不收回）
+              ctx.game.usage.refund('jiang-ti', JIANG_TI_LIMIT);
             }
           }
           return g;
@@ -94,7 +98,7 @@ const xiaoYan: RoleDef = {
       // 阶段 1：选代打者
       if (st.stage === 1) {
         const target = a?.targetPlayerId;
-        if (!target || target === ctx.self.id || ctx.game.eliminated(target) || ctx.game.bpProtected(target)) {
+        if (!target || !ctx.game.canTarget(ctx.self.id, target)) {
           st.stage = 0;
           ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】未指定代打者，放弃');
           return { ok: true };
@@ -106,7 +110,12 @@ const xiaoYan: RoleDef = {
           return jiangTiProxyAsk(ctx, st, target);
         });
         if (g) {
-          if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
+          if (st.gate && !('ask' in g)) {
+            st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控并退回次数
+            st.stage = 0;
+            st.jiangtiUsed = false;
+            ctx.game.usage.refund('jiang-ti', JIANG_TI_LIMIT);
+          }
           return g;
         }
         st.gate = null;
@@ -167,7 +176,7 @@ const xiaoYan: RoleDef = {
         return { ok: true };
       }
       // 阶段 0：询问是否发动
-      if (st.jiangtiUsed) return;
+      if (!ctx.game.usage.canUse('jiang-ti', JIANG_TI_LIMIT)) return;
       // 讲题本质是硝烟出牌（2026-10-06 用户确认）：硝烟本人被技能影响不允许出牌则不能发动——
       // 禁打（血压 ≥8 自动豁免）/抽你响应限制/宝贝守卫统一走引擎出牌门控
       if (ctx.game.playGateBlocked(ctx.self.id)) return;
@@ -183,12 +192,11 @@ const xiaoYan: RoleDef = {
       }
       if (a.choice !== 'yes') return; // 弃权不消耗
       st.jiangtiUsed = true; // 发动即消耗
+      ctx.game.usage.consume('jiang-ti', JIANG_TI_LIMIT);
       ctx.game.draw(ctx.self.id, 1);
+      if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) return { ok: true };
       st.stage = 1;
-      const candidates = ctx.game
-        .players()
-        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-        .map((p) => p.id);
+      const candidates = ctx.game.eligibleTargets(ctx.self.id);
       if (candidates.length === 0) {
         st.stage = 0;
         ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】没有其他成员可代打');
@@ -203,6 +211,8 @@ const xiaoYan: RoleDef = {
       const st = ctx.state as XiaoYanState;
       st.jiangtiUsed = false;
       st.stage = 0;
+      st.gate = null;
+      st.proxyId = '';
     },
   },
 };

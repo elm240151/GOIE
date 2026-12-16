@@ -101,6 +101,11 @@ const starJolt: RoleDef = {
       const rev = ctx.game.lastPlayOrderReversed();
       // 第二阶段：分配答案（失败则原样重问，不吞询问）
       if (st.stage === 'distribute') {
+        if (ctx.answer?.choice === 'decline') {
+          applyAllocation(ctx, st, undefined);
+          ctx.game.announce('starjolt', 'shui-ti', '【水题】剩余牌已随机分给其他玩家');
+          return;
+        }
         const err = applyAllocation(ctx, st, ctx.answer?.allocation);
         if (!err) {
           ctx.game.announce('starjolt', 'shui-ti', '【水题】剩余牌已分给其他玩家');
@@ -129,9 +134,9 @@ const starJolt: RoleDef = {
         };
       }
       if (answer.choice !== 'yes') return;
-      st.used++;
       const revealed = ctx.game.revealTop(revealCount, '水题');
       if (revealed.length === 0) return;
+      st.used++;
       const playable = listPlayable(revealed, null, ctx.game.cfg, rev);
       const y = playable.reduce((m, c) => Math.max(m, c.cards.length), 0);
       const shuffled = [...revealed];
@@ -142,15 +147,21 @@ const starJolt: RoleDef = {
       const take = shuffled.slice(0, y);
       if (take.length > 0) ctx.game.takeRevealed(ctx.self.id, take.map((c) => c.id));
       ctx.game.announce('starjolt', 'shui-ti', `【水题】翻出 ${revealed.length} 张，获得 ${take.length} 张`);
+      if (ctx.game.phase() !== 'playing') {
+        ctx.game.discardRevealed();
+        return;
+      }
       const takenIds = new Set(take.map((c) => c.id));
       const rest = revealed.filter((c) => !takenIds.has(c.id));
       if (rest.length === 0) return;
+      const targets = ctx.game.eligibleTargets(ctx.self.id);
+      if (targets.length === 0) {
+        ctx.game.discardRevealed(rest.map((c) => c.id));
+        return;
+      }
       st.stage = 'distribute';
       st.pending = rest.map((c) => ({ ...c }));
-      st.targets = ctx.game
-        .players()
-        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-        .map((p) => p.id);
+      st.targets = targets;
       return distributeAsk(ctx, st, '【水题】把剩余牌分给其他玩家：只决定每人几张，牌随机（超时随机分掉）');
     },
   },

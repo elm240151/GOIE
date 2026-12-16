@@ -153,6 +153,14 @@ const smokeSkywalker: RoleDef = {
       if (!canBeat(combo, ctx.game.table(), ctx.game.cfg, ctx.game.orderReversed())) {
         return { ok: false, reason: '【皇权】当前牌型无法压过桌面牌（无法压无穷大牌型或更大炸弹）' };
       }
+      if (ctx.game.playBanned(ctx.self.id)) {
+        return { ok: false, reason: '【皇权】当前处于禁出状态，无法发动' };
+      }
+      if (ctx.game.table() && ctx.game.isBaby(ctx.self.id) && ctx.game.tableOwnerId() !== ctx.self.id) {
+        // 宝贝限制：不能响应组长（由引擎 playImperialCombo 校验，此处用 playGateBlocked 兜底更精确）
+        const gateReason = ctx.game.playGateBlocked(ctx.self.id);
+        if (gateReason) return { ok: false, reason: gateReason };
+      }
       st.skill2Remaining--;
       ctx.game.announce('smoke-skywalker', 'huang-quan', `【皇权】打出 ${combo.label}！`, { banner: true });
       ctx.game.playImperialCombo(combo);

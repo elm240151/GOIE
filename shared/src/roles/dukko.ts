@@ -9,7 +9,10 @@
 //             翻开星枢顶「她没接上的那手牌张数」张进弃牌堆，点数平均值更大 → 她获得牌权起下一轮；
 //             否则从星枢摸 1 张。**不论哪种结果，本轮都直接结束**（2026-12-09 用户定稿）。
 import { isJoker, type Card } from '../cards';
-import type { HookContext, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type RoleDef, type SkillUsageLimit } from './types';
+
+const ZHI_MING_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
+const ZHI_MING_ASKED_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1, poolKey: 'zhi-ming-asked' };
 
 interface DukkoState {
   /** 开局拿到星枢后还没排序（第一次轮到她时先给排序面板） */
@@ -147,6 +150,7 @@ const dukko: RoleDef = {
         void returned;
         if (pick) {
           st.usedZhiMing = true; // 真拿了才算用掉：之后本轮不再有织命(2)
+          ctx.game.usage.consume('zhi-ming', ZHI_MING_LIMIT);
           const added = ctx.game.starPivotAdd(ctx.self.id, [pick]);
           ctx.game.announce(
             'dukko',
@@ -165,10 +169,16 @@ const dukko: RoleDef = {
       }
 
       // ③ 【织命】(1)：回合开始前直接亮出牌堆顶 2 张（不再先问一句「要不要看」，2026-12-09 用户要求）
-      if (st.askedZhiMing || st.usedZhiMing) return;
-      if (ctx.game.deckCount() < 2) return;
+      if (
+        !ctx.game.usage.canUse('zhi-ming', ZHI_MING_ASKED_LIMIT) ||
+        !ctx.game.usage.canUse('zhi-ming', ZHI_MING_LIMIT)
+      ) {
+        return;
+      }
+      if (ctx.game.deckCount() + ctx.game.discardCount() < 2) return;
       if (ctx.game.starPivotCount(ctx.self.id) >= 12) return;
       st.askedZhiMing = true;
+      ctx.game.usage.consume('zhi-ming', ZHI_MING_ASKED_LIMIT);
       const peeked = ctx.game.peekDeckTop(ctx.self.id, 2);
       if (peeked.length === 0) return;
       if (peeked.length === 1) {
@@ -176,6 +186,7 @@ const dukko: RoleDef = {
         const added = ctx.game.starPivotAdd(ctx.self.id, peeked);
         if (added.length > 0) {
           st.usedZhiMing = true;
+          ctx.game.usage.consume('zhi-ming', ZHI_MING_LIMIT);
           ctx.game.announce('dukko', 'zhi-ming', '【织命】牌堆只剩 1 张，直接收入星枢');
         } else {
           ctx.game.peekDeckReturn(ctx.self.id, peeked);
@@ -214,7 +225,7 @@ const dukko: RoleDef = {
       }
       const eligible =
         st.missedCount > 0 &&
-        !st.usedZhiMing &&
+        ctx.game.usage.canUse('zhi-ming', ZHI_MING_LIMIT) &&
         ctx.game.roundLastPlayerId() !== ctx.self.id && // 牌权本来就是她的就不用抢
         ctx.game.starPivotCount(ctx.self.id) > 0;
       if (!eligible) {

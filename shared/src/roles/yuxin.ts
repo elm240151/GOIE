@@ -17,6 +17,7 @@ interface YuxinState {
     targetId: string;
   } | null;
   spendFlow: boolean;
+  gate?: { skillId: 'liang-mian' | 'dang-an'; targetId: string; spendArchive?: boolean } | null;
 }
 
 function isTeacherRole(roleId: string): boolean {
@@ -121,10 +122,34 @@ const yuxin: RoleDef = {
       const st = ctx.state as YuxinState;
       if (ctx.game.eliminated(ctx.self.id)) return;
 
+      if (st.gate?.skillId === 'liang-mian') {
+        const { targetId } = st.gate;
+        const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'liang-mian', () => {
+          st.gate = null;
+          applyLiangMian(ctx, targetId);
+        });
+        if (g) {
+          if (st.gate && !('ask' in g)) st.gate = null;
+          return g;
+        }
+        st.gate = null;
+        return;
+      }
+
       if (st.liangMianFlow) {
         const flow = st.liangMianFlow;
         st.liangMianFlow = null;
         if (ctx.answer?.choice === 'yes') {
+          st.gate = { skillId: 'liang-mian', targetId: flow.targetId };
+          const g = ctx.game.zhangMuCheck(ctx.self.id, flow.targetId, 'liang-mian', () => {
+            st.gate = null;
+            applyLiangMian(ctx, flow.targetId);
+          });
+          if (g) {
+            if (st.gate && !('ask' in g)) st.gate = null;
+            return g;
+          }
+          st.gate = null;
           applyLiangMian(ctx, flow.targetId);
         }
         return;
@@ -135,7 +160,7 @@ const yuxin: RoleDef = {
       if (!prevOwner || !curOwner || prevOwner === curOwner) return;
 
       // 情况 A：屿昕打出的牌被老师压住 → 可复制老师技能 2 轮
-      if (prevOwner === ctx.self.id && !ctx.game.eliminated(curOwner) && !ctx.game.bpProtected(curOwner)) {
+      if (prevOwner === ctx.self.id && ctx.game.canTarget(ctx.self.id, curOwner)) {
         const attacker = ctx.game.players().find((p) => p.id === curOwner);
         if (attacker && isTeacherRole(attacker.roleId)) {
           st.liangMianFlow = { kind: 'copy', targetId: curOwner };
@@ -150,7 +175,7 @@ const yuxin: RoleDef = {
       }
 
       // 情况 B：屿昕压住学生的牌 → 可封锁学生技能 2 轮
-      if (curOwner === ctx.self.id && !ctx.game.eliminated(prevOwner) && !ctx.game.bpProtected(prevOwner)) {
+      if (curOwner === ctx.self.id && ctx.game.canTarget(ctx.self.id, prevOwner)) {
         const victim = ctx.game.players().find((p) => p.id === prevOwner);
         if (victim && !isTeacherRole(victim.roleId)) {
           st.liangMianFlow = { kind: 'seal', targetId: prevOwner };
@@ -183,12 +208,22 @@ const yuxin: RoleDef = {
       }
 
       if (req.skillId === 'dang-an') {
+        if (st.gate?.skillId === 'dang-an') {
+          const { targetId } = st.gate;
+          const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'dang-an', () => {
+            st.gate = null;
+            if (st.archives >= 4 && applyLiangMian(ctx, targetId)) st.archives -= 4;
+          });
+          if (g) {
+            if (st.gate && !('ask' in g)) st.gate = null;
+            return g;
+          }
+          st.gate = null;
+          return { ok: true };
+        }
         if (!st.spendFlow) {
           if (st.archives < 4) return { ok: false, reason: '档案不足 4 个' };
-          const candidates = ctx.game
-            .players()
-            .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id))
-            .map((p) => p.id);
+          const candidates = ctx.game.eligibleTargets(ctx.self.id);
           if (candidates.length === 0) return { ok: false, reason: '场上暂无可选目标' };
           st.spendFlow = true;
           return {
@@ -205,7 +240,17 @@ const yuxin: RoleDef = {
         st.spendFlow = false;
         if (ctx.answer?.choice === 'decline') return { ok: true };
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (!tid || st.archives < 4) return { ok: true };
+        if (!tid || st.archives < 4 || !ctx.game.canTarget(ctx.self.id, tid)) return { ok: true };
+        st.gate = { skillId: 'dang-an', targetId: tid };
+        const g = ctx.game.zhangMuCheck(ctx.self.id, tid, 'dang-an', () => {
+          st.gate = null;
+          if (st.archives >= 4 && applyLiangMian(ctx, tid)) st.archives -= 4;
+        });
+        if (g) {
+          if (st.gate && !('ask' in g)) st.gate = null;
+          return g;
+        }
+        st.gate = null;
         if (applyLiangMian(ctx, tid)) {
           st.archives -= 4;
         }

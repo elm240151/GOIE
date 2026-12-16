@@ -28,6 +28,9 @@ const mouUnhumanity: RoleDef = {
     onRoundEnd(ctx, lastPlayerId) {
       const st = ctx.state as MouUnhumanityState;
 
+      // 若牌权拥有者受血压或淑瑶保护，跳过不触发（不能剥夺其摸牌或塞牌）
+      if (ctx.game.bpProtected(lastPlayerId) || ctx.game.isTargetBlockedByShuYao(ctx.self.id, lastPlayerId)) return;
+
       // 阶段 3：选择红牌归属（放入弃牌堆 vs 交给牌权拥有者）
       if (st.redPending && ctx.answer) {
         const { cardId, leaderId } = st.redPending;
@@ -58,9 +61,10 @@ const mouUnhumanity: RoleDef = {
 
       const blacks: Card[] = [];
       let red: Card | null = null;
-      while (ctx.game.deckCount() > 0 && !red) {
+      while (ctx.game.deckCount() + ctx.game.discardCount() > 0 && !red) {
         const top = ctx.game.revealTop(1, '黑脸判定');
-        const c = top[0]!;
+        const c = top[0];
+        if (!c) break;
         if (cardColor(c) === 'red') red = c;
         else blacks.push(c);
       }
@@ -114,9 +118,10 @@ const mouUnhumanity: RoleDef = {
 
       const reds: Card[] = [];
       let black: Card | null = null;
-      while (ctx.game.deckCount() > 0 && !black) {
+      while (ctx.game.deckCount() + ctx.game.discardCount() > 0 && !black) {
         const top = ctx.game.revealTop(1, '黑脸红牌判定');
-        const c = top[0]!;
+        const c = top[0];
+        if (!c) break;
         if (cardColor(c) === 'black') black = c;
         else reds.push(c);
       }

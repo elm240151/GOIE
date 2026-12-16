@@ -1,6 +1,8 @@
 import { cardColor } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const DA_FO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 /**
  * 幻·乐山 Conquer（第 35 号，2026-12-08 用户口径：用「他」）
@@ -41,6 +43,7 @@ const conquer: RoleDef = {
       name: '大佛',
       description:
         '每轮限一次：当有人压你的牌或使用炸弹时，你可以令其判定。黑色则令其本回合与下轮石化；否则你摸回这张判定牌。',
+      limit: DA_FO_LIMIT,
     },
     {
       id: 'hei-zhou',
@@ -55,10 +58,9 @@ const conquer: RoleDef = {
   hooks: {
     afterPlay(ctx: HookContext, played: Combo): HookResult | void {
       const st = stateOf(ctx);
-      if (st.usedThisRound) return;
+      if (!ctx.game.usage.canUse('da-fo', DA_FO_LIMIT)) return;
       const actorId = ctx.game.lastPlayPhysicalId();
-      if (!actorId || actorId === ctx.self.id) return;
-      if (ctx.game.eliminated(actorId) || ctx.game.isPetrified(actorId)) return;
+      if (!actorId || !ctx.game.canTarget(ctx.self.id, actorId)) return;
       // 触发条件：他压的是我的牌（上一手牌的归属是我），或者他打了炸弹
       const beatMine = ctx.game.prevTableOwnerId() === ctx.self.id;
       const isBomb = played.type === 'bomb';
@@ -73,9 +75,9 @@ const conquer: RoleDef = {
         };
       }
       if (ctx.answer.choice !== 'yes') return;
-      st.usedThisRound = true;
       const [judge] = ctx.game.revealTop(1, '大佛');
       if (!judge) return;
+      ctx.game.usage.consume('da-fo', DA_FO_LIMIT);
       if (cardColor(judge) === 'black') {
         ctx.game.discardRevealed([judge.id]);
         ctx.game.petrify(actorId);
@@ -104,7 +106,9 @@ const conquer: RoleDef = {
       }
       if (ctx.answer.choice !== 'yes') return;
       st.usedHeiZhou = true;
-      const others = ctx.game.players().filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id));
+      const others = ctx.game
+        .players()
+        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isPetrified(p.id));
       const petrified: string[] = [];
       const reds: string[] = [];
       for (const p of others) {
@@ -112,7 +116,8 @@ const conquer: RoleDef = {
         if (!judge) continue;
         ctx.game.discardRevealed([judge.id]);
         if (cardColor(judge) === 'black') {
-          ctx.game.petrify(p.id);
+          // onRoundEnd 之后立即 finishRoundEnd -> tickPetrify() 会减 1，传 3 保证完整石化两轮
+          ctx.game.petrify(p.id, 3);
           petrified.push(p.name);
         } else {
           ctx.game.draw(p.id, 3);

@@ -12,7 +12,9 @@
 //   王当百搭按所当点数、单王/对王视为无穷（差必封顶 3）。加的牌不豁免手牌上限。
 import { isJoker, pointValue, suitChoices } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const WANG_WANG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface KingNanState {
   /** 本回合是否已判定过旺旺（每回合限一次：弃权不消耗，发动即消耗） */
@@ -23,7 +25,6 @@ interface KingNanState {
 
 /** 旺旺判定流程（障目门控通过后执行）：翻牌非红桃 → 压牌者摸 3 张 */
 function wangWangJudge(ctx: HookContext, st: KingNanState, owner: string): HookResult | void {
-  st.judgedThisRound = true; // 发动即消耗（判定牌一律弃置，成败无关）
   const top = ctx.game.revealTop(1, '旺旺判定');
   const card = top[0];
   const name = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
@@ -32,6 +33,7 @@ function wangWangJudge(ctx: HookContext, st: KingNanState, owner: string): HookR
     ctx.game.announce('king-nan', 'wang-wang', '【旺旺】牌堆已空，无法判定');
     return;
   }
+  ctx.game.usage.consume('wang-wang', WANG_WANG_LIMIT); // 翻到牌才消耗（判定牌一律弃置，成败无关）
   // 王的花色取对楠王最有利的一种（2026-12-06 用户定稿）：大王 ♥♦ 可当 ♦ → 不算红桃、判定成功
   const isHeart = suitChoices(card).every((s) => s === 1);
   ctx.game.discardRevealed(); // 判定牌一律弃置
@@ -80,6 +82,7 @@ const kingNan: RoleDef = {
       name: '旺旺',
       description:
         '（亡语）每回合一次：有人压你的牌时可判定（翻一张牌，非红桃 → 其进入成功班摸 3 张手牌，打光手牌也无法立即获胜；判定牌弃置；王取对楠王最有利的一种花色，大王可当 ♦ 不算红桃）。弃权不消耗。',
+      limit: WANG_WANG_LIMIT,
     },
     {
       id: 'hui-wei',
@@ -98,6 +101,7 @@ const kingNan: RoleDef = {
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return; // 只对压我牌的人
       if (ctx.game.eliminated(owner)) return; // 防御：目标已不在场则不判定
       if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对压牌者生效（含增益）
+      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
       const st = ctx.state as KingNanState;
       // 障目再入（旺旺猜牌/摸牌答案）：门控通过后照常判定
       if (st.gate?.skillId === 'wang-wang') {
@@ -115,8 +119,8 @@ const kingNan: RoleDef = {
       }
       const a = ctx.answer;
       if (!a) {
-        if (st.judgedThisRound) return;
-        if (ctx.game.deckCount() === 0) return; // 牌堆已空：视为未判定，不消耗
+        if (!ctx.game.usage.canUse('wang-wang', WANG_WANG_LIMIT)) return;
+        if (ctx.game.deckCount() + ctx.game.discardCount() === 0) return; // 牌堆+弃牌堆都空：视为未判定，不消耗
         const name = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
         return {
           ok: true,
@@ -126,7 +130,7 @@ const kingNan: RoleDef = {
           },
         };
       }
-      if (st.judgedThisRound) return; // 防御：同轮重复回答
+      if (!ctx.game.usage.canUse('wang-wang', WANG_WANG_LIMIT)) return; // 防御：同轮重复回答
       if (a.choice !== 'yes') return; // 弃权不消耗
       // 障目门控（指向性：压牌者为辛歼时先猜手牌数；猜错不消耗次数）
       st.gate = { skillId: 'wang-wang', targetId: owner };
@@ -148,8 +152,9 @@ const kingNan: RoleDef = {
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       const target = ctx.game.prevTableOwnerId();
       if (target == null || target === ctx.self.id) return;
-      if (ctx.game.eliminated(target)) return;
+      if (ctx.game.eliminated(target) || ctx.game.isPetrified(target)) return;
       if (ctx.game.bpProtected(target)) return; // 血压（硝烟）全挡：技能不能对被压者生效（含增益）
+      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, target)) return;
       const prev = ctx.game.prevTable();
       if (!prev) return;
       const st = ctx.state as KingNanState;

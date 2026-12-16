@@ -323,6 +323,13 @@ export default zecheng;
 | 要求同花色 | `canShareSuit` | 王挑能成立的那种（骚骚） |
 | 技能效果对发动者不利时才命中 | `forcedSuitOverlap` | 王两种花色都躲不开才算（阿色再问、楠王判红桃取 ♦） |
 
+## 标准化时机、次数限制与目标保护（2026-12-16 重构规范）
+
+- **6 大标准触发时机**（`shared/src/roles/skillTiming.ts`）：`SKILL_TIMING`（`GAME_START` / `TURN_START` / `DRAW_PHASE` / `PLAY_PHASE` / `TURN_END` / `ANYTIME`），可在 `SkillDef.timing` 声明；`registerRole` 会校验合法性。
+- **相对座次顺时针结算**：同阶段同优先级钩子以当前行动/锚点玩家为起点，沿座次顺时针依次结算（`relativeSeatDistance`）；挂起恢复时使用快照队列，不因中途淘汰/石化/换座漏人或重跑。
+- **通用次数校验器**（`SkillUsageTracker`，`SkillDef.limit` + `ctx.game.usage`）：支持 `PER_TURN`、`PER_ROUND`、`PER_GAME`、`COOLDOWN_ROUNDS`、`UNLIMITED` 与 `poolKey` 共用池；由引擎在 `beginTurn` / `finishRoundEnd` **无条件自动重置**（不再依赖 `onRoundEnd` 钩子，避免被封技/石化跳过导致跨轮误锁），并自动派生 `PlayerSnapshot.skillRemaining` 供客户端展示。
+- **统一目标过滤与校验**：新角色优先使用 `ctx.game.eligibleTargets(ctx.self.id, opts)` 与 `ctx.game.canTarget(ctx.self.id, targetId, opts)`，一站式过滤 `eliminated`、`isPetrified`、`isAsleep`、`roundBanned`、`bpProtected`、`isTargetBlockedByShuYao`。
+
 ## 红线
 
 - ❌ 不改引擎核心（engine.ts 只允许动 ActionMods/钩子分发的 bug 修复）

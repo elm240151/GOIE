@@ -9,7 +9,13 @@
 // ·【景仰】（非亡语）：当你的牌被他人压住时，可将被压的那一手牌交给场上任意一名其他角色
 //   （含压牌者本人，不含自己，受手牌上限约束——可令恰好到达上限的对手超限淘汰）。
 import { JOKER_BIG, isJoker, rankLabel, type Card } from '../cards';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const CAI_XIANG_ROUND_LIMIT: SkillUsageLimit = {
+  scope: USAGE_SCOPE.PER_ROUND,
+  max: 1,
+  poolKey: 'cai-xiang-round',
+};
 
 interface LamState {
   usedGuessThisRound: boolean;
@@ -29,7 +35,7 @@ function faceLabel(c: Card): string {
 }
 
 function tryAskGuess(ctx: HookContext, st: LamState): HookResult | void {
-  if (st.usedGuessThisRound) return;
+  if (!ctx.game.usage.canUse('cai-xiang', CAI_XIANG_ROUND_LIMIT)) return;
   const hand = ctx.game.handOf(ctx.self.id);
   // 不能以此法打出最后一张手牌
   if (hand.length < 2) return;
@@ -99,6 +105,7 @@ const lam: RoleDef = {
           const res = ctx.game.lamReplaceCard(ctx.self.id, a.cardIds[0]);
           if (res && handCard) {
             st.usedGuessThisRound = true;
+            ctx.game.usage.consume('cai-xiang', CAI_XIANG_ROUND_LIMIT);
             ctx.game.announce(
               lam.id,
               'cai-xiang',
@@ -109,7 +116,7 @@ const lam: RoleDef = {
         return { ok: true };
       }
 
-      if (st.usedGuessThisRound || isJoker(fogCard)) return;
+      if (!ctx.game.usage.canUse('cai-xiang', CAI_XIANG_ROUND_LIMIT) || isJoker(fogCard)) return;
       const hand = ctx.game.handOf(ctx.self.id);
       if (hand.length < 2) return;
       const eligible = hand.filter((c) => !isJoker(c) && c.rank === fogCard.rank);
@@ -160,8 +167,9 @@ const lam: RoleDef = {
       if (st.stage === 'jingyang') {
         st.stage = 'idle';
         const a = ctx.answer;
-        if (a && a.choice !== 'decline' && a.targetPlayerId) {
-          const targetId = a.targetPlayerId;
+        const tid = a?.targetPlayerId ?? a?.choice;
+        if (a && a.choice !== 'decline' && tid && ctx.game.canTarget(ctx.self.id, tid)) {
+          const targetId = tid;
           const finishJingYang = () => {
             st.gate = null;
             const given = ctx.game.givePrevTableTo(targetId);
@@ -195,6 +203,7 @@ const lam: RoleDef = {
           const res = ctx.game.lamReplaceCard(ctx.self.id, a.cardIds[0]);
           if (res && handCard) {
             st.usedGuessThisRound = true;
+            ctx.game.usage.consume('cai-xiang', CAI_XIANG_ROUND_LIMIT);
             st.guessLeadEligible = true;
             const fogTip = res.clearedFog ? '，本回合迷雾禁令撤回' : '';
             ctx.game.announce(
@@ -218,10 +227,7 @@ const lam: RoleDef = {
         actorId !== ctx.self.id &&
         (ctx.game.prevTable()?.cards.length ?? 0) > 0
       ) {
-        const candidates = ctx.game
-          .players()
-          .filter((p) => p.id !== ctx.self.id && !ctx.game.bpProtected(p.id) && !ctx.game.isPetrified(p.id))
-          .map((p) => p.id);
+        const candidates = ctx.game.eligibleTargets(ctx.self.id);
         if (candidates.length > 0) {
           st.stage = 'jingyang';
           return {
@@ -236,8 +242,10 @@ const lam: RoleDef = {
         }
       }
 
-      // 2. 否则直接检查【猜想】
-      return tryAskGuess(ctx, st);
+      // 2. 否则直接检查【猜想】（仅限他人出牌后）
+      if (actorId && actorId !== ctx.self.id) {
+        return tryAskGuess(ctx, st);
+      }
     },
     onRoundEnd(ctx, lastPlayerId) {
       const st = ctx.state as LamState;

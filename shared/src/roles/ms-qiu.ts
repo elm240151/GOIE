@@ -32,6 +32,8 @@ interface QiuState {
   danceBase: number;
   /** 【共舞】还剩几张多出来的牌，要由秋小姐指定给谁 */
   danceExtra: number;
+  /** 本轮是否已询问过【翩跹】（防止起牌顺延同轮重复问） */
+  pianxianAskedThisRound?: boolean;
 }
 
 /** 本轮还能用几个标记 */
@@ -39,12 +41,9 @@ function canSpend(st: QiuState): boolean {
   return st.marks > 0 && st.spent < 3;
 }
 
-/** 可重铸的目标：其他未淘汰且有手牌的玩家 */
+/** 可重铸的目标：其他未淘汰、未受保护且有手牌的玩家 */
 function reforgeTargets(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && ctx.game.handOf(p.id).length > 0)
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { requireHand: true });
 }
 
 /** 生成「选玩家」询问；没有可选目标返回 null */
@@ -121,7 +120,9 @@ function danceStep(ctx: HookContext, st: QiuState): HookResult | void {
 /** 【共舞】开始结算：全场手牌（含算手牌的扣置）合洗后均分，所有存活玩家（含刚打光的人）都参与 */
 function dance(ctx: HookContext, st: QiuState): HookResult | void {
   st.danceDone = true;
-  const alive = ctx.game.players().filter((p) => !ctx.game.eliminated(p.id));
+  const alive = ctx.game
+    .players()
+    .filter((p) => !ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id) && !ctx.game.bpProtected(p.id));
   // 均分池 = 各人真实手牌 + 算手牌的扣置牌（收回手里再一起洗）
   const pool: Card[] = [];
   for (const p of alive) {
@@ -196,18 +197,18 @@ const msQiu: RoleDef = {
     };
   },
   hooks: {
+    onRoundStart(ctx) {
+      const st = ctx.state as QiuState;
+      st.pianxianAskedThisRound = false;
+    },
     onTurnStart(ctx) {
       const st = ctx.state as QiuState;
       if (ctx.game.eliminated(ctx.self.id)) return;
-      // 【翩跹】只能在「一轮的开头」发动（2026-12-07 用户两次定稿）：
-      //   ① 必须是本轮还没有人出牌（桌面为空）——不允许看过别人出了什么再决定；
-      //   ② **不要求是自己起牌**：别人起牌的这一轮开头、在他出牌之前，秋小姐同样可以发动
-      //      （用户 m05656：「不是轮到起牌时 别人起牌时也能发动翩跹 要在别人出牌前就发动」）。
-      // 这是「固定时机」的决定，所以走自动询问（弹出一次，不点就一直挂着，挡住了本轮的第一次出牌）。
       if (ctx.game.table()) return;
-      // 新一轮开始：翩跹状态复位（「秋」标记跨回合累积、不随复位清空）。
-      // 只在没有 answer 的第一拍复位，避免询问续跑时把刚设成 true 的状态又清掉。
       if (!ctx.answer) {
+        if (ctx.game.turnPlayerId() !== ctx.game.roundLeaderId()) return;
+        if (st.pianxianAskedThisRound) return;
+        st.pianxianAskedThisRound = true;
         st.piaoxian = false;
         return {
           ok: true,

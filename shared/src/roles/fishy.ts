@@ -19,7 +19,7 @@ function yinNiFlow(ctx: HookContext, st: FishyState): HookResult | void {
     // 选牌阶段（pickCards 超时/弃权自动放弃，答案可能没有牌）
     st.stage = null;
     const cardId = a?.cardIds?.[0];
-    const card = cardId ? ctx.game.handOf(ctx.self.id).find((c) => c.id === cardId) : undefined;
+    const card = cardId !== undefined ? ctx.game.handOf(ctx.self.id).find((c) => c.id === cardId) : undefined;
     if (card) {
       ctx.game.discardFromHand(ctx.self.id, [card.id]);
       ctx.game.draw(ctx.self.id, 1);

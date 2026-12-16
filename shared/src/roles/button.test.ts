@@ -327,7 +327,7 @@ describe('轴承：窃笑（私密查看手牌）', () => {
 
     const again = engine.useSkillAction('p0', { skillId: 'qie-xiao' }); // 本轮已用
     expect(again.ok).toBe(false);
-    expect((again as { reason: string }).reason).toContain('本轮已经使用过');
+    expect((again as { reason: string }).reason).toMatch(/本轮.*(次数已用尽|已经使用过)/);
   });
 
   it('弃权不消耗；轮末重置后新回合可再次窃笑', () => {

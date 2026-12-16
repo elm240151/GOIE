@@ -146,7 +146,8 @@ describe('苗条：苗条技 + 尖叫', () => {
       p1: [deck[9]!, deck[10]!], // ♠Q ♠K
     };
     const e2 = mkEngine(hands2, { p0: miaoTiao }, 'p1');
-    expect(e2.resolveAsk('p0', { askId: ask(e2).askId!, choice: 'decline' }).ok).toBe(true); // 尖叫弃权
+    // 只有 1 张手牌时不能扣置，不再弹出尖叫询问
+    expect(e2.snapshotFor('p0').pendingAsk).toBeNull();
     expect(e2.playCards('p1', [hands2.p1[0]!.id]).ok).toBe(true); // p1 出 ♠Q
     expect(e2.snapshotFor('p0').mustPlay).toBe(false);
     expect(e2.pass('p0').ok).toBe(true);

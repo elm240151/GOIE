@@ -8,7 +8,9 @@
 //   压牌者已打出最后一张牌时不再问（谁打完谁赢，引擎收尾直接判其获胜）。
 import { forcedSuitOverlap, isJoker, jokerSuits, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookContext, HookResult, RoleDef, SkillAsk } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillAsk, type SkillUsageLimit } from './types';
+
+const ZAI_WEN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1, consumeOn: 'ask' };
 
 export { jokerSuits }; // 兼容旧导入（王的包含花色已上收至 cards.ts，2026-10-03）
 
@@ -43,10 +45,7 @@ function chouNiAsk(ctx: HookContext, prompt: string): SkillAsk {
   return {
     kind: 'pickTarget',
     prompt,
-    targetCandidates: ctx.game
-      .players()
-      .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-      .map((p) => p.id),
+    targetCandidates: ctx.game.eligibleTargets(ctx.self.id),
     declineAllowed: true,
   };
 }
@@ -161,7 +160,7 @@ const captain: RoleDef = {
   priority: 900,
   skills: [
     { id: 'chou-ni', name: '抽你', description: '每局限 X+2 次（X = 人数）：拥有牌权时指定一人，下一轮只有其能响应你的牌。' },
-    { id: 'zai-wen', name: '再问', description: '每轮限一次：有人压你的牌时，压牌者须再打出一张同点数或同花色的牌，否则那手牌归你。' },
+    { id: 'zai-wen', name: '再问', description: '每轮限一次：有人压你的牌时，压牌者须再打出一张同点数或同花色的牌，否则那手牌归你。', limit: ZAI_WEN_LIMIT },
   ],
   setup(ctx): CaptainState {
     return {
@@ -199,14 +198,15 @@ const captain: RoleDef = {
       }
       // 再问：只关心有人压自己的牌（插队也算——插队同样走 afterPlay 流水线）
       if (ctx.game.respondedTo() !== ctx.self.id) return;
-      if (st.zwUsed) return;
-      // 压牌者已打出最后一张牌：谁打完谁赢，不再问（引擎收尾直接判其获胜）
-      if (ctx.game.handOf(ctx.game.roundLastPlayerId()!).length === 0) return;
+      if (!ctx.game.usage.canUse('zai-wen', ZAI_WEN_LIMIT)) return;
+      // 压牌者已打出最后一张牌或受保护：不再问
+      const beaterId = ctx.game.roundLastPlayerId();
+      if (!beaterId || !ctx.game.canTarget(ctx.self.id, beaterId, { requireHand: true })) return;
       if (st.zwBeater) {
         // 阶段二：压牌者作答（弃权/超时/不合规 → 归属改写）
         const beater = st.zwBeater;
         st.zwBeater = null;
-        st.zwUsed = true;
+        ctx.game.usage.consume('zai-wen', ZAI_WEN_LIMIT);
         const table = ctx.game.table()!;
         const card = a?.cardIds ? ctx.game.handOf(beater).find((c) => c.id === a.cardIds![0]) : undefined;
         if (card && matchesRankOrSuit(card, table)) {
@@ -230,7 +230,7 @@ const captain: RoleDef = {
         return { ok: true, ask: { kind: 'confirm', prompt: '有人压了你的牌，是否发动【再问】？（每轮限一次）' } };
       }
       if (a.choice === 'decline') {
-        st.zwUsed = true; // 弃权即消耗
+        ctx.game.usage.consume('zai-wen', ZAI_WEN_LIMIT); // 弃权即消耗
         return;
       }
       // 阶段一确认：问压牌者补打一张（只给满足条件的牌）；
@@ -277,7 +277,8 @@ const captain: RoleDef = {
       st.startPhaseDone = true;
       if (st.stage === 'pick') {
         // 轮末抽你的选目标阶段（多阶段重跑）
-        chouNiFlow(ctx, st);
+        const r = chouNiFlow(ctx, st);
+        if (r) return r;
         return; // 正常摸牌
       }
       // 新一轮：再问重置

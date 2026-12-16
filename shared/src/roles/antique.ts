@@ -96,8 +96,7 @@ const antique: RoleDef = {
       }
 
       // 有人压古董的牌 → 询问【滚出去】警告 + 本回合失技能 + 禁出
-      if (prevOwner !== ctx.self.id || !actorId || actorId === ctx.self.id) return;
-      if (ctx.game.bpProtected(actorId) || ctx.game.isPetrified(actorId)) return;
+      if (prevOwner !== ctx.self.id || !actorId || !ctx.game.canTarget(ctx.self.id, actorId)) return;
 
       const a = ctx.answer;
       const actorName = ctx.game.players().find((p) => p.id === actorId)?.name ?? actorId;
@@ -189,15 +188,8 @@ const antique: RoleDef = {
 
       const hand = [...ctx.self.hand];
       const kickCandidates = ctx.game
-        .players()
-        .filter(
-          (p) =>
-            p.id !== ctx.self.id &&
-            !ctx.game.eliminated(p.id) &&
-            !ctx.game.bpProtected(p.id) &&
-            (st.warnings[p.id] ?? 0) >= 2,
-        )
-        .map((p) => p.id);
+        .eligibleTargets(ctx.self.id)
+        .filter((id) => (st.warnings[id] ?? 0) >= 2);
       if (kickCandidates.length === 0) return { ok: false, reason: '场上没有已警告 ≥2 次的可踢出角色' };
       if (hand.length < 3 || maxSuitCount(hand) < 3) return { ok: false, reason: '手牌不足 3 张不同花色的牌' };
 

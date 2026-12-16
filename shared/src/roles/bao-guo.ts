@@ -3,11 +3,10 @@
 //   陈正私摸 2 张、暗交其中 1 张给目标（另 1 张留自己），目标本回合罚站——不得出牌、
 //   不被任何人的技能选为目标；目标自己的技能仍可用。弃权不消耗次数；不能连续两回合见习同一人；
 //   陈正见习后照常出牌；见习不算打出（不触发洄游/亢奋等）。超上限照常淘汰。
-// 【反力矩】主动技（无次数限制）：①陈正起牌的回合 ②牌权被抢夺（上一回合陈正起牌、
-//   这一回合起牌的变成他人）时，任取一名角色拼点：双方从手牌各暗选 1 张（对方选时不知陈正所选）
-//   → 一起亮出；陈正点数 +2，平局算陈正输。陈正赢 → 两张拼点牌都交给对方 + 陈正自弃一张手牌；
-//   陈正输 → 陈正获得两张拼点牌。发动后照常出牌。手牌不足 3 张不能发动
-//   （赢家要交出一张拼点牌再弃一张，防手牌打空成僵尸）。
+// 【反力矩】主动技（每轮限 1 次）：①陈正起牌的回合 ②牌权被抢夺（上一回合陈正起牌、
+//   这一回合起牌的变成他人）时，任取一名角色拼点：双方从牌堆顶各翻 1 张公开，
+//   陈正点数 +2，平局算陈正输。陈正赢 → 两张拼点牌都交给对方；
+//   陈正输 → 陈正获得两张拼点牌。发动后照常出牌。牌堆+弃牌堆不足 2 张不能发动。
 // 【五连鞭】（亡语，无次数限制）：有人打出一手 ≥5 张的牌（含陈正自己、含插队/狂吠每一手/翻面接/
 //   茄汤强制等一切打出路径；吃饼不算打出）时，陈正可选令出牌者摸 1 张（牌堆空洗回等全局规则照常）。
 // 【压腿】（亡语，无次数限制）：别人（不含陈正）打出炸弹时，陈正可与其拼点：双方从牌堆各翻 1 张公开，
@@ -15,7 +14,7 @@
 // 拼点通用点数（2026-10-05 用户确认）：3~10 按牌面、J=11、Q=12、K=13、A=1、2=2、大小王都 = 14（陈正 +2 后最大 16）。
 // 亡语同场顺序（2026-10-05 用户确认）：旺旺(100) → 五连鞭 → 压腿 → 巨石(0)，故 priority 90。
 import { isJoker, RANK_2, RANK_A, type Card } from '../cards';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef } from './types';
 
 interface BaoGuoState {
   /** 当前轮数（onTurnStart 换轮检测时自增；见习「不能连续两回合同一人」限制用） */
@@ -34,11 +33,8 @@ interface BaoGuoState {
   /** 私摸到的牌 id（give 阶段的选择范围） */
   jianxiDrewIds: number[];
   // 反力矩
-  /** 阶段机：confirm = 被动触发确认；pickTarget = 选拼点目标；selfPick = 陈正暗选；targetPick = 对方暗选；discard = 获胜自弃 */
-  fanliStage: 'confirm' | 'pickTarget' | 'selfPick' | 'targetPick' | 'discard' | null;
-  fanliTarget: string | null;
-  /** 陈正暗选的拼点牌 id */
-  fanliMyCard: number | null;
+  /** 阶段机：confirm = 被动触发确认；pickTarget = 选拼点目标 */
+  fanliStage: 'confirm' | 'pickTarget' | null;
   // 五连鞭/压腿（同一打断钩子的两段阶段机）
   interruptStage: 'wlb' | 'yt' | null;
   /** 障目再入：待门控的技能与目标（见习/反力矩选人、五连鞭/压腿出牌者） */
@@ -48,6 +44,7 @@ interface BaoGuoState {
 /** 见习发动（障目门控通过后执行）：私摸 2 张暗交 1 张并罚站 */
 function jianXiGrant(ctx: HookContext, st: BaoGuoState, t: string): HookResult | void {
   st.jianxiUsed++;
+  ctx.game.usage.consume('jian-xi', { scope: USAGE_SCOPE.PER_ROUND, max: 1, poolKey: 'jian-xi-round' });
   st.jianxiTarget = t;
   st.jianxiLastTarget = t;
   st.jianxiLastRound = st.roundCount;
@@ -77,20 +74,26 @@ function jianXiGrant(ctx: HookContext, st: BaoGuoState, t: string): HookResult |
   };
 }
 
-/** 反力矩选定拼点目标（障目门控通过后执行）：陈正暗选拼点牌 */
-function fanLiSelfPick(ctx: HookContext, st: BaoGuoState, t: string): HookResult | void {
-  st.fanliStage = 'selfPick';
-  st.fanliTarget = t;
-  return {
-    ok: true,
-    ask: {
-      kind: 'pickCards',
-      prompt: '暗选一张拼点牌（你的点数 +2；选好后与对方一起亮出，超时作罢）',
-      cards: [...ctx.game.handOf(ctx.self.id)],
-      min: 1,
-      max: 1,
-    },
-  };
+/** 反力矩选定拼点目标（障目门控通过后执行）：双方从牌堆顶各翻 1 张拼点 */
+function fanLiContest(ctx: HookContext, _st: BaoGuoState, t: string): HookResult | void {
+  const top = ctx.game.revealTop(2, '反力矩拼点');
+  if (top.length < 2) {
+    ctx.game.discardRevealed();
+    ctx.game.announce('bao-guo', 'fan-li-ju', '牌堆不足 2 张，无法拼点');
+    return;
+  }
+  ctx.game.usage.consume('fan-li-ju', { scope: USAGE_SCOPE.PER_ROUND, max: 1 });
+  const mine = contestPoint(top[0]!) + 2;
+  const theirs = contestPoint(top[1]!);
+  const ids = [top[0]!.id, top[1]!.id];
+  const tName = nameOf(ctx, t);
+  if (mine > theirs) {
+    ctx.game.giveRevealed(t, ids);
+    ctx.game.announce('bao-guo', 'fan-li-ju', `拼点获胜（${mine} vs ${theirs}）：两张牌交给 ${tName}`);
+    return;
+  }
+  ctx.game.giveRevealed(ctx.self.id, ids);
+  ctx.game.announce('bao-guo', 'fan-li-ju', `拼点落败（${mine} vs ${theirs}）：两张牌归陈正`);
 }
 
 /** 五连鞭发动（障目门控通过后执行）：令出牌者摸 1 张；压腿适用则继续问 */
@@ -181,10 +184,7 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
     const t = a?.targetPlayerId;
     const ok =
       !!t &&
-      t !== ctx.self.id &&
-      !ctx.game.eliminated(t) &&
-      !ctx.game.isBannedThisRound(t) &&
-      !ctx.game.bpProtected(t) && // 血压（硝烟）全挡：技能不能对其生效
+      ctx.game.canTarget(ctx.self.id, t) &&
       !(st.jianxiLastTarget === t && st.roundCount <= st.jianxiLastRound + 1);
     if (!ok) return; // 弃权/非法：不消耗次数
     // 障目门控（指向性：见习目标为辛歼时先猜手牌数；猜错不消耗次数）
@@ -201,17 +201,13 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
     return jianXiGrant(ctx, st, t); // 直接放行
   }
   // 首次进入（按钮触发）：校验次数与可选目标
+  if (!ctx.game.usage.canUse('jian-xi', { scope: USAGE_SCOPE.PER_ROUND, max: 1, poolKey: 'jian-xi-round' })) {
+    return { ok: false, reason: '【见习】本轮已发动过' };
+  }
   if (st.jianxiUsed >= ctx.game.players().length + 2) return { ok: false, reason: '【见习】本局次数已用尽' };
   const others = ctx.game
-    .players()
-    .filter(
-      (p) =>
-        p.id !== ctx.self.id &&
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isBannedThisRound(p.id) &&
-        !(st.jianxiLastTarget === p.id && st.roundCount <= st.jianxiLastRound + 1)
-    )
-    .map((p) => p.id);
+    .eligibleTargets(ctx.self.id)
+    .filter((id) => !(st.jianxiLastTarget === id && st.roundCount <= st.jianxiLastRound + 1));
   if (others.length === 0)
     return { ok: false, reason: '【见习】没有可见习的目标（不能连续两回合见习同一人）' };
   st.jianxiStage = 'pick';
@@ -225,24 +221,22 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
   };
 }
 
-/** 反力矩：选拼点目标（双方从手牌各暗选 1 张 → 一起亮出；陈正点数 +2，平局算陈正输） */
+/** 反力矩：选拼点目标（双方从牌堆顶各翻 1 张公开；陈正点数 +2，平局算陈正输） */
 function fanLiPickTarget(ctx: HookContext, st: BaoGuoState): HookResult | void {
-  if (ctx.game.handOf(ctx.self.id).length < 3)
-    return { ok: false, reason: '【反力矩】手牌不足 3 张不能发动（要交出一张拼点牌并弃置一张）' };
-  const others = ctx.game
-    .players()
-    .filter(
-      (p) =>
-        p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.isBannedThisRound(p.id) && !ctx.game.bpProtected(p.id)
-    )
-    .map((p) => p.id);
+  if (!ctx.game.usage.canUse('fan-li-ju', { scope: USAGE_SCOPE.PER_ROUND, max: 1 })) {
+    return { ok: false, reason: '【反力矩】本轮已发动过' };
+  }
+  if (ctx.game.deckCount() + ctx.game.discardCount() < 2) {
+    return { ok: false, reason: '【反力矩】牌堆不足 2 张不能发动' };
+  }
+  const others = ctx.game.eligibleTargets(ctx.self.id);
   if (others.length === 0) return { ok: false, reason: '【反力矩】没有可拼点的目标' };
   st.fanliStage = 'pickTarget';
   return {
     ok: true,
     ask: {
       kind: 'pickTarget',
-      prompt: '任取一名角色拼点（你暗选一张、对方暗选一张后一起亮出，你的点数 +2，平局算你输）',
+      prompt: '任取一名角色拼点（双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
       targetCandidates: others,
     },
   };
@@ -251,12 +245,12 @@ function fanLiPickTarget(ctx: HookContext, st: BaoGuoState): HookResult | void {
 /** 反力矩阶段机（onSkillAction 主动 / onTurnStart 被动共用） */
 function fanLiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
   const a = ctx.answer;
-  // 障目再入（反力矩猜牌/摸牌答案）：门控通过后进入暗选
+  // 障目再入（反力矩猜牌/摸牌答案）：门控通过后执行牌堆顶拼点
   if (st.gate?.skillId === 'fan-li-ju') {
     const { targetId } = st.gate;
     const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'fan-li-ju', () => {
       st.gate = null;
-      return fanLiSelfPick(ctx, st, targetId);
+      return fanLiContest(ctx, st, targetId);
     });
     if (g) {
       if (st.gate && !('ask' in g)) st.gate = null; // 障目猜错/已封锁：清残留门控（防下次钩子误入再问）
@@ -273,7 +267,7 @@ function fanLiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
           ok: true,
           ask: {
             kind: 'confirm',
-            prompt: '你的牌权被抢夺，是否发动【反力矩】？（任取一名角色拼点：双方暗选一张一起亮出，你的点数 +2，平局算你输）',
+            prompt: '你的牌权被抢夺，是否发动【反力矩】？（任取一名角色拼点：双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
           },
         };
       }
@@ -282,101 +276,22 @@ function fanLiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
       return fanLiPickTarget(ctx, st);
     }
     case 'pickTarget': {
+      st.fanliStage = null;
       const t = a?.targetPlayerId;
-      const ok =
-        !!t && t !== ctx.self.id && !ctx.game.eliminated(t) && !ctx.game.isBannedThisRound(t) && !ctx.game.bpProtected(t);
-      if (!ok) {
-        st.fanliStage = null; // 弃权/非法：作罢
-        return;
-      }
+      const ok = !!t && ctx.game.canTarget(ctx.self.id, t);
+      if (!ok) return; // 弃权/非法：作罢
       // 障目门控（指向性：拼点目标为辛歼时先猜手牌数）
       st.gate = { skillId: 'fan-li-ju', targetId: t };
       const g = ctx.game.zhangMuCheck(ctx.self.id, t, 'fan-li-ju', () => {
         st.gate = null;
-        return fanLiSelfPick(ctx, st, t);
+        return fanLiContest(ctx, st, t);
       });
       if (g) {
         if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
         return g;
       }
       st.gate = null;
-      return fanLiSelfPick(ctx, st, t); // 直接放行
-    }
-    case 'selfPick': {
-      const myCard = ctx.game.handOf(ctx.self.id).find((c) => c.id === a?.cardIds?.[0]);
-      if (!myCard) {
-        st.fanliStage = null;
-        st.fanliTarget = null;
-        return; // 弃权/超时：作罢
-      }
-      st.fanliStage = 'targetPick';
-      st.fanliMyCard = myCard.id;
-      const t = st.fanliTarget!;
-      if (ctx.game.handOf(t).length === 0) {
-        st.fanliStage = null;
-        st.fanliTarget = null;
-        st.fanliMyCard = null;
-        return; // 防御：目标无牌可拼
-      }
-      return {
-        ok: true,
-        ask: {
-          kind: 'pickCards',
-          prompt: '请暗选一张拼点牌与陈正拼点（弃权/超时则作罢）',
-          cards: [...ctx.game.handOf(t)],
-          min: 1,
-          max: 1,
-          askPlayerId: t,
-        },
-      };
-    }
-    case 'targetPick': {
-      st.fanliStage = null;
-      const t = st.fanliTarget!;
-      const myCardId = st.fanliMyCard!;
-      st.fanliTarget = null;
-      st.fanliMyCard = null;
-      const tCard = ctx.game.handOf(t).find((c) => c.id === a?.cardIds?.[0]);
-      const myCard = ctx.game.handOf(ctx.self.id).find((c) => c.id === myCardId);
-      if (!tCard || !myCard) return; // 弃权/超时/牌已不在手：作罢（选牌阶段不动手牌）
-      // 一起亮出（对方选时不知陈正所选）
-      ctx.game.revealCards([myCard, tCard], '反力矩拼点');
-      const mine = contestPoint(myCard) + 2;
-      const theirs = contestPoint(tCard);
-      const tName = nameOf(ctx, t);
-      if (mine > theirs) {
-        // 陈正赢：两张拼点牌都交给对方 + 陈正自弃一张手牌
-        ctx.game.giveFrom(ctx.self.id, [myCard.id]);
-        ctx.game.giveFrom(t, [tCard.id]);
-        ctx.game.giveTo(t, [myCard, tCard]);
-        if (ctx.game.phase() !== 'playing') return; // 对方超上限淘汰/耀武等致终局：无需再弃
-        const rest = ctx.game.handOf(ctx.self.id);
-        ctx.game.announce('bao-guo', 'fan-li-ju', `拼点获胜（${mine} vs ${theirs}）：两张牌交给 ${tName}`);
-        if (rest.length === 0) return;
-        st.fanliStage = 'discard';
-        return {
-          ok: true,
-          ask: {
-            kind: 'pickCards',
-            prompt: '获胜：请弃置一张手牌（超时自动弃第一张）',
-            cards: [...rest],
-            min: 1,
-            max: 1,
-          },
-        };
-      }
-      // 陈正输（含平局）：陈正获得两张拼点牌（自己那张本就在手，收下对方那张即可）
-      ctx.game.giveFrom(t, [tCard.id]);
-      ctx.game.giveTo(ctx.self.id, [tCard]);
-      ctx.game.announce('bao-guo', 'fan-li-ju', `拼点落败（${mine} vs ${theirs}）：两张牌归陈正`);
-      return;
-    }
-    case 'discard': {
-      st.fanliStage = null;
-      const hand = ctx.game.handOf(ctx.self.id);
-      const pickId = a?.cardIds?.find((id) => hand.some((c) => c.id === id)) ?? hand[0]?.id;
-      if (pickId) ctx.game.discardFromHand(ctx.self.id, [pickId]);
-      return;
+      return fanLiContest(ctx, st, t); // 直接放行
     }
     default:
       return;
@@ -401,7 +316,8 @@ const baoGuo: RoleDef = {
       id: 'fan-li-ju',
       name: '反力矩',
       description:
-        '拥有牌权或牌权被抢夺时，任取一名角色拼点：双方从手牌各暗选 1 张一起亮出，你的点数 +2（3~10 按牌面、J=11、Q=12、K=13、A=1、2=2、王=14），平局算你输。你赢 → 两张拼点牌都交给对方并自弃一张手牌；你输 → 你获得这两张牌。',
+        '每轮限一次：拥有牌权或牌权被抢夺时，任取一名角色拼点：双方从牌堆顶各翻 1 张公开，你的点数 +2（3~10 按牌面、J=11、Q=12、K=13、A=1、2=2、王=14），平局算你输。你赢 → 两张拼点牌都交给对方；你输 → 你获得这两张牌。',
+      limit: { scope: USAGE_SCOPE.PER_ROUND, max: 1 },
     },
     {
       id: 'wu-lian-bian',
@@ -427,8 +343,6 @@ const baoGuo: RoleDef = {
       jianxiTarget: null,
       jianxiDrewIds: [],
       fanliStage: null,
-      fanliTarget: null,
-      fanliMyCard: null,
       interruptStage: null,
       gate: null,
     };
@@ -458,7 +372,12 @@ const baoGuo: RoleDef = {
         const wasMine = st.seenLeader === ctx.self.id;
         st.seenLeader = leader;
         // 反力矩被动：牌权被抢夺（上一回合陈正起牌、这一回合起牌的变成他人）
-        if (wasMine && leader !== ctx.self.id && ctx.game.handOf(ctx.self.id).length >= 3) {
+        if (
+          wasMine &&
+          leader !== ctx.self.id &&
+          ctx.game.deckCount() + ctx.game.discardCount() >= 2 &&
+          ctx.game.usage.canUse('fan-li-ju', { scope: USAGE_SCOPE.PER_ROUND, max: 1 })
+        ) {
           st.fanliStage = 'confirm';
           return fanLiFlow(ctx, st);
         }

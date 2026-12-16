@@ -10,7 +10,9 @@
 //   正倒序一致（倒序下无穷小才是最大的，与用户确认 2026-10-03）。
 import { isJoker, jokerSuits } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const DI_TAN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface GuoTTState {
   /** 本回合是否已判定（每回合限一次：弃权不消耗，失败消耗） */
@@ -30,7 +32,7 @@ function diTanJudge(ctx: HookContext, st: GuoTTState, played: Combo, owner: stri
     ctx.game.announce('guo-tt', 'di-tan', '【地坛】牌堆已空，无法判定');
     return;
   }
-  st.judgedThisRound = true; // 判定失败同样消耗
+  ctx.game.usage.consume('di-tan', DI_TAN_LIMIT); // 判定失败同样消耗
   // 判定中的王按颜色算双花色：打出的牌里的王提供 ♠♣/♥♦，翻出的判定牌是王同样按双花色（2026-10-03 用户确认）
   const playedSuits = new Set<number>(played.cards.flatMap((c) => (isJoker(c) ? jokerSuits(c) : [c.suit])));
   const revealedSuits = isJoker(card) ? jokerSuits(card) : [card.suit];
@@ -55,6 +57,7 @@ const guoTT: RoleDef = {
       name: '地坛',
       description:
         '每回合限一次：别人打出 ≥3 张牌时你可判定（翻一张牌，花色与其中任意一张相同即中，王按颜色算 ♠♣/♥♦），使其下回合不得出牌；若其获得本回合牌权，你取而代之。弃权不消耗，失败消耗。',
+      limit: DI_TAN_LIMIT,
     },
     {
       id: 'zu-zhou',
@@ -91,7 +94,7 @@ const guoTT: RoleDef = {
       if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对打出者生效
       const a = ctx.answer;
       if (!a) {
-        if (st.judgedThisRound) return;
+        if (!ctx.game.usage.canUse('di-tan', DI_TAN_LIMIT)) return;
         const name = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
         return {
           ok: true,
@@ -101,7 +104,7 @@ const guoTT: RoleDef = {
           },
         };
       }
-      if (st.judgedThisRound) return; // 防御：同轮重复回答
+      if (!ctx.game.usage.canUse('di-tan', DI_TAN_LIMIT)) return; // 防御：同轮重复回答
       if (a.choice !== 'yes') return; // 弃权不消耗
       // 障目门控（指向性：判定对象为辛歼时先猜手牌数；猜错不消耗次数）
       st.gate = { skillId: 'di-tan', targetId: owner };

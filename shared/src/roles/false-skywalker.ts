@@ -96,11 +96,14 @@ const falseSkywalker: RoleDef = {
       const limit = 2 * ctx.game.players().length;
       if (st.used >= limit) return { ok: false, reason: '【仁德】本局已经用完了' };
       const answer = ctx.answer;
-      // 第二阶段：已选好目标 → 摸两张（确认时已摸）后随机抽 2 张交给目标
+      // 第二阶段：已选好目标 → 复核目标合法性后摸两张并随机抽 2 张交给目标（防止选人阶段弃权白嫖 2 牌）
       if (st.stage === 'target') {
         st.stage = 'idle';
-        const target = answer?.targetPlayerId;
-        if (!target) return;
+        const target = answer?.targetPlayerId ?? answer?.choice;
+        if (!target || target === 'decline' || !ctx.game.canTarget(ctx.self.id, target)) return;
+        st.used++;
+        ctx.game.draw(ctx.self.id, 2);
+        if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) return;
         const ids = randomTakeHand(ctx, 2);
         if (ids.length === 0) return;
         const cards = ctx.game.handOf(ctx.self.id).filter((c) => ids.includes(c.id));
@@ -121,13 +124,8 @@ const falseSkywalker: RoleDef = {
         };
       }
       if (answer.choice !== 'yes') return;
-      const targets = ctx.game
-        .players()
-        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-        .map((p) => p.id);
+      const targets = ctx.game.eligibleTargets(ctx.self.id);
       if (targets.length === 0) return;
-      ctx.game.draw(ctx.self.id, 2);
-      st.used++;
       st.stage = 'target';
       return {
         ok: true,
@@ -135,6 +133,7 @@ const falseSkywalker: RoleDef = {
           kind: 'pickTarget',
           prompt: '选择一名玩家，由他从你手中随机抽走两张手牌',
           targetCandidates: targets,
+          declineAllowed: true,
         },
       };
     },

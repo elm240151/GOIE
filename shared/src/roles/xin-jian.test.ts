@@ -220,7 +220,7 @@ describe('辛歼：神秘 + 障目', () => {
     assertConserved216(engine);
   });
 
-  it('障目猜错后对辛歼重试可再猜：猜中则技能照常 + 自选摸 1-3（4 人局）', () => {
+  it('障目猜错后本回合不能再对辛歼重猜（防止无限猜牌，4 人局）', () => {
     // p0 组长 [♠3,♠5,♥K]、p1 辛歼 [♠4,♠6,♠K]、p2 [♠10]、p3 [♠9]（p0 留 ♥K 防打光即胜）
     const hands = {
       p0: [deck[0]!, deck[2]!, deck[23]!], // ♠3 ♠5 ♥K
@@ -240,21 +240,15 @@ describe('辛歼：神秘 + 障目', () => {
     expect(engine.resolveAsk('p0', { askId: g1.askId!, guess: 3 }).ok).toBe(true);
     expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(2); // 没摸
     // p2 p3 过 → 组长压 ♠5 → 辛歼压 ♠6（手牌剩 1）→ 处分再触发：
-    // 目标是辛歼 → 重试可再猜 → 猜 1 猜中 → 摸 2（障目）+ 检讨摸 2 = 5
+    // 本回合已猜错 → 直接封锁、不再弹出猜牌询问，辛歼手牌仍为 1
     expect(engine.pass('p2').ok).toBe(true);
     expect(engine.pass('p3').ok).toBe(true);
     expect(engine.playCards('p0', [deck[2]!.id]).ok).toBe(true);
     expect(engine.playCards('p1', [deck[3]!.id]).ok).toBe(true);
     const c2 = ask(engine);
     expect(engine.resolveAsk('p0', { askId: c2.askId!, choice: '检讨：压牌者摸 2 张手牌' }).ok).toBe(true);
-    const g2 = ask(engine);
-    expect(g2.kind).toBe('guess'); // 重试可再猜
-    expect(engine.resolveAsk('p0', { askId: g2.askId!, guess: 1 }).ok).toBe(true); // 猜中（♠6 打出后剩 1）
-    const d2 = ask(engine);
-    expect(d2.askPlayerId).toBe('p1');
-    expect(engine.resolveAsk('p1', { askId: d2.askId!, choice: '摸 2 张' }).ok).toBe(true);
-    // 1 + 2（障目）+ 2（检讨）= 5
-    expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(5);
+    expect(engine.snapshotFor('p0').pendingAsk).toBeNull();
+    expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(1);
     assertConserved216(engine);
   });
 

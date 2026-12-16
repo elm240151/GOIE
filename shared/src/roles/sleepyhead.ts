@@ -119,11 +119,12 @@ function replaceCard(ctx: HookContext): HookResult {
   // 第二步：手牌已选好 → 问要带走睡眠之家的哪一张
   if (st?.replaceStage === 'hand') {
     const picks = ctx.answer?.cardIds ?? [];
-    if (picks.length === 0) {
+    const handPick = picks[0];
+    if (handPick === undefined || !ctx.game.handOf(self).some((c) => c.id === handPick)) {
       st.replaceStage = null;
       return { ok: true };
     }
-    st.replaceHandPick = picks[0]!;
+    st.replaceHandPick = handPick;
     st.replaceStage = 'house';
     return {
       ok: true,
@@ -223,12 +224,13 @@ const sleepyhead: RoleDef = {
       if (!st || st.usedBuhe) return;
       if (ctx.game.eliminated(finisher)) return;
       if (handHeldTotal(ctx, finisher) > 0) return;
-      st.usedBuhe = true;
       const who = ctx.game.players().find((p) => p.id === finisher)?.name ?? finisher;
       const before = new Set(ctx.game.handOf(finisher).map((c) => c.id));
       ctx.game.draw(finisher, 1);
       const drawn = ctx.game.handOf(finisher).find((c) => !before.has(c.id));
-      if (drawn && isJoker(drawn)) {
+      if (!drawn) return;
+      st.usedBuhe = true;
+      if (isJoker(drawn)) {
         ctx.game.announce('sleepyhead', 'bu-he-shi-yi', `${who} 摸到的是王——直接获胜！`, { banner: true });
         ctx.game.forceWin(finisher);
         return;

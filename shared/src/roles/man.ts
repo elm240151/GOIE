@@ -7,7 +7,9 @@
 //   ♥ 令上家摸 2 张后弃 1 张；♠ 与上家随机交换 1 张手牌；♦ 摸 1 张牌并将其永久视作王。
 //   若含 ♣ 强制失去【进步】、清空全部 ♦ 视作王标记，且需重新插队 2 次才能再次觉醒。
 import { JOKER_BIG, isJoker, rankLabel, type Card } from '../cards';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const FAN_WEN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 type JinBuSuit = 'heart' | 'spade' | 'diamond';
 
@@ -119,6 +121,7 @@ const man: RoleDef = {
       name: '范文',
       description:
         '每回合限一次：你可从本回合其他玩家已打出的牌（不含直接进弃牌堆的牌）中，选一张点数大于你所有手牌的牌，替换你手中点数最小的牌。',
+      limit: FAN_WEN_LIMIT,
     },
     {
       id: 'cha-dui',
@@ -278,6 +281,7 @@ const man: RoleDef = {
           const replaced = ctx.game.replacePlayedCardWithHand(ctx.self.id, target.id, minCards[0]!.id);
           if (replaced) {
             st.fanWenUsedThisRound = true;
+            ctx.game.usage.consume('fan-wen', FAN_WEN_LIMIT);
             ctx.game.announce(
               'man',
               'fan-wen',
@@ -312,6 +316,7 @@ const man: RoleDef = {
           const replaced = ctx.game.replacePlayedCardWithHand(ctx.self.id, targetId, minCard.id);
           if (replaced) {
             st.fanWenUsedThisRound = true;
+            ctx.game.usage.consume('fan-wen', FAN_WEN_LIMIT);
             ctx.game.announce(
               'man',
               'fan-wen',

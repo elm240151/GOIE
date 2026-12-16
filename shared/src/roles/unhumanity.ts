@@ -21,9 +21,10 @@ const unhumanity: RoleDef = {
       // 判定循环直到红色（牌堆耗尽即停止）；每次 revealTop 单独广播一张，全场逐张可见
       const blacks: Card[] = [];
       let red: Card | null = null;
-      while (ctx.game.deckCount() > 0 && !red) {
+      while (ctx.game.deckCount() + ctx.game.discardCount() > 0 && !red) {
         const top = ctx.game.revealTop(1, '黑脸判定');
-        const c = top[0]!;
+        const c = top[0];
+        if (!c) break;
         if (cardColor(c) === 'red') red = c;
         else blacks.push(c);
       }

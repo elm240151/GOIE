@@ -12,6 +12,7 @@ import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
 import { type GameSnapshot } from './snapshot';
+import { SkillUsageTracker } from './usageTracker';
 import {
   type ActionMods,
   type AskAnswer,
@@ -27,6 +28,8 @@ import {
   type RoleRegistry,
   type SkillActionRequest,
   type SkillAsk,
+  type SkillUsageLimit,
+  type TargetQueryOpts,
 } from '../roles/types';
 
 export interface EnginePlayer {
@@ -266,6 +269,8 @@ export class GameEngine {
   private devPending = new Map<string, { cards: { card: Card; source: 'deck' | 'private' }[]; swapIndex: number }>();
   /** 当前正在运行的钩子条目（zhangMuCheck 续跑 applyOutcome 用） */
   private runningEntry: HookEntry | null = null;
+  /** 通用技能次数追踪器（独立于角色私有 state，轮末/回合切换无条件重置） */
+  private usage: SkillUsageTracker;
   /** 迷雾（德育·常侍）：本回合公开置入迷雾展示区的牌（全场可见；本轮禁止打出同花色/同点数牌，弃王直接结束本轮；轮末进弃牌堆） */
   private roundFogCard: Card | null = null;
   /** 本回合迷雾刚置入非王牌标记（供 finishSkillAction 触发 onFogPlaced 给澜【猜想】当场替换撤回） */
@@ -303,6 +308,7 @@ export class GameEngine {
     if (!players.some((p) => p.id === opts.startPlayerId)) throw new Error('先手玩家不在房间内');
     this.cfg = cfg;
     this.players = players;
+    this.usage = new SkillUsageTracker(players.length);
     this.roles = opts.roles;
     this.rng = opts.rng;
     this.startPlayerId = opts.startPlayerId;
@@ -393,7 +399,7 @@ export class GameEngine {
       }
     }
     // onDeal 钩子（发牌本身不可被否决，veto 只忽略其效果）
-    for (const entry of this.orderedHooks('onDeal')) {
+    for (const entry of this.orderedHooks('onDeal', this.startPlayerId)) {
       const r = this.runHook(entry, []);
       if (!r.vetoed && r.result?.modify) {
         this.applyMods(entry.playerId, r.result.modify);
@@ -611,7 +617,7 @@ export class GameEngine {
     if (!this.cfg.follow.voluntaryPassAllowed && this.legalResponses(playerId).length > 0) {
       return fail('有牌能管，必须出牌');
     }
-    for (const entry of this.orderedHooks('onPass')) {
+    for (const entry of this.orderedHooks('onPass', playerId)) {
       const r = this.runHook(entry, []);
       if (r.vetoed) return fail(r.reason);
       if (r.result?.modify) {
@@ -649,6 +655,7 @@ export class GameEngine {
   useSkillAction(playerId: string, req: SkillActionRequest): ActionResult {
     if (this.phase !== 'playing') return fail('游戏已结束');
     if (this.pendingAsk) return fail('等待技能响应');
+    if (this.eliminated.has(playerId)) return fail('已淘汰，无法发动技能');
     // 石化（幻·乐山）：被石化的人无法使用技能
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
     // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技
@@ -672,8 +679,14 @@ export class GameEngine {
     // anyTime（尖叫收回扣置牌等）：不受「轮到出牌」限制，随时可用（有挂起询问时除外）
     if (!action.anyTime && playerId !== this.turnPlayerId) return fail('不是你的回合');
     if (action.when === 'following' && !this.tableCombo) return fail('现在不能发动该技能');
+    if (action.when === 'leading' && this.tableCombo) return fail('只能在起牌前发动该技能');
     // 见习/反力矩（陈正）：只有拥有牌权（本回合起牌者）时才能发动
     if (action.onlyWhenLeader && this.roundLeaderId !== playerId) return fail('只有拥有牌权（起牌回合）时才能发动');
+    const skillDef = role.skills.find((s) => s.id === req.skillId);
+    if (skillDef?.limit) {
+      const check = this.usage.check(stateOwnerId ?? playerId, req.skillId, skillDef.limit);
+      if (!check.ok) return fail(check.reason ?? '该技能次数已用尽');
+    }
     const hook = role.hooks?.onSkillAction;
     if (!hook) return fail('技能无法发动');
     const entry: HookEntry = { playerId, role, priority: role.priority ?? 0, hook, stateOwnerId };
@@ -802,6 +815,16 @@ export class GameEngine {
       this.requeue(this.commitCutIn(playerId, combo));
       return this.ok();
     }
+    // 统一规范化 pickTarget 答案：若仅传了 choice（且为合法玩家 id），自动补填 targetPlayerId
+    if (
+      p.ask.kind === 'pickTarget' &&
+      !answer.targetPlayerId &&
+      answer.choice &&
+      answer.choice !== 'decline' &&
+      this.players.some((pl) => pl.id === answer.choice)
+    ) {
+      answer = { ...answer, targetPlayerId: answer.choice };
+    }
     // 不可弃权询问（declineAllowed: false）：弃权（含超时自动弃权、客户端旧版强发）按默认作答，
     // 保证技能效果不被跳过（2026-10-06 用户确认：对别人产生的效果不能弃权）
     const outcome = this.runHook(p.entry!, p.args, { answer: this.effectiveAnswer(p.ask, answer) });
@@ -898,6 +921,19 @@ export class GameEngine {
         connected: true,
         eliminated: this.eliminated.has(p.id),
         roleState: this.roleStates.get(p.id),
+        skillRemaining: (() => {
+          const role = this.roles.get(p.roleId);
+          if (!role) return undefined;
+          const map: Record<string, number | null> = {};
+          let any = false;
+          for (const s of role.skills) {
+            if (s.limit) {
+              map[s.id] = this.usage.remaining(p.id, s.id, s.limit);
+              any = true;
+            }
+          }
+          return any ? map : undefined;
+        })(),
         /** 吐饼（R.F）：倒置成饼的张数（公开张数、牌面对所有人不可见） */
         pancakeCount: this.pancakes.get(p.id)?.length ?? 0,
         /** 尖叫（苗条）：扣置张数（公开张数；牌面只对苗条自己可见） */
@@ -1366,14 +1402,16 @@ export class GameEngine {
    * 一轮开始钩子（起牌者已定、还没人出牌）：支持询问挂起（嘟嘟可【织命】①控牌堆顶）。
    * 由 finishRoundEnd 在**摸牌之前**调用（先发动技能、再进入摸牌阶段），done = 接下来的摸牌/起轮动作。
    */
-  private runRoundStartHooks(index: number, done: () => void): void {
-    if (index === 0) {
+  private runRoundStartHooks(index: number, done: () => void, queue?: HookEntry[]): void {
+    if (index === 0 && !queue) {
       this.tickYuxinEffects();
       if (this.phase !== 'playing') return;
     }
-    const hooks = this.orderedHooks('onRoundStart');
+    const anchor = this.pendingRoundLeaderId ?? this.roundLeaderId;
+    const hooks = queue ?? this.orderedHooks('onRoundStart', anchor);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'onRoundStart')) continue;
       const r = this.runHook(entry, []);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
@@ -1387,7 +1425,7 @@ export class GameEngine {
           }
           this.applyOutcome(entry, outcome);
           if (this.phase !== 'playing') return;
-          this.runRoundStartHooks(i + 1, done);
+          this.runRoundStartHooks(i + 1, done, hooks);
         };
         this.suspend(entry.playerId, entry, 'onRoundStart', [], resume, r.result.ask);
         return;
@@ -1426,15 +1464,17 @@ export class GameEngine {
       this.endRound();
       return;
     }
+    this.usage.resetTurn(id);
     this.emit({ type: 'turn:started', playerId: id });
     this.runTurnStartHooks(id, 0);
   }
 
   /** 回合开始钩子：支持询问挂起（开局整备：首回合无摸牌仍有整备阶段，先手技能可发动） */
-  private runTurnStartHooks(id: string, index: number): void {
-    const hooks = this.orderedHooks('onTurnStart');
+  private runTurnStartHooks(id: string, index: number, queue?: HookEntry[]): void {
+    const hooks = queue ?? this.orderedHooks('onTurnStart', id);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'onTurnStart')) continue;
       const r = this.runHook(entry, []);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
@@ -1448,7 +1488,7 @@ export class GameEngine {
           }
           this.applyOutcome(entry, outcome);
           if (this.phase !== 'playing') return;
-          this.runTurnStartHooks(id, i + 1);
+          this.runTurnStartHooks(id, i + 1, hooks);
         };
         this.suspend(entry.playerId, entry, 'onTurnStart', [], resume, r.result.ask);
         return;
@@ -1550,11 +1590,13 @@ export class GameEngine {
     index: number,
     allowAnyway: boolean,
     finishSpecial: boolean,
-    commit: (pid: string, combo: Combo) => ActionResult = (pid, c) => this.commitPlay(pid, c)
+    commit: (pid: string, combo: Combo) => ActionResult = (pid, c) => this.commitPlay(pid, c),
+    queue?: HookEntry[]
   ): ActionResult {
-    const hooks = this.orderedHooks('beforePlay');
+    const hooks = queue ?? this.orderedHooks('beforePlay', playerId);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'beforePlay')) continue;
       const r = this.runHook(entry, [{ combo, table: this.tableCombo }]);
       if (r.vetoed) return fail(r.reason);
       if (r.result?.ask) {
@@ -1572,7 +1614,7 @@ export class GameEngine {
           this.applyOutcome(entry, outcome);
           const nextAllow = outcome.result?.allowAnyway ? true : allowAnyway;
           this.finishResumed(
-            this.runBeforePlayHooks(playerId, combo, baseLegal, i + 1, nextAllow, finishSpecial, commit),
+            this.runBeforePlayHooks(playerId, combo, baseLegal, i + 1, nextAllow, finishSpecial, commit, hooks),
             playerId
           );
         };
@@ -1703,7 +1745,7 @@ export class GameEngine {
     return this.runAfterPlayHooks(playerId, combo, 0);
   }
 
-  private runAfterPlayHooks(playerId: string, combo: Combo, index: number): ActionResult {
+  private runAfterPlayHooks(playerId: string, combo: Combo, index: number, queue?: HookEntry[]): ActionResult {
     // 亡语门控（2026-10-05 用户定稿 + 2026-10-06 追加）：出牌者真正打完所有牌（手牌+扣置全空，
     // 出完即胜判定前——扣置牌也算手牌，实体手牌打光但扣置仍在不算空手，2026-10-06 苗条修正），
     // 或吐饼获胜条件已满足（饼数 ≥ 手牌数，宣判前不再触发别人的技能），或已有玩家空手待判胜
@@ -1713,21 +1755,26 @@ export class GameEngine {
       (!this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0) ||
       this.pancakeWinCandidate() !== null ||
       this.emptyHandWinCandidate() !== null;
-    const hooks = this.orderedHooks('afterPlay');
+    const hooks = queue ?? this.orderedHooks('afterPlay', playerId);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'afterPlay')) continue;
       if (finishing && !(entry.role.deathrattleHooks?.includes('afterPlay') ?? false)) continue;
       const r = this.runHook(entry, [combo]);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
-          if (outcome.vetoed) return;
+          if (outcome.vetoed) {
+            this.emit({ type: 'game:error', playerId: entry.playerId, reason: outcome.reason });
+            this.finishResumed(this.runAfterPlayHooks(playerId, combo, i + 1, hooks), playerId);
+            return;
+          }
           if (outcome.result?.ask) {
             // 多阶段询问：重挂起（阿色再问：确认 → 问压牌者）
             this.suspend(entry.playerId, entry, 'afterPlay', [combo], resume, outcome.result.ask);
             return;
           }
           this.applyOutcome(entry, outcome);
-          this.finishResumed(this.runAfterPlayHooks(playerId, combo, i + 1), playerId);
+          this.finishResumed(this.runAfterPlayHooks(playerId, combo, i + 1, hooks), playerId);
         };
         this.suspend(entry.playerId, entry, 'afterPlay', [combo], resume, r.result.ask);
         return this.suspendedOk();
@@ -1740,7 +1787,7 @@ export class GameEngine {
     return this.runInterruptHooks(playerId, combo, 0);
   }
 
-  private runInterruptHooks(playerId: string, combo: Combo, index: number): ActionResult {
+  private runInterruptHooks(playerId: string, combo: Combo, index: number, queue?: HookEntry[]): ActionResult {
     // 亡语门控（2026-10-05 用户定稿 + 2026-10-06 追加）：同上——打断钩子也是「打完牌以后」触发，
     // 出牌者真正打完所有牌（手牌+扣置全空）、吐饼获胜条件已满足（饼数 ≥ 手牌数）、或已有玩家
     // 空手待判胜（手牌+扣置全空）时，只有标注亡语的打断技能（旺旺/巨石/五连鞭/压腿）可以询问，
@@ -1749,21 +1796,26 @@ export class GameEngine {
       (!this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0) ||
       this.pancakeWinCandidate() !== null ||
       this.emptyHandWinCandidate() !== null;
-    const hooks = this.orderedHooks('onPlayInterrupt');
+    const hooks = queue ?? this.orderedHooks('onPlayInterrupt', playerId);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'onPlayInterrupt')) continue;
       if (finishing && !(entry.role.deathrattleHooks?.includes('onPlayInterrupt') ?? false)) continue;
       const r = this.runHook(entry, [combo]);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
-          if (outcome.vetoed) return;
+          if (outcome.vetoed) {
+            this.emit({ type: 'game:error', playerId: entry.playerId, reason: outcome.reason });
+            this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
+            return;
+          }
           if (outcome.result?.ask) {
             // 多阶段询问：重挂起
             this.suspend(entry.playerId, entry, 'onPlayInterrupt', [combo], resume, outcome.result.ask);
             return;
           }
           this.applyOutcome(entry, outcome);
-          this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1), playerId);
+          this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
         };
         this.suspend(entry.playerId, entry, 'onPlayInterrupt', [combo], resume, r.result.ask);
         return this.suspendedOk();
@@ -2576,10 +2628,11 @@ export class GameEngine {
 
   // ---------- 轮末 ----------
 
-  private runRoundEndHooks(lastId: string, index: number): void {
-    const hooks = this.orderedHooks('onRoundEnd');
+  private runRoundEndHooks(lastId: string, index: number, queue?: HookEntry[]): void {
+    const hooks = queue ?? this.orderedHooks('onRoundEnd', lastId);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'onRoundEnd')) continue;
       const r = this.runHook(entry, [lastId]);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
@@ -2593,7 +2646,7 @@ export class GameEngine {
           }
           this.applyOutcome(entry, outcome);
           if (this.phase !== 'playing') return;
-          this.runRoundEndHooks(lastId, i + 1);
+          this.runRoundEndHooks(lastId, i + 1, hooks);
         };
         this.suspend(entry.playerId, entry, 'onRoundEnd', [lastId], resume, r.result.ask);
         return;
@@ -2646,6 +2699,8 @@ export class GameEngine {
     if (this.globalSkillsDisabledRounds > 0) this.globalSkillsDisabledRounds--;
     this.freeCutInUsedRound.clear();
     this.freeCutInSkippedRound.clear();
+    // 引擎级无条件重置：绝不因石化/封技跳过 onRoundEnd 而导致每轮次数误锁
+    this.usage.resetRoundForAll();
     this.pendingRoundLeaderId = drawId;
     // 先跑「一轮开始」技能（可控牌堆顶 / 排序 / 锁喉），再进入新轮摸牌阶段（2026-12-09 用户定稿）
     const drawAndStart = (): void => {
@@ -2731,7 +2786,7 @@ export class GameEngine {
     this.turnPlayerId = null;
     this.aftermathMode = 'normal';
     this.cutInVictimId = null;
-    for (const entry of this.orderedHooks('onGameEnd')) {
+    for (const entry of this.orderedHooks('onGameEnd', winnerId)) {
       const r = this.runHook(entry, [winnerId]);
       if (!r.vetoed && r.result?.modify) this.applyMods(entry.playerId, r.result.modify);
     }
@@ -2770,7 +2825,7 @@ export class GameEngine {
 
   /** 正常摸牌：onDraw 钩子 → drawBonus → 原始摸牌 */
   private drawCards(playerId: string, n: number): number {
-    for (const entry of this.orderedHooks('onDraw')) {
+    for (const entry of this.orderedHooks('onDraw', playerId)) {
       const r = this.runHook(entry, [n]);
       if (r.vetoed) return 0;
       if (r.result?.modify) {
@@ -3113,7 +3168,29 @@ export class GameEngine {
 
   // ---------- 角色钩子 ----------
 
-  private orderedHooks(name: keyof RoleHooks): HookEntry[] {
+  /** 计算相对座次距离（以 anchorId 为起点 0，顺时针递增） */
+  private relativeSeatDistance(playerId: string, anchorId?: string | null): number {
+    const n = this.players.length;
+    const playerIdx = this.players.findIndex((p) => p.id === playerId);
+    if (playerIdx < 0) return n;
+    if (!anchorId) return playerIdx;
+    const anchorIdx = this.players.findIndex((p) => p.id === anchorId);
+    if (anchorIdx < 0) return playerIdx;
+    return (playerIdx - anchorIdx + n) % n;
+  }
+
+  /** 快照队列续跑前的动态资格复核（防止中途淘汰/石化/失技后仍被执行） */
+  private isEntryRunnable(entry: HookEntry, name: keyof RoleHooks): boolean {
+    if (this.phase !== 'playing') return false;
+    if (this.eliminated.has(entry.playerId)) return false;
+    if (this.isPetrified(entry.playerId)) return false;
+    const bypass = name === 'onRoundStart' && entry.role.bypassSkillDisableOnRoundStart === true;
+    const isPersistent = !!entry.role.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
+    if (!bypass && !isPersistent && this.hasSkillsDisabled(entry.playerId)) return false;
+    return true;
+  }
+
+  private orderedHooks(name: keyof RoleHooks, anchorId?: string | null): HookEntry[] {
     const entries: HookEntry[] = [];
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
@@ -3166,8 +3243,11 @@ export class GameEngine {
         }
       }
     }
-    const seatOf = (id: string) => this.players.findIndex((p) => p.id === id);
-    return entries.sort((a, b) => b.priority - a.priority || seatOf(a.playerId) - seatOf(b.playerId));
+    return entries.sort(
+      (a, b) =>
+        b.priority - a.priority ||
+        this.relativeSeatDistance(a.playerId, anchorId) - this.relativeSeatDistance(b.playerId, anchorId)
+    );
   }
 
   private runHook(
@@ -3457,7 +3537,38 @@ export class GameEngine {
       zhuoMarksOf: (id) => engine.zhuoMarks.get(id) ?? [],
       grantSkill: (skillKey) => engine.grantSkill(playerId, skillKey),
       grantedSkillsOf: (id) => [...(engine.grantedSkills.get(id) ?? [])],
+      eligibleTargets: (casterId, qOpts) => engine.eligibleTargetsFor(casterId, qOpts),
+      canTarget: (casterId, targetId, qOpts) => engine.canTargetFor(casterId, targetId, qOpts),
+      usage: {
+        canUse: (skillId, limit?: SkillUsageLimit) => engine.usage.canUse(playerId, skillId, limit),
+        remaining: (skillId, limit?: SkillUsageLimit) => engine.usage.remaining(playerId, skillId, limit),
+        consume: (skillId, limit?: SkillUsageLimit) => engine.usage.consume(playerId, skillId, limit),
+        refund: (skillId, limit?: SkillUsageLimit) => engine.usage.refund(playerId, skillId, limit),
+        grantCharge: (skillId, delta, limit?: SkillUsageLimit) =>
+          engine.usage.grantCharge(playerId, skillId, delta, limit),
+      },
     };
+  }
+
+  private canTargetFor(casterId: string, targetId: string, opts?: TargetQueryOpts): boolean {
+    if (!opts?.includeSelf && targetId === casterId) return false;
+    if (opts?.excludeIds?.includes(targetId)) return false;
+    const p = this.players.find((pl) => pl.id === targetId);
+    if (!p) return false;
+    if (this.eliminated.has(targetId) || this.isPetrified(targetId)) return false;
+    if (!opts?.ignoreProtection) {
+      if (this.isAsleep(targetId)) return false;
+      if (this.roundBanned.has(targetId)) return false;
+      if (this.bpProtected(targetId)) return false;
+      if (this.isTargetBlockedByShuYao(casterId, targetId)) return false;
+    }
+    const minHand = opts?.minHand ?? (opts?.requireHand ? 1 : 0);
+    if (minHand > 0 && (this.hands.get(targetId)?.length ?? 0) < minHand) return false;
+    return true;
+  }
+
+  private eligibleTargetsFor(casterId: string, opts?: TargetQueryOpts): string[] {
+    return this.players.filter((p) => this.canTargetFor(casterId, p.id, opts)).map((p) => p.id);
   }
 
   /** 皇权（烟·杰杰）：打出已校验的皇权单/对/炸（不可收尾获胜） */
@@ -4259,6 +4370,8 @@ export class GameEngine {
     if (ask.targetCandidates) {
       ask.targetCandidates = ask.targetCandidates.filter(
         (id) =>
+          !this.eliminated.has(id) &&
+          !this.isPetrified(id) &&
           !this.roundBanned.has(id) &&
           !this.bpProtected(id) &&
           !this.asleep.has(id) &&
@@ -4507,7 +4620,7 @@ export class GameEngine {
           playerId: mystic,
           roleId: 'xin-jian',
           skillId: 'zhang-mu',
-          text: `【障目】猜错了：此次技能失效，本回合不能再对其他人发动`,
+          text: `【障目】猜错了：此次技能失效，本回合不能再发动该技能`,
         });
         return { ok: true }; // 效果跳过
       }
@@ -4547,13 +4660,13 @@ export class GameEngine {
       return { ok: true };
     }
     if (this.zhangMuPassed.has(key)) return null; // 本回合已猜中通过：照常执行
-    if (this.zhangMuBlocked.has(key) && targetId !== mystic) {
+    if (this.zhangMuBlocked.has(key)) {
       this.emit({
         type: 'skill:triggered',
         playerId: mystic,
         roleId: 'xin-jian',
         skillId: 'zhang-mu',
-        text: '【障目】猜错后本回合不能再对其他人发动该技能',
+        text: '【障目】猜错后本回合不能再发动该技能',
       });
       return { ok: true }; // 技能跳过、不出牌否决（2026-10-06 修复：{ok:false} 会连带否决触发技能的那次出牌）
     }
@@ -4592,7 +4705,7 @@ export class GameEngine {
           playerId: mystic,
           roleId: 'xin-jian',
           skillId: 'zhang-mu',
-          text: `${mysticName} 摸 ${drawn} 张牌`,
+          text: `${mysticName} 摸了若干张牌`,
         });
       }
     }
@@ -4642,20 +4755,25 @@ export class GameEngine {
   }
 
   /** 迷雾禁令牌置入后的响应钩子（支持 ask 挂起，供澜【猜想】当场替换撤回迷雾禁令） */
-  private runFogPlacedHooks(fogCard: Card, index: number): void {
-    const hooks = this.orderedHooks('onFogPlaced');
+  private runFogPlacedHooks(fogCard: Card, index: number, queue?: HookEntry[]): void {
+    const hooks = queue ?? this.orderedHooks('onFogPlaced', this.turnPlayerId);
     for (let i = index; i < hooks.length; i++) {
       const entry = hooks[i]!;
+      if (!this.isEntryRunnable(entry, 'onFogPlaced')) continue;
       const r = this.runHook(entry, [fogCard]);
       if (!r.vetoed && r.result?.ask) {
         const resume = (outcome: HookOutcome): void => {
-          if (outcome.vetoed) return;
+          if (outcome.vetoed) {
+            this.emit({ type: 'game:error', playerId: entry.playerId, reason: outcome.reason });
+            if (this.phase === 'playing') this.runFogPlacedHooks(fogCard, i + 1, hooks);
+            return;
+          }
           if (outcome.result?.ask) {
             this.suspend(entry.playerId, entry, 'onFogPlaced', [fogCard], resume, outcome.result.ask);
             return;
           }
           this.applyOutcome(entry, outcome);
-          if (this.phase === 'playing') this.runFogPlacedHooks(fogCard, i + 1);
+          if (this.phase === 'playing') this.runFogPlacedHooks(fogCard, i + 1, hooks);
         };
         this.suspend(entry.playerId, entry, 'onFogPlaced', [fogCard], resume, r.result.ask);
         return;
@@ -5316,7 +5434,7 @@ export class GameEngine {
   /** 过滤被 beforePlay 干跑否决的组合（干跑：ask 不挂起、modify 不生效、播报不落） */
   private playableNotVetoed(playerId: string, combos: Combo[]): Combo[] {
     return combos.filter((combo) => {
-      for (const entry of this.orderedHooks('beforePlay')) {
+      for (const entry of this.orderedHooks('beforePlay', playerId)) {
         const r = this.runHook(entry, [{ combo, table: this.tableCombo }], { dryRun: true });
         if (r.vetoed) return false;
       }

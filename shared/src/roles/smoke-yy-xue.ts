@@ -71,6 +71,7 @@ const smokeYyXue: RoleDef = {
       const st = ctx.state as SmokeYyXueState;
       const owner = ctx.game.roundLastPlayerId();
       if (!owner || owner === ctx.self.id) return;
+      if (ctx.game.eliminated(owner)) return;
       if (ctx.game.bpProtected(owner)) return;
       if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
       if (st.skill2Remaining <= 0) return;
@@ -81,8 +82,7 @@ const smokeYyXue: RoleDef = {
       const rev = ctx.game.lastPlayOrderReversed();
       const bigRank = rev ? RANK_3 : RANK_2;
       const trigger =
-        (played.type === 'single' && played.cards[0]!.rank === bigRank) ||
-        (played.type === 'pair' && played.cards.every((c) => isJoker(c) || c.rank === bigRank)) ||
+        ((played.type === 'single' || played.type === 'pair') && played.rank === bigRank) ||
         played.type === 'bomb' ||
         played.type === 'singleJoker' ||
         played.type === 'jokerPair' ||
@@ -103,12 +103,12 @@ const smokeYyXue: RoleDef = {
       }
       if (ctx.answer.choice !== 'yes') return;
 
-      st.skill2Remaining--;
       const res = ctx.game.addSmokeMark(owner);
       if (!res) {
         ctx.game.announce('smoke-yy-xue', 'shi-ju', '【石巨】牌堆无牌可翻');
         return;
       }
+      st.skill2Remaining--;
       const cardStr = isJoker(res.card)
         ? res.card.rank === 17
           ? '大王'

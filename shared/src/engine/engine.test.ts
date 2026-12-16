@@ -866,4 +866,170 @@ describe('框架：淘汰 / 手牌上限 / 询问挂起 / 插队 / 翻牌池', (
     expect(a.ok && a.events.some((e) => e.type === 'turn:started' && e.playerId === 'p1')).toBe(true);
     expect(e2.snapshotFor('p0').turnPlayerId).toBe('p1');
   });
+
+  it('相对座次顺时针结算：以当前行动者为起点而非绝对席位 0→N', () => {
+    const order: string[] = [];
+    const role = mkRole('cw', {
+      hooks: {
+        onRoundStart(ctx) {
+          order.push(ctx.self.id);
+        },
+      },
+    });
+    const hands = { p0: byRank(3, 2), p1: byRank(4, 2), p2: byRank(5, 2) };
+    mkEngine(3, {
+      hands,
+      startPlayerId: 'p1',
+      roles: new Map([['cw', role]]),
+      roleIds: { p0: 'cw', p1: 'cw', p2: 'cw' },
+    });
+    expect(order).toEqual(['p1', 'p2', 'p0']);
+  });
+
+  it('useSkillAction 拦截已淘汰者与 when:leading 桌面非空', () => {
+    const role = mkRole('lead-only', {
+      skills: [{ id: 'lo', name: '起牌技', description: '仅起牌前' }],
+      skillActions: [
+        { skillId: 'lo', when: 'leading', label: '起牌技' },
+        { skillId: 'any', when: 'myTurn', anyTime: true, label: '随时技' },
+      ],
+      hooks: { onSkillAction: () => {} },
+    });
+    role.skills.push({ id: 'any', name: '随时技', description: '随时' });
+    const hands = { p0: [byRank(3, 1)[0]!, ...byRank(5, 2)], p1: [...byRank(4, 1), ...byRank(6, 2)], p2: byRank(7, 2) };
+    const { engine } = mkEngine(3, {
+      hands,
+      startPlayerId: 'p0',
+      roles: new Map([['lead-only', role]]),
+      roleIds: { p0: 'lead-only', p1: 'lead-only' },
+    });
+    // p0 打出 3 后轮到 p1（桌面非空）→ p1 不能发动 when:'leading'
+    expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
+    const leadErr = engine.useSkillAction('p1', { skillId: 'lo' });
+    expect(leadErr.ok).toBe(false);
+    // 淘汰 p2（经自定义测试：给 p2 25 张牌触发超限淘汰）
+    const roleElim = mkRole('elim-test', {
+      skills: [{ id: 'et', name: '随时', description: '随时' }],
+      skillActions: [{ skillId: 'et', when: 'myTurn', anyTime: true, label: '随时' }],
+      hooks: { onSkillAction: () => {} },
+    });
+    const bigHand = buildDeck(1).slice(0, 22);
+    const { engine: e2 } = mkEngine(3, {
+      hands: { p0: byRank(3, 2), p1: byRank(4, 2), p2: bigHand },
+      startPlayerId: 'p0',
+      roles: new Map([['elim-test', roleElim]]),
+      roleIds: { p2: 'elim-test' },
+    });
+    expect(e2.snapshotFor('p0').players.find((p) => p.id === 'p2')?.eliminated).toBe(true);
+    const elimErr = e2.useSkillAction('p2', { skillId: 'et' });
+    expect(elimErr.ok).toBe(false);
+  });
+
+  it('afterPlay / onPlayInterrupt 恢复时若返回 vetoed 不卡死对局', () => {
+    const buggy = mkRole('buggy-resume', {
+      hooks: {
+        afterPlay(ctx) {
+          if (!ctx.answer) return { ok: true, ask: { kind: 'confirm', prompt: '确认' } };
+          return { ok: false, reason: '模拟异常否决' };
+        },
+      },
+    });
+    const hands = { p0: [byRank(3, 1)[0]!, byRank(5, 1)[0]!], p1: byRank(4, 2) };
+    const { engine } = mkEngine(2, {
+      hands,
+      startPlayerId: 'p0',
+      roles: new Map([['buggy-resume', buggy]]),
+      roleIds: { p0: 'buggy-resume' },
+    });
+    const r = engine.playCards('p0', [hands.p0[0]!.id]);
+    expect(r.ok && r.suspended).toBe(true);
+    const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
+    const res = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
+    expect(res.ok).toBe(true);
+    // 轮转正常推进到 p1，没有卡死
+    expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
+    expect(engine.snapshotFor('p0').pendingAsk).toBeNull();
+  });
+
+  it('suspend 自动过滤 eliminated 与 isPetrified，resolveAsk 规范化 pickTarget choice 回退', () => {
+    let picked: string | undefined;
+    const picker = mkRole('picker', {
+      skillActions: [{ skillId: 'picker-skill', when: 'myTurn', label: '选人' }],
+      hooks: {
+        onSkillAction(ctx) {
+          if (!ctx.answer) {
+            return {
+              ok: true,
+              ask: {
+                kind: 'pickTarget',
+                prompt: '选一人',
+                targetCandidates: ctx.game.players().map((p) => p.id),
+              },
+            };
+          }
+          picked = ctx.answer.targetPlayerId;
+        },
+      },
+    });
+    const bigHand = buildDeck(1).slice(0, 22);
+    const { engine } = mkEngine(3, {
+      hands: { p0: byRank(3, 2), p1: byRank(4, 2), p2: bigHand },
+      startPlayerId: 'p0',
+      roles: new Map([['picker', picker]]),
+      roleIds: { p0: 'picker' },
+    });
+    const r = engine.useSkillAction('p0', { skillId: 'picker-skill' });
+    const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
+    // 已淘汰的 p2 已被 suspend 自动过滤
+    expect(ask?.targetCandidates).not.toContain('p2');
+    // 仅传 choice='p1' 也能被引擎规范化为 targetPlayerId='p1'
+    expect(engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'p1' }).ok).toBe(true);
+    expect(picked).toBe('p1');
+  });
+
+  it('E-6 回归：本轮用过 PER_ROUND 技能后被封技跳过 onRoundEnd，下轮恢复技能仍可正常发动且 snapshot 派生 skillRemaining', () => {
+    const perRoundRole = mkRole('per-round-test', {
+      skills: [{ id: 'pr', name: '每轮技', description: '每轮限 1 次', limit: { scope: 'PER_ROUND', max: 1 } }],
+      skillActions: [{ skillId: 'pr', when: 'myTurn', label: '每轮技' }],
+      hooks: {
+        onSkillAction(ctx, req) {
+          if (req.skillId !== 'pr') return;
+          ctx.game.usage.consume('pr', { scope: 'PER_ROUND', max: 1 });
+        },
+      },
+    });
+    const silencer = mkRole('silencer', {
+      hooks: {
+        afterPlay(ctx) {
+          if (ctx.game.roundLastPlayerId() === 'p1') ctx.game.disableSkillsThisRound('p1');
+        },
+      },
+    });
+    const hands = {
+      p0: [byRank(3, 1)[0]!, ...byRank(6, 2)],
+      p1: [byRank(4, 1)[0]!, ...byRank(7, 2)],
+    };
+    const { engine } = mkEngine(2, {
+      hands,
+      startPlayerId: 'p1',
+      roles: new Map([
+        ['per-round-test', perRoundRole],
+        ['silencer', silencer],
+      ]),
+      roleIds: { p0: 'silencer', p1: 'per-round-test' },
+    });
+    // p1 发动每轮技：skillRemaining 从 1 变为 0，同轮再次发动被拦截
+    expect(engine.snapshotFor('p1').players[1]!.skillRemaining?.['pr']).toBe(1);
+    expect(engine.useSkillAction('p1', { skillId: 'pr' }).ok).toBe(true);
+    expect(engine.snapshotFor('p1').players[1]!.skillRemaining?.['pr']).toBe(0);
+    expect(engine.useSkillAction('p1', { skillId: 'pr' }).ok).toBe(false);
+
+    // p1 出牌触发 silencer 封技（onRoundEnd 时 p1 处于失技状态），然后 p0 过牌结束本轮
+    expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
+    expect(engine.pass('p0').ok).toBe(true);
+
+    // 新一轮开始，p1 恢复技能且 PER_ROUND 已被引擎无条件重置为 1
+    expect(engine.snapshotFor('p1').players[1]!.skillRemaining?.['pr']).toBe(1);
+    expect(engine.useSkillAction('p1', { skillId: 'pr' }).ok).toBe(true);
+  });
 });

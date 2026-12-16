@@ -65,7 +65,9 @@ const xiangRui: RoleDef = {
           },
         };
       }
-      const ids = ctx.answer.cardIds ?? [];
+      if (ctx.answer.choice === 'decline') return;
+      const candIds = new Set(candidates.map((c) => c.id));
+      const ids = [...new Set(ctx.answer.cardIds ?? [])].filter((id) => candIds.has(id)).slice(0, 1);
       if (ids.length === 0) return;
       ctx.game.discardFromHand(ctx.self.id, ids);
       ctx.game.announce('xiang-rui', 'yin-hang', '【引吭】弃置一张花色不同的手牌');
@@ -78,12 +80,19 @@ const xiangRui: RoleDef = {
       // 第二拍：指定下一轮起牌者 → 现在才结算（摸牌 + 计数 + 改牌权），超时/放弃则整次不发动
       if (ctx.answer && (ctx.answer.targetPlayerId || ctx.answer.choice === 'decline')) {
         const target = ctx.answer.targetPlayerId;
-        if (!target) return;
-        st.used++;
-        ctx.game.draw(ctx.self.id, 1);
-        ctx.game.forceNextLeader(target);
-        const name = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
-        ctx.game.announce('xiang-rui', 'qiang-quan', `【强权】摸 1 张，下一轮由 ${name} 摸牌后起牌`);
+        if (!target || !ctx.game.canTarget(ctx.self.id, target, { includeSelf: true })) return;
+        const applyQiangQuan = () => {
+          st.used++;
+          ctx.game.draw(ctx.self.id, 1);
+          ctx.game.forceNextLeader(target);
+          const name = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
+          ctx.game.announce('xiang-rui', 'qiang-quan', `【强权】摸 1 张，下一轮由 ${name} 摸牌后起牌`);
+        };
+        if (target !== ctx.self.id) {
+          const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'qiang-quan', applyQiangQuan);
+          if (g) return g;
+        }
+        applyQiangQuan();
         return;
       }
       if (st.used >= max) return;
@@ -104,10 +113,7 @@ const xiangRui: RoleDef = {
           kind: 'pickTarget',
           // 可以指定自己，也可以指定任何人（含原起牌者）
           prompt: `指定一人获得下一轮的起牌权（他会摸牌后起牌；可以是你自己；本局还可发动 ${max - st.used} 次）`,
-          targetCandidates: ctx.game
-            .players()
-            .filter((p) => !ctx.game.eliminated(p.id))
-            .map((p) => p.id),
+          targetCandidates: ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true }),
           declineAllowed: false,
         },
       };

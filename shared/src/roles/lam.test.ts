@@ -186,4 +186,27 @@ describe('角色：澜（猜想 + 景仰）', () => {
     expect(snap.players.find((p) => p.id === 'b')!.eliminated).toBe(true);
     expect(cardTotal(snap)).toBe(initTotal);
   });
+
+  it('【猜想】仅在他人出牌后触发，自己出同点数牌不自问自换', () => {
+    const l5a = c(5, 0);
+    const l5b = c(5, 1);
+    const a6 = c(6, 0);
+    const roles = mkRegistry(lam);
+    const engine = new GameEngine(
+      defaultRules,
+      [
+        { id: 'l', name: '澜', roleId: 'lam' },
+        { id: 'a', name: '甲', roleId: 'patrick' },
+      ],
+      {
+        rng: mulberry32(409),
+        startPlayerId: 'l',
+        roles,
+        handsOverride: { l: [l5a, l5b], a: [a6, c(10, 0)] },
+      },
+    );
+    engine.start();
+    expect(engine.playCards('l', [l5a.id]).ok).toBe(true);
+    expect(engine.snapshotFor('l').pendingAsk).toBeNull();
+  });
 });

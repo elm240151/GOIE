@@ -13,6 +13,7 @@ import { loadAllRoles, loadRolesFromDir } from './loader.node';
 import { loadAllRolesClient } from './loader.client';
 import { clearRoles, getRole, listRoles, registerRole } from './registry';
 import { ROLE_META } from './meta';
+import { inferRoleTimings } from './skillTiming';
 import type { RoleDef, RoleRegistry } from './types';
 
 const deck = buildDeck(3);
@@ -127,6 +128,21 @@ describe('角色注册表', () => {
         hooks: { notAHook: () => undefined },
       } as unknown as RoleDef)
     ).toThrow('未知钩子');
+    // 非法 timing / limit.scope
+    expect(() =>
+      registerRole({
+        id: 'bad-timing',
+        name: 'x',
+        skills: [{ id: 'y', name: 'y', description: 'z', timing: 'INVALID_PHASE' }],
+      } as unknown as RoleDef)
+    ).toThrow('触发时机非法');
+    expect(() =>
+      registerRole({
+        id: 'bad-limit',
+        name: 'x',
+        skills: [{ id: 'y', name: 'y', description: 'z', limit: { scope: 'BAD_SCOPE', max: 1 } }],
+      } as unknown as RoleDef)
+    ).toThrow('次数限制非法');
   });
 });
 
@@ -313,6 +329,38 @@ export default def;
     expect(listRoles()).toHaveLength(60);
     for (const r of listRoles()) {
       expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
+      expect(inferRoleTimings(r).length, `缺少标准时机映射: ${r.id}`).toBeGreaterThan(0);
     }
+  });
+
+  it('onRoundEnd 同优先级按牌权者为起点顺时针依次结算', () => {
+    const order: string[] = [];
+    const mk = (id: string): RoleDef => ({
+      id,
+      name: id,
+      skills: [{ id: 'end-ping', name: '轮末', description: '测试' }],
+      hooks: {
+        onRoundEnd(ctx) {
+          order.push(ctx.self.id);
+        },
+      },
+    });
+    const hands = { p0: byRank(3, 2), p1: byRank(4, 2), p2: byRank(5, 2) };
+    const roles: RoleRegistry = new Map([
+      ['r0', mk('r0')],
+      ['r1', mk('r1')],
+      ['r2', mk('r2')],
+    ]);
+    const engine = new GameEngine(defaultRules, [
+      { id: 'p0', name: '0', roleId: 'r0' },
+      { id: 'p1', name: '1', roleId: 'r1' },
+      { id: 'p2', name: '2', roleId: 'r2' },
+    ], { rng: mulberry32(1), startPlayerId: 'p1', roles, handsOverride: hands });
+    engine.start();
+    // p1 起出 ♠3/4 → p2 过 → p0 过 → 轮末牌权者为 p1，顺时针应为 p1 → p2 → p0
+    expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
+    expect(engine.pass('p2').ok).toBe(true);
+    expect(engine.pass('p0').ok).toBe(true);
+    expect(order).toEqual(['p1', 'p2', 'p0']);
   });
 });

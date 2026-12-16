@@ -7,7 +7,10 @@
 //   随后你可弃置原有手牌中至多 3 张与其同花色的牌（交来的牌本身不可弃置；王按最有利花色计）。
 import { isJoker, rankLabel, SUITS, suitChoices, type Card } from '../cards';
 import { getRoleMeta } from './meta';
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const YOU_YAO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
+const XI_YU_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface QiongState {
   shuaTouUsed: boolean;
@@ -88,12 +91,14 @@ const qiong: RoleDef = {
       name: '诱瑶',
       description:
         '第二席及其衍生物开局锁定为唯一「淑瑶」并多摸 1 张；否则起牌回合可指定上次未指定者本回合为「淑瑶」并摸 1 张。淑瑶不得对你用技能，且受你庇护不被他方技能指定。',
+      limit: YOU_YAO_LIMIT,
     },
     {
       id: 'xi-yu',
       name: '细语',
       description:
         '起牌回合可令一名其他角色交给你 1 张牌并摸 1 张，随后你可弃置原有手牌中至多 3 张与其同花色的牌（交来的牌本身不可弃置）。',
+      limit: XI_YU_LIMIT,
     },
   ],
   setup(): QiongState {
@@ -166,7 +171,7 @@ const qiong: RoleDef = {
           const hand = ctx.game.handOf(pid);
           const need = Math.min(3, hand.length);
           const handIds = new Set(hand.map((c) => c.id));
-          let chosen = (ctx.answer?.cardIds ?? []).filter((id) => handIds.has(id)).slice(0, need);
+          let chosen = [...new Set(ctx.answer?.cardIds ?? [])].filter((id) => handIds.has(id)).slice(0, need);
           if (chosen.length < need) {
             for (const c of hand) {
               if (!chosen.includes(c.id)) chosen.push(c.id);
@@ -217,7 +222,7 @@ const qiong: RoleDef = {
       if (req.skillId === 'you-yao') {
         if (!ctx.answer) {
           if (st.hasPermanentShuYao) return { ok: false, reason: '场上已有永久「淑瑶」，无法再指定别人' };
-          if (st.youYaoUsedRound) return { ok: false, reason: '本轮已发动过【诱瑶】' };
+          if (!ctx.game.usage.canUse('you-yao', YOU_YAO_LIMIT)) return { ok: false, reason: '本轮已发动过【诱瑶】' };
           if (
             ctx.game.roundLeaderId() !== ctx.self.id ||
             ctx.game.turnPlayerId() !== ctx.self.id ||
@@ -226,9 +231,8 @@ const qiong: RoleDef = {
             return { ok: false, reason: '仅在获得牌权摸牌后、打出第一手牌前可发动【诱瑶】' };
           }
           const candidates = ctx.game
-            .players()
-            .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && p.id !== st.lastYouYaoTargetId)
-            .map((p) => p.id);
+            .eligibleTargets(ctx.self.id)
+            .filter((id) => id !== st.lastYouYaoTargetId);
           if (candidates.length === 0) return { ok: false, reason: '没有可指定的目标（不能连续指定同一人）' };
           return {
             ok: true,
@@ -241,10 +245,11 @@ const qiong: RoleDef = {
         }
         if (ctx.answer.choice === 'decline' || !ctx.answer.targetPlayerId) return { ok: true };
         const targetId = ctx.answer.targetPlayerId;
-        if (targetId === ctx.self.id || targetId === st.lastYouYaoTargetId || ctx.game.eliminated(targetId)) {
+        if (targetId === st.lastYouYaoTargetId || !ctx.game.canTarget(ctx.self.id, targetId)) {
           return { ok: false, reason: '非法目标' };
         }
         st.youYaoUsedRound = true;
+        ctx.game.usage.consume('you-yao', YOU_YAO_LIMIT);
         st.lastYouYaoTargetId = targetId;
         ctx.game.setShuYao(ctx.self.id, targetId, false);
         ctx.game.draw(targetId, 1);
@@ -261,7 +266,7 @@ const qiong: RoleDef = {
       // ── 【细语】目标交 1 摸 1 → 茕莜弃原有同花色至多 3 张 ──
       if (req.skillId === 'xi-yu') {
         if (!ctx.answer) {
-          if (st.xiYuUsedRound) return { ok: false, reason: '本轮已发动过【细语】' };
+          if (!ctx.game.usage.canUse('xi-yu', XI_YU_LIMIT)) return { ok: false, reason: '本轮已发动过【细语】' };
           if (
             ctx.game.roundLeaderId() !== ctx.self.id ||
             ctx.game.turnPlayerId() !== ctx.self.id ||
@@ -269,10 +274,7 @@ const qiong: RoleDef = {
           ) {
             return { ok: false, reason: '仅在获得牌权摸牌后、打出第一手牌前可发动【细语】' };
           }
-          const candidates = ctx.game
-            .players()
-            .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && ctx.game.handOf(p.id).length > 0)
-            .map((p) => p.id);
+          const candidates = ctx.game.eligibleTargets(ctx.self.id, { requireHand: true });
           if (candidates.length === 0) return { ok: false, reason: '没有持有手牌的目标' };
           st.xiYuPending = { phase: 'pickTarget' };
           return {
@@ -295,7 +297,7 @@ const qiong: RoleDef = {
           }
           const targetId = ctx.answer.targetPlayerId;
           const tHand = ctx.game.handOf(targetId);
-          if (tHand.length === 0 || ctx.game.eliminated(targetId)) {
+          if (!ctx.game.canTarget(ctx.self.id, targetId, { requireHand: true })) {
             st.xiYuPending = null;
             return { ok: true };
           }
@@ -324,6 +326,7 @@ const qiong: RoleDef = {
             return { ok: true };
           }
           st.xiYuUsedRound = true;
+          ctx.game.usage.consume('xi-yu', XI_YU_LIMIT);
           ctx.game.giveFrom(targetId, [card.id]);
           ctx.game.giveTo(ctx.self.id, [card]);
           ctx.game.draw(targetId, 1);

@@ -71,12 +71,16 @@ const nashZero: RoleDef = {
       } else if (st.stage === 'taoZhanConfirm' && ctx.answer) {
         st.stage = null;
         if (ctx.answer.choice !== 'yes') return;
-        if (ctx.game.deckCount() === 0) {
+        if (ctx.game.deckCount() + ctx.game.discardCount() === 0) {
+          ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
+          return;
+        }
+        const top3 = ctx.game.revealTop(3, '韬战展示');
+        if (top3.length === 0) {
           ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
           return;
         }
         st.taoZhanUsed++;
-        const top3 = ctx.game.revealTop(3, '韬战展示');
         const sum = top3.reduce((s, c) => s + nashPoint(c), 0);
         if (sum >= 20) {
           st.revealedIds = top3.map((c) => c.id);
@@ -108,7 +112,11 @@ const nashZero: RoleDef = {
           ctx.game.giveRevealed(ctx.self.id, [chosenId]);
         }
         const leaderId = ctx.game.roundLeaderId();
-        if (restIds.length > 0) {
+        if (
+          restIds.length > 0 &&
+          !ctx.game.eliminated(leaderId) &&
+          (leaderId === ctx.self.id || !ctx.game.bpProtected(leaderId))
+        ) {
           ctx.game.giveRevealed(leaderId, restIds);
         }
         ctx.game.discardRevealed();
@@ -151,7 +159,7 @@ const nashZero: RoleDef = {
       ctx.game.replaceAllHandWithDraw(ctx.self.id, 7);
       if (ctx.game.roundLeaderId() === ctx.self.id && ctx.game.phase() === 'playing') {
         for (const p of ctx.game.players()) {
-          if (!ctx.game.eliminated(p.id)) {
+          if (!ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isAsleep(p.id)) {
             ctx.game.discardRandomCard(p.id);
           }
         }

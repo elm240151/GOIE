@@ -66,19 +66,20 @@ const csChampion: RoleDef = {
           return saoSaoAskBlind(ctx, st, t);
         });
         if (g) {
-          if (st.gate && !('ask' in g)) st.gate = null; // 障目猜错/已封锁：清残留门控（防下次钩子误入再问）
+          if (st.gate && !('ask' in g)) {
+            st.gate = null; // 障目猜错/已封锁：清残留门控与交易中间态
+            st.trade = null;
+          }
           return g;
         }
         st.gate = null;
+        st.trade = null;
         return; // 防御
       }
-      /** 选目标（候选：手牌数 ≥ 需拿张数）；无候选则作废 */
+      /** 选目标（候选：手牌数 ≥ 需拿张数且未受保护）；无候选则作废 */
       const askTarget = (): HookResult | void => {
         const need = st.trade!.mode === 1 ? 1 : 2;
-        const others = ctx.game
-          .players()
-          .filter((p) => p.id !== ctx.self.id && p.handCount >= need)
-          .map((p) => p.id);
+        const others = ctx.game.eligibleTargets(ctx.self.id, { minHand: need });
         if (others.length === 0) {
           ctx.game.announce('cs-champion', 'sao-sao', '【骚骚】没有手牌足够的目标');
           st.trade = null;
@@ -95,6 +96,9 @@ const csChampion: RoleDef = {
       };
       // 阶段 1：确认发动
       if (!a) {
+        if (ctx.self.hand.length < 2) {
+          return { ok: false, reason: '【骚骚】手牌不足 2 张无法发动' };
+        }
         return {
           ok: true,
           ask: {
@@ -182,7 +186,11 @@ const csChampion: RoleDef = {
       }
       // 阶段 3：目标已定 → 从目标手牌盲抽（只看牌背，凭运气抽，增加游戏体验）
       if (a.targetPlayerId && !a.cardIds && st.trade && !st.trade.targetPlayerId) {
-        if (ctx.game.bpProtected(a.targetPlayerId)) return; // 血压（硝烟）全挡：技能不能对其生效
+        const need = st.trade.mode === 1 ? 1 : 2;
+        if (!ctx.game.canTarget(ctx.self.id, a.targetPlayerId, { minHand: need })) {
+          st.trade = null;
+          return;
+        }
         // 障目门控（指向性：换牌目标为辛歼时先猜手牌数）
         st.gate = { skillId: 'sao-sao', targetId: a.targetPlayerId };
         const g = ctx.game.zhangMuCheck(ctx.self.id, a.targetPlayerId, 'sao-sao', () => {
@@ -190,7 +198,10 @@ const csChampion: RoleDef = {
           return saoSaoAskBlind(ctx, st, a.targetPlayerId!);
         });
         if (g) {
-          if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
+          if (st.gate && !('ask' in g)) {
+            st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控与交易中间态
+            st.trade = null;
+          }
           return g;
         }
         st.gate = null;

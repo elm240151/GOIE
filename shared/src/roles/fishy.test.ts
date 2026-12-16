@@ -267,4 +267,21 @@ describe('海棠（洄游/隐匿）', () => {
     expect(r.ok).toBe(true);
     expect(r.ok && !r.pendingAsk).toBe(true);
   });
+
+  it('隐匿：选择 id === 0（♠3）同样正常重铸，不因真值判断失效', () => {
+    const deck = buildDeck(1);
+    const spade3 = deck[0]!;
+    expect(spade3.id).toBe(0);
+    const hands = { p0: [spade3, byRank(9, 1)[0]!], p1: [byRank(5, 1)[0]!, byRank(6, 1)[0]!] };
+    const engine = mkEngine(hands, { p0: fishy }, 'p1');
+    expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
+    const r = engine.pass('p0');
+    const cAsk = askOf(r);
+    const pRes = engine.resolveAsk('p0', { askId: cAsk!.askId!, choice: 'yes' });
+    const pAsk = askOf(pRes);
+    const done = engine.resolveAsk('p0', { askId: pAsk!.askId!, cardIds: [0] });
+    expect(done.ok).toBe(true);
+    expect(done.ok && done.events.some((e) => e.type === 'skill:triggered' && /重铸/.test(e.text))).toBe(true);
+    expect(total(engine)).toBe(162);
+  });
 });

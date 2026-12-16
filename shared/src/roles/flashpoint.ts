@@ -4,21 +4,29 @@
 // 红色不足一半或无黑牌则仅展示、不发动。
 import { cardColor, isJoker, rankLabel } from '../cards';
 import { canBeat, type Combo } from '../engine/combos';
-import type { RoleDef } from './types';
+import { USAGE_SCOPE, type RoleDef } from './types';
 
 const flashpoint: RoleDef = {
   id: 'flashpoint',
   seatOrder: 4,
   name: '第四席 阿毛',
   skills: [
-    { id: 'qie-tang', name: '茄汤', description: '出牌时展示全部手牌，红色 ≥ 一半则剩余黑牌当作炸弹打出（1/2 张为一元炸/二元炸）。' },
+    {
+      id: 'qie-tang',
+      name: '茄汤',
+      description: '出牌时展示全部手牌，红色 ≥ 一半则剩余黑牌当作炸弹打出（1/2 张为一元炸/二元炸）。',
+      limit: { scope: USAGE_SCOPE.PER_TURN, max: 1 },
+    },
   ],
   skillActions: [{ skillId: 'qie-tang', when: 'myTurn', label: '茄汤' }],
   hooks: {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'qie-tang') return;
+      const blocked = ctx.game.playGateBlocked(ctx.self.id);
+      if (blocked) return { ok: false, reason: blocked };
       const hand = [...ctx.self.hand];
       if (hand.length === 0) return;
+      ctx.game.usage.consume('qie-tang', { scope: USAGE_SCOPE.PER_TURN, max: 1 });
       ctx.game.revealCards(hand, '茄汤');
       const reds = hand.filter((c) => cardColor(c) === 'red').length;
       if (reds * 2 < hand.length) {

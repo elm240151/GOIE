@@ -651,11 +651,12 @@ export default function GameTable() {
       skillId: string;
       label: string;
       remainingFn?: (state: unknown, playerCount: number) => number | null;
+      skillRemaining?: number | null;
       state: unknown;
       sourceRoleId?: string;
     }[] = [];
     const seen = new Set<string>();
-    const collect = (roleId: string, state: unknown, tag?: string) => {
+    const collect = (roleId: string, state: unknown, remainingMap?: Record<string, number | null>, tag?: string) => {
       const roleDef = getRole(roleId);
       for (const a of roleDef?.skillActions ?? []) {
         if (seen.has(a.skillId)) continue;
@@ -675,15 +676,16 @@ export default function GameTable() {
           skillId: a.skillId,
           label: tag ? `${a.label}（${tag}）` : a.label,
           remainingFn: a.remaining ?? skillDef?.remaining,
+          skillRemaining: remainingMap && a.skillId in remainingMap ? remainingMap[a.skillId] : undefined,
           state,
         });
       }
     };
-    collect(me.roleId, me.roleState);
+    collect(me.roleId, me.roleState, me.skillRemaining);
     for (const cr of snap?.copiedRoles ?? []) {
       const srcPlayer = players.find((p) => p.id === cr.sourcePlayerId);
       const srcRoleName = getRole(cr.roleId)?.name ?? cr.roleId;
-      collect(cr.roleId, srcPlayer?.roleState, `${srcRoleName} ${cr.roundsLeft}轮`);
+      collect(cr.roleId, srcPlayer?.roleState, srcPlayer?.skillRemaining, `${srcRoleName} ${cr.roundsLeft}轮`);
     }
     return entries;
   }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, snap?.copiedRoles, players, skillAsk]);
@@ -1140,8 +1142,13 @@ export default function GameTable() {
             {myRole.skills.map((s) => {
               const active = !finished && activeSkillIds.has(s.id);
               const expanded = expandedSkill === s.id;
-              // 被动技（无按钮）剩余次数：chip 直接标（2026-10-07 用户反馈），0 = 灰显
-              const remaining = s.remaining && me ? s.remaining(me.roleState, players.length) : null;
+              // 被动技（无按钮）剩余次数：优先读取底层 SkillUsageTracker 派生值，其次回退角色回调
+              const remaining =
+                me?.skillRemaining && s.id in me.skillRemaining
+                  ? me.skillRemaining[s.id]!
+                  : s.remaining && me
+                    ? s.remaining(me.roleState, players.length)
+                    : null;
               const exhausted = remaining === 0;
               return (
                 <div key={s.id} className={`my-skill ${active ? 'my-skill-active' : ''}`}>
@@ -1428,7 +1435,12 @@ export default function GameTable() {
         {skillActions.length > 0 && (
           <div className="skill-actions">
             {skillActions.map((a) => {
-              const remaining = a.remainingFn ? a.remainingFn(a.state, players.length) : null;
+              const remaining =
+                a.skillRemaining !== undefined
+                  ? a.skillRemaining
+                  : a.remainingFn
+                    ? a.remainingFn(a.state, players.length)
+                    : null;
               const exhausted = remaining === 0;
               return (
                 <button

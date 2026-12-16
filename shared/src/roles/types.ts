@@ -3,6 +3,14 @@ import type { RuleConfig } from '../config';
 import type { Combo } from '../engine/combos';
 import type { GameEvent } from '../engine/events';
 import type { Rng } from '../engine/rng';
+import type {
+  SkillTiming,
+  SkillUsageFacade,
+  SkillUsageLimit,
+  TargetQueryOpts,
+} from './skillTiming';
+
+export * from './skillTiming';
 
 /** 角色允许的改牌操作（有界词汇表，引擎保证不变量不被破坏） */
 export interface ActionMods {
@@ -434,6 +442,12 @@ export interface EngineFacade {
   grantSkill(skillKey: GrantedSkillKey): boolean;
   /** 炽白（裸阳）：查询某玩家已获得的授予技能 key 列表 */
   grantedSkillsOf(playerId: string): GrantedSkillKey[];
+  /** 统一查询合法目标列表（自动过滤淘汰/石化/睡眠/罚站/血压/淑瑶等保护） */
+  eligibleTargets(casterId: string, opts?: TargetQueryOpts): string[];
+  /** 统一校验单个目标是否合法 */
+  canTarget(casterId: string, targetId: string, opts?: TargetQueryOpts): boolean;
+  /** 通用技能次数追踪器门面（按角色实例绑定） */
+  usage: SkillUsageFacade;
 }
 
 export type GrantedSkillKey =
@@ -539,6 +553,10 @@ export interface SkillDef {
   id: string;
   name: string;
   description: string;
+  /** 标准化触发时机声明 */
+  timing?: SkillTiming | SkillTiming[];
+  /** 标准化次数限制声明（由底层 SkillUsageTracker 自动校验与重置） */
+  limit?: SkillUsageLimit;
   /** 锁定技（前端徽标显示） */
   locked?: boolean;
   /** 剩余次数（2026-10-07 用户反馈）：被动技（无按钮）在「我的技能」chip 上直接标——

@@ -8,7 +8,9 @@
 //   非亡语（2026-10-06 用户裁定）：打光压出最后一手直接获胜，约等不再询问。
 // 【直播】每当你打出大于一张的牌后有人压你的牌，你可选择一项（可放弃、不限次）：
 //   ①交给对方一张牌（手牌 ≥2 时才有此选项，不能给出最后一张）②令对方摸两张牌。
-import type { AskAnswer, HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type AskAnswer, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const YUE_DENG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface ShaShaState {
   /** 本回合是否已发动约等（生效才消耗） */
@@ -28,12 +30,9 @@ interface ShaShaState {
 const nameOf = (ctx: HookContext, id: string): string =>
   ctx.game.players().find((p) => p.id === id)?.name ?? id;
 
-/** 约等选人询问（候选：其他未淘汰、非血压保护玩家） */
+/** 约等选人询问（候选：其他未淘汰、未受保护玩家） */
 function yueDengPickAsk(ctx: HookContext, st: ShaShaState): HookResult {
-  const candidates = ctx.game
-    .players()
-    .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id))
-    .map((p) => p.id);
+  const candidates = ctx.game.eligibleTargets(ctx.self.id);
   if (candidates.length === 0) return { ok: false, reason: '【约等】没有可均分的对象' };
   st.yueDengPick = true;
   return {
@@ -49,8 +48,8 @@ function yueDengPickAsk(ctx: HookContext, st: ShaShaState): HookResult {
 /** 约等选人回答：非法/弃权（含超时）= 约等放弃、不消耗 */
 function yueDengPickAnswer(ctx: HookContext, st: ShaShaState, a: AskAnswer): HookResult | void {
   st.yueDengPick = false;
-  const t = a.targetPlayerId;
-  if (!t || t === ctx.self.id || ctx.game.eliminated(t) || ctx.game.bpProtected(t)) return;
+  const t = a.targetPlayerId ?? a.choice;
+  if (!t || t === 'decline' || !ctx.game.canTarget(ctx.self.id, t)) return;
   return submitYueDeng(ctx, st, t);
 }
 
@@ -63,6 +62,7 @@ function submitYueDeng(ctx: HookContext, st: ShaShaState, t: string): HookResult
     st.gate = null;
     st.gateTarget = null;
     st.yueDengUsed = true; // 生效才消耗（障目猜错不消耗）
+    ctx.game.usage.consume('yue-deng', YUE_DENG_LIMIT);
     return { ok: true, modify: { yueDeng: { targetId: tid } } };
   };
   const g = ctx.game.zhangMuCheck(ctx.self.id, t, 'yue-deng', cont);
@@ -84,6 +84,7 @@ function yueDengGate(ctx: HookContext, st: ShaShaState): HookResult | null {
     st.gate = null;
     st.gateTarget = null;
     st.yueDengUsed = true; // 生效才消耗（障目猜错不消耗）
+    ctx.game.usage.consume('yue-deng', YUE_DENG_LIMIT);
     return { ok: true, modify: { yueDeng: { targetId: t } } };
   });
   if (g) {
@@ -159,6 +160,7 @@ const shaSha: RoleDef = {
       name: '约等',
       description:
         '每回合一次：你压别人的手牌时，或你拥有牌权时（本回合相当于出了 0 张牌、不用摸牌），可收回刚打的那一手牌（桌面退回被压的一手），选择一名角色与其均分手牌（你拿 ⌊X/2⌋、对方拿其余），从你下家继续接牌。弃权不消耗。',
+      limit: YUE_DENG_LIMIT,
     },
     {
       id: 'zhi-bo',
@@ -184,13 +186,14 @@ const shaSha: RoleDef = {
         return yueDengPickAsk(ctx, st);
       }
       st.yueDengPick = false; // 防御：新触发重置选人残留
-      if (st.yueDengUsed) return;
+      if (!ctx.game.usage.canUse('yue-deng', YUE_DENG_LIMIT)) return;
       // 触发 A：本手出牌者是她（归属改写后视作别人打出则不触发），压的是别人的手牌
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       const beaten = ctx.game.prevTableOwnerId();
       if (beaten == null || beaten === ctx.self.id) return;
       if (!ctx.game.prevTable()) return;
       if (ctx.game.eliminated(beaten)) return; // 防御
+      if (ctx.game.eligibleTargets(ctx.self.id).length === 0) return;
       return {
         ok: true,
         ask: {
@@ -205,7 +208,7 @@ const shaSha: RoleDef = {
       const g0 = yueDengGate(ctx, st);
       if (g0) return g0;
       if (lastId !== ctx.self.id) return;
-      if (st.yueDengUsed) return;
+      if (!ctx.game.usage.canUse('yue-deng', YUE_DENG_LIMIT)) return;
       const a = ctx.answer;
       if (a) {
         // 约等确认/选人回答（无门控时才会走到这里）
@@ -214,6 +217,7 @@ const shaSha: RoleDef = {
         return yueDengPickAsk(ctx, st);
       }
       st.yueDengPick = false; // 防御：新触发重置选人残留
+      if (ctx.game.eligibleTargets(ctx.self.id).length === 0) return;
       // 触发 B：拥有牌权（该回合出了 0 张牌，不用摸牌即可发动）
       return {
         ok: true,
@@ -260,6 +264,7 @@ const shaSha: RoleDef = {
       if (beater === ctx.self.id) return;
       if (ctx.game.eliminated(beater)) return; // 防御
       if (ctx.game.bpProtected(beater)) return; // 血压（硝烟）全挡：技能不能对压牌者生效
+      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, beater)) return;
       // 障目门控（目标锁定压牌者）→ 选择询问
       st.gate = 'zhi-bo';
       st.gateTarget = beater;

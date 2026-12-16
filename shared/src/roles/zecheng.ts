@@ -45,12 +45,19 @@ const zecheng: RoleDef = {
           ctx.game.announce('zecheng', 'guan-gu', `【观股】${name} 未选，自动获得最小牌`);
         }
         ctx.game.giveRevealed(pid, [card.id]);
+        if (ctx.game.phase() !== 'playing') {
+          st.pool = null;
+          st.boom = null;
+          ctx.game.discardRevealed();
+          return;
+        }
         st.pool = st.pool.filter((c) => c.id !== card.id);
         st.boom.next++;
-        // 血压（硝烟）全挡：跳过新晋高血压者（摸牌可能使其 ≥8）与已淘汰者
+        // 血压（硝烟）全挡 / 石化 / 睡眠 / 淑瑶：跳过新晋保护者与已淘汰者
         while (
           st.boom.next < st.boom.ids.length &&
-          (ctx.game.eliminated(st.boom.ids[st.boom.next]!) || ctx.game.bpProtected(st.boom.ids[st.boom.next]!))
+          st.boom.ids[st.boom.next] !== ctx.self.id &&
+          !ctx.game.canTarget(ctx.self.id, st.boom.ids[st.boom.next]!)
         ) {
           st.boom.next++;
         }
@@ -77,36 +84,45 @@ const zecheng: RoleDef = {
           ctx.game.announce('zecheng', 'guan-gu', '【观股】弃权，判定牌弃置');
           return;
         }
-        const takeIds = a.cardIds?.filter((id) => st.pool!.some((c) => c.id === id)) ?? [];
+        const maxTake = Math.min(2, st.pool.length);
+        const takeIds = [...new Set(a.cardIds ?? [])]
+          .filter((id) => st.pool!.some((c) => c.id === id))
+          .slice(0, maxTake);
         ctx.game.giveRevealed(ctx.self.id, takeIds);
         ctx.game.discardRevealed();
         st.pool = null;
-        ctx.game.announce('zecheng', 'guan-gu', '【观股】大跌！拿走 2 张');
+        ctx.game.announce('zecheng', 'guan-gu', `【观股】大跌！拿走 ${takeIds.length} 张`);
         return { ok: true, modify: { suppressDraw: true } };
       }
       // 确认阶段弃权 → 正常摸牌
       if (a.choice === 'decline') return;
       // 同意：展示 5 张（revealTop 会广播给所有人；展示池随快照继续公开）
       const top = ctx.game.revealTop(5, '观股');
+      if (top.length === 0) {
+        ctx.game.announce('zecheng', 'guan-gu', '【观股】牌堆已空，无法展示');
+        return;
+      }
       st.pool = [...top];
       const reds = top.filter((c) => cardColor(c) === 'red').length;
       if (reds > top.length - reds) {
-        // 大涨：从自己开始按座位序依次自选 1 张，弃权/超时自动拿剩余最小牌，多出的弃置
-        // 血压（硝烟）全挡：高血压者不发牌（含增益）
-        const ids = [
-          ctx.self.id,
-          ...ctx.game.players().map((p) => p.id).filter((id) => id !== ctx.self.id && !ctx.game.bpProtected(id)),
-        ];
+        // 大涨：从自己开始按环形顺时针座位序依次自选 1 张，弃权/超时自动拿剩余最小牌，多出的弃置
+        const all = ctx.game.players();
+        const selfIdx = all.findIndex((p) => p.id === ctx.self.id);
+        const ordered = selfIdx >= 0 ? [...all.slice(selfIdx), ...all.slice(0, selfIdx)] : all;
+        const ids = ordered
+          .filter((p) => p.id === ctx.self.id || ctx.game.canTarget(ctx.self.id, p.id))
+          .map((p) => p.id);
         st.boom = { ids, next: 0 };
         return {
           ok: true,
           ask: { kind: 'pickCards', prompt: '【观股】大涨！自选 1 张（弃权/超时自动拿最小牌）', cards: [...top], min: 1, max: 1, askPlayerId: ids[0]! },
         };
       }
-      // 大跌：自己选 2 张
+      // 大跌：自己选 2 张（牌堆不足 2 张时取可用张数）
+      const need = Math.min(2, top.length);
       return {
         ok: true,
-        ask: { kind: 'pickCards', prompt: '【观股】大跌！自选 2 张拿走', cards: top, min: 2, max: 2 },
+        ask: { kind: 'pickCards', prompt: `【观股】大跌！自选 ${need} 张拿走`, cards: top, min: need, max: need },
       };
     },
   },

@@ -1264,7 +1264,13 @@ export const useStore = create<AppStore>((set, get) => ({
           const banner = room?.players.find((p) => p.id === e.ledBy);
           if (banner) toast('info', STR.game.curseTakeover.replace('{name}', banner.name).replace('{n}', String(e.drew)));
         } else if (last) {
-          toast('info', STR.game.roundEndToast.replace('{name}', last.name).replace('{n}', String(e.drew)));
+          const isMystic = last.roleId === 'xin-jian' && last.id !== get().myId;
+          toast(
+            'info',
+            isMystic
+              ? STR.game.roundEndToastMystic.replace('{name}', last.name)
+              : STR.game.roundEndToast.replace('{name}', last.name).replace('{n}', String(e.drew))
+          );
         }
         break;
       }
@@ -1377,13 +1383,20 @@ export const useStore = create<AppStore>((set, get) => ({
         // 延迟 80ms 播出并在 round:ended 撤销，避免与「无人能管…继续出」重复
         set((s) => ({ drawnAt: { ...s.drawnAt, [e.playerId as string]: Date.now() } }));
         if ((e.playerId as string) === get().myId) break;
-        const drawnName = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
+        const drawnPlayer = room?.players.find((p) => p.id === e.playerId);
+        const drawnName = drawnPlayer?.name ?? (e.playerId as string);
+        const isMystic = drawnPlayer?.roleId === 'xin-jian';
         cancelDrawnToast();
         pendingDrawnToast = {
           playerId: e.playerId as string,
           timer: setTimeout(() => {
             pendingDrawnToast = null;
-            get().toast('info', STR.game.drawnToast.replace('{name}', drawnName).replace('{n}', String(e.count)));
+            get().toast(
+              'info',
+              isMystic
+                ? STR.game.drawnToastMystic.replace('{name}', drawnName)
+                : STR.game.drawnToast.replace('{name}', drawnName).replace('{n}', String(e.count))
+            );
           }, 80),
         };
         break;

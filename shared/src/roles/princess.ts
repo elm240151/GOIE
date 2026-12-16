@@ -23,12 +23,9 @@ interface PrincessState {
   doneFlow: boolean;
 }
 
-/** 可以收牌的对象：其他未淘汰玩家 */
+/** 可以收牌的对象：其他未淘汰且未受保护的玩家 */
 function receivers(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id);
 }
 
 /** 一手的颜色集合（红 / 黑；王按两种花色算） */

@@ -136,7 +136,7 @@ describe('虚假的天空行者 —— 仁德', () => {
     expect(yes.ok).toBe(true);
     const pick = yes.ok ? (yes.pendingAsk as SkillAsk | null) : null;
     expect(pick?.kind).toBe('pickTarget');
-    expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(7); // 摸 2
+    expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(5); // 选定目标后才摸 2 并抽走 2（防弃权白嫖）
     const pickAsk = askOf(engine, 'p1');
     const done = engine.resolveAsk('p1', { askId: pickAsk.askId!, targetPlayerId: 'p0' });
     expect(done.ok).toBe(true);

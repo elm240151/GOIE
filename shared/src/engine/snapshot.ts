@@ -14,6 +14,8 @@ export interface SnapshotPlayer {
   /** 已淘汰（座位保留但跳过） */
   eliminated: boolean;
   roleState: unknown;
+  /** 通用次数校验器自动派生的技能剩余次数（仅声明了 SkillDef.limit 的技能） */
+  skillRemaining?: Record<string, number | null>;
   /** 吐饼（R.F）：倒置成饼的张数（公开张数；牌面不可见、永久留桌） */
   pancakeCount: number;
   /** 尖叫（苗条）：扣置的张数（公开；牌面只对苗条自己可见） */

@@ -6,11 +6,11 @@
 //   王按所当点数、响应可用王补缺）或炸弹，后继接出的桌面（翻面接）只有炸弹能压。
 //   翻面牌留桌旁展示为牌背；翻面只对轴承自己的出牌回合生效。
 // 【窃笑】主动技：轮到自己时、每轮一次，可私密查看一名玩家手牌；被查看者收到提示（其余人不知）。
-import type { RoleDef } from './types';
+import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
+
+const QIE_XIAO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface ButtonState {
-  /** 窃笑本轮是否已用（轮末重置） */
-  peekedThisRound: boolean;
   /** 障目再入：待门控的查看目标 */
   gate: { skillId: 'qie-xiao'; targetId: string } | null;
 }
@@ -30,6 +30,7 @@ const button: RoleDef = {
       id: 'qie-xiao',
       name: '窃笑',
       description: '轮到自己时（每轮一次）可私密查看一名玩家的手牌；对方会收到提示。',
+      limit: QIE_XIAO_LIMIT,
     },
   ],
   skillActions: [
@@ -37,17 +38,12 @@ const button: RoleDef = {
       skillId: 'qie-xiao',
       when: 'myTurn',
       label: '窃笑',
-      // 每轮一次（2026-10-07 用户反馈：按钮直接标次数）：已用则灰显
-      remaining: (state) => ((state as ButtonState).peekedThisRound ? 0 : null),
     },
   ],
   setup(): ButtonState {
-    return { peekedThisRound: false, gate: null };
+    return { gate: null };
   },
   hooks: {
-    onRoundEnd(ctx) {
-      (ctx.state as ButtonState).peekedThisRound = false;
-    },
     onSkillAction(ctx, req) {
       if (req.skillId !== 'qie-xiao') return;
       const st = ctx.state as ButtonState;
@@ -56,7 +52,7 @@ const button: RoleDef = {
         const { targetId } = st.gate;
         const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'qie-xiao', () => {
           st.gate = null;
-          st.peekedThisRound = true;
+          ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
           ctx.game.peekHand(targetId);
         });
         if (g) {
@@ -66,12 +62,9 @@ const button: RoleDef = {
         st.gate = null;
         return; // 防御
       }
-      if (st.peekedThisRound) return { ok: false, reason: '【窃笑】本轮已经使用过了' };
+      if (!ctx.game.usage.canUse('qie-xiao', QIE_XIAO_LIMIT)) return { ok: false, reason: '【窃笑】本轮已经使用过了' };
       if (!ctx.answer) {
-        const others = ctx.game
-          .players()
-          .filter((p) => p.id !== ctx.self.id)
-          .map((p) => p.id);
+        const others = ctx.game.eligibleTargets(ctx.self.id);
         if (others.length === 0) return { ok: false, reason: '没有可查看的对象' };
         return {
           ok: true,
@@ -82,22 +75,22 @@ const button: RoleDef = {
           },
         };
       }
-      if (ctx.answer.choice === 'decline' || !ctx.answer.targetPlayerId) return; // 弃权不消耗
-      if (ctx.game.bpProtected(ctx.answer.targetPlayerId)) return; // 血压（硝烟）全挡：技能不能对其生效
+      const tid = ctx.answer.targetPlayerId ?? ctx.answer.choice;
+      if (ctx.answer.choice === 'decline' || !tid || !ctx.game.canTarget(ctx.self.id, tid)) return; // 弃权或目标不合法不消耗
       // 障目门控（指向性：查看辛歼时先猜手牌数；猜错不消耗次数）
-      st.gate = { skillId: 'qie-xiao', targetId: ctx.answer.targetPlayerId };
-      const g = ctx.game.zhangMuCheck(ctx.self.id, ctx.answer.targetPlayerId, 'qie-xiao', () => {
+      st.gate = { skillId: 'qie-xiao', targetId: tid };
+      const g = ctx.game.zhangMuCheck(ctx.self.id, tid, 'qie-xiao', () => {
         st.gate = null;
-        st.peekedThisRound = true;
-        ctx.game.peekHand(ctx.answer!.targetPlayerId!);
+        ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
+        ctx.game.peekHand(tid);
       });
       if (g) {
         if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
         return g;
       }
       st.gate = null;
-      st.peekedThisRound = true;
-      ctx.game.peekHand(ctx.answer.targetPlayerId); // 直接放行
+      ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
+      ctx.game.peekHand(tid); // 直接放行
     },
   },
 };

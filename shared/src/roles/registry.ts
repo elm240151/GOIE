@@ -1,3 +1,4 @@
+import { VALID_SKILL_TIMINGS, VALID_USAGE_SCOPES } from './skillTiming';
 import { HOOK_NAMES, type RoleDef, type RoleRegistry } from './types';
 
 const roles: RoleRegistry = new Map();
@@ -15,6 +16,20 @@ export function registerRole(def: RoleDef): void {
     if (!/^[a-z0-9-]+$/.test(s?.id ?? '')) errs.push(`技能 id 非法: ${s?.id}`);
     if (!s?.name?.trim()) errs.push(`技能 ${s?.id} 缺少技能名`);
     if (!s?.description?.trim()) errs.push(`技能 ${s?.id} 缺少技能说明`);
+    if (s?.timing !== undefined) {
+      const timings = Array.isArray(s.timing) ? s.timing : [s.timing];
+      if (timings.length === 0 || timings.some((t) => !VALID_SKILL_TIMINGS.includes(t))) {
+        errs.push(`技能 ${s.id} 触发时机非法`);
+      }
+    }
+    if (s?.limit !== undefined) {
+      if (!VALID_USAGE_SCOPES.includes(s.limit.scope)) {
+        errs.push(`技能 ${s.id} 次数限制非法`);
+      }
+      if (typeof s.limit.max === 'number' && (!Number.isInteger(s.limit.max) || s.limit.max < 0)) {
+        errs.push(`技能 ${s.id} 次数上限必须是非负整数`);
+      }
+    }
   }
   if (def.skillActions) {
     for (const a of def.skillActions) {

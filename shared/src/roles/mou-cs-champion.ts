@@ -3,7 +3,9 @@
 //   指定一名其他有手牌的角色，由对方声明一种花色（全场可见），
 //   谋·企鹅将手中所有该花色的普通牌交给对方（王因任意性不交出），并从对方暗牌盲抽 1 张。
 import { isJoker, SUITS } from '../cards';
-import type { RoleDef } from './types';
+import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
+
+const MOU_SAO_SAO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_TURN, max: 1 };
 
 interface MouCsState {
   usedThisTurn: boolean;
@@ -22,6 +24,7 @@ const mouCsChampion: RoleDef = {
       name: '骚骚',
       description:
         '每次轮到你出牌时限一次（每轮不限次）：可指定一名角色并由其声明一种花色（全场可见），你将所有此花色的普通手牌交给他（王不交出）并盲抽其 1 张手牌；发动后仍可继续出牌。',
+      limit: MOU_SAO_SAO_LIMIT,
     },
   ],
   skillActions: [
@@ -50,7 +53,7 @@ const mouCsChampion: RoleDef = {
       if (ctx.game.turnPlayerId() !== ctx.self.id) return { ok: false, reason: '当前未轮到你' };
 
       if (!st.flow) {
-        if (st.usedThisTurn) return { ok: false, reason: '本次轮到你出牌时已发动过【骚骚】' };
+        if (!ctx.game.usage.canUse('mou-sao-sao', MOU_SAO_SAO_LIMIT)) return { ok: false, reason: '本次轮到你出牌时已发动过【骚骚】' };
         const candidates = ctx.game
           .players()
           .filter(
@@ -85,6 +88,7 @@ const mouCsChampion: RoleDef = {
           return { ok: true };
         }
         st.usedThisTurn = true;
+        ctx.game.usage.consume('mou-sao-sao', MOU_SAO_SAO_LIMIT);
         flow.stage = 'suit';
         flow.targetId = tid;
         return {

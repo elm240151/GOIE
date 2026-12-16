@@ -14,12 +14,9 @@ interface QueenState {
   drafted: number[];
 }
 
-/** 换牌对象：其他未淘汰、且有手牌的玩家 */
+/** 换牌对象：其他未淘汰、未受保护且有手牌的玩家 */
 function partners(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && ctx.game.handOf(p.id).length > 0)
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { requireHand: true });
 }
 
 /** 摸牌阶段：选摸几张（1..人数） */

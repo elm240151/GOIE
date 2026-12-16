@@ -3,7 +3,13 @@
 // 【妄灾】「Jing」累积到 X（X = 人数）时，可以令全场每人弃光手牌、摸回同样张数、再各摸 1 张
 //         （2026-12-07 用户定稿：「重铸」= 弃光再摸回同样张数；额外那 1 张是**全场每人**都摸，
 //          不是只有静仔摸）；发动后「Jing」清零。
-import type { HookContext, HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const MENG_DONG_PLAYED_LIMIT: SkillUsageLimit = {
+  scope: USAGE_SCOPE.PER_ROUND,
+  max: 1,
+  poolKey: 'meng-dong-played',
+};
 
 interface JingZaiState {
   /** 「Jing」标记数 */
@@ -51,14 +57,17 @@ const jingZai: RoleDef = {
     afterPlay(ctx) {
       const st = ctx.state as JingZaiState;
       // 出过牌（含插队/补打）就不算「一轮没出牌」
-      if (ctx.game.lastPlayPhysicalId() === ctx.self.id) st.playedThisRound = true;
+      if (ctx.game.lastPlayPhysicalId() === ctx.self.id) {
+        st.playedThisRound = true;
+        ctx.game.usage.consume('meng-dong', MENG_DONG_PLAYED_LIMIT);
+      }
     },
 
     onRoundEnd(ctx): HookResult | void {
       const st = ctx.state as JingZaiState;
       if (ctx.game.eliminated(ctx.self.id)) return;
       // 第一拍：取本轮结果并复位（询问续跑时不重复复位）
-      const played = st.playedThisRound;
+      const played = !ctx.game.usage.canUse('meng-dong', MENG_DONG_PLAYED_LIMIT);
       if (!ctx.answer) st.playedThisRound = false;
       if (played) return;
       if (!ctx.answer) {
@@ -91,15 +100,19 @@ const jingZai: RoleDef = {
         };
       }
       if (ctx.answer.choice !== 'yes') return;
-      // 全场重铸：先记下每人的张数（弃牌后再读会变），再弃光、摸回 n + 1 张
+      // 全场重铸：先记下每人的张数（弃牌后再读会变），再弃光、摸回 n + 1 张（跳过血压保护与石化）
       const refill = ctx.game
         .players()
-        .filter((p) => !ctx.game.eliminated(p.id))
+        .filter((p) => !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isPetrified(p.id))
         .map((p) => ({ id: p.id, n: ctx.game.handOf(p.id).length, ids: ctx.game.handOf(p.id).map((c) => c.id) }));
       for (const { id, ids } of refill) {
+        if (ctx.game.phase() !== 'playing') break;
         if (ids.length > 0) ctx.game.discardFromHand(id, ids);
       }
-      for (const { id, n } of refill) ctx.game.draw(id, n + 1);
+      for (const { id, n } of refill) {
+        if (ctx.game.phase() !== 'playing') break;
+        ctx.game.draw(id, n + 1);
+      }
       // 2026-12-07 用户定稿：只扣掉这次发动需要的 X 个，多余的「Jing」留着
       st.marks -= x;
       ctx.game.announce('jing-zai', 'wang-zai', `【妄灾】全场重铸手牌，各摸 1 张（扣 ${x} 个「Jing」）`);

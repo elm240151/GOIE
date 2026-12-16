@@ -64,6 +64,7 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
   if (groups.length === 0) return;
   if (ctx.game.eliminated(physical)) return;
   if (ctx.game.bpProtected(physical)) return; // 血压全挡：技能不能对其生效（含增益摸牌）
+  if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, physical)) return;
   const playedSuits = new Set<number>();
   for (const c of played.cards) {
     for (const s of jokerSuitsOf(c)) playedSuits.add(s);
@@ -221,6 +222,7 @@ const miaoTiao: RoleDef = {
       }
       if (st.jianjiaoUsed >= total) return;
       if (ctx.game.heldGroups().length > 0) return; // 已有扣置牌（跨回合保留）→ 不再询问
+      if (ctx.game.handOf(ctx.self.id).length < 2) return; // 扣置后手牌须 ≥ 1，至少需要 2 张手牌
       if (!a) {
         return {
           ok: true,

@@ -7,7 +7,9 @@
 // 【狂吠】出牌后可以立刻按正常管牌规则压自己打出的牌，可连压到放弃/压不了。
 import { RANK_2, RANK_3, RANK_A } from '../cards';
 import type { Combo } from '../engine/combos';
-import type { HookResult, RoleDef } from './types';
+import { USAGE_SCOPE, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
+
+const DA_YI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface DoggieState {
   /** 本回合是否已用过答疑（每回合限一次，弃权不消耗） */
@@ -43,7 +45,12 @@ const doggie: RoleDef = {
   name: '修勾',
   canSelfFollow: true,
   skills: [
-    { id: 'da-yi', name: '答疑', description: '有人打出 ≥2 张的牌型时，你可以为其答疑：不改变牌型，把判定点数改为你选的 3~A（顺子/连对改起点，限合法范围），每回合限一次。' },
+    {
+      id: 'da-yi',
+      name: '答疑',
+      description: '有人打出 ≥2 张的牌型时，你可以为其答疑：不改变牌型，把判定点数改为你选的 3~A（顺子/连对改起点，限合法范围），每回合限一次。',
+      limit: DA_YI_LIMIT,
+    },
     { id: 'kuang-fei', name: '狂吠', description: '你出牌后可以立刻按正常管牌规则压自己打出的牌，可连续压到放弃或压不了。' },
   ],
   setup(): DoggieState {
@@ -61,7 +68,7 @@ const doggie: RoleDef = {
         const { targetId, rank } = st.gate;
         const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'da-yi', () => {
           st.gate = null;
-          st.answeredThisRound = true;
+          ctx.game.usage.consume('da-yi', DA_YI_LIMIT);
           ctx.game.retagTable(rank);
           ctx.game.announce('doggie', 'da-yi', `【答疑】桌面牌改按点数 ${RANK_CHOICES[rank - 3]} 判定`);
           return { ok: true };
@@ -75,7 +82,7 @@ const doggie: RoleDef = {
       }
       const a = ctx.answer;
       if (!a) {
-        if (st.answeredThisRound) return;
+        if (!ctx.game.usage.canUse('da-yi', DA_YI_LIMIT)) return;
         return {
           ok: true,
           ask: {
@@ -85,13 +92,13 @@ const doggie: RoleDef = {
           },
         };
       }
-      if (st.answeredThisRound) return; // 防御：同轮重复回答
+      if (!ctx.game.usage.canUse('da-yi', DA_YI_LIMIT)) return; // 防御：同轮重复回答
       const choice = a.choice ?? '';
       if (choice === 'decline' || choice === '放弃' || !(choice in RANK_OF)) return; // 弃权不消耗次数
       // 障目门控（指向性：打出者为辛歼时先猜手牌数；猜错不消耗次数）
       st.gate = { skillId: 'da-yi', targetId: owner, rank: RANK_OF[choice]! };
       const doRetag = (): HookResult => {
-        st.answeredThisRound = true;
+        ctx.game.usage.consume('da-yi', DA_YI_LIMIT);
         ctx.game.retagTable(RANK_OF[choice]!);
         ctx.game.announce('doggie', 'da-yi', `【答疑】桌面牌改按点数 ${choice} 判定`);
         return { ok: true };

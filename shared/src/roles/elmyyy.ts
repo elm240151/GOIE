@@ -194,18 +194,26 @@ const elmyyy: RoleDef = {
 
       st.jiaoHuaPending = false;
       const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-      if (ctx.answer?.choice === 'decline' || !tid || ctx.game.eliminated(tid)) return { ok: true };
+      if (ctx.answer?.choice === 'decline' || !tid || !ctx.game.canTarget(ctx.self.id, tid)) return { ok: true };
       const target = ctx.game.players().find((p) => p.id === tid);
       if (!target) return { ok: true };
-
-      if (isThirdSeatRole(target.roleId) && !st.thirdSeatUsed) {
-        st.thirdSeatUsed = true;
-      } else {
-        st.normalUsed = true;
+      if (st.normalUsed && (!isThirdSeatRole(target.roleId) || st.thirdSeatUsed)) {
+        return { ok: false, reason: '【脚滑】仅剩第三席专属次数，只能选择第三席或其衍生物' };
       }
-      st.thirdSeatAvailable = hasLivingThirdSeat(ctx);
-      ctx.game.swapHands(ctx.self.id, tid);
-      ctx.game.announce('elmyyy', 'jiao-hua', `【脚滑】脚滑男与 ${target.name} 交换了全部手牌！`, { banner: true });
+
+      const execSwap = () => {
+        if (isThirdSeatRole(target.roleId) && !st.thirdSeatUsed) {
+          st.thirdSeatUsed = true;
+        } else {
+          st.normalUsed = true;
+        }
+        st.thirdSeatAvailable = hasLivingThirdSeat(ctx);
+        ctx.game.swapHands(ctx.self.id, tid);
+        ctx.game.announce('elmyyy', 'jiao-hua', `【脚滑】脚滑男与 ${target.name} 交换了全部手牌！`, { banner: true });
+      };
+      const gate = ctx.game.zhangMuCheck(ctx.self.id, tid, 'jiao-hua', execSwap);
+      if (gate) return gate;
+      execSwap();
       return { ok: true };
     },
   },

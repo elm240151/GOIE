@@ -6,7 +6,9 @@
 // - 若仅触发全场摸 1 张（未成炸），结算完仍轮到自己正常出牌或过牌。
 import { cardColor, isJoker, rankLabel } from '../cards';
 import { canBeat, type Combo } from '../engine/combos';
-import type { RoleDef } from './types';
+import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
+
+const MOU_QIE_TANG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface MouFlashpointState {
   usedThisRound: boolean;
@@ -21,6 +23,7 @@ const mouFlashpoint: RoleDef = {
       name: '茄汤',
       description:
         '每回合限一次，出牌时展示全部手牌：红色 ≥ 一半则剩余黑牌成炸打出；黑色 ≥ 一半则全场各摸 1 张；红黑相等时先成炸再全场摸 1。',
+      limit: MOU_QIE_TANG_LIMIT,
     },
   ],
   skillActions: [
@@ -41,12 +44,15 @@ const mouFlashpoint: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'mou-qie-tang') return;
       const st = ctx.state as MouFlashpointState;
-      if (st.usedThisRound) return { ok: false, reason: '本轮已发动过【茄汤】' };
+      if (!ctx.game.usage.canUse('mou-qie-tang', MOU_QIE_TANG_LIMIT)) return { ok: false, reason: '本轮已发动过【茄汤】' };
       if (ctx.game.turnPlayerId() !== ctx.self.id) return { ok: false, reason: '当前未轮到你' };
+      const blocked = ctx.game.playGateBlocked(ctx.self.id);
+      if (blocked) return { ok: false, reason: blocked };
       const hand = [...ctx.self.hand];
       if (hand.length === 0) return;
 
       st.usedThisRound = true;
+      ctx.game.usage.consume('mou-qie-tang', MOU_QIE_TANG_LIMIT);
       ctx.game.revealCards(hand, '谋·茄汤');
 
       const reds = hand.filter((c) => cardColor(c) === 'red');
@@ -57,7 +63,7 @@ const mouFlashpoint: RoleDef = {
       let bombPlayed = false;
       if (redHalf) {
         const realBlacks = blacks.filter((c) => !isJoker(c));
-        if (blacks.length >= 1 && realBlacks.length >= 1) {
+        if (blacks.length >= 1 && realBlacks.length >= 1 && blacks.length <= ctx.game.cfg.bomb.maxSize) {
           const rank = Math.max(...blacks.map((c) => c.rank)) as Combo['rank'];
           const label =
             blacks.length === 1
@@ -86,7 +92,7 @@ const mouFlashpoint: RoleDef = {
 
       if (blackHalf && ctx.game.phase() === 'playing') {
         for (const p of ctx.game.players()) {
-          if (!ctx.game.eliminated(p.id)) {
+          if (!ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id)) {
             ctx.game.draw(p.id, 1);
           }
         }

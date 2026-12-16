@@ -41,9 +41,8 @@ function chuFenApply(ctx: HookContext, st: ZuZhangState, owner: string, option: 
 function wenRouNextAsk(ctx: HookContext, st: ZuZhangState): HookResult {
   if (st.babiesLeft != null && st.babiesLeft > 0) {
     const candidates = ctx.game
-      .players()
-      .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.isBaby(p.id))
-      .map((p) => p.id);
+      .eligibleTargets(ctx.self.id)
+      .filter((id) => !ctx.game.isBaby(id));
     if (candidates.length > 0) {
       return {
         ok: true,
@@ -111,6 +110,7 @@ const zuZhang: RoleDef = {
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return;
       if (ctx.game.eliminated(owner)) return; // 防御：目标已不在场则不询问
       if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对压牌者生效
+      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
       const x = ctx.game.players().length;
       const options = ['检讨：压牌者摸 2 张手牌'];
       // 2026-10-07 用户反馈：次数类选项补剩余次数（本局还可休学 N 次）
@@ -131,6 +131,7 @@ const zuZhang: RoleDef = {
       const choice = a.choice ?? '';
       const option = choice.startsWith('检讨') ? 'jian-tao' : choice.startsWith('休学') ? 'xiu-xue' : null;
       if (!option) return; // 放弃不消耗
+      if (option === 'xiu-xue' && st.xiuxueUsed >= x) return;
       // 障目门控（指向性：压牌者为辛歼时先猜手牌数；猜错不扣次数）
       st.gate = { skillId: 'chu-fen', targetId: owner, option };
       const g = ctx.game.zhangMuCheck(ctx.self.id, owner, 'chu-fen', () => {
@@ -170,25 +171,27 @@ const zuZhang: RoleDef = {
       }
       // 标宝贝阶段：回答目标 → 标记；弃权/超时 → 提前结束
       if (st.babiesLeft != null) {
+        const targetId = a?.targetPlayerId;
         if (
-          a?.targetPlayerId &&
-          a.targetPlayerId !== ctx.self.id &&
-          !ctx.game.eliminated(a.targetPlayerId) &&
-          !ctx.game.bpProtected(a.targetPlayerId) &&
-          !ctx.game.isBaby(a.targetPlayerId)
+          targetId &&
+          ctx.game.canTarget(ctx.self.id, targetId) &&
+          !ctx.game.isBaby(targetId)
         ) {
           // 障目门控（指向性：标宝贝对象为辛歼时先猜手牌数）
-          st.gate = { skillId: 'wen-rou', targetId: a.targetPlayerId };
-          const g = ctx.game.zhangMuCheck(ctx.self.id, a.targetPlayerId, 'wen-rou', () => {
+          st.gate = { skillId: 'wen-rou', targetId };
+          const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'wen-rou', () => {
             st.gate = null;
-            return wenRouMarkNext(ctx, st, a.targetPlayerId!);
+            return wenRouMarkNext(ctx, st, targetId);
           });
           if (g) {
-            if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
+            if (st.gate && !('ask' in g)) {
+              st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控与剩余名额
+              st.babiesLeft = null;
+            }
             return g;
           }
           st.gate = null;
-          return wenRouMarkNext(ctx, st, a.targetPlayerId); // 直接放行
+          return wenRouMarkNext(ctx, st, targetId); // 直接放行
         } else {
           st.babiesLeft = null;
           ctx.game.announce('zu-zhang', 'wen-rou', '【温柔】标记结束');
@@ -225,16 +228,15 @@ const zuZhang: RoleDef = {
           },
         };
       }
+      const maxY = Math.min(20 - ctx.self.handCount, ctx.game.eligibleTargets(ctx.self.id).length);
       const y = Number(a.choice);
-      if (!Number.isInteger(y) || y < 1) return; // 防御：非法答案
+      if (!Number.isInteger(y) || y < 1 || y > maxY) return; // 防御：非法或超限答案
       st.wenrouUsed++; // 发动即消耗
       ctx.game.draw(ctx.self.id, y);
+      if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) return { ok: true };
       ctx.game.announce('zu-zhang', 'wen-rou', `【温柔】多摸 ${y} 张牌`);
       st.babiesLeft = y;
-      const candidates = ctx.game
-        .players()
-        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id))
-        .map((p) => p.id);
+      const candidates = ctx.game.eligibleTargets(ctx.self.id);
       if (candidates.length === 0) {
         st.babiesLeft = null;
         return { ok: true };

@@ -20,9 +20,14 @@ interface YyXueState {
 
 /** 巨石判定流程（确认发动 + 障目门控 + 花色声明之后执行）：翻牌对花色，成功驱逐该出牌者并夺权 */
 function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: string): HookResult | void {
-  st.used++;
   const top = ctx.game.revealTop(1, '巨石判定');
-  const card = top[0]!;
+  const card = top[0];
+  if (!card) {
+    ctx.game.discardRevealed();
+    ctx.game.announce('yy-xue', 'ju-shi', '【巨石】牌堆已空，无法判定');
+    return;
+  }
+  st.used++;
   const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
   // 判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦），不再"翻到王必然失败"（2026-10-03 用户确认）
   const hit = isJoker(card)
@@ -72,7 +77,7 @@ const yyXue: RoleDef = {
       description:
         '有人打出压一切的牌（正序 2/对 2、倒序 3/对 3、炸弹、首席的 Q、橐驼的单王与对王）时可声明花色判定（每局至多人数 + 1 次），翻到该花色即驱逐该玩家并夺权；失败则判定牌摸回，若仍有次数可继续判定。判定中的王按颜色算 ♠♣/♥♦。',
       // 2026-10-07 用户反馈：被动技没有按钮，「我的技能」chip 直接标本场剩余判定次数
-      remaining: (state, playerCount) => playerCount + 1 - (state as YyXueState).used,
+      remaining: (state, playerCount) => Math.max(0, playerCount + 1 - ((state as YyXueState | undefined)?.used ?? 0)),
     },
   ],
   setup(): YyXueState {
@@ -124,6 +129,7 @@ const yyXue: RoleDef = {
         (played.type === 'single' && played.cards[0]!.rank === 12 && ownerRole === 'skywalker'); // 首席的 Q（倒序同样压一切单张）
       if (!trigger) return;
       if (st.used >= ctx.game.players().length + 1) return; // 判定次数用尽
+      if (ctx.game.deckCount() + ctx.game.discardCount() === 0) return; // 牌堆+弃牌堆都空，无法判定
       if (!ctx.answer) {
         // 2026-10-07 用户反馈：先问是否发动，发动后（障目猜牌）再声明花色，最后才翻牌判定
         return {

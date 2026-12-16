@@ -6,7 +6,9 @@
 // ·【无问】（锁定技）：你的顺子视作张数等于顺子长度、点数为顺子牌序均数（3..14，A 计 14，按小数比较）的炸弹，
 //   且可正常触发炸弹相关技能（如雪灾【巨石】、陈正【压腿】等）。
 import { JOKER_BIG, isJoker, rankLabel } from '../cards';
-import type { RoleDef } from './types';
+import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
+
+const MI_WU_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
 interface UnknownState {
   usedThisRound: boolean;
@@ -25,6 +27,7 @@ const unknown: RoleDef = {
       name: '迷雾',
       description:
         '拥有牌权（起牌回合）时可主动发动（每轮限一次）：摸 1 张牌并公开弃置 1 张手牌置于迷雾区；本回合任何与其花色或点数一致的牌不得打出（含自己）；若弃置王，本回合全场不得出牌，直接结束本轮。',
+      limit: MI_WU_LIMIT,
     },
     {
       id: 'wu-wen',
@@ -36,7 +39,7 @@ const unknown: RoleDef = {
   skillActions: [
     {
       skillId: 'mi-wu',
-      when: 'myTurn',
+      when: 'leading',
       onlyWhenLeader: true,
       label: '迷雾',
       visible: (state) => !(state as UnknownState | undefined)?.usedThisRound,
@@ -82,10 +85,11 @@ const unknown: RoleDef = {
       }
 
       if (ctx.game.table() !== null) return { ok: false, reason: '只能在起牌前发动【迷雾】' };
-      if (st.usedThisRound) return { ok: false, reason: '本回合已发动过【迷雾】' };
+      if (!ctx.game.usage.canUse('mi-wu', MI_WU_LIMIT)) return { ok: false, reason: '本回合已发动过【迷雾】' };
 
       // 先摸 1 张，再强制从手牌选 1 张置入迷雾区
       st.usedThisRound = true;
+      ctx.game.usage.consume('mi-wu', MI_WU_LIMIT);
       ctx.game.draw(ctx.self.id, 1);
       const me = ctx.game.players().find((p) => p.id === ctx.self.id);
       const hand = ctx.game.handOf(ctx.self.id);
