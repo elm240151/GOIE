@@ -197,7 +197,7 @@ const qiong: RoleDef = {
       if (ctx.answer.choice !== 'yes') return;
 
       st.shuaTouUsed = true;
-      ctx.game.forceNextLeader(ctx.self.id);
+      ctx.game.forceNextLeader(ctx.self.id, { roleId: 'qiong', skillId: 'shua-tou', skillName: '刷透' });
       ctx.game.announce('qiong', 'shua-tou', '【刷透】刷——透！高考真题！全体依次摸 3 弃 3，茕莜获得下一轮牌权！', {
         banner: true,
       });

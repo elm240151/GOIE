@@ -31,7 +31,13 @@ function chuFenApply(ctx: HookContext, st: ZuZhangState, owner: string, option: 
     ctx.game.announce('zu-zhang', 'chu-fen', `【处分】${name} 被要求检讨，摸 2 张手牌`);
   } else {
     st.xiuxueUsed++;
-    ctx.game.curseNextRound(owner); // 施加者 = 组长：下回合整轮不得出牌；其轮末获牌权则由组长取而代之
+    ctx.game.curseNextRound(owner, {
+      roleId: 'zu-zhang',
+      skillId: 'chu-fen',
+      skillName: '休学',
+      badgeLabel: '休学',
+      blockReason: '【休学】本回合不得出牌',
+    }); // 施加者 = 组长：下回合整轮不得出牌；其轮末获牌权则由组长取而代之
     ctx.game.announce('zu-zhang', 'chu-fen', `【处分】${name} 被休学，下回合整轮不得出牌`);
   }
   return { ok: true };

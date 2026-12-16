@@ -64,8 +64,17 @@ const antique: RoleDef = {
             ctx.game.announce(antique.id, 'gun-chu-qu', '目标受保护，【滚出去】无效');
             return { ok: true as const };
           }
-          ctx.game.disableSkillsThisRound(targetId);
-          ctx.game.banPlayOnlyThisRound(targetId);
+          ctx.game.disableSkillsThisRound(targetId, {
+            roleId: 'antique',
+            skillId: 'gun-chu-qu',
+            skillName: '滚出去',
+          });
+          ctx.game.banPlayOnlyThisRound(targetId, {
+            roleId: 'antique',
+            skillId: 'gun-chu-qu',
+            skillName: '滚出去',
+            badgeLabel: '滚出去',
+          });
           st.warnings[targetId] = (st.warnings[targetId] ?? 0) + 1;
           const name = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
           ctx.game.announce(
@@ -114,8 +123,17 @@ const antique: RoleDef = {
 
       const finishWarn = () => {
         st.gate = null;
-        ctx.game.disableSkillsThisRound(actorId);
-        ctx.game.banPlayOnlyThisRound(actorId);
+        ctx.game.disableSkillsThisRound(actorId, {
+          roleId: 'antique',
+          skillId: 'gun-chu-qu',
+          skillName: '滚出去',
+        });
+        ctx.game.banPlayOnlyThisRound(actorId, {
+          roleId: 'antique',
+          skillId: 'gun-chu-qu',
+          skillName: '滚出去',
+          badgeLabel: '滚出去',
+        });
         st.warnings[actorId] = (st.warnings[actorId] ?? 0) + 1;
         ctx.game.announce(
           antique.id,

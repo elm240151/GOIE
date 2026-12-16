@@ -1,0 +1,273 @@
+// 统一状态徽章组件：对手座位（PlayerSeat）与底部自己状态栏（my-bar）共用，
+// 严格按快照来源元数据区分不同技能（不共用同一 CSS 类、不硬编码其他技能名）。
+import { cardColor, type GameSnapshot, type SnapshotPlayer } from '@gdys/shared';
+import { STR } from '../strings';
+
+interface Props {
+  player: SnapshotPlayer;
+  snap: GameSnapshot;
+  curseActiveIds?: readonly string[];
+  /** 是否显示可交互的睡眠之家 / 扣置牌点击入口（仅对手座位传） */
+  onSleepHouseView?: () => void;
+  onToggleHeldTip?: () => void;
+  /** 仅自己视角（my-bar）时隐藏部分已有独立展示的标记（如星枢/饼在 my-bar 已有专属区） */
+  isSelfBar?: boolean;
+}
+
+export default function StatusBadges({
+  player,
+  snap,
+  curseActiveIds = [],
+  onSleepHouseView,
+  onToggleHeldTip,
+  isSelfBar = false,
+}: Props) {
+  if (player.eliminated) return null;
+
+  // 1. 石化（优先使用带剩余轮数与来源技能名的 petrifiedDetails）
+  const petrifyDetail = snap.petrifiedDetails?.find((d) => d.playerId === player.id);
+  const isPetrified = !!petrifyDetail || (snap.petrifiedIds?.includes(player.id) ?? false);
+
+  // 2. 诅咒 / 休学（优先使用 curseDetails）
+  const curseDetail = snap.curseDetails?.find((d) => d.playerId === player.id);
+  const legacyCurseActive = curseActiveIds.includes(player.id);
+  const legacyCursePending = !legacyCurseActive && snap.cursedPlayerIds.includes(player.id);
+
+  // 3. 仅禁出（锁喉 / 滚出去 / 黑肘 / 自禁）
+  const playOnlyDetail = snap.playOnlyBanDetails?.find((d) => d.playerId === player.id);
+  const legacyPlayOnlyBan = snap.roundPlayOnlyBannedIds?.includes(player.id) ?? false;
+
+  // 4. 单轮失技
+  const skillDisableDetail = snap.roundSkillsDisabledDetails?.find((d) => d.playerId === player.id);
+  const legacySkillDisabled = snap.roundSkillsDisabledIds?.includes(player.id) ?? false;
+
+  // 5. 永久失技
+  const skillsLostDetail = snap.skillsLostDetails?.find((d) => d.playerId === player.id);
+  const isSkillsLost = !!skillsLostDetail || (snap.skillsLostIds?.includes(player.id) ?? false);
+
+  // 6. 灼 / 烟雾 / 学员 / 古董警告 / 楼兰 / 抽你限制
+  const zhuoCount = snap.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
+  const smokeCards = snap.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
+  const student = snap.directorStudents?.find((s) => s.playerId === player.id);
+  const loulanCursed =
+    player.roleId === 'princess' && ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
+
+  let warnCount = 0;
+  for (const p of snap.players) {
+    if (p.roleId === 'antique') {
+      const w = (p.roleState as { warnings?: Record<string, number> } | undefined)?.warnings?.[player.id] ?? 0;
+      if (w > warnCount) warnCount = w;
+    }
+  }
+
+  const sleepCards = snap.sleepHouses?.find((h) => h.playerId === player.id)?.cards.length ?? 0;
+  const starPivotCount = snap.starPivots?.find((p) => p.playerId === player.id)?.count ?? 0;
+  const marksCount = (player.roleState as { marks?: number } | undefined)?.marks ?? 0;
+  const marksRole = player.roleId === 'ms-qiu' || player.roleId === 'jing-zai' ? player.roleId : null;
+
+  return (
+    <>
+      {isPetrified && (
+        <span
+          className="status-badge status-petrify"
+          title={STR.game.petrifyTitle
+            .replace('{skill}', petrifyDetail?.sourceSkillName ?? '石化')
+            .replace('{n}', String(petrifyDetail?.roundsLeft ?? '?'))}
+        >
+          {STR.game.petrifyBadge.replace('{n}', String(petrifyDetail?.roundsLeft ?? '?'))}
+        </span>
+      )}
+
+      {(snap.asleepIds?.includes(player.id) ?? false) && (
+        <span className="status-badge status-sleep" title={STR.game.sleepTitle}>
+          {STR.game.sleepBadge} 睡眠
+        </span>
+      )}
+
+      {curseDetail ? (
+        <span
+          className={`status-badge status-curse${curseDetail.pending ? ' status-curse-pending' : ''}`}
+          title={(curseDetail.pending ? STR.game.cursePendingTitle : STR.game.curseActiveTitle).replace(
+            '{skill}',
+            curseDetail.skillName
+          )}
+        >
+          {curseDetail.badgeLabel}
+        </span>
+      ) : (
+        <>
+          {legacyCurseActive && (
+            <span
+              className="status-badge status-curse"
+              title={STR.game.curseActiveTitle.replace('{skill}', '红楼梦')}
+            >
+              {STR.game.curseBadge}
+            </span>
+          )}
+          {legacyCursePending && (
+            <span
+              className="status-badge status-curse status-curse-pending"
+              title={STR.game.cursePendingTitle.replace('{skill}', '红楼梦')}
+            >
+              {STR.game.curseBadge}
+            </span>
+          )}
+        </>
+      )}
+
+      {snap.roundBannedIds.includes(player.id) && (
+        <span className="status-badge status-standban" title={STR.game.jianxiTitle}>
+          🧍 {STR.game.jianxiBadge}
+        </span>
+      )}
+
+      {(playOnlyDetail || legacyPlayOnlyBan) && (
+        <span
+          className="status-badge status-playban"
+          title={STR.game.playOnlyBanTitle.replace('{skill}', playOnlyDetail?.skillName ?? '禁出')}
+        >
+          {STR.game.playOnlyBanBadge.replace('{skill}', playOnlyDetail?.badgeLabel ?? '禁出')}
+        </span>
+      )}
+
+      {snap.tableResponderRestrict === player.id && (
+        <span className="status-badge status-restrict" title={STR.game.restrictTitle}>
+          {STR.game.restrictBadge}
+        </span>
+      )}
+
+      {(skillDisableDetail || legacySkillDisabled) && (
+        <span
+          className="status-badge status-skillseal"
+          title={STR.game.skillsDisabledTitle.replace('{skill}', skillDisableDetail?.skillName ?? '失技')}
+        >
+          {STR.game.skillsDisabledBadge}
+        </span>
+      )}
+
+      {(snap.sealedSkillIds?.includes(player.id) ?? false) && (
+        <span className="status-badge status-sealed" title={STR.game.sealedSkillTitle}>
+          {STR.game.sealedSkillBadge}
+        </span>
+      )}
+
+      {isSkillsLost && (
+        <span
+          className="status-badge status-skillslost"
+          title={STR.game.skillsLostTitle.replace('{skill}', skillsLostDetail?.skillName ?? '失技')}
+        >
+          {STR.game.skillsLostBadge}
+        </span>
+      )}
+
+      {snap.bpProtectedIds.includes(player.id) && (
+        <span className="status-badge status-bp" title={STR.game.bpTitle}>
+          🛡️ {STR.game.bpBadge}
+        </span>
+      )}
+
+      {snap.shuYaoId === player.id && (
+        <span className="status-badge status-shuyao" title={STR.game.shuYaoTitle}>
+          🪷 {STR.game.shuYaoBadge}
+        </span>
+      )}
+
+      {snap.babyIds.includes(player.id) && (
+        <span className="status-badge status-baby" title={STR.game.babyTitle}>
+          💗 {STR.game.babyBadge}
+        </span>
+      )}
+
+      {snap.secretaryId === player.id && (
+        <span className="status-badge status-secretary" title={STR.game.secretaryTitle}>
+          {STR.game.secretaryBadge}
+        </span>
+      )}
+
+      {student && (
+        <span
+          className={`status-badge ${student.honorary ? 'status-student-honor' : 'status-student'}`}
+          title={student.honorary ? STR.game.honoraryStudentTitle : STR.game.studentTitle}
+        >
+          {student.honorary ? STR.game.honoraryStudentBadge : STR.game.studentBadge}
+        </span>
+      )}
+
+      {zhuoCount > 0 && (
+        <span className="status-badge status-zhuo" title={STR.game.zhuoTitle}>
+          {STR.game.zhuoBadge.replace('{n}', String(zhuoCount))}
+        </span>
+      )}
+
+      {smokeCards && smokeCards.length > 0 && (
+        <span className="status-badge status-smoke" title={STR.game.smokeMarkTitle}>
+          💨 {STR.game.smokeMarkBadge.replace(
+            '{colors}',
+            smokeCards.map((c) => (cardColor(c) === 'red' ? '红' : '黑')).join('')
+          )}
+        </span>
+      )}
+
+      {warnCount > 0 && (
+        <span
+          className={`status-badge status-warn${warnCount >= 2 ? ' status-warn-danger' : ''}`}
+          title={STR.game.warnTitle}
+        >
+          {STR.game.warnBadge.replace('{n}', String(warnCount))}
+        </span>
+      )}
+
+      {loulanCursed && (
+        <span className="status-badge status-loulan" title={STR.game.loulanTitle}>
+          {STR.game.loulanBadge} 诅咒
+        </span>
+      )}
+
+      {!isSelfBar && player.pancakeCount > 0 && (
+        <span className="seat-pancake" title={STR.game.pancakeTitle}>
+          {STR.game.pancakeBadge.replace('{n}', String(player.pancakeCount))}
+        </span>
+      )}
+
+      {!isSelfBar && sleepCards > 0 && (
+        <span
+          className="seat-sleep-house seat-sleep-house-click"
+          title={STR.game.sleepHouseTitle}
+          onClick={(ev) => {
+            if (!onSleepHouseView) return;
+            ev.stopPropagation();
+            onSleepHouseView();
+          }}
+        >
+          {STR.game.sleepHouseBadge.replace('{n}', String(sleepCards))}
+        </span>
+      )}
+
+      {!isSelfBar && starPivotCount > 0 && (
+        <span className="seat-starpivot" title={STR.game.starPivotTitle}>
+          {STR.game.starPivotBadge.replace('{n}', String(starPivotCount))}
+        </span>
+      )}
+
+      {!isSelfBar && player.heldCount > 0 && (
+        <span
+          className="seat-held"
+          title={STR.game.heldBadge}
+          onClick={(ev) => {
+            if (!onToggleHeldTip) return;
+            ev.stopPropagation();
+            onToggleHeldTip();
+          }}
+        >
+          🪧×{player.heldCount}
+        </span>
+      )}
+
+      {!isSelfBar && marksRole && (
+        <span className="seat-marks" title={marksRole === 'ms-qiu' ? STR.game.marksTitle : STR.game.jingTitle}>
+          {(marksRole === 'ms-qiu' ? STR.game.marksBadge : STR.game.jingBadge).replace('{n}', String(marksCount))}
+        </span>
+      )}
+    </>
+  );
+}

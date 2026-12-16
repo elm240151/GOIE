@@ -168,6 +168,36 @@ export interface PlayerView {
   hand: readonly Card[];
 }
 
+export type StatusVfxType =
+  | 'petrify'
+  | 'curse'
+  | 'stand-ban'
+  | 'play-ban'
+  | 'sleep'
+  | 'skill-seal'
+  | 'global-seal'
+  | 'shield-bp'
+  | 'mark-shuyao'
+  | 'mark-baby'
+  | 'mark-zhuo'
+  | 'mark-smoke'
+  | 'mark-warn'
+  | 'mark-loulan'
+  | 'role-secretary'
+  | 'role-student'
+  | 'restrict';
+
+/** 共享状态/效果原语的显式来源元数据（逻辑可复用，表现必须独立） */
+export interface SkillOriginMeta {
+  roleId?: string;
+  skillId?: string;
+  skillName: string;
+  casterId?: string;
+  vfxType?: StatusVfxType;
+  badgeLabel?: string;
+  blockReason?: string;
+}
+
 /** 引擎对角色暴露的只读视图 + 受控操作 */
 export interface EngineFacade {
   cfg: RuleConfig;
@@ -231,26 +261,26 @@ export interface EngineFacade {
   /** 桌面一手牌的判定点数改为指定值（修勾答疑：牌型不变，顺子/连对 = 起点，按当前牌序约定） */
   retagTable(rank: number): void;
   /** 地坛（橐驼）：诅咒目标玩家下一轮不得出牌；若其本回合轮末获得牌权，由技能所有者取而代之 */
-  curseNextRound(targetPlayerId: string): void;
+  curseNextRound(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 强权（祥瑞）：把下一轮起牌权强制改到指定玩家（可指定自己、含原起牌者）；轮末结算时消费一次 */
-  forceNextLeader(targetPlayerId: string): void;
+  forceNextLeader(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
    *  传 null 解除（诅咒被摸两张解掉、他出局时） */
   setDeferredResponder(playerId: string | null): void;
   /** 窃笑（轴承）：私密查看目标玩家手牌（skill:peek 私发查看者、skill:peeked 私发目标） */
-  peekHand(targetPlayerId: string): void;
+  peekHand(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 见习（陈正）：目标玩家本回合罚站——不得出牌、不能被技能选为目标；自己的技能仍可用 */
-  banPlayThisRound(targetPlayerId: string): void;
+  banPlayThisRound(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 见习（陈正）：该玩家是否本回合罚站 */
   isBannedThisRound(playerId: string): boolean;
   /** 锁喉（南丁格尔）/ 滚出去（古董）：目标玩家本回合仅不得出牌（不免疫别人技能）；轮末解除 */
-  banPlayOnlyThisRound(targetPlayerId: string): void;
+  banPlayOnlyThisRound(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 灼痕（裸阳）：解除目标玩家本回合的仅禁出状态（集齐 4 灼觉醒时立即解除） */
   unbanPlayOnlyThisRound(targetPlayerId: string): void;
   /** 该玩家是否本回合被仅禁出（锁喉/滚出去） */
   isPlayOnlyBanned(playerId: string): boolean;
   /** 滚出去（古董）：目标玩家本回合失去所有技能（跳过被动钩子、拒绝主动技）；轮末解除 */
-  disableSkillsThisRound(targetPlayerId: string): void;
+  disableSkillsThisRound(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 该玩家当前是否失去技能（永久星枢空 或 本回合被滚出去封禁） */
   hasSkillsDisabled(playerId: string): boolean;
   /** 迷雾（德育·常侍）：从手牌移除一张牌作为本轮公开迷雾牌（不直接进常规弃牌堆，轮末随桌面进弃牌堆） */
@@ -286,7 +316,7 @@ export interface EngineFacade {
   /** 石化（幻·乐山）：该玩家是否处于石化（被踢掉两轮：不能出牌/弃牌/摸牌/获得牌/用技能/被询问） */
   isPetrified(playerId: string): boolean;
   /** 石化（幻·乐山）：让一名玩家石化（默认两个整轮；轮到他直接跳过，两轮后自动回来） */
-  petrify(playerId: string, rounds?: number): void;
+  petrify(playerId: string, rounds?: number, origin?: SkillOriginMeta): void;
   /** 出牌门控：该玩家此刻能否正常出牌（领出或响应桌面牌），null = 可出。
    *  禁打（血压豁免）→ 抽你响应限制 → 宝贝守卫（温柔）。
    *  讲题（硝烟）发动门控与代打（resolveProxyPlay 归属门控）共用：讲题本质是硝烟出牌（2026-10-06 用户确认） */
@@ -375,7 +405,7 @@ export interface EngineFacade {
   /** 查询当前房导名下的学员列表 */
   directorStudentsOf(directorId: string): { targetId: string; honorary: boolean; shouYe: boolean }[];
   /** 房导【猿啼】：令玩家失去所有技能（广播 player:skillsLost 并清理附带状态） */
-  loseAllSkills(playerId: string, reason?: string): void;
+  loseAllSkills(playerId: string, reason?: string, origin?: SkillOriginMeta): void;
   /** 房导【解惑】：两名玩家按指定牌 id 等量原子互换手牌 */
   exchangeCards(playerA: string, cardIdsA: number[], playerB: string, cardIdsB: number[]): void;
   /** 房导【解惑】：两名玩家各按引擎 seeded rng 随机抽取 count 张手牌互换 */

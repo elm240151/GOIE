@@ -2,9 +2,10 @@
 // 回合高亮+倒计时、过牌气泡；title 展示上/下家方位（倒序互换）；
 // 可点击（onView）弹角色技能查看（「别人的技能也能看到」）。
 import { useEffect, useMemo, useState } from 'react';
-import { getRole, cardColor, cardLabel, type GameSnapshot } from '@gdys/shared';
+import { cardColor, cardLabel, getRole, type GameSnapshot } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR } from '../strings';
+import StatusBadges from './StatusBadges';
 
 interface Props {
   player: GameSnapshot['players'][number];
@@ -135,30 +136,21 @@ export default function PlayerSeat({
   const isLeader = snap?.roundLeaderId === player.id && snap?.phase === 'playing' && !player.eliminated;
   const isAsked =
     snap?.pendingAsk?.playerId === player.id || (snap?.pendingAsk?.voters?.includes(player.id) ?? false);
-  // 诅咒两级标：本回合生效实标、下一轮生效半透明（基线区分逻辑见 store.applySnapshot）
-  const curseActive = !player.eliminated && curseActiveIds.includes(player.id);
-  const cursePending =
-    !player.eliminated && !curseActive && (snap?.cursedPlayerIds.includes(player.id) ?? false);
-  // 「秋」标记（秋小姐【翩跹】）/「Jing」标记（静仔【懵懂】）：roleState 里带 marks，给所有人看
-  const marksCount = (player.roleState as { marks?: number } | undefined)?.marks ?? 0;
-  const marksRole = player.roleId === 'ms-qiu' || player.roleId === 'jing-zai' ? player.roleId : null;
-  // 公主【楼兰】干尸的诅咒：始终最后一个接牌（和地坛诅咒不是一回事，单独一枚徽章）
-  const loulanCursed =
-    player.roleId === 'princess' &&
+  const petrifyAnim = useStore((s) => s.petrifyAnim[player.id]);
+  const isPetrified =
     !player.eliminated &&
-    ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
-  // 古董【滚出去】警告次数：扫描场上古董角色的 warnings 记录
-  const warnCount = useMemo(() => {
-    if (!snap || player.eliminated) return 0;
-    let total = 0;
-    for (const p of snap.players) {
-      if (p.roleId === 'antique') {
-        const w = (p.roleState as { warnings?: Record<string, number> } | undefined)?.warnings?.[player.id] ?? 0;
-        if (w > total) total = w;
-      }
-    }
-    return total;
-  }, [snap, player.id, player.eliminated]);
+    ((snap?.petrifiedIds?.includes(player.id) ?? false) ||
+      (snap?.petrifiedDetails?.some((d) => d.playerId === player.id) ?? false));
+  const isAsleep = !player.eliminated && (snap?.asleepIds?.includes(player.id) ?? false);
+  const curseDetail = !player.eliminated ? snap?.curseDetails?.find((d) => d.playerId === player.id) : undefined;
+  const curseActive =
+    !player.eliminated && (curseDetail ? !curseDetail.pending : curseActiveIds.includes(player.id));
+  const isRestrictTarget = !player.eliminated && snap?.tableResponderRestrict === player.id;
+  const isSkillsLost =
+    !player.eliminated &&
+    ((snap?.skillsLostIds?.includes(player.id) ?? false) ||
+      (snap?.skillsLostDetails?.some((d) => d.playerId === player.id) ?? false));
+  const isBpProtected = !player.eliminated && (snap?.bpProtectedIds.includes(player.id) ?? false);
   const title = giveTarget
     ? STR.game.giveTargetTitle.replace('{name}', player.name)
     : pickTarget
@@ -177,13 +169,30 @@ export default function PlayerSeat({
 
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
       title={title}
       onClick={handleClick}
     >
+      {(isPetrified || petrifyAnim?.phase === 'shatter') && (
+        <svg className="petrify-overlay" viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M18 0 L28 24 L14 48 L32 70 L20 90" />
+          <path d="M142 0 L128 22 L144 46 L124 72 L138 90" />
+          <path d="M56 0 L68 18 L92 14 L106 0" />
+          <path d="M44 90 L64 72 L96 76 L114 90" />
+          <circle cx="14" cy="14" r="5" />
+          <circle cx="146" cy="14" r="5" />
+          <circle cx="14" cy="76" r="5" />
+          <circle cx="146" cy="76" r="5" />
+        </svg>
+      )}
+      {isAsleep && (
+        <span className="sleep-zzz" aria-hidden="true">
+          Zzz
+        </span>
+      )}
       <div className="seat-avatar">
         {player.eliminated ? '✕' : player.name.slice(0, 1)}
         {isTurn && (turnDeadline > 0 || (turnLeft !== null && turnLeft !== undefined)) && (
@@ -204,154 +213,14 @@ export default function PlayerSeat({
         </span>
         {isLeader && <span className="seat-leader">{STR.game.seatLeader}</span>}
         {isAsked && <span className="seat-asking">{STR.game.seatAsking}</span>}
-        {curseActive && (
-          <span className="seat-curse" title={STR.game.curseActiveTitle}>
-            {STR.game.curseBadge}
-          </span>
-        )}
-        {cursePending && (
-          <span className="seat-curse seat-curse-pending" title={STR.game.cursePendingTitle}>
-            {STR.game.curseBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.roundBannedIds.includes(player.id) ?? false) && (
-          <span className="seat-curse seat-jianxi" title={STR.game.jianxiTitle}>
-            {STR.game.jianxiBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.sealedSkillIds?.includes(player.id) ?? false) && (
-          <span className="seat-curse seat-jianxi" title="屿昕【两面】封锁该学生技能中">
-            🔒 封技
-          </span>
-        )}
-        {!player.eliminated && (() => {
-          const z = snap?.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
-          return z > 0 ? (
-            <span className="seat-bp" title="裸阳【灼痕】「灼」标记数">
-              ☀️ 灼×{z}
-            </span>
-          ) : null;
-        })()}
-        {!player.eliminated && (snap?.babyIds.includes(player.id) ?? false) && (
-          <span className="seat-baby" title={STR.game.babyTitle}>
-            {STR.game.babyBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.bpProtectedIds.includes(player.id) ?? false) && (
-          <span className="seat-bp" title={STR.game.bpTitle}>
-            {STR.game.bpBadge}
-          </span>
-        )}
-        {!player.eliminated && snap?.shuYaoId === player.id && (
-          <span className="seat-bp" title={STR.game.shuYaoTitle}>
-            {STR.game.shuYaoBadge}
-          </span>
-        )}
-        {!player.eliminated && snap?.secretaryId === player.id && (
-          <span className="seat-bp" title="脚滑男【务国】国务卿：摸牌时脚滑男摸 1 张，出牌时脚滑男弃 1 张">
-            🎖️ 国务卿
-          </span>
-        )}
-        {!player.eliminated && (() => {
-          const stu = snap?.directorStudents?.find((s) => s.playerId === player.id);
-          if (!stu) return null;
-          return (
-            <span
-              className="seat-bp"
-              title={stu.honorary ? '荣誉学员：响应时永远必出且视作房导打出' : '房导学员：下次能响应时必出且视作房导打出'}
-            >
-              {stu.honorary ? '🏆 荣誉学员' : '🎓 学员'}
-            </span>
-          );
-        })()}
-        {!player.eliminated && (() => {
-          const marks = snap?.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
-          if (!marks || marks.length === 0) return null;
-          const colors = marks.map((c) => (cardColor(c) === 'red' ? '红' : '黑')).join('');
-          return (
-            <span className="seat-warn" title={STR.game.smokeMarkTitle}>
-              {STR.game.smokeMarkBadge.replace('{colors}', colors)}
-            </span>
-          );
-        })()}
-        {!player.eliminated && (snap?.roundPlayOnlyBannedIds?.includes(player.id) ?? false) && (
-          <span className="seat-curse seat-playban" title={STR.game.playOnlyBanTitle}>
-            {STR.game.playOnlyBanBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.roundSkillsDisabledIds?.includes(player.id) ?? false) && (
-          <span className="seat-skillban" title={STR.game.skillsDisabledTitle}>
-            {STR.game.skillsDisabledBadge}
-          </span>
-        )}
-        {!player.eliminated && warnCount > 0 && (
-          <span className={`seat-warn${warnCount >= 2 ? ' seat-warn-danger' : ''}`} title={STR.game.warnTitle}>
-            {STR.game.warnBadge.replace('{n}', String(warnCount))}
-          </span>
-        )}
-        {player.pancakeCount > 0 && (
-          <span className="seat-pancake" title={STR.game.pancakeTitle}>
-            {STR.game.pancakeBadge.replace('{n}', String(player.pancakeCount))}
-          </span>
-        )}
-        {loulanCursed && (
-          <span className="seat-loulan" title={STR.game.loulanTitle}>
-            {STR.game.loulanBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.petrifiedIds?.includes(player.id) ?? false) && (
-          <span className="seat-petrify" title={STR.game.petrifyTitle}>
-            {STR.game.petrifyBadge}
-          </span>
-        )}
-        {!player.eliminated && (snap?.asleepIds?.includes(player.id) ?? false) && (
-          <span className="seat-sleep" title={STR.game.sleepTitle}>
-            {STR.game.sleepBadge}
-          </span>
-        )}
-        {!player.eliminated &&
-          (snap?.sleepHouses?.find((h) => h.playerId === player.id)?.cards.length ?? 0) > 0 && (
-            <span
-              className="seat-sleep-house seat-sleep-house-click"
-              title={STR.game.sleepHouseTitle}
-              onClick={(ev) => {
-                ev.stopPropagation();
-                onSleepHouseView?.();
-              }}
-            >
-              {STR.game.sleepHouseBadge.replace(
-                '{n}',
-                String(snap?.sleepHouses?.find((h) => h.playerId === player.id)?.cards.length ?? 0),
-              )}
-            </span>
-          )}
-        {!player.eliminated && (snap?.starPivots?.find((p) => p.playerId === player.id)?.count ?? 0) > 0 && (
-          <span className="seat-starpivot" title={STR.game.starPivotTitle}>
-            {STR.game.starPivotBadge.replace(
-              '{n}',
-              String(snap?.starPivots?.find((p) => p.playerId === player.id)?.count ?? 0),
-            )}
-          </span>
-        )}
-        {!player.eliminated && player.heldCount > 0 && (
-          <span
-            className="seat-held"
-            title={STR.game.heldBadge}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              setHeldTip((v) => !v);
-            }}
-          >
-            🪧×{player.heldCount}
-          </span>
-        )}
-        {!player.eliminated && marksRole && (
-          <span className="seat-marks" title={marksRole === 'ms-qiu' ? STR.game.marksTitle : STR.game.jingTitle}>
-            {(marksRole === 'ms-qiu' ? STR.game.marksBadge : STR.game.jingBadge).replace(
-              '{n}',
-              String(marksCount),
-            )}
-          </span>
+        {snap && (
+          <StatusBadges
+            player={player}
+            snap={snap}
+            curseActiveIds={curseActiveIds}
+            onSleepHouseView={onSleepHouseView}
+            onToggleHeldTip={() => setHeldTip((v) => !v)}
+          />
         )}
         {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
         {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}

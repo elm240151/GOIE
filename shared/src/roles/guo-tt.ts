@@ -39,7 +39,13 @@ function diTanJudge(ctx: HookContext, st: GuoTTState, played: Combo, owner: stri
   const hit = revealedSuits.some((s) => playedSuits.has(s));
   ctx.game.discardRevealed();
   if (hit) {
-    ctx.game.curseNextRound(owner);
+    ctx.game.curseNextRound(owner, {
+      roleId: 'guo-tt',
+      skillId: 'di-tan',
+      skillName: '地坛',
+      badgeLabel: '红楼梦',
+      blockReason: '【红楼梦】本回合不得出牌',
+    });
     ctx.game.announce('guo-tt', 'di-tan', `【地坛】判定成功！${name} 陷入红楼梦：下回合不得出牌`);
     return { ok: true };
   }

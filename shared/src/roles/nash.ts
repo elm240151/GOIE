@@ -332,7 +332,7 @@ const nash: RoleDef = {
       st.shuLuePending = false;
       if (ctx.answer?.choice !== 'yes') return { ok: true };
       st.shuLueUsed = true;
-      ctx.game.loseAllSkills(ctx.self.id);
+      ctx.game.loseAllSkills(ctx.self.id, undefined, { roleId: 'nash', skillId: 'shu-lue', skillName: '数略' });
       ctx.game.replaceAllHandWithDraw(ctx.self.id, 5);
       ctx.game.announce('nash', 'shu-lue', '【数略】萧望失去所有技能，弃光手牌并重新摸 5 张！', { banner: true });
       return { ok: true };

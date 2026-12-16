@@ -111,7 +111,12 @@ const yuxin: RoleDef = {
       }
       st.roundSkipAsked = false;
       if (ctx.answer?.choice === 'yes') {
-        ctx.game.banPlayOnlyThisRound(ctx.self.id);
+        ctx.game.banPlayOnlyThisRound(ctx.self.id, {
+          roleId: 'yuxin',
+          skillId: 'dang-an',
+          skillName: '档案',
+          badgeLabel: '档案禁出',
+        });
         ctx.game.draw(ctx.self.id, 1);
         st.archives++;
         ctx.game.announce('yuxin', 'dang-an', `【档案】屿昕跳过本回合，摸 1 张牌（档案：${st.archives}）`);

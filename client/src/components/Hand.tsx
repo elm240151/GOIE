@@ -34,9 +34,11 @@ interface Props {
   giveMode?: boolean;
   /** 技能标记为「视作王」的牌 id（兰登伯爵【进步】♦） */
   wildIds?: readonly number[];
+  /** 迷雾禁令下被禁出的牌 id（叠加雾化半透明 + 禁用斜纹角标） */
+  fogBlockedIds?: readonly number[];
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds }: Props) {
+export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds, fogBlockedIds }: Props) {
   const sorted = order
     ? order
         .map((id) => cards.find((c) => c.id === id))
@@ -49,6 +51,7 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
   const givenSet = new Set(givenIds ?? []);
   const disabledSet = new Set(disabledIds ?? []);
   const wildSet = new Set(wildIds ?? []);
+  const fogBlockedSet = new Set(fogBlockedIds ?? []);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -91,11 +94,12 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
       {sorted.map((c) => {
         const enteredIdx = enteredIndex.get(c.id);
         const isDim = givenSet.has(c.id) || disabledSet.has(c.id);
+        const isFogBlocked = fogBlockedSet.has(c.id);
         const canInteract = !disabledSet.has(c.id) && !givenSet.has(c.id);
         return (
           <div
             key={c.id}
-            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${isDim ? ' hand-slot-given' : ''}`}
+            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${isDim ? ' hand-slot-given' : ''}${isFogBlocked ? ' card-fog-blocked' : ''}`}
             ref={(el) => {
               if (el) slotRefs.current.set(c.id, el);
               else slotRefs.current.delete(c.id);

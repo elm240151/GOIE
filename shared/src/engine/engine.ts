@@ -28,6 +28,7 @@ import {
   type RoleRegistry,
   type SkillActionRequest,
   type SkillAsk,
+  type SkillOriginMeta,
   type SkillUsageLimit,
   type TargetQueryOpts,
 } from '../roles/types';
@@ -129,6 +130,7 @@ export class GameEngine {
   private roundLeaderId = '';
   /** 强权（祥瑞）：下一轮起牌权被强制改到该玩家；轮末结算时消费一次 */
   private forcedLeaderId: string | null = null;
+  private forcedLeaderMeta: SkillOriginMeta | null = null;
   private passCount = 0;
   /** 楼兰（公主）诅咒：他始终最后一个接牌——转到他时先跳过，等别人都过完再交给他 */
   private deferredResponderId: string | null = null;
@@ -150,16 +152,23 @@ export class GameEngine {
   private roleStates = new Map<string, unknown>();
   private pendingMods = new Map<string, ActionMods>();
   private forcedPass = new Set<string>();
-  /** 红楼梦（地坛）：本轮不得出牌的玩家（轮末生效、下轮结束清除） */
+  /** 红楼梦（地坛）/ 休学（组长）：本轮不得出牌的玩家（轮末生效、下轮结束清除） */
   private activeBan = new Set<string>();
-  /** 红楼梦（地坛）：本轮判定成功、下一轮生效的诅咒（被诅咒者 → 取而代之的诅咒者） */
+  private activeBanMeta = new Map<string, SkillOriginMeta>();
+  /** 红楼梦（地坛）/ 休学（组长）：本轮判定成功、下一轮生效的诅咒（被诅咒者 → 取而代之的诅咒者） */
   private pendingBan = new Map<string, string>();
+  private pendingBanMeta = new Map<string, SkillOriginMeta>();
   /** 见习（陈正）：本回合罚站不得出牌的玩家——出牌被拒、不能被技能选为目标；自己的技能仍可用（回合结束清除） */
   private roundBanned = new Set<string>();
-  /** 锁喉（南丁格尔）/ 滚出去（古董）：本回合仅不得出牌的玩家（不免疫别人技能；新轮开始前清除） */
+  private roundBannedMeta = new Map<string, SkillOriginMeta>();
+  /** 锁喉（南丁格尔）/ 滚出去（古董）/ 黑肘（乐山）：本回合仅不得出牌的玩家（不免疫别人技能；新轮开始前清除） */
   private roundPlayOnlyBan = new Set<string>();
+  private roundPlayOnlyBanMeta = new Map<string, SkillOriginMeta>();
   /** 滚出去（古董）：本回合失去所有技能的玩家（跳过被动钩子、拒绝主动技；新轮开始前清除） */
   private roundSkillsDisabled = new Set<string>();
+  private roundSkillsDisabledMeta = new Map<string, SkillOriginMeta>();
+  private petrifiedMeta = new Map<string, SkillOriginMeta>();
+  private skillsLostMeta = new Map<string, SkillOriginMeta>();
   /** 跪（古董）：本轮已使用过自由插队的玩家（每轮限一次，放弃不消耗） */
   private freeCutInUsedRound = new Set<string>();
   /** 跪（古董）：本轮选择「本轮不再问」的玩家（仅交互降噪，轮末清空） */
@@ -1029,6 +1038,50 @@ export class GameEngine {
           }
         : null,
       globalSkillsDisabledRounds: this.globalSkillsDisabledRounds,
+      petrifiedDetails: [...this.petrified.entries()].map(([playerId, roundsLeft]) => ({
+        playerId,
+        roundsLeft,
+        sourceSkillName: this.petrifiedMeta.get(playerId)?.skillName ?? '石化',
+      })),
+      curseDetails: [
+        ...[...this.activeBan].map((playerId) => {
+          const meta = this.activeBanMeta.get(playerId);
+          return {
+            playerId,
+            skillName: meta?.skillName ?? '红楼梦',
+            badgeLabel: meta?.badgeLabel ?? meta?.skillName ?? '红楼梦',
+            pending: false,
+          };
+        }),
+        ...[...this.pendingBan.keys()]
+          .filter((playerId) => !this.activeBan.has(playerId))
+          .map((playerId) => {
+            const meta = this.pendingBanMeta.get(playerId);
+            return {
+              playerId,
+              skillName: meta?.skillName ?? '红楼梦',
+              badgeLabel: meta?.badgeLabel ?? meta?.skillName ?? '红楼梦',
+              pending: true,
+            };
+          }),
+      ],
+      playOnlyBanDetails: [...this.roundPlayOnlyBan].map((playerId) => {
+        const meta = this.roundPlayOnlyBanMeta.get(playerId);
+        return {
+          playerId,
+          skillName: meta?.skillName ?? '禁出',
+          badgeLabel: meta?.badgeLabel ?? meta?.skillName ?? '禁出',
+        };
+      }),
+      roundSkillsDisabledDetails: [...this.roundSkillsDisabled].map((playerId) => ({
+        playerId,
+        skillName: this.roundSkillsDisabledMeta.get(playerId)?.skillName ?? '失技',
+      })),
+      skillsLostDetails: [...this.skillsLost].map((playerId) => ({
+        playerId,
+        skillName: this.skillsLostMeta.get(playerId)?.skillName ?? '失技',
+      })),
+      tableResponderRestrict: this.tableCombo ? this.tableResponderRestrict : null,
       turnPlayerId: this.turnPlayerId,
       roundLeaderId: this.roundLeaderId,
       winnerId: this.winnerId,
@@ -1326,14 +1379,18 @@ export class GameEngine {
       this.pancakeNoPassId = null;
       this.roundLeaderId = leaderId;
       this.forcedLeaderId = null; // 强权：轮末结算已消费，这里兜底清空（防御重复生效）
+      this.forcedLeaderMeta = null;
       this.roundEndByDeferred = false; // 楼兰：兜底——上一轮若直接终局没来得及清
       this.aftermathMode = 'normal';
       this.cutInVictimId = null;
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
+      this.roundBannedMeta.clear();
       if (!roundStartDone) {
         // finishRoundEnd 跑 onRoundStart 之前已清过；仅首轮/特殊重开在此清理，防止冲掉 onRoundStart 施加的锁喉
         this.roundPlayOnlyBan.clear();
+        this.roundPlayOnlyBanMeta.clear();
         this.roundSkillsDisabled.clear();
+        this.roundSkillsDisabledMeta.clear();
         this.freeCutInUsedRound.clear();
         this.freeCutInSkippedRound.clear();
       }
@@ -2682,20 +2739,34 @@ export class GameEngine {
     if (mods && Object.keys(mods).length === 0) this.pendingMods.delete(lastId);
     // 石化（幻·乐山）：一轮结束 → 石化剩余整轮数 −1（到期解除）
     this.tickPetrify();
-    // 地坛取而代之：被诅咒者本回合轮末获得牌权 → 诅咒者代替摸牌并起新回合
+    // 地坛/休学取而代之：被诅咒者本回合轮末获得牌权 → 诅咒者代替摸牌并起新回合
     const seizedBy = this.pendingBan.get(lastId)!;
+    const seizedMeta = this.pendingBanMeta.get(lastId);
     const takenOver = !!seizedBy && !this.eliminated.has(seizedBy);
     const natural = takenOver ? seizedBy : lastId;
     // 强权（祥瑞）：轮末指定了新的起牌者 → 牌权与「轮末摸牌」一起转给他（谁起牌谁摸牌，2026-12-07 用户定稿）
-    let drawId = this.forcedLeaderId ?? natural;
-    this.forcedLeaderId = null;
-    if (this.eliminated.has(drawId)) drawId = this.nextSeat(drawId);
+    let takeoverKind: 'curse' | 'forceLeader' | 'eliminated' | undefined = takenOver ? 'curse' : undefined;
+    let takeoverSkillName: string | undefined = takenOver ? (seizedMeta?.skillName ?? '地坛') : undefined;
+    let drawId = natural;
+    if (this.forcedLeaderId) {
+      drawId = this.forcedLeaderId;
+      takeoverKind = 'forceLeader';
+      takeoverSkillName = this.forcedLeaderMeta?.skillName;
+      this.forcedLeaderId = null;
+      this.forcedLeaderMeta = null;
+    }
+    if (this.eliminated.has(drawId)) {
+      drawId = this.nextSeat(drawId);
+      if (!takeoverKind) takeoverKind = 'eliminated';
+    }
     // 石化者不能起新轮 → 顺延下家（2026-12-08 口径：石化者若获得牌权，牌权顺延至下家）
     let petrifyGuard = 0;
     while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
     // 新一轮开始前先清上一轮的「本轮禁出 / 本轮失技能 / 自由插队次数」，避免冲掉接下来 onRoundStart 新施加的锁喉
     this.roundPlayOnlyBan.clear();
+    this.roundPlayOnlyBanMeta.clear();
     this.roundSkillsDisabled.clear();
+    this.roundSkillsDisabledMeta.clear();
     if (this.globalSkillsDisabledRounds > 0) this.globalSkillsDisabledRounds--;
     this.freeCutInUsedRound.clear();
     this.freeCutInSkippedRound.clear();
@@ -2709,7 +2780,10 @@ export class GameEngine {
       // 若 onRoundStart 里锁喉了原起牌者（或通过 forceNextLeader 改了起牌者），牌权与摸牌一起顺延到下一位可出牌的人
       if (this.forcedLeaderId) {
         drawId = this.forcedLeaderId;
+        takeoverKind = 'forceLeader';
+        takeoverSkillName = this.forcedLeaderMeta?.skillName;
         this.forcedLeaderId = null;
+        this.forcedLeaderMeta = null;
       }
       let banGuard = 0;
       while (
@@ -2733,7 +2807,7 @@ export class GameEngine {
               const n = answer.choice === '摸 2 张' ? 2 : 1;
               const drew = this.drawCards(drawId, n);
               if (this.phase !== 'playing') return;
-              this.afterRoundEndDraw(lastId, drew, drawId);
+              this.afterRoundEndDraw(lastId, drew, drawId, takeoverKind, takeoverSkillName);
             }
           );
           return;
@@ -2742,20 +2816,28 @@ export class GameEngine {
         this.roundDrawCountOverride = null;
         const drew = this.drawCards(drawId, drawN);
         if (this.phase !== 'playing') return;
-        this.afterRoundEndDraw(lastId, drew, drawId);
+        this.afterRoundEndDraw(lastId, drew, drawId, takeoverKind, takeoverSkillName);
         return;
       }
       this.roundDrawCountOverride = null;
-      this.afterRoundEndDraw(lastId, 0, drawId);
+      this.afterRoundEndDraw(lastId, 0, drawId, takeoverKind, takeoverSkillName);
     };
     this.runRoundStartHooks(0, drawAndStart);
   }
 
   /** 轮末摸牌后的收尾：诅咒轮更 → 起新回合（起牌者已在上一步定好，摸牌的也是他） */
-  private afterRoundEndDraw(lastId: string, drew: number, leaderId: string): void {
+  private afterRoundEndDraw(
+    lastId: string,
+    drew: number,
+    leaderId: string,
+    takeoverKind?: 'curse' | 'forceLeader' | 'eliminated',
+    takeoverSkillName?: string
+  ): void {
     // 轮更：本轮判定成功的诅咒下一轮生效
     this.activeBan = new Set(this.pendingBan.keys());
+    this.activeBanMeta = new Map(this.pendingBanMeta);
     this.pendingBan.clear();
+    this.pendingBanMeta.clear();
     let leader = leaderId;
     if (this.eliminated.has(leader)) leader = this.nextSeat(leader);
     // 防御：被诅咒者不得到牌权就跳过（取而代之者被淘汰等边缘），起牌者绝不能是禁出玩家
@@ -2774,6 +2856,8 @@ export class GameEngine {
       ledBy: leader !== lastId ? leader : undefined,
       byDeferred: byDeferred || undefined,
       byRuChi: byRuChi || undefined,
+      takeoverKind: leader !== lastId ? takeoverKind : undefined,
+      takeoverSkillName: leader !== lastId ? takeoverSkillName : undefined,
     });
     // startRound 的 roundStartDone=true：一轮开始钩子已在摸牌前跑过（finishRoundEnd 里）
     this.startRound(leader, new Set([leader]), true);
@@ -3005,7 +3089,16 @@ export class GameEngine {
     this.pendingMods.delete(playerId);
     this.forcedPass.delete(playerId);
     this.activeBan.delete(playerId);
+    this.activeBanMeta.delete(playerId);
     this.pendingBan.delete(playerId);
+    this.pendingBanMeta.delete(playerId);
+    this.roundBanned.delete(playerId);
+    this.roundBannedMeta.delete(playerId);
+    this.roundPlayOnlyBan.delete(playerId);
+    this.roundPlayOnlyBanMeta.delete(playerId);
+    this.roundSkillsDisabled.delete(playerId);
+    this.roundSkillsDisabledMeta.delete(playerId);
+    this.petrifiedMeta.delete(playerId);
     this.emit({ type: 'player:eliminated', playerId, reason });
     this.passCount = Math.min(this.passCount, Math.max(0, this.activeCount() - 1));
     if (this.activeCount() === 1) {
@@ -3412,31 +3505,41 @@ export class GameEngine {
       flipCountThisRound: () => engine.orderFlipCount,
       discardFromHand: (id, cardIds) => engine.discardFromHand(id, cardIds),
       retagTable: (rank) => engine.retagTable(rank),
-      curseNextRound: (targetId) => engine.curseNextRound(playerId, targetId),
-      forceNextLeader: (targetId) => engine.forceNextLeader(targetId),
+      curseNextRound: (targetId, origin) => engine.curseNextRound(playerId, targetId, origin),
+      forceNextLeader: (targetId, origin) => engine.forceNextLeader(targetId, origin),
       setDeferredResponder: (id) => engine.setDeferredResponder(id),
-      peekHand: (targetId) => engine.peekHand(playerId, targetId),
-      banPlayThisRound: (targetId) => {
+      peekHand: (targetId, origin) => engine.peekHand(playerId, targetId, origin),
+      banPlayThisRound: (targetId, origin) => {
         // 见习（陈正）：目标本回合罚站（不得出牌、不被技能选为目标；自己的技能仍可用）
-        if (!engine.eliminated.has(targetId)) engine.roundBanned.add(targetId);
+        if (!engine.eliminated.has(targetId)) {
+          engine.roundBanned.add(targetId);
+          if (origin) engine.roundBannedMeta.set(targetId, origin);
+        }
       },
       isBannedThisRound: (id) => engine.roundBanned.has(id),
-      banPlayOnlyThisRound: (targetId) => {
-        if (!engine.eliminated.has(targetId)) engine.roundPlayOnlyBan.add(targetId);
+      banPlayOnlyThisRound: (targetId, origin) => {
+        if (!engine.eliminated.has(targetId)) {
+          engine.roundPlayOnlyBan.add(targetId);
+          if (origin) engine.roundPlayOnlyBanMeta.set(targetId, origin);
+        }
       },
       unbanPlayOnlyThisRound: (targetId) => {
         engine.roundPlayOnlyBan.delete(targetId);
+        engine.roundPlayOnlyBanMeta.delete(targetId);
       },
       isPlayOnlyBanned: (id) => engine.roundPlayOnlyBan.has(id),
-      disableSkillsThisRound: (targetId) => {
-        if (!engine.eliminated.has(targetId)) engine.roundSkillsDisabled.add(targetId);
+      disableSkillsThisRound: (targetId, origin) => {
+        if (!engine.eliminated.has(targetId)) {
+          engine.roundSkillsDisabled.add(targetId);
+          if (origin) engine.roundSkillsDisabledMeta.set(targetId, origin);
+        }
       },
       hasSkillsDisabled: (id) => engine.hasSkillsDisabled(id),
       discardCount: () => engine.discarded.length,
       playBanned: (id) => engine.playBanned(id),
       playGateBlocked: (id) => engine.playGateBlocked(id),
       isPetrified: (id) => engine.isPetrified(id),
-      petrify: (id, rounds) => engine.petrify(id, rounds),
+      petrify: (id, rounds, origin) => engine.petrify(id, rounds, origin),
       isAsleep: (id) => engine.isAsleep(id),
       setAsleep: (id, asleep) => engine.setAsleep(id, asleep),
       sleepHouseOf: (id) => engine.sleepHouseOf(id),
@@ -3498,7 +3601,7 @@ export class GameEngine {
       setDirectorStudent: (targetId, opts) => engine.setDirectorStudent(playerId, targetId, opts),
       clearDirectorStudents: (directorId, opts) => engine.clearDirectorStudents(directorId, opts),
       directorStudentsOf: (directorId) => engine.directorStudentsOf(directorId),
-      loseAllSkills: (id, reason) => engine.loseAllSkills(id, reason),
+      loseAllSkills: (id, reason, origin) => engine.loseAllSkills(id, reason, origin),
       exchangeCards: (a, idsA, b, idsB) => engine.exchangeCards(a, idsA, b, idsB),
       exchangeRandomCards: (a, b, count) => engine.exchangeRandomCards(a, b, count),
       swapHands: (a, b) => engine.swapHands(a, b),
@@ -3712,21 +3815,22 @@ export class GameEngine {
     }
   }
 
-  /** 房导【猿啼】：令指定玩家永久失去所有技能并清空其名下学员 */
-  private loseAllSkills(playerId: string, reason?: string): void {
+  /** 房导【猿啼】/ 萧望【数略】等：令指定玩家永久失去所有技能并清空其名下学员 */
+  private loseAllSkills(playerId: string, reason?: string, origin?: SkillOriginMeta): void {
     if (this.skillsLost.has(playerId)) return;
     this.skillsLost.add(playerId);
+    if (origin) this.skillsLostMeta.set(playerId, origin);
     this.clearDirectorStudents(playerId);
     const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
-    this.emit({ type: 'player:skillsLost', playerId, name });
+    this.emit({ type: 'player:skillsLost', playerId, name, sourceSkillName: origin?.skillName });
     if (reason) {
       const p = this.players.find((x) => x.id === playerId);
       if (p) {
         this.emit({
           type: 'skill:triggered',
           playerId,
-          roleId: p.roleId,
-          skillId: 'yuan-ti',
+          roleId: origin?.roleId ?? p.roleId,
+          skillId: origin?.skillId ?? 'skills-lost',
           text: reason,
           banner: true,
         });
@@ -4231,22 +4335,24 @@ export class GameEngine {
     return combo.type === 'consecutivePairs' ? 2 * sum : sum;
   }
 
-  /** 地坛（橐驼）：诅咒目标玩家下一轮不得出牌（自动过、不能起牌/插队/狂吠）；
+  /** 地坛（橐驼）/ 休学（组长）：诅咒目标玩家下一轮不得出牌（自动过、不能起牌/插队/狂吠）；
    *  若其本回合轮末获得牌权，由诅咒者取而代之（摸牌 + 起新回合）。轮末生效、下轮结束清除。 */
-  private curseNextRound(bannerId: string, targetId: string): void {
+  private curseNextRound(bannerId: string, targetId: string, origin?: SkillOriginMeta): void {
     if (targetId === bannerId) return;
     const target = this.players.find((p) => p.id === targetId);
     if (!target || this.eliminated.has(targetId)) return;
     this.pendingBan.set(targetId, bannerId);
+    this.pendingBanMeta.set(targetId, origin ?? { skillName: '红楼梦', badgeLabel: '红楼梦' });
   }
 
-  /** 强权（祥瑞）：把下一轮的起牌权强制改到指定玩家（可以指定自己）。
+  /** 强权（祥瑞）等：把下一轮的起牌权强制改到指定玩家（可以指定自己）。
    *  生效点是本轮轮末结算（finishRoundEnd），消费一次后清空；**摸牌也跟着走**——谁起牌谁摸牌。
    *  目标已淘汰则顺延下家。 */
-  private forceNextLeader(targetId: string): void {
+  private forceNextLeader(targetId: string, origin?: SkillOriginMeta): void {
     const target = this.players.find((p) => p.id === targetId);
     if (!target) return;
     this.forcedLeaderId = this.eliminated.has(targetId) ? this.nextSeat(targetId) : targetId;
+    this.forcedLeaderMeta = origin ?? null;
   }
 
   /** 手牌指定牌 → 弃牌暂存区（2026-10-06 用户规则：本回合公开可见——谁弃了什么全场都看得到，轮末进弃牌堆） */
@@ -4263,12 +4369,13 @@ export class GameEngine {
     this.stagedDiscards.push({ playerId, cards: taken });
   }
 
-  /** 窃笑（轴承）：私密查看一名玩家的手牌——查看者与目标各收一条私有事件（服务端按人路由，不广播） */
-  private peekHand(viewerId: string, targetId: string): void {
+  /** 窃笑（轴承）/ 保密（房导）：私密查看一名玩家的手牌——查看者与目标各收一条私有事件（服务端按人路由，不广播） */
+  private peekHand(viewerId: string, targetId: string, origin?: SkillOriginMeta): void {
     const hand = this.hands.get(targetId);
     if (!hand) return;
-    this.emit({ type: 'skill:peek', viewerId, targetId, cards: [...hand] });
-    this.emit({ type: 'skill:peeked', viewerId, targetId });
+    const sourceSkillName = origin?.skillName ?? '窃笑';
+    this.emit({ type: 'skill:peek', viewerId, targetId, cards: [...hand], sourceSkillName });
+    this.emit({ type: 'skill:peeked', viewerId, targetId, sourceSkillName });
   }
 
   // ---------- 尖叫（苗条）扣置区 ----------
@@ -5218,8 +5325,9 @@ export class GameEngine {
     this.emit({ type: 'cards:starPivot', playerId, count });
     if (count === 0 && !this.skillsLost.has(playerId)) {
       this.skillsLost.add(playerId);
+      this.skillsLostMeta.set(playerId, { roleId: 'dukko', skillId: 'xing-shu', skillName: '星枢' });
       const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
-      this.emit({ type: 'player:skillsLost', playerId, name });
+      this.emit({ type: 'player:skillsLost', playerId, name, sourceSkillName: '星枢' });
     }
   }
 
@@ -5360,10 +5468,12 @@ export class GameEngine {
   }
 
   /** 石化一个玩家（默认两个整轮）：轮到他直接跳过，两轮后自动回来（手牌保留） */
-  private petrify(playerId: string, rounds = 2): void {
+  private petrify(playerId: string, rounds = 2, origin?: SkillOriginMeta): void {
     if (this.eliminated.has(playerId) || this.petrified.get(playerId) === rounds) return;
     this.petrified.set(playerId, rounds);
-    this.emit({ type: 'player:petrified', playerId, rounds });
+    const sourceSkillName = origin?.skillName ?? '石化';
+    this.petrifiedMeta.set(playerId, origin ?? { skillName: sourceSkillName });
+    this.emit({ type: 'player:petrified', playerId, rounds, sourceSkillName });
   }
 
   /** 每轮结束：石化剩余整轮 −1，到期解除 */
@@ -5371,8 +5481,10 @@ export class GameEngine {
     for (const [id, rounds] of [...this.petrified]) {
       const next = rounds - 1;
       if (next <= 0) {
+        const sourceSkillName = this.petrifiedMeta.get(id)?.skillName ?? '石化';
         this.petrified.delete(id);
-        this.emit({ type: 'player:petrified', playerId: id, rounds: 0 });
+        this.petrifiedMeta.delete(id);
+        this.emit({ type: 'player:petrified', playerId: id, rounds: 0, sourceSkillName });
       } else {
         this.petrified.set(id, next);
       }
@@ -5386,7 +5498,10 @@ export class GameEngine {
    * 硝烟本人被技能影响不允许出牌则讲题不能发动）。
    */
   private playGateBlocked(playerId: string): string | null {
-    if (this.isPetrified(playerId)) return '【石化】被石化，本轮无法行动';
+    if (this.isPetrified(playerId)) {
+      const sName = this.petrifiedMeta.get(playerId)?.skillName ?? '石化';
+      return `【${sName}】被石化，本轮无法行动`;
+    }
     if (this.isAsleep(playerId)) return '【眠龙】睡眠中无法出牌';
     if (this.playBanned(playerId)) return this.banReason(playerId);
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
@@ -5399,11 +5514,18 @@ export class GameEngine {
     return null;
   }
 
-  /** 禁打拒绝原因文案（按生效的禁打类型） */
+  /** 禁打拒绝原因文案（按生效的禁打类型与来源元数据） */
   private banReason(playerId: string): string {
-    return this.roundBanned.has(playerId)
-      ? '【见习】本回合罚站，不得出牌'
-      : '【红楼梦】本回合不得出牌';
+    if (this.roundBanned.has(playerId)) {
+      const meta = this.roundBannedMeta.get(playerId);
+      return meta?.blockReason ?? `【${meta?.skillName ?? '见习'}】本回合罚站，不得出牌`;
+    }
+    if (this.roundPlayOnlyBan.has(playerId)) {
+      const meta = this.roundPlayOnlyBanMeta.get(playerId);
+      return meta?.blockReason ?? `【${meta?.skillName ?? '禁出'}】本回合不得出牌`;
+    }
+    const meta = this.activeBanMeta.get(playerId);
+    return meta?.blockReason ?? `【${meta?.skillName ?? '红楼梦'}】本回合不得出牌`;
   }
 
   /** 可合法响应的组合：基础可管且未被 beforePlay 干跑否决（技能否决后允许过） */

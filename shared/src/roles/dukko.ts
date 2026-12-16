@@ -253,7 +253,7 @@ const dukko: RoleDef = {
       finish();
       if (flipped.length === 0) return;
       if (mine > base) {
-        ctx.game.forceNextLeader(ctx.self.id);
+        ctx.game.forceNextLeader(ctx.self.id, { roleId: 'dukko', skillId: 'zhi-ming', skillName: '织命' });
         ctx.game.announce(
           'dukko',
           'zhi-ming',

@@ -1,6 +1,17 @@
 import type { Card } from '../cards';
-import type { AskKind, HeldGroup } from '../roles/types';
+import type { AskKind, HeldGroup, StatusVfxType } from '../roles/types';
 import type { Combo } from './combos';
+
+/** 快照中的玩家状态元数据（表现层据此区分来源技能与专属特效） */
+export interface PlayerStatusMeta {
+  statusId: string;
+  vfxType: StatusVfxType;
+  label: string;
+  title: string;
+  sourceSkillName: string;
+  roundsLeft?: number;
+  pending?: boolean;
+}
 
 export interface SnapshotPlayer {
   id: string;
@@ -123,6 +134,18 @@ export interface GameSnapshot {
   pivotHidden: { ownerId: string; count: number; cards: Card[] | null; revealed: boolean } | null;
   /** 纳什零世【记念】：全场失去技能剩余轮数（0 = 未封技） */
   globalSkillsDisabledRounds: number;
+  /** 石化详情（含剩余轮数与来源技能名） */
+  petrifiedDetails?: { playerId: string; roundsLeft: number; sourceSkillName: string }[];
+  /** 诅咒/休学详情（区分地坛红楼梦与组长休学，含是否下轮生效中） */
+  curseDetails?: { playerId: string; skillName: string; badgeLabel: string; pending: boolean }[];
+  /** 仅禁出详情（区分锁喉/滚出去/黑肘/自禁来源） */
+  playOnlyBanDetails?: { playerId: string; skillName: string; badgeLabel: string }[];
+  /** 单轮失技详情（来源技能名） */
+  roundSkillsDisabledDetails?: { playerId: string; skillName: string }[];
+  /** 永久失技详情（来源技能名） */
+  skillsLostDetails?: { playerId: string; skillName: string }[];
+  /** 抽你响应限制：当前桌面牌仅限该玩家响应 */
+  tableResponderRestrict?: string | null;
   scoreDeltas: Record<string, number> | null;
   /** 跨局累计分 */
   totals: Record<string, number>;

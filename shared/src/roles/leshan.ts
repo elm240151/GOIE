@@ -58,7 +58,7 @@ const leshan: RoleDef = {
           ctx.game.setRoundDrawCount(2);
           ctx.game.announce('leshan', 'da-fo', `【大佛】${leaderName} 选择摸 2 张牌并保留牌权！`);
         } else {
-          ctx.game.forceNextLeader(ctx.self.id);
+          ctx.game.forceNextLeader(ctx.self.id, { roleId: 'leshan', skillId: 'da-fo', skillName: '大佛' });
           ctx.game.setRoundDrawCount(3);
           ctx.game.announce('leshan', 'da-fo', `【大佛】${leaderName} 将牌权交予乐山，乐山摸 3 张牌起牌！`, {
             banner: true,
@@ -114,7 +114,12 @@ const leshan: RoleDef = {
           });
         } else if (c === '令其摸 2 张且本轮禁出') {
           ctx.game.draw(attackerId, 2);
-          ctx.game.banPlayOnlyThisRound(attackerId);
+          ctx.game.banPlayOnlyThisRound(attackerId, {
+            roleId: 'leshan',
+            skillId: 'hei-zhou',
+            skillName: '黑肘',
+            badgeLabel: '黑肘',
+          });
           ctx.game.announce('leshan', 'hei-zhou', `【黑肘】${attackerName} 摸 2 张牌且本轮不能再出牌！`, {
             banner: true,
           });

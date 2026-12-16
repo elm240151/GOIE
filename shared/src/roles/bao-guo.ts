@@ -56,7 +56,7 @@ function jianXiGrant(ctx: HookContext, st: BaoGuoState, t: string): HookResult |
   st.jianxiDrewIds = hand.slice(before).map((c) => c.id);
   if (st.jianxiDrewIds.length === 0) {
     // 没摸到牌（含私摸超上限照常淘汰、手牌已清空）：无牌可交，直接罚站
-    ctx.game.banPlayThisRound(t);
+    ctx.game.banPlayThisRound(t, { roleId: 'bao-guo', skillId: 'jian-xi', skillName: '见习', badgeLabel: '见习' });
     ctx.game.announce('bao-guo', 'jian-xi', `${nameOf(ctx, t)} 本回合罚站：不得出牌、不被技能响应`);
     // 陈正自己超上限被淘汰：让出回合（照常出牌无从谈起）
     return ctx.game.eliminated(ctx.self.id) ? { ok: true, modify: { endTurn: true } } : undefined;
@@ -176,7 +176,7 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
     } else {
       ctx.game.announce('bao-guo', 'jian-xi', `${tName} 本回合罚站：不得出牌、不被技能响应`);
     }
-    ctx.game.banPlayThisRound(target);
+    ctx.game.banPlayThisRound(target, { roleId: 'bao-guo', skillId: 'jian-xi', skillName: '见习', badgeLabel: '见习' });
     return;
   }
   if (st.jianxiStage === 'pick') {

@@ -80,7 +80,7 @@ const conquer: RoleDef = {
       ctx.game.usage.consume('da-fo', DA_FO_LIMIT);
       if (cardColor(judge) === 'black') {
         ctx.game.discardRevealed([judge.id]);
-        ctx.game.petrify(actorId);
+        ctx.game.petrify(actorId, 2, { roleId: 'conquer', skillId: 'da-fo', skillName: '大佛' });
         ctx.game.announce('conquer', 'da-fo', `【大佛】${nameOf(ctx, actorId)} 判定 ${label(judge.rank, judge.suit)}（黑）→ 石化两轮`);
       } else {
         ctx.game.takeRevealed(ctx.self.id, [judge.id]);
@@ -117,14 +117,14 @@ const conquer: RoleDef = {
         ctx.game.discardRevealed([judge.id]);
         if (cardColor(judge) === 'black') {
           // onRoundEnd 之后立即 finishRoundEnd -> tickPetrify() 会减 1，传 3 保证完整石化两轮
-          ctx.game.petrify(p.id, 3);
+          ctx.game.petrify(p.id, 3, { roleId: 'conquer', skillId: 'hei-zhou', skillName: '黑肘' });
           petrified.push(p.name);
         } else {
           ctx.game.draw(p.id, 3);
           reds.push(p.name);
         }
       }
-      ctx.game.forceNextLeader(ctx.self.id);
+      ctx.game.forceNextLeader(ctx.self.id, { roleId: 'conquer', skillId: 'hei-zhou', skillName: '黑肘' });
       const parts: string[] = [];
       if (petrified.length > 0) parts.push(`${petrified.join('、')} 石化两轮`);
       if (reds.length > 0) parts.push(`${reds.join('、')} 摸 3 张`);

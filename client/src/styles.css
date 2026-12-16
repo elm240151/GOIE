@@ -6627,3 +6627,353 @@ body.is-card-dragging {
     width: 196px;
   }
 }
+
+
+/* ============ 技能名实一致与专属状态视觉特效（VFX） ============ */
+
+/* 牌桌右上角全局状态徽章容器：解决记念封技与倒序重叠 */
+.table-global-badges {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  z-index: 4;
+  pointer-events: auto;
+}
+.table-global-badges .order-badge {
+  position: static;
+}
+.global-seal-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #4c1d95 0%, #7c2d12 100%);
+  color: #fef3c7;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 2px 8px rgba(76, 29, 149, 0.35);
+}
+
+/* 拆分迷雾禁令与支枢暗牌横幅 */
+.table-fog-banner {
+  background: linear-gradient(135deg, rgba(15, 36, 48, 0.9) 0%, rgba(30, 58, 72, 0.88) 100%);
+  border-color: rgba(125, 211, 252, 0.45);
+}
+.table-pivot-banner {
+  background: linear-gradient(135deg, rgba(46, 33, 18, 0.9) 0%, rgba(72, 51, 24, 0.88) 100%);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.table-pivot-banner .table-fog-badge {
+  color: #fde68a;
+  background: rgba(217, 119, 6, 0.25);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+/* 迷雾禁令手牌联动：被禁出的牌雾化半透明 + 禁用小角标 */
+.hand-slot.card-fog-blocked {
+  position: relative;
+}
+.hand-slot.card-fog-blocked .card {
+  opacity: 0.48;
+  filter: saturate(0.45) contrast(0.92);
+}
+.hand-slot.card-fog-blocked::after {
+  content: '雾禁';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #bae6fd;
+  border: 1px solid rgba(125, 211, 252, 0.5);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ── 石化（Petrify）完整视觉闭环 ── */
+.seat {
+  position: relative;
+}
+.seat-petrified {
+  filter: grayscale(0.92) contrast(1.12) brightness(0.84);
+  border-color: #8c969e !important;
+  background: linear-gradient(160deg, #e2e5e8 0%, #c8ced3 100%) !important;
+  box-shadow: inset 0 0 14px rgba(45, 55, 65, 0.35), 0 3px 10px rgba(30, 41, 59, 0.25) !important;
+  transition: filter 0.35s ease, border-color 0.35s ease, background 0.35s ease;
+}
+.petrify-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.72;
+}
+.petrify-overlay path {
+  fill: none;
+  stroke: #475569;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.petrify-overlay circle {
+  fill: rgba(51, 65, 85, 0.25);
+  stroke: #334155;
+  stroke-width: 1.5;
+}
+
+@keyframes petrify-enter {
+  0% {
+    filter: grayscale(0) brightness(1.35);
+    transform: scale(1.04);
+  }
+  45% {
+    filter: grayscale(1) contrast(1.3) brightness(0.95);
+    transform: scale(0.97);
+  }
+  100% {
+    filter: grayscale(0.92) contrast(1.12) brightness(0.84);
+    transform: scale(1);
+  }
+}
+@keyframes petrify-shatter {
+  0% {
+    filter: grayscale(0.95) brightness(1.25);
+    transform: scale(1);
+  }
+  40% {
+    filter: grayscale(0.4) brightness(1.4);
+    transform: scale(1.03);
+  }
+  100% {
+    filter: grayscale(0) brightness(1);
+    transform: scale(1);
+  }
+}
+@keyframes petrify-overlay-shatter {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+.vfx-petrify-enter {
+  animation: petrify-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vfx-petrify-shatter {
+  animation: petrify-shatter 0.7s ease-out;
+}
+.vfx-petrify-shatter .petrify-overlay {
+  animation: petrify-overlay-shatter 0.7s ease-out forwards;
+}
+
+/* 自己视角被石化：底部操作区灰化 + 不可操作横幅 */
+.game-bottom.my-petrified .my-bar {
+  filter: grayscale(0.85) contrast(1.08);
+  border-color: #8c969e;
+}
+.game-bottom.my-petrified .hand {
+  filter: grayscale(0.75) brightness(0.88);
+  opacity: 0.78;
+}
+.my-petrify-banner {
+  margin: 4px auto 2px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: linear-gradient(135deg, #475569 0%, #334155 100%);
+  border: 1px solid #94a3b8;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+  text-align: center;
+}
+
+/* 技能栏被封禁 / 永久失技 */
+.my-skills.skills-bar-sealed {
+  filter: grayscale(0.85);
+  opacity: 0.62;
+}
+
+/* ── 其余强状态座位本体表现 ── */
+.seat-asleep {
+  filter: brightness(0.86) saturate(0.72);
+  border-color: #6366f1 !important;
+}
+.sleep-zzz {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #4f46e5;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  animation: zzz-float 2.2s ease-in-out infinite;
+  z-index: 3;
+}
+@keyframes zzz-float {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.seat-cursed-active {
+  box-shadow: 0 0 0 2px rgba(158, 59, 92, 0.45), 0 4px 12px rgba(158, 59, 92, 0.2) !important;
+}
+.seat-restrict-target {
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.75), 0 0 14px rgba(234, 88, 12, 0.35) !important;
+}
+.seat-skills-lost {
+  border-style: dashed !important;
+  border-color: #7c3aed !important;
+}
+.seat-bp-aura {
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.32), 0 4px 12px rgba(37, 99, 235, 0.16) !important;
+}
+
+/* ── 独立状态徽章色系（彻底拆掉 .seat-bp / .seat-curse / .seat-warn 共用） ── */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.status-petrify {
+  background: #475569;
+  color: #f8fafc;
+  border-color: #94a3b8;
+}
+.status-sleep {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #818cf8;
+}
+.status-curse {
+  background: #fce7f3;
+  color: #9d174d;
+  border-color: #f472b6;
+}
+.status-curse-pending {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.status-standban {
+  background: #dbeafe;
+  color: #1e40af;
+  border-color: #60a5fa;
+}
+.status-playban {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #f87171;
+}
+.status-restrict {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fb923c;
+}
+.status-skillseal {
+  background: #f3e8ff;
+  color: #6b21a8;
+  border-color: #c084fc;
+}
+.status-sealed {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #a78bfa;
+}
+.status-skillslost {
+  background: #3b0764;
+  color: #f3e8ff;
+  border-color: #a855f7;
+}
+.status-bp {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #38bdf8;
+}
+.status-shuyao {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-color: #2dd4bf;
+}
+.status-baby {
+  background: #ffe4e6;
+  color: #be123c;
+  border-color: #fda4af;
+}
+.status-secretary {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+.status-student {
+  background: #ecfccb;
+  color: #3f6212;
+  border-color: #a3e635;
+}
+.status-student-honor {
+  background: #fef9c3;
+  color: #854d0e;
+  border-color: #eab308;
+}
+.status-zhuo {
+  background: #ffedd5;
+  color: #9a3412;
+  border-color: #fb923c;
+}
+.status-smoke {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #94a3b8;
+}
+.status-warn {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fbbf24;
+}
+.status-warn-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #991b1b;
+}
+.status-loulan {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vfx-petrify-enter,
+  .vfx-petrify-shatter,
+  .vfx-petrify-shatter .petrify-overlay,
+  .sleep-zzz {
+    animation: none !important;
+  }
+}

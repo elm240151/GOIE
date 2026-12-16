@@ -57,7 +57,12 @@ const toto: RoleDef = {
         st.lastChokedId = targetId;
         if (!st.chokedIds.includes(targetId)) st.chokedIds.push(targetId);
         const wasLeader = targetId === ctx.game.roundLeaderId();
-        ctx.game.banPlayOnlyThisRound(targetId);
+        ctx.game.banPlayOnlyThisRound(targetId, {
+          roleId: 'toto',
+          skillId: 'suo-hou',
+          skillName: '锁喉',
+          badgeLabel: '锁喉',
+        });
         const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
         ctx.game.announce(
           toto.id,

@@ -14,6 +14,7 @@ import Hand from '../components/Hand';
 import PlayerSeat from '../components/PlayerSeat';
 import RevealPanel from '../components/RevealPanel';
 import RoundHistory from '../components/RoundHistory';
+import StatusBadges from '../components/StatusBadges';
 import AskPanel, { isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
 
@@ -66,6 +67,8 @@ export default function GameTable() {
   const allocStep = useStore((s) => s.allocStep);
   const askExchange = useStore((s) => s.askExchange);
   const setAskExchange = useStore((s) => s.setAskExchange);
+  const petrifyAnim = useStore((s) => s.petrifyAnim);
+  const curseActiveIds = useStore((s) => s.curseActiveIds);
 
   // 回合倒计时（以 turnSeq 为基准：同一玩家连续两轮持牌权也会重置；无轮次/终局清零）
   // 由局部倒计时组件按秒更新，避免 GameTable 每 250ms 全树重渲染导致操作卡顿
@@ -1226,7 +1229,7 @@ export default function GameTable() {
           </div>
         )}
         {!finished && snap?.fogCard && (
-          <div className="table-fog-zone" title={STR.game.fogTitle}>
+          <div className="table-fog-zone table-fog-banner" title={STR.game.fogTitle}>
             <div className="table-fog-meta">
               <span className="table-fog-badge">{STR.game.fogLabel}</span>
               <span className="table-fog-rule">
@@ -1243,7 +1246,7 @@ export default function GameTable() {
           </div>
         )}
         {!finished && snap?.pivotHidden && !snap.pivotHidden.revealed && (
-          <div className="table-fog-zone" title="支枢【微面】扣置暗牌：明牌被响应时立即翻开">
+          <div className="table-fog-zone table-pivot-banner" title="支枢【微面】扣置暗牌：明牌被响应时立即翻开">
             <div className="table-fog-meta">
               <span className="table-fog-badge">🂠 支枢暗牌 ×{snap.pivotHidden.count}</span>
               <span className="table-fog-rule">
@@ -1259,13 +1262,19 @@ export default function GameTable() {
             </div>
           </div>
         )}
-        {!finished && (snap?.globalSkillsDisabledRounds ?? 0) > 0 && (
-          <div className="order-badge" title="纳什零世【记念】：全场玩家失去所有技能">
-            🔇 记念封技（剩 {snap!.globalSkillsDisabledRounds} 轮）
+        {!finished && (((snap?.globalSkillsDisabledRounds ?? 0) > 0) || rev) && (
+          <div className="table-global-badges">
+            {(snap?.globalSkillsDisabledRounds ?? 0) > 0 && (
+              <div className="global-seal-badge" title={STR.game.globalSealTitle}>
+                {STR.game.globalSealBadge.replace('{n}', String(snap!.globalSkillsDisabledRounds))}
+              </div>
+            )}
+            {rev && (
+              <div className="order-badge" title={STR.game.orderBadgeTitle}>
+                {STR.game.orderReversed}
+              </div>
+            )}
           </div>
-        )}
-        {!finished && rev && (
-          <div className="order-badge" title={STR.game.orderBadgeTitle}>{STR.game.orderReversed}</div>
         )}
         <div className={`table-turn ${myTurn ? 'table-turn-me' : ''}`}>
           {finished
@@ -1285,61 +1294,63 @@ export default function GameTable() {
       {/* 出牌记录侧条：桌面端（≥1000px）右侧竖排；移动端隐藏（用牌桌顶部横条） */}
       <RoundHistory variant="side" />
 
-      <div className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}`} data-hand-anchor="1">
-        <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
-          <span className="my-name">
-            {me?.name}
-            <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
-          </span>
-          <span className="my-handcount">
-            ×{me?.handCount ?? 0}/{handLimitOf(me?.roleId ?? '')}
-          </span>
-          {(me?.pancakeCount ?? 0) > 0 && (
-            <span className="my-pancake" title={STR.game.pancakeTitle}>
-              {STR.game.pancakeBadge.replace('{n}', String(me?.pancakeCount ?? 0))}
-            </span>
-          )}
-          {me && !me.eliminated && (snap?.babyIds.includes(me.id) ?? false) && (
-            <span className="seat-baby" title={STR.game.babyTitle}>
-              {STR.game.babyBadge}
-            </span>
-          )}
-          {me && !me.eliminated && (snap?.bpProtectedIds.includes(me.id) ?? false) && (
-            <span className="seat-bp" title={STR.game.bpTitle}>
-              {STR.game.bpBadge}
-            </span>
-          )}
-          {me && !me.eliminated && snap?.shuYaoId === me.id && (
-            <span className="seat-bp" title={STR.game.shuYaoTitle}>
-              {STR.game.shuYaoBadge}
-            </span>
-          )}
-          {me && !me.eliminated && (() => {
-            const marks = snap?.smokeMarks?.find((e) => e.playerId === me.id)?.cards;
-            if (!marks || marks.length === 0) return null;
-            const colors = marks.map((c) => ((c.rank === 17 || (c.rank <= 15 && (c.suit === 1 || c.suit === 3))) ? '红' : '黑')).join('');
-            return (
-              <span className="seat-warn" title={STR.game.smokeMarkTitle}>
-                {STR.game.smokeMarkBadge.replace('{colors}', colors)}
+      {(() => {
+        const myPetrifyDetail = snap?.petrifiedDetails?.find((d) => d.playerId === myId);
+        const myPetrified =
+          !!me &&
+          !me.eliminated &&
+          (!!myPetrifyDetail || (snap?.petrifiedIds?.includes(myId) ?? false));
+        const myPetrifyAnim = petrifyAnim[myId];
+        const mySkillsSealed =
+          !!me &&
+          !me.eliminated &&
+          ((snap?.roundSkillsDisabledIds?.includes(myId) ?? false) ||
+            (snap?.skillsLostIds?.includes(myId) ?? false) ||
+            (snap?.sealedSkillIds?.includes(myId) ?? false) ||
+            (snap?.globalSkillsDisabledRounds ?? 0) > 0);
+        return (
+          <div
+            className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}${myPetrified ? ' my-petrified' : ''}${myPetrifyAnim?.phase === 'enter' ? ' vfx-petrify-enter' : ''}${myPetrifyAnim?.phase === 'shatter' ? ' vfx-petrify-shatter' : ''}`}
+            data-hand-anchor="1"
+          >
+            <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
+              <span className="my-name">
+                {me?.name}
+                <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
               </span>
-            );
-          })()}
-          {myTurn && deadline > 0 && <MyTurnCountdown deadline={deadline} />}
-          {roomMe?.isDev && (
-            <label className="dev-draw-switch dev-draw-switch-game" title={STR.room.devDrawHint}>
-              <input
-                type="checkbox"
-                checked={roomMe.devDraw}
-                onChange={(e) => void setDevDraw(e.target.checked)}
-              />
-              <span className="dev-draw-label">{STR.room.devDraw}</span>
-            </label>
-          )}
-        </div>
+              <span className="my-handcount">
+                ×{me?.handCount ?? 0}/{handLimitOf(me?.roleId ?? '')}
+              </span>
+              {(me?.pancakeCount ?? 0) > 0 && (
+                <span className="my-pancake" title={STR.game.pancakeTitle}>
+                  {STR.game.pancakeBadge.replace('{n}', String(me?.pancakeCount ?? 0))}
+                </span>
+              )}
+              {me && snap && (
+                <StatusBadges player={me} snap={snap} curseActiveIds={curseActiveIds} isSelfBar />
+              )}
+              {myTurn && deadline > 0 && <MyTurnCountdown deadline={deadline} />}
+              {roomMe?.isDev && (
+                <label className="dev-draw-switch dev-draw-switch-game" title={STR.room.devDrawHint}>
+                  <input
+                    type="checkbox"
+                    checked={roomMe.devDraw}
+                    onChange={(e) => void setDevDraw(e.target.checked)}
+                  />
+                  <span className="dev-draw-label">{STR.room.devDraw}</span>
+                </label>
+              )}
+            </div>
 
-        {/* 我的技能：写在角色边上，可点开阅读；可发动时高亮 */}
-        {myRole && myRole.skills.length > 0 && (
-          <div className="my-skills">
+            {myPetrified && (
+              <div className="my-petrify-banner">
+                {STR.game.myPetrifyBanner.replace('{n}', String(myPetrifyDetail?.roundsLeft ?? '?'))}
+              </div>
+            )}
+
+            {/* 我的技能：写在角色边上，可点开阅读；可发动时高亮 */}
+            {myRole && myRole.skills.length > 0 && (
+              <div className={`my-skills${mySkillsSealed ? ' skills-bar-sealed' : ''}`}>
             {myRole.skills.map((s) => {
               const active = !finished && activeSkillIds.has(s.id);
               const expanded = expandedSkill === s.id;
@@ -1586,6 +1597,18 @@ export default function GameTable() {
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
           wildIds={snap?.wildCardIds}
+          fogBlockedIds={
+            snap?.fogCard
+              ? myHand
+                  .filter((c) => {
+                    const fog = snap.fogCard!;
+                    if (isJoker(fog)) return true;
+                    if (isJoker(c)) return false;
+                    return c.suit === fog.suit || c.rank === fog.rank;
+                  })
+                  .map((c) => c.id)
+              : undefined
+          }
         />
 
         <div className="game-actions">
@@ -1658,7 +1681,9 @@ export default function GameTable() {
             })}
           </div>
         )}
-      </div>
+          </div>
+        );
+      })()}
 
       {finished && room && showFinishModal && <FinishedModal />}
 
@@ -2062,7 +2087,11 @@ function PeekModal() {
           const targetName = snap?.players.find((p) => p.id === entry.targetId)?.name ?? STR.game.opponentFallback;
           return (
             <div key={entry.targetId} style={idx > 0 ? { marginTop: 12 } : undefined}>
-              <h2 className="peek-title">{STR.game.peekTitle.replace('{name}', targetName)}</h2>
+              <h2 className="peek-title">
+                {STR.game.peekTitle
+                  .replace('{skill}', entry.sourceSkillName ?? '窃笑')
+                  .replace('{name}', targetName)}
+              </h2>
               <div className="peek-cards">
                 {entry.cards.map((c) => (
                   <Card key={c.id} card={c} />
@@ -2136,7 +2165,9 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
   return (
     <div className="modal-overlay overlay-in" onClick={onClose}>
       <div className="modal held-modal modal-in" onClick={(ev) => ev.stopPropagation()}>
-        <h2 className="peek-title">{STR.game.heldViewTitle}</h2>
+        <h2 className="peek-title">
+          {held.every((g) => g.kind === 'zhuohen') ? STR.game.heldViewZhuohenTitle : STR.game.heldViewTitle}
+        </h2>
         {held.map((g, i) => (
           <div key={i} className="held-group">
             <span className="held-group-kind">

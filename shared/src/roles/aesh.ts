@@ -190,7 +190,7 @@ const aesh: RoleDef = {
 
       st.seizeUsed++;
       ctx.game.draw(ctx.self.id, x);
-      ctx.game.forceNextLeader(ctx.self.id);
+      ctx.game.forceNextLeader(ctx.self.id, { roleId: 'aesh', skillId: 'qiu-ji', skillName: '球技' });
       ctx.game.announce(
         aesh.id,
         'qiu-ji',

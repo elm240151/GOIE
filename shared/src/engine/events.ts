@@ -10,7 +10,16 @@ export type GameEventData =
   | { type: 'table:attributed'; playerId: string; fromPlayerId: string; combo: Combo }
   | { type: 'table:side'; playerId: string; card: Card }
   | { type: 'passed'; playerId: string }
-  | { type: 'round:ended'; lastPlayerId: string; drew: number; ledBy?: string; byDeferred?: boolean; byRuChi?: boolean }
+  | {
+      type: 'round:ended';
+      lastPlayerId: string;
+      drew: number;
+      ledBy?: string;
+      byDeferred?: boolean;
+      byRuChi?: boolean;
+      takeoverKind?: 'curse' | 'forceLeader' | 'eliminated';
+      takeoverSkillName?: string;
+    }
   | { type: 'cards:drawn'; playerId: string; count: number }
   | { type: 'cards:revealed'; playerId: string; cards: Card[]; purpose: string }
   | { type: 'pancake:flipped'; playerId: string; count: number }
@@ -19,13 +28,13 @@ export type GameEventData =
   | { type: 'cards:heldGiven'; playerId: string; toPlayerId: string; count: number }
   | { type: 'deck:recycled'; count: number }
   | { type: 'player:eliminated'; playerId: string; reason: string }
-  | { type: 'player:petrified'; playerId: string; rounds: number }
+  | { type: 'player:petrified'; playerId: string; rounds: number; sourceSkillName?: string }
   | { type: 'cards:sleepHouse'; playerId: string; cards: Card[] }
   | { type: 'cards:starPivot'; playerId: string; count: number }
-  | { type: 'player:skillsLost'; playerId: string; name: string }
+  | { type: 'player:skillsLost'; playerId: string; name: string; sourceSkillName?: string }
   | { type: 'skill:triggered'; playerId: string; roleId: string; skillId: string; text: string; privateTo?: string; banner?: boolean }
-  | { type: 'skill:peek'; viewerId: string; targetId: string; cards: Card[] }
-  | { type: 'skill:peeked'; viewerId: string; targetId: string }
+  | { type: 'skill:peek'; viewerId: string; targetId: string; cards: Card[]; sourceSkillName?: string }
+  | { type: 'skill:peeked'; viewerId: string; targetId: string; sourceSkillName?: string }
   | { type: 'game:error'; playerId: string; reason: string }
   | { type: 'game:ended'; winnerId: string | null; scoreDeltas: Record<string, number>; totals: Record<string, number> };
 

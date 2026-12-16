@@ -263,7 +263,7 @@ const lam: RoleDef = {
       st.guessLeadEligible = false;
       if (a.choice === 'yes') {
         st.usedSeizeLead = true;
-        ctx.game.forceNextLeader(ctx.self.id);
+        ctx.game.forceNextLeader(ctx.self.id, { roleId: 'lam', skillId: 'cai-xiang', skillName: '猜想' });
         ctx.game.announce(lam.id, 'cai-xiang', `${ctx.self.name} 发动【猜想】限定技，获得下一轮牌权！`);
       }
       return { ok: true };

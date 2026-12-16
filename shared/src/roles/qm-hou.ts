@@ -86,7 +86,12 @@ const qmHou: RoleDef = {
       const st = ctx.state as QmHouState;
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (!st.awakened) {
-        ctx.game.banPlayOnlyThisRound(ctx.self.id);
+        ctx.game.banPlayOnlyThisRound(ctx.self.id, {
+          roleId: 'qm-hou',
+          skillId: 'zhuo-hen',
+          skillName: '灼痕',
+          badgeLabel: '灼痕禁出',
+        });
       }
 
       if (st.roundAskStage === 'pickHold') {

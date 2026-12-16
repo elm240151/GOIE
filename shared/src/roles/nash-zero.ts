@@ -98,7 +98,7 @@ const nashZero: RoleDef = {
           };
         }
         ctx.game.discardRevealed();
-        ctx.game.forceNextLeader(ctx.self.id);
+        ctx.game.forceNextLeader(ctx.self.id, { roleId: 'nash-zero', skillId: 'tao-zhan', skillName: '韬战' });
         ctx.game.announce('nash-zero', 'tao-zhan', `【韬战】点数和 ${sum} < 20，纳什零世获得牌权！`, { banner: true });
         return;
       } else if (st.stage === 'taoZhanPick' && ctx.answer) {

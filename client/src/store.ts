@@ -166,10 +166,14 @@ interface AppStore {
   banner: { kind: 'win' | 'draw' | 'eliminated' | 'skill'; text: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
+  /** 石化入场/碎裂动画状态（playerId -> { phase, at }） */
+  petrifyAnim: Record<string, { phase: 'enter' | 'shatter'; at: number }>;
+  /** 永久失技时间戳（用于前端反馈） */
+  skillsLostAt: Record<string, number>;
   /** 端庄（轴承）翻面：选中的翻面牌 id（须是当前桌面一手牌中的牌；快照桌面变化自动清空） */
   flippedCardId: number | null;
   /** 窃笑（轴承）/ 保密（房导）：私密查看到的手牌弹窗队列（服务端 skill:peek 定向发我，支持多人同时看） */
-  peekedHands: { targetId: string; cards: Card[] }[];
+  peekedHands: { targetId: string; cards: Card[]; sourceSkillName?: string }[];
   /** 公主【大风】拖拽分牌：已经拖给谁的牌（一次性交互状态，不进快照） */
   giveGiven: { cardId: number; playerId: string }[];
   /** 直接在手牌区选中的技能用牌（pickCards/cutIn/selfFollow/proxyPlay，新询问自动清空） */
@@ -402,6 +406,8 @@ export const useStore = create<AppStore>((set, get) => ({
   curseBaselineLeader: '',
   banner: null,
   eliminatedAt: {},
+  petrifyAnim: {},
+  skillsLostAt: {},
   flippedCardId: null,
   peekedHands: [],
   giveGiven: [],
@@ -1266,9 +1272,35 @@ export const useStore = create<AppStore>((set, get) => ({
         if (e.byDeferred) {
           // 楼兰（公主）诅咒：她接上最后一手就直接收轮——不是「无人能管」，别播那句播报
         } else if (e.ledBy && e.ledBy !== e.lastPlayerId) {
-          // 地坛取而代之：诅咒目标获得牌权，由橐驼摸牌起牌
           const banner = room?.players.find((p) => p.id === e.ledBy);
-          if (banner) toast('info', STR.game.curseTakeover.replace('{name}', banner.name).replace('{n}', String(e.drew)));
+          if (banner) {
+            const kind = e.takeoverKind as 'curse' | 'forceLeader' | 'eliminated' | undefined;
+            const sName = e.takeoverSkillName as string | undefined;
+            if (kind === 'forceLeader') {
+              toast(
+                'info',
+                STR.game.forceLeaderTakeover
+                  .replace('{skillPrefix}', sName ? `【${sName}】` : '')
+                  .replace('{name}', banner.name)
+                  .replace('{n}', String(e.drew))
+              );
+            } else if (kind === 'eliminated') {
+              toast(
+                'info',
+                STR.game.eliminatedTakeover
+                  .replace('{name}', banner.name)
+                  .replace('{n}', String(e.drew))
+              );
+            } else {
+              toast(
+                'info',
+                STR.game.curseTakeover
+                  .replace('{skill}', sName ?? '地坛')
+                  .replace('{name}', banner.name)
+                  .replace('{n}', String(e.drew))
+              );
+            }
+          }
         } else if (last) {
           const isMystic = last.roleId === 'xin-jian' && last.id !== get().myId;
           toast(
@@ -1286,20 +1318,31 @@ export const useStore = create<AppStore>((set, get) => ({
         const skillName = e.roleId === 'dev'
           ? STR.game.devSwapSkillName
           : role?.skills.find((s) => s.id === e.skillId)?.name ?? (e.skillId as string);
-        // 引擎播报多数自带【技能名】前缀，去掉重复部分（2026-10-07 用户反馈：弹窗技能名写了两次）
+        // 引擎播报多数自带【技能名】前缀，去掉重复部分（含【进步♣】等衍生花色标与【保密】/【解惑】子技能前缀）
         let text = e.text as string;
         const prefix = `【${skillName}】`;
-        if (text.startsWith(prefix)) text = text.slice(prefix.length);
-        const toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
+        let toastText: string;
+        let bannerBody: string;
+        if (text.startsWith(prefix)) {
+          text = text.slice(prefix.length);
+          toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
+          bannerBody = `【${skillName}】${text}`;
+        } else if (/^【[^】]+】/.test(text)) {
+          // 文案自带【进步♣】或【保密】等精确前缀：直接保留原前缀，不重复包一层【技能名】
+          toastText = text;
+          bannerBody = text;
+        } else {
+          toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
+          bannerBody = `【${skillName}】${text}`;
+        }
         if (e.skillId === 'tao-zhan' && e.banner) {
-          const bannerText = `【${skillName}】${text}`;
           setTimeout(() => {
             toast('skill', toastText);
-            set({ banner: { kind: 'skill', text: bannerText } });
+            set({ banner: { kind: 'skill', text: bannerBody } });
           }, 1300);
         } else {
           toast('skill', toastText);
-          if (e.banner) set({ banner: { kind: 'skill', text: `【${skillName}】${text}` } });
+          if (e.banner) set({ banner: { kind: 'skill', text: bannerBody } });
         }
         break;
       }
@@ -1311,9 +1354,58 @@ export const useStore = create<AppStore>((set, get) => ({
         // 窃笑（轴承）/ 保密（房导）：服务端定向发我的私密查看结果 → 合并进列表展示（多人同时看时不覆盖）
         const tid = e.targetId as string;
         const cards = e.cards as Card[];
+        const sourceSkillName = e.sourceSkillName as string | undefined;
         set((s) => ({
-          peekedHands: [...s.peekedHands.filter((x) => x.targetId !== tid), { targetId: tid, cards }],
+          peekedHands: [
+            ...s.peekedHands.filter((x) => x.targetId !== tid),
+            { targetId: tid, cards, sourceSkillName },
+          ],
         }));
+        break;
+      }
+      case 'player:petrified': {
+        const pid = e.playerId as string;
+        const rounds = (e.rounds as number) ?? 0;
+        const sName = (e.sourceSkillName as string | undefined) ?? '石化';
+        const name = room?.players.find((p) => p.id === pid)?.name ?? pid;
+        const at = Date.now();
+        if (rounds > 0) {
+          set((s) => ({ petrifyAnim: { ...s.petrifyAnim, [pid]: { phase: 'enter', at } } }));
+          toast(
+            'info',
+            STR.game.petrifyEnterToast
+              .replace('{skill}', sName)
+              .replace('{name}', name)
+              .replace('{n}', String(rounds))
+          );
+          setTimeout(() => {
+            set((s) => {
+              if (s.petrifyAnim[pid]?.at !== at) return s;
+              const next = { ...s.petrifyAnim };
+              delete next[pid];
+              return { petrifyAnim: next };
+            });
+          }, 700);
+        } else {
+          set((s) => ({ petrifyAnim: { ...s.petrifyAnim, [pid]: { phase: 'shatter', at } } }));
+          toast('info', STR.game.petrifyClearToast.replace('{name}', name));
+          setTimeout(() => {
+            set((s) => {
+              if (s.petrifyAnim[pid]?.at !== at) return s;
+              const next = { ...s.petrifyAnim };
+              delete next[pid];
+              return { petrifyAnim: next };
+            });
+          }, 750);
+        }
+        break;
+      }
+      case 'player:skillsLost': {
+        const pid = e.playerId as string;
+        const name = (e.name as string | undefined) ?? room?.players.find((p) => p.id === pid)?.name ?? pid;
+        const sName = (e.sourceSkillName as string | undefined) ?? '失技';
+        set((s) => ({ skillsLostAt: { ...s.skillsLostAt, [pid]: Date.now() } }));
+        toast('info', STR.game.skillsLostToast.replace('{skill}', sName).replace('{name}', name));
         break;
       }
       case 'skill:peeked': {

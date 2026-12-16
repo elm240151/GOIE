@@ -53,7 +53,7 @@ const button: RoleDef = {
         const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'qie-xiao', () => {
           st.gate = null;
           ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
-          ctx.game.peekHand(targetId);
+          ctx.game.peekHand(targetId, { roleId: 'button', skillId: 'qie-xiao', skillName: '窃笑' });
         });
         if (g) {
           if (st.gate && !('ask' in g)) st.gate = null; // 障目猜错/已封锁：清残留门控（防下次钩子误入再问）
@@ -82,7 +82,7 @@ const button: RoleDef = {
       const g = ctx.game.zhangMuCheck(ctx.self.id, tid, 'qie-xiao', () => {
         st.gate = null;
         ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
-        ctx.game.peekHand(tid);
+        ctx.game.peekHand(tid, { roleId: 'button', skillId: 'qie-xiao', skillName: '窃笑' });
       });
       if (g) {
         if (st.gate && !('ask' in g)) st.gate = null; // 障目已封锁（猜错后对他人发动）：清残留门控
@@ -90,7 +90,7 @@ const button: RoleDef = {
       }
       st.gate = null;
       ctx.game.usage.consume('qie-xiao', QIE_XIAO_LIMIT);
-      ctx.game.peekHand(tid); // 直接放行
+      ctx.game.peekHand(tid, { roleId: 'button', skillId: 'qie-xiao', skillName: '窃笑' }); // 直接放行
     },
   },
 };

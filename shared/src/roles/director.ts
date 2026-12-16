@@ -157,7 +157,7 @@ function finalizeChuanDaoSelection(ctx: HookContext, st: DirectorState): HookRes
     const name = ctx.game.players().find((p) => p.id === tid)?.name ?? tid;
     names.push(name);
     if (hasBaoMi) {
-      ctx.game.peekHand(tid);
+      ctx.game.peekHand(tid, { roleId: 'director', skillId: 'chuan-dao', skillName: '保密' });
     }
   }
   ctx.game.announce(
@@ -167,7 +167,7 @@ function finalizeChuanDaoSelection(ctx: HookContext, st: DirectorState): HookRes
     { banner: true },
   );
   if (hasBaoMi) {
-    ctx.game.announce('director', 'bao-mi', `【保密】房导私密查看了 ${names.join('、')} 的手牌`);
+    ctx.game.announce('director', 'chuan-dao', `【保密】房导私密查看了 ${names.join('、')} 的手牌`);
   }
   if (hasJieHuo) {
     return advanceJieHuo(ctx, st, 0);
@@ -315,7 +315,11 @@ const director: RoleDef = {
       if (st.honored || info.honorary || !info.nonSequential) return;
       st.pranks++;
       if (st.pranks >= 3) {
-        ctx.game.loseAllSkills(ctx.self.id, '【猿啼】学员累计三次非次序捣乱，房导心灰意冷失去所有技能！');
+        ctx.game.loseAllSkills(ctx.self.id, '【猿啼】学员累计三次非次序捣乱，房导心灰意冷失去所有技能！', {
+      roleId: 'director',
+      skillId: 'yuan-ti',
+      skillName: '猿啼',
+    });
       } else {
         ctx.game.announce('director', 'yuan-ti', `【猿啼】学员以非次序手段替房导出牌（捣乱 ${st.pranks}/3）`);
       }
@@ -437,7 +441,7 @@ const director: RoleDef = {
         const c = ctx.answer?.choice ?? '';
         if (c === '随机抽取') {
           ctx.game.exchangeRandomCards(ctx.self.id, curStudentId, flow.k);
-          ctx.game.announce('director', 'jie-huo', `【解惑】房导与 ${curStuName} 随机互换了 ${flow.k} 张手牌`);
+          ctx.game.announce('director', 'chuan-dao', `【解惑】房导与 ${curStuName} 随机互换了 ${flow.k} 张手牌`);
           return advanceJieHuo(ctx, st, flow.jieHuoIdx + 1);
         }
         const selfHand = [...ctx.game.handOf(ctx.self.id)];
@@ -485,7 +489,7 @@ const director: RoleDef = {
         const validIds = ids.filter((id) => stuHand.some((c) => c.id === id));
         const stuPickIds = validIds.length === flow.k ? validIds : stuHand.slice(0, flow.k).map((c) => c.id);
         ctx.game.exchangeCards(ctx.self.id, flow.selfPickIds, curStudentId, stuPickIds);
-        ctx.game.announce('director', 'jie-huo', `【解惑】房导与 ${curStuName} 自选互换了 ${flow.k} 张手牌`);
+        ctx.game.announce('director', 'chuan-dao', `【解惑】房导与 ${curStuName} 自选互换了 ${flow.k} 张手牌`);
         return advanceJieHuo(ctx, st, flow.jieHuoIdx + 1);
       }
 

@@ -84,7 +84,7 @@ const xiangRui: RoleDef = {
         const applyQiangQuan = () => {
           st.used++;
           ctx.game.draw(ctx.self.id, 1);
-          ctx.game.forceNextLeader(target);
+          ctx.game.forceNextLeader(target, { roleId: 'xiang-rui', skillId: 'qiang-quan', skillName: '强权' });
           const name = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
           ctx.game.announce('xiang-rui', 'qiang-quan', `【强权】摸 1 张，下一轮由 ${name} 摸牌后起牌`);
         };
