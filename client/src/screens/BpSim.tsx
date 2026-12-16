@@ -1425,10 +1425,10 @@ export default function BpSim() {
               const focusUsed = focusSeat ? bpSimUsedCount(sim, focusSeat.id, g.seriesId) : 0;
               const limit = g.base.seriesLimit;
               const usedUp = focusUsed >= limit;
-              const dispBanned = sim.bans.some((b) => b.roleId === disp.id);
               const bannedForms = g.forms.filter((f) => sim.bans.some((b) => b.roleId === f.id));
               const avail = bpCharacterAvailability(sim, disp.id);
-              const isBanned = dispBanned || avail.status === 'banned';
+              const allFormsBanned = bannedForms.length > 0 && bannedForms.length === g.forms.length;
+              const partialBanned = bannedForms.length > 0 && bannedForms.length < g.forms.length;
               const isPicked = !!seriesPick || avail.status === 'picked';
               const inspecting = activeSeriesId === g.seriesId;
 
@@ -1436,9 +1436,9 @@ export default function BpSim() {
                 <button
                   key={g.seriesId}
                   type="button"
-                  className={`bp4-card ${inspecting ? 'is-selected' : ''} ${isBanned ? 'is-banned' : ''} ${
+                  className={`bp4-card ${inspecting ? 'is-selected' : ''} ${allFormsBanned ? 'is-banned' : ''} ${
                     isPicked ? 'is-picked' : ''
-                  } ${usedUp && !isPicked && !isBanned ? 'is-usedup' : ''}`}
+                  } ${usedUp && !isPicked && !allFormsBanned ? 'is-usedup' : ''}`}
                   onClick={() => setSelectedId(disp.id)}
                   onDoubleClick={() => handleCardDoubleClick(disp.id)}
                   title={`${disp.name} · ${bpFactionLabel(disp.faction)}${
@@ -1458,16 +1458,22 @@ export default function BpSim() {
                   )}
                   <div className="bp4-card-avatar">
                     <RoleAvatar role={disp} size="md" />
-                    {isBanned && <span className="bp4-ban-slash" aria-hidden="true" />}
+                    {allFormsBanned && <span className="bp4-ban-slash" aria-hidden="true" />}
                   </div>
                   <span className="bp4-card-name">{disp.name}</span>
                   {isPicked && (
                     <span className={`bp4-lock-tag ${isMine ? 'is-mine' : ''}`}>{pickSeat?.name ?? '已选'}</span>
                   )}
-                  {!isPicked && isBanned && <span className="bp4-ban-tag">禁·{disp.name}</span>}
-                  {!isPicked && !isBanned && bannedForms.length > 0 && (
+                  {!isPicked && allFormsBanned && (
+                    <span className="bp4-ban-tag">
+                      {g.forms.length === 1 ? `禁·${disp.name}` : '全形态已禁'}
+                    </span>
+                  )}
+                  {!isPicked && partialBanned && (
                     <span className="bp4-ban-form-tag">
-                      {bannedForms.length === 1 ? `禁·${bannedForms[0]!.name}` : `禁 ${bannedForms.length} 态`}
+                      {bannedForms.length === 1
+                        ? `禁·${bannedForms[0]!.name}`
+                        : `禁 ${bannedForms.length}/${g.forms.length} 态`}
                     </span>
                   )}
                 </button>
