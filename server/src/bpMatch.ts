@@ -205,6 +205,8 @@ export function bpInputToRawRow(input: MatchAnalyticsInput, id: string, createdA
 export interface BpMatchStore {
   list(): Promise<RawMatchRow[]>;
   append(row: RawMatchRow): Promise<void>;
+  deleteByIds(ids: string[]): Promise<number>;
+  deleteByRoomId(bpRoomId: string): Promise<number>;
 }
 
 export class MemoryBpMatchStore implements BpMatchStore {
@@ -216,6 +218,30 @@ export class MemoryBpMatchStore implements BpMatchStore {
 
   async append(row: RawMatchRow): Promise<void> {
     this.rows.push(row);
+  }
+
+  async deleteByIds(ids: string[]): Promise<number> {
+    const idSet = new Set(ids);
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      if (idSet.has(this.rows[i]!.id)) {
+        this.rows.splice(i, 1);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  async deleteByRoomId(bpRoomId: string): Promise<number> {
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const r = this.rows[i]!;
+      if (r.bp_room_id === bpRoomId || r.room_code === bpRoomId) {
+        this.rows.splice(i, 1);
+        removed++;
+      }
+    }
+    return removed;
   }
 }
 
@@ -245,6 +271,33 @@ export class JsonFileBpMatchStore implements BpMatchStore {
       all.push(row);
       await mkdir(dirname(this.file), { recursive: true });
       await writeFile(this.file, JSON.stringify(all, null, 2), 'utf8');
+    });
+  }
+
+  async deleteByIds(ids: string[]): Promise<number> {
+    return this.enqueue(async () => {
+      const idSet = new Set(ids);
+      const all = await this.list();
+      const next = all.filter((r) => !idSet.has(r.id));
+      const removed = all.length - next.length;
+      if (removed > 0) {
+        await mkdir(dirname(this.file), { recursive: true });
+        await writeFile(this.file, JSON.stringify(next, null, 2), 'utf8');
+      }
+      return removed;
+    });
+  }
+
+  async deleteByRoomId(bpRoomId: string): Promise<number> {
+    return this.enqueue(async () => {
+      const all = await this.list();
+      const next = all.filter((r) => r.bp_room_id !== bpRoomId && r.room_code !== bpRoomId);
+      const removed = all.length - next.length;
+      if (removed > 0) {
+        await mkdir(dirname(this.file), { recursive: true });
+        await writeFile(this.file, JSON.stringify(next, null, 2), 'utf8');
+      }
+      return removed;
     });
   }
 }

@@ -240,4 +240,49 @@ describe('纯 BP 房间多局整合与致敬加分', () => {
       }),
     ).toThrow('同一座次每局只能致敬一次');
   });
+
+  it('deleteStatsMatches 支持按单局 id 与按 bpRoomId 整场删除并更新统计', async () => {
+    const bpStore = new MemoryBpMatchStore();
+    const manager = new RoomManager({
+      roles: new Map(),
+      scoreStore: new MemoryScoreStore(),
+      bpStore,
+    });
+
+    const p1 = validPayload();
+    p1.bpRoomId = 'BP-111222';
+    p1.gameNo = 1;
+    await manager.saveBpMatch(p1);
+
+    const p2 = validPayload();
+    p2.bpRoomId = 'BP-111222';
+    p2.gameNo = 2;
+    await manager.saveBpMatch(p2);
+
+    const p3 = validPayload();
+    p3.bpRoomId = 'BP-333444';
+    p3.gameNo = 1;
+    await manager.saveBpMatch(p3);
+
+    const before = await manager.getStatsSummary('bp');
+    expect(before.totalMatches).toBe(3);
+    expect(before.bpRooms?.length).toBe(2);
+
+    // 按单局删除 BP-333444 的那 1 局
+    const targetId = before.recentMatches.find((m) => m.bpRoomId === 'BP-333444')!.id;
+    const del1 = await manager.deleteStatsMatches({ matchIds: [targetId] });
+    expect(del1.deleted).toBe(1);
+
+    const mid = await manager.getStatsSummary('bp');
+    expect(mid.totalMatches).toBe(2);
+    expect(mid.bpRooms?.length).toBe(1);
+
+    // 按整场房间删除 BP-111222
+    const del2 = await manager.deleteStatsMatches({ bpRoomId: 'BP-111222' });
+    expect(del2.deleted).toBe(2);
+
+    const after = await manager.getStatsSummary('bp');
+    expect(after.totalMatches).toBe(0);
+    expect(after.bpRooms?.length).toBe(0);
+  });
 });

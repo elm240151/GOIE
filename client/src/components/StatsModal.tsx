@@ -1,8 +1,22 @@
 // 首页「历史战绩与角色统计」入口弹窗：支持全部/仅比赛筛选、角色BP榜、玩家榜、近期战报与 Excel CSV 导出。
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { bpFactionLabel, formatBpScore, type StatsModeFilter, type StatsSummaryAck } from '@gdys/shared';
 import { useStore } from '../store';
 import { copyBpRoomSummary, downloadCsvFile, exportBpRoomCsv } from '../utils/bpExport';
+import { recomputeStatsExcluding } from '../utils/statsFilter';
+
+const LS_EXCLUDED_KEY = 'gdys.stats.excludedIds';
+
+function loadExcludedIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LS_EXCLUDED_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 interface Props {
   open: boolean;
@@ -26,26 +40,110 @@ function formatTime(iso: string): string {
 
 export default function StatsModal({ open, onClose }: Props) {
   const fetchStatsSummary = useStore((s) => s.fetchStatsSummary);
+  const deleteStatsMatches = useStore((s) => s.deleteStatsMatches);
   const toast = useStore((s) => s.toast);
   const [mode, setMode] = useState<StatsModeFilter>('all');
   const [tab, setTab] = useState<StatsTab>('roles');
   const [expandedRoomId, setExpandedRoomId] = useState<string | null>(null);
-  const [data, setData] = useState<StatsSummaryAck | null>(null);
+  const [rawData, setRawData] = useState<StatsSummaryAck | null>(null);
+  const [excludedIds, setExcludedIds] = useState<string[]>(() => loadExcludedIds());
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const res = await fetchStatsSummary(mode);
+    setRawData(res);
+    setLoading(false);
+  }, [fetchStatsSummary, mode]);
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    setLoading(true);
-    void fetchStatsSummary(mode).then((res) => {
-      if (cancelled) return;
-      setData(res);
-      setLoading(false);
+    void reload();
+  }, [open, reload]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LS_EXCLUDED_KEY, JSON.stringify(excludedIds));
+    } catch {
+      /* 忽略写存储失败 */
+    }
+  }, [excludedIds]);
+
+  const excludedSet = useMemo(() => new Set(excludedIds), [excludedIds]);
+
+  const data = useMemo(
+    () => (rawData ? recomputeStatsExcluding(rawData, excludedSet) : null),
+    [rawData, excludedSet],
+  );
+
+  // 当前模式下实际被剔除的数量（用于顶部提示与批量清理）
+  const activeExcludedInRaw = useMemo(() => {
+    if (!rawData) return [];
+    return rawData.recentMatches.filter((m) => excludedSet.has(m.id)).map((m) => m.id);
+  }, [rawData, excludedSet]);
+
+  const toggleMatchValid = (matchId: string) => {
+    setExcludedIds((prev) =>
+      prev.includes(matchId) ? prev.filter((id) => id !== matchId) : [...prev, matchId],
+    );
+  };
+
+  const toggleRoomValid = (gameIds: string[]) => {
+    const allExcluded = gameIds.length > 0 && gameIds.every((id) => excludedSet.has(id));
+    setExcludedIds((prev) => {
+      if (allExcluded) return prev.filter((id) => !gameIds.includes(id));
+      const next = new Set(prev);
+      for (const id of gameIds) next.add(id);
+      return [...next];
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, mode, fetchStatsSummary]);
+  };
+
+  const handleDeleteMatch = async (matchId: string) => {
+    if (deleting) return;
+    if (!window.confirm('确认永久删除这一局战绩？（云端与本地均会删除，不可恢复）')) return;
+    setDeleting(true);
+    const cnt = await deleteStatsMatches({ matchIds: [matchId] });
+    setDeleting(false);
+    if (cnt !== null) {
+      setExcludedIds((prev) => prev.filter((id) => id !== matchId));
+      toast('info', '已删除该局战绩');
+      await reload();
+    }
+  };
+
+  const handleDeleteRoom = async (bpRoomId: string, gameIds: string[]) => {
+    if (deleting) return;
+    if (!window.confirm(`确认永久删除房间 ${bpRoomId} 的全部 ${gameIds.length} 局战绩？（不可恢复）`)) return;
+    setDeleting(true);
+    const cnt = await deleteStatsMatches({ bpRoomId });
+    setDeleting(false);
+    if (cnt !== null) {
+      setExcludedIds((prev) => prev.filter((id) => !gameIds.includes(id)));
+      toast('info', `已删除房间 ${bpRoomId} 的战绩`);
+      await reload();
+    }
+  };
+
+  const handlePurgeExcluded = async () => {
+    if (deleting || activeExcludedInRaw.length === 0) return;
+    if (
+      !window.confirm(
+        `确认永久删除当前已剔除的 ${activeExcludedInRaw.length} 场测试战绩？（不可恢复）`,
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    const cnt = await deleteStatsMatches({ matchIds: activeExcludedInRaw });
+    setDeleting(false);
+    if (cnt !== null) {
+      const removed = new Set(activeExcludedInRaw);
+      setExcludedIds((prev) => prev.filter((id) => !removed.has(id)));
+      toast('info', `已永久删除 ${cnt} 场战绩`);
+      await reload();
+    }
+  };
 
   const sortedRoles = useMemo(() => {
     if (!data) return [];
@@ -199,6 +297,40 @@ export default function StatsModal({ open, onClose }: Props) {
           </div>
         </div>
 
+        {rawData && (
+          <div className="stats-valid-bar">
+            <span>
+              当前统计有效场次：<b>{data?.totalMatches ?? 0}</b> / {rawData.totalMatches} 场
+              {activeExcludedInRaw.length > 0 && `（已剔除 ${activeExcludedInRaw.length} 场测试/无效对局）`}
+            </span>
+            <div className="stats-valid-actions">
+              {activeExcludedInRaw.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="roster-filter-chip"
+                    onClick={() => {
+                      const drop = new Set(activeExcludedInRaw);
+                      setExcludedIds((prev) => prev.filter((id) => !drop.has(id)));
+                    }}
+                  >
+                    恢复全部有效
+                  </button>
+                  <button
+                    type="button"
+                    className="roster-filter-chip bp4-danger-chip"
+                    disabled={deleting}
+                    onClick={() => void handlePurgeExcluded()}
+                  >
+                    {deleting ? '删除中…' : `永久删除已剔除 (${activeExcludedInRaw.length})`}
+                  </button>
+                </>
+              )}
+              <span className="stats-valid-hint">可在「近期对局战报 / 房间整场战报」中勾选或删除</span>
+            </div>
+          </div>
+        )}
+
         <div className="sb-matrix-wrap stats-body">
           {loading || !data ? (
             <p className="sb-empty">统计数据加载中...</p>
@@ -267,21 +399,38 @@ export default function StatsModal({ open, onClose }: Props) {
               </table>
             )
           ) : tab === 'bpRooms' ? (
-            !data.bpRooms || data.bpRooms.length === 0 ? (
+            !rawData?.bpRooms || rawData.bpRooms.length === 0 ? (
               <p className="sb-empty">暂无纯 BP 房间整场战报</p>
             ) : (
               <ul className="stats-match-list">
-                {data.bpRooms.map((room) => {
-                  const expanded = expandedRoomId === room.bpRoomId;
-                  const top = room.standings[0];
+                {rawData.bpRooms.map((rawRoom) => {
+                  const gameIds = rawRoom.games.map((g) => g.id);
+                  const excludedCount = gameIds.filter((id) => excludedSet.has(id)).length;
+                  const allChecked = excludedCount === 0;
+                  const effectiveRoom = data?.bpRooms?.find((r) => r.bpRoomId === rawRoom.bpRoomId) ?? rawRoom;
+                  const expanded = expandedRoomId === rawRoom.bpRoomId;
+                  const top = effectiveRoom.standings[0];
                   return (
-                    <li key={room.bpRoomId} className="stats-match-card bp2-stats-room-card">
+                    <li
+                      key={rawRoom.bpRoomId}
+                      className={`stats-match-card bp2-stats-room-card ${!allChecked ? 'is-excluded' : ''}`}
+                    >
                       <div className="stats-match-head">
+                        <label className="stats-valid-check" title="勾选纳入统计，取消勾选则从统计中剔除该房间">
+                          <input
+                            type="checkbox"
+                            checked={allChecked}
+                            onChange={() => toggleRoomValid(gameIds)}
+                          />
+                          <span>{allChecked ? '有效' : excludedCount === gameIds.length ? '已剔除' : '部分有效'}</span>
+                        </label>
                         <span className="sb-mode-tag is-bp">BP 整场</span>
-                        <span className="sb-room">房间 {room.bpRoomId}</span>
-                        <span className="stats-meta-dim">共 {room.totalGames} 局</span>
-                        <span className="sb-time">{formatTime(room.updatedAt)}</span>
-                        {top && (
+                        <span className="sb-room">房间 {rawRoom.bpRoomId}</span>
+                        <span className="stats-meta-dim">
+                          {effectiveRoom.totalGames}/{rawRoom.totalGames} 局
+                        </span>
+                        <span className="sb-time">{formatTime(rawRoom.updatedAt)}</span>
+                        {top && allChecked && (
                           <span className="stats-match-winner">
                             榜首：{top.playerName}（{formatBpScore(top.totalScore)}）
                           </span>
@@ -290,93 +439,123 @@ export default function StatsModal({ open, onClose }: Props) {
                           <button
                             type="button"
                             className="roster-filter-chip"
-                            onClick={() => setExpandedRoomId(expanded ? null : room.bpRoomId)}
+                            onClick={() => setExpandedRoomId(expanded ? null : rawRoom.bpRoomId)}
                           >
                             {expanded ? '收起明细' : '展开整合汇总'}
                           </button>
                           <button
                             type="button"
                             className="roster-filter-chip"
-                            onClick={() => exportBpRoomCsv(room)}
+                            disabled={effectiveRoom.totalGames === 0}
+                            onClick={() => exportBpRoomCsv(effectiveRoom)}
                           >
                             导出整场 CSV
                           </button>
                           <button
                             type="button"
                             className="roster-filter-chip"
+                            disabled={effectiveRoom.totalGames === 0}
                             onClick={() =>
-                              void copyBpRoomSummary(room).then((ok) =>
-                                toast(ok ? 'info' : 'error', ok ? `已复制房间 ${room.bpRoomId} 战报摘要` : '复制失败'),
+                              void copyBpRoomSummary(effectiveRoom).then((ok) =>
+                                toast(ok ? 'info' : 'error', ok ? `已复制房间 ${rawRoom.bpRoomId} 战报摘要` : '复制失败'),
                               )
                             }
                           >
                             复制战报
+                          </button>
+                          <button
+                            type="button"
+                            className="roster-filter-chip bp4-danger-chip"
+                            disabled={deleting}
+                            onClick={() => void handleDeleteRoom(rawRoom.bpRoomId, gameIds)}
+                          >
+                            删除整场
                           </button>
                         </div>
                       </div>
 
                       {expanded && (
                         <div className="bp2-stats-room-detail">
-                          <table className="sb-matrix stats-table">
-                            <thead>
-                              <tr>
-                                <th>排名</th>
-                                <th>玩家</th>
-                                <th>胜/局</th>
-                                <th>胜率</th>
-                                <th>基础分</th>
-                                <th>获致敬</th>
-                                <th>总积分</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {room.standings.map((st, idx) => (
-                                <tr key={st.playerName}>
-                                  <td>#{idx + 1}</td>
-                                  <td className="stats-strong">{st.playerName}</td>
-                                  <td>
-                                    {st.wins}/{st.games}
-                                  </td>
-                                  <td>{st.winRatePct}%</td>
-                                  <td>{formatBpScore(st.baseScore)}</td>
-                                  <td>
-                                    {st.tributeCount} 次 ({formatBpScore(st.tributeScore)})
-                                  </td>
-                                  <td className={st.totalScore > 0 ? 'is-plus' : st.totalScore < 0 ? 'is-minus' : ''}>
-                                    {formatBpScore(st.totalScore)}
-                                  </td>
+                          {effectiveRoom.standings.length > 0 && (
+                            <table className="sb-matrix stats-table">
+                              <thead>
+                                <tr>
+                                  <th>排名</th>
+                                  <th>玩家</th>
+                                  <th>胜/局</th>
+                                  <th>胜率</th>
+                                  <th>基础分</th>
+                                  <th>获致敬</th>
+                                  <th>总积分</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                              </thead>
+                              <tbody>
+                                {effectiveRoom.standings.map((st, idx) => (
+                                  <tr key={st.playerName}>
+                                    <td>#{idx + 1}</td>
+                                    <td className="stats-strong">{st.playerName}</td>
+                                    <td>
+                                      {st.wins}/{st.games}
+                                    </td>
+                                    <td>{st.winRatePct}%</td>
+                                    <td>{formatBpScore(st.baseScore)}</td>
+                                    <td>
+                                      {st.tributeCount} 次 ({formatBpScore(st.tributeScore)})
+                                    </td>
+                                    <td className={st.totalScore > 0 ? 'is-plus' : st.totalScore < 0 ? 'is-minus' : ''}>
+                                      {formatBpScore(st.totalScore)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
 
                           <div className="bp2-stats-games-list">
-                            {room.games.map((g, gIdx) => (
-                              <div key={g.id} className="bp2-game-item">
-                                <div className="bp2-game-item-head">
-                                  <b>第 {g.gameNo ?? gIdx + 1} 局</b>
-                                  <span>
-                                    胜者：{g.winnerName ?? '—'}
-                                    {g.winnerRoleName ? `（${g.winnerRoleName}）` : ''}
-                                  </span>
-                                  <small>{formatTime(g.createdAt)}</small>
-                                </div>
-                                <div className="bp2-game-item-picks">
-                                  {g.players.map((p, pIdx) => (
-                                    <span key={`${g.id}-p-${pIdx}`} className={`bp2-game-pill ${p.isWinner ? 'is-win' : ''}`}>
-                                      {p.playerName}·{p.roleName} {formatBpScore(p.scoreDelta)}
-                                      {p.tributeCount ? ` (赞${p.tributeCount})` : ''}
+                            {rawRoom.games.map((g, gIdx) => {
+                              const gExcluded = excludedSet.has(g.id);
+                              return (
+                                <div key={g.id} className={`bp2-game-item ${gExcluded ? 'is-excluded' : ''}`}>
+                                  <div className="bp2-game-item-head">
+                                    <label className="stats-valid-check">
+                                      <input
+                                        type="checkbox"
+                                        checked={!gExcluded}
+                                        onChange={() => toggleMatchValid(g.id)}
+                                      />
+                                      <b>第 {g.gameNo ?? gIdx + 1} 局</b>
+                                    </label>
+                                    <span>
+                                      胜者：{g.winnerName ?? '—'}
+                                      {g.winnerRoleName ? `（${g.winnerRoleName}）` : ''}
                                     </span>
-                                  ))}
-                                </div>
-                                {g.bans.length > 0 && (
-                                  <div className="bp2-game-item-bans">
-                                    Ban：{g.bans.map((b) => `#${b.banOrder}${b.roleName}`).join('、')}
+                                    <small>{formatTime(g.createdAt)}</small>
+                                    <button
+                                      type="button"
+                                      className="stats-mini-del"
+                                      disabled={deleting}
+                                      onClick={() => void handleDeleteMatch(g.id)}
+                                    >
+                                      删除
+                                    </button>
                                   </div>
-                                )}
-                                {g.note && <div className="bp4-game-card-note">备注：{g.note}</div>}
-                              </div>
-                            ))}
+                                  <div className="bp2-game-item-picks">
+                                    {g.players.map((p, pIdx) => (
+                                      <span key={`${g.id}-p-${pIdx}`} className={`bp2-game-pill ${p.isWinner ? 'is-win' : ''}`}>
+                                        {p.playerName}·{p.roleName} {formatBpScore(p.scoreDelta)}
+                                        {p.tributeCount ? ` (赞${p.tributeCount})` : ''}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  {g.bans.length > 0 && (
+                                    <div className="bp2-game-item-bans">
+                                      Ban：{g.bans.map((b) => `#${b.banOrder}${b.roleName}`).join('、')}
+                                    </div>
+                                  )}
+                                  {g.note && <div className="bp4-game-card-note">备注：{g.note}</div>}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -385,13 +564,23 @@ export default function StatsModal({ open, onClose }: Props) {
                 })}
               </ul>
             )
-          ) : data.recentMatches.length === 0 ? (
+          ) : !rawData || rawData.recentMatches.length === 0 ? (
             <p className="sb-empty">暂无近期对局战报</p>
           ) : (
             <ul className="stats-match-list">
-              {data.recentMatches.map((m) => (
-                <li key={m.id} className="stats-match-card">
+              {rawData.recentMatches.map((m) => {
+                const isExcluded = excludedSet.has(m.id);
+                return (
+                <li key={m.id} className={`stats-match-card ${isExcluded ? 'is-excluded' : ''}`}>
                   <div className="stats-match-head">
+                    <label className="stats-valid-check" title="勾选纳入统计，取消勾选则不计入角色胜率/玩家榜">
+                      <input
+                        type="checkbox"
+                        checked={!isExcluded}
+                        onChange={() => toggleMatchValid(m.id)}
+                      />
+                      <span>{isExcluded ? '已剔除' : '有效'}</span>
+                    </label>
                     <span
                       className={`sb-mode-tag ${
                         m.mode === 'match' ? 'is-match' : m.mode === 'bp' ? 'is-bp' : 'is-casual'
@@ -409,6 +598,14 @@ export default function StatsModal({ open, onClose }: Props) {
                       胜者：{m.winnerName ?? '流局'}
                       {m.winnerRoleName ? `（${m.winnerRoleName}）` : ''}
                     </span>
+                    <button
+                      type="button"
+                      className="stats-mini-del"
+                      disabled={deleting}
+                      onClick={() => void handleDeleteMatch(m.id)}
+                    >
+                      删除
+                    </button>
                   </div>
                   <div className="stats-match-players">
                     {m.players.map((p, idx) => (
@@ -440,7 +637,8 @@ export default function StatsModal({ open, onClose }: Props) {
                     </div>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

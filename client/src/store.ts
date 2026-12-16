@@ -28,6 +28,8 @@ import {
   type SessionRecord,
   type SkillAsk,
   type SkillUsePayload,
+  type StatsDeleteAck,
+  type StatsDeletePayload,
   type StatsModeFilter,
   type StatsSummaryAck,
 } from '@gdys/shared';
@@ -201,6 +203,7 @@ interface AppStore {
   deleteSession(sessionId: string): Promise<void>;
   clearSessions(): Promise<void>;
   fetchStatsSummary(mode: StatsModeFilter): Promise<StatsSummaryAck | null>;
+  deleteStatsMatches(payload: StatsDeletePayload): Promise<number | null>;
   /** 纯 BP 模拟器：保存本局结果（写云端 + 本地备份） */
   saveBpMatch(payload: BpMatchSavePayload): Promise<BpMatchSaveAck | null>;
 
@@ -678,6 +681,18 @@ export const useStore = create<AppStore>((set, get) => ({
     try {
       const res = await emitAck<StatsSummaryAck>(CLIENT_EVENTS.statsSummary, { mode });
       if (res.ok) return res;
+      get().toast('error', (res as { error: string }).error);
+      return null;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return null;
+    }
+  },
+
+  async deleteStatsMatches(payload) {
+    try {
+      const res = await emitAck<StatsDeleteAck>(CLIENT_EVENTS.statsDelete, payload);
+      if (res.ok) return res.deleted;
       get().toast('error', (res as { error: string }).error);
       return null;
     } catch (e) {

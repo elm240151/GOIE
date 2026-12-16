@@ -64,6 +64,8 @@ export interface AnalyticsStore {
   readonly enabled: boolean;
   recordMatch(input: MatchAnalyticsInput): Promise<void>;
   getSummary(mode: StatsModeFilter): Promise<StatsSummaryAck>;
+  deleteMatches?(ids: string[]): Promise<number>;
+  deleteBpRoom?(bpRoomId: string): Promise<number>;
 }
 
 export interface RawMatchRow {
@@ -247,7 +249,7 @@ export function computeAnalyticsFromRecords(
 
   const recentMatches: RecentMatchReport[] = [...scoped]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 50)
+    .slice(0, 300)
     .map((m) => ({
       id: m.id,
       roomCode: m.room_code,
@@ -602,5 +604,37 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
     });
 
     return computeAnalyticsFromRecords(normalized, mode, 'supabase');
+  }
+
+  async deleteMatches(ids: string[]): Promise<number> {
+    if (!this.client || ids.length === 0) return 0;
+    const { data, error } = await this.client.from('matches').delete().in('id', ids).select('id');
+    if (error) throw new Error(error.message);
+    return Array.isArray(data) ? data.length : 0;
+  }
+
+  async deleteBpRoom(bpRoomId: string): Promise<number> {
+    if (!this.client || !bpRoomId) return 0;
+    const first = await this.client
+      .from('matches')
+      .delete()
+      .eq('mode', 'bp')
+      .or(`bp_room_id.eq.${bpRoomId},room_code.eq.${bpRoomId}`)
+      .select('id');
+    if (!first.error) {
+      return Array.isArray(first.data) ? first.data.length : 0;
+    }
+    // 旧库缺少 bp_room_id 列时退回按 room_code 删除
+    if (/bp_room_id|column/i.test(first.error.message ?? '')) {
+      const fallback = await this.client
+        .from('matches')
+        .delete()
+        .eq('mode', 'bp')
+        .eq('room_code', bpRoomId)
+        .select('id');
+      if (fallback.error) throw new Error(fallback.error.message);
+      return Array.isArray(fallback.data) ? fallback.data.length : 0;
+    }
+    throw new Error(first.error.message);
   }
 }

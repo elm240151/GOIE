@@ -9,6 +9,7 @@ export interface ScoreStore {
   upsertSession(session: SessionRecord): Promise<void>;
   listSessions(): Promise<SessionRecord[]>;
   deleteSession(id: string): Promise<boolean>;
+  deleteSessionRound(sessionId: string, round: number): Promise<boolean>;
   clearSessions(): Promise<void>;
 }
 
@@ -39,6 +40,20 @@ export class MemoryScoreStore implements ScoreStore {
     const idx = this.sessions.findIndex((s) => s.id === id);
     if (idx < 0) return false;
     this.sessions.splice(idx, 1);
+    return true;
+  }
+
+  async deleteSessionRound(sessionId: string, round: number): Promise<boolean> {
+    const idx = this.sessions.findIndex((s) => s.id === sessionId);
+    if (idx < 0) return false;
+    const s = this.sessions[idx]!;
+    const nextRounds = s.rounds.filter((r) => r.round !== round);
+    if (nextRounds.length === s.rounds.length) return false;
+    if (nextRounds.length === 0) {
+      this.sessions.splice(idx, 1);
+    } else {
+      this.sessions[idx] = { ...s, rounds: nextRounds };
+    }
     return true;
   }
 
@@ -102,6 +117,24 @@ export class JsonFileScoreStore implements ScoreStore {
       const all = await this.listSessionsRaw();
       const next = all.filter((s) => s.id !== id);
       if (next.length === all.length) return false;
+      await mkdir(dirname(this.sessionsFile), { recursive: true });
+      await writeFile(this.sessionsFile, JSON.stringify(next, null, 2), 'utf8');
+      return true;
+    });
+  }
+
+  async deleteSessionRound(sessionId: string, round: number): Promise<boolean> {
+    return this.enqueue(async () => {
+      const all = await this.listSessionsRaw();
+      const idx = all.findIndex((s) => s.id === sessionId);
+      if (idx < 0) return false;
+      const s = all[idx]!;
+      const nextRounds = s.rounds.filter((r) => r.round !== round);
+      if (nextRounds.length === s.rounds.length) return false;
+      const next =
+        nextRounds.length === 0
+          ? all.filter((x) => x.id !== sessionId)
+          : all.map((x, i) => (i === idx ? { ...s, rounds: nextRounds } : x));
       await mkdir(dirname(this.sessionsFile), { recursive: true });
       await writeFile(this.sessionsFile, JSON.stringify(next, null, 2), 'utf8');
       return true;

@@ -43,6 +43,7 @@ export const CLIENT_EVENTS = {
   scoreList: 'score:list',
   scoreDelete: 'score:delete',
   statsSummary: 'stats:summary',
+  statsDelete: 'stats:delete',
 } as const;
 
 export const SERVER_EVENTS = {
@@ -440,6 +441,15 @@ export type StatsModeFilter = 'all' | 'match' | 'bp';
 
 export interface StatsSummaryPayload {
   mode?: StatsModeFilter;
+}
+
+export interface StatsDeletePayload {
+  matchIds?: string[];
+  bpRoomId?: string;
+}
+
+export interface StatsDeleteAck {
+  deleted: number;
 }
 
 export interface RoleBpStat {

@@ -5,6 +5,8 @@ import type {
   RoleRegistry,
   RoomMode,
   SkillUsePayload,
+  StatsDeleteAck,
+  StatsDeletePayload,
   StatsModeFilter,
   StatsSummaryAck,
 } from '@gdys/shared';
@@ -198,6 +200,54 @@ export class RoomManager {
       ...(await this.bpStore.list()),
     ];
     return computeAnalyticsFromRecords(rows, mode, 'local');
+  }
+
+  /** 删除指定场次或整场纯 BP 房间战绩（同步清理云端与本地缓存） */
+  async deleteStatsMatches(payload: StatsDeletePayload): Promise<StatsDeleteAck> {
+    let deleted = 0;
+    const bpRoomId = String(payload?.bpRoomId ?? '').trim();
+    const rawIds = Array.isArray(payload?.matchIds)
+      ? payload.matchIds.map((x) => String(x ?? '').trim()).filter(Boolean)
+      : [];
+
+    if (bpRoomId) {
+      if (this.analyticsStore?.enabled && this.analyticsStore.deleteBpRoom) {
+        deleted += await this.analyticsStore.deleteBpRoom(bpRoomId);
+      }
+      const localRemoved = await this.bpStore.deleteByRoomId(bpRoomId);
+      if (!this.analyticsStore?.enabled) deleted += localRemoved;
+      return { deleted };
+    }
+
+    if (rawIds.length === 0) return { deleted: 0 };
+
+    const cloudIds: string[] = [];
+    const localBpIds: string[] = [];
+    for (const id of rawIds) {
+      if (id.startsWith('local-bp-')) {
+        localBpIds.push(id);
+      } else if (id.includes('#')) {
+        const hashIdx = id.lastIndexOf('#');
+        const sessionId = id.slice(0, hashIdx);
+        const roundNo = Number(id.slice(hashIdx + 1));
+        if (sessionId && Number.isInteger(roundNo)) {
+          const ok = await this.scoreStore.deleteSessionRound(sessionId, roundNo);
+          if (ok && !this.analyticsStore?.enabled) deleted++;
+        }
+      } else {
+        cloudIds.push(id);
+      }
+    }
+
+    if (localBpIds.length > 0) {
+      const removed = await this.bpStore.deleteByIds(localBpIds);
+      if (!this.analyticsStore?.enabled) deleted += removed;
+    }
+    if (cloudIds.length > 0 && this.analyticsStore?.enabled && this.analyticsStore.deleteMatches) {
+      deleted += await this.analyticsStore.deleteMatches(cloudIds);
+    }
+
+    return { deleted };
   }
 
   /** 纯 BP 模拟器：保存一局结果（写云端 + 本地备份；云端未配置时仅本地） */

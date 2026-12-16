@@ -30,6 +30,8 @@ import {
   type ScoreDeletePayload,
   type ScoreListAck,
   type SkillUsePayload,
+  type StatsDeleteAck,
+  type StatsDeletePayload,
   type StatsSummaryAck,
   type StatsSummaryPayload,
 } from '@gdys/shared';
@@ -243,6 +245,17 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
           const raw = payload?.mode;
           const mode = raw === 'match' || raw === 'bp' ? raw : 'all';
           ack?.({ ok: true, ...(await rooms.getStatsSummary(mode)) });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.statsDelete,
+      async (payload: StatsDeletePayload | undefined, ack?: (res: AckResult<StatsDeleteAck>) => void) => {
+        try {
+          ack?.({ ok: true, ...(await rooms.deleteStatsMatches(payload ?? {})) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
         }
