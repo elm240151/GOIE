@@ -1012,8 +1012,8 @@ export default function GameTable() {
             );
           };
 
-          const leftOpps = opponents.length >= 2 ? opponents.slice(-1) : [];
-          const rightOpps = opponents.length >= 2 ? opponents.slice(0, 1) : [];
+          const leftOpps = opponents.length >= 2 ? opponents.slice(0, 1) : [];
+          const rightOpps = opponents.length >= 2 ? opponents.slice(-1) : [];
           const topOpps =
             opponents.length === 1
               ? opponents
