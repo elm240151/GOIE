@@ -374,6 +374,7 @@ export default function StatsModal({ open, onClose }: Props) {
                                     Ban：{g.bans.map((b) => `#${b.banOrder}${b.roleName}`).join('、')}
                                   </div>
                                 )}
+                                {g.note && <div className="bp4-game-card-note">备注：{g.note}</div>}
                               </div>
                             ))}
                           </div>

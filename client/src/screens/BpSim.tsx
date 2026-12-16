@@ -815,6 +815,7 @@ export default function BpSim() {
               <div className="bp4-forms-switch" role="tablist" aria-label="切换形态">
                 {activeGroup.forms.map((f) => {
                   const fAvail = bpCharacterAvailability(sim, f.id);
+                  const fBanned = sim.bans.some((b) => b.roleId === f.id);
                   return (
                     <button
                       key={f.id}
@@ -822,11 +823,11 @@ export default function BpSim() {
                       role="tab"
                       aria-selected={f.id === activeChar.id}
                       className={`bp4-form-tab ${f.id === activeChar.id ? 'is-active' : ''} ${
-                        fAvail.status !== 'available' ? 'is-taken' : ''
+                        fBanned ? 'is-banned' : fAvail.status !== 'available' ? 'is-taken' : ''
                       }`}
                       onClick={() => setSelectedId(f.id)}
                     >
-                      {f.name}
+                      {fBanned ? `禁·${f.name}` : f.name}
                     </button>
                   );
                 })}
@@ -986,6 +987,7 @@ export default function BpSim() {
                       {g.bans.length > 0 && (
                         <div className="bp4-game-card-bans">Ban：{g.bans.map((b) => b.roleName).join('、')}</div>
                       )}
+                      {g.note && <div className="bp4-game-card-note">备注：{g.note}</div>}
                     </div>
                   ))}
                 </div>
@@ -1186,14 +1188,13 @@ export default function BpSim() {
                     const b = seatBans[slotIdx];
                     const bc = b ? getBpCharacter(b.roleId) : null;
                     return bc ? (
-                      <div key={`${b!.roleId}-${slotIdx}`} className="bp4-ban-thumb" title={`已禁：${bc.name}`}>
-                        <RoleAvatar role={bc} size="sm" />
-                        <span className="bp4-ban-slash-sm" aria-hidden="true" />
-                      </div>
+                      <span key={`${b!.roleId}-${slotIdx}`} className="bp4-ban-name-chip" title={`已禁：${bc.name}`}>
+                        禁 {bc.name}
+                      </span>
                     ) : (
-                      <div key={slotIdx} className="bp4-ban-thumb is-empty" title="空 Ban 位">
-                        禁
-                      </div>
+                      <span key={slotIdx} className="bp4-ban-name-chip is-empty" title="空 Ban 位">
+                        空Ban
+                      </span>
                     );
                   })}
                 </div>
@@ -1288,7 +1289,7 @@ export default function BpSim() {
             <section className="bp4-settle">
               <div className="bp4-settle-head">
                 <h2>第 {activeGameNo} 局 · 赛后结算</h2>
-                <span>每收到 1 次致敬 +0.5 分（不可点自己 · 支持房主/代点）</span>
+                <span>点致敬用自己的分补给对方（对方 +0.5，自己 -0.5，全场零和，不可点自己）</span>
               </div>
 
               <div className="bp4-winner-row">
@@ -1425,6 +1426,7 @@ export default function BpSim() {
               const limit = g.base.seriesLimit;
               const usedUp = focusUsed >= limit;
               const dispBanned = sim.bans.some((b) => b.roleId === disp.id);
+              const bannedForms = g.forms.filter((f) => sim.bans.some((b) => b.roleId === f.id));
               const avail = bpCharacterAvailability(sim, disp.id);
               const isBanned = dispBanned || avail.status === 'banned';
               const isPicked = !!seriesPick || avail.status === 'picked';
@@ -1439,7 +1441,9 @@ export default function BpSim() {
                   } ${usedUp && !isPicked && !isBanned ? 'is-usedup' : ''}`}
                   onClick={() => setSelectedId(disp.id)}
                   onDoubleClick={() => handleCardDoubleClick(disp.id)}
-                  title={`${disp.name} · ${bpFactionLabel(disp.faction)}（双击快捷操作）`}
+                  title={`${disp.name} · ${bpFactionLabel(disp.faction)}${
+                    bannedForms.length > 0 ? ` · 已禁：${bannedForms.map((f) => f.name).join('、')}` : ''
+                  }（双击快捷操作）`}
                 >
                   <span className={`bp4-card-bar f-${disp.faction}`} />
                   {g.forms.length > 1 && (
@@ -1460,7 +1464,12 @@ export default function BpSim() {
                   {isPicked && (
                     <span className={`bp4-lock-tag ${isMine ? 'is-mine' : ''}`}>{pickSeat?.name ?? '已选'}</span>
                   )}
-                  {!isPicked && isBanned && <span className="bp4-ban-tag">BAN</span>}
+                  {!isPicked && isBanned && <span className="bp4-ban-tag">禁·{disp.name}</span>}
+                  {!isPicked && !isBanned && bannedForms.length > 0 && (
+                    <span className="bp4-ban-form-tag">
+                      {bannedForms.length === 1 ? `禁·${bannedForms[0]!.name}` : `禁 ${bannedForms.length} 态`}
+                    </span>
+                  )}
                 </button>
               );
             })}

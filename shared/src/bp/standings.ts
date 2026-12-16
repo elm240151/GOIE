@@ -29,32 +29,35 @@ export interface ComputedSeatScore {
   totalScore: number;
 }
 
-/** 计算单局纯 BP 得分：基础胜负分 + 致敬加分（+0.5/次，不可点自己） */
+/** 计算单局纯 BP 得分：基础胜负分 + 零和致敬分（对方 +0.5，自己 -0.5，不可点自己） */
 export function computeBpGameScores(
   seats: readonly { id: string; name: string }[],
   winnerSeatId: string | null,
   tributes: Record<string, string>,
 ): ComputedSeatScore[] {
   const seatSet = new Set(seats.map((s) => s.id));
-  const counts = new Map<string, number>();
+  const receivedCounts = new Map<string, number>();
+  const givenCounts = new Map<string, number>();
   for (const [fromId, toId] of Object.entries(tributes)) {
     if (!fromId || !toId || fromId === toId) continue;
     if (!seatSet.has(fromId) || !seatSet.has(toId)) continue;
-    counts.set(toId, (counts.get(toId) ?? 0) + 1);
+    receivedCounts.set(toId, (receivedCounts.get(toId) ?? 0) + 1);
+    givenCounts.set(fromId, (givenCounts.get(fromId) ?? 0) + 1);
   }
   const hasWinner = !!winnerSeatId && seatSet.has(winnerSeatId);
   const others = Math.max(0, seats.length - 1);
   return seats.map((s) => {
     const isWinner = hasWinner && s.id === winnerSeatId;
     const baseScore = hasWinner ? (isWinner ? others : -1) : 0;
-    const tributeCount = counts.get(s.id) ?? 0;
-    const tributeScore = roundHalf(tributeCount * BP_TRIBUTE_BONUS);
+    const received = receivedCounts.get(s.id) ?? 0;
+    const given = givenCounts.get(s.id) ?? 0;
+    const tributeScore = roundHalf((received - given) * BP_TRIBUTE_BONUS);
     return {
       seatId: s.id,
       playerName: s.name,
       isWinner,
       baseScore,
-      tributeCount,
+      tributeCount: received,
       tributeScore,
       totalScore: roundHalf(baseScore + tributeScore),
     };
@@ -102,7 +105,7 @@ export function aggregateBpRoomStandings(games: readonly GameScoreSource[]): BpR
       };
       const total = p.totalScore ?? p.scoreDelta ?? 0;
       const tCount = p.tributeCount ?? 0;
-      const tScore = p.tributeScore ?? roundHalf(tCount * BP_TRIBUTE_BONUS);
+      const tScore = p.tributeScore ?? 0;
       const bScore = p.baseScore ?? roundHalf(total - tScore);
       cur.games += 1;
       if (p.isWinner) cur.wins += 1;

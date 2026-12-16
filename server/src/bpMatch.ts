@@ -70,7 +70,7 @@ export function buildBpMatchInput(payload: BpMatchSavePayload): MatchAnalyticsIn
     throw new Error('请选择获胜座次');
   }
 
-  // 赛后致敬加分校验：每收到 1 次致敬 +0.5 分，不可点自己，同一座次不可重复致敬
+  // 赛后致敬加分校验：零和扣分（收到 +0.5，送出 -0.5），不可点自己，同一座次不可重复致敬
   const tributeCountBySeat = new Map<number, number>();
   const seenTributeFrom = new Set<number>();
   const rawTributes = Array.isArray(payload?.tributes) ? payload.tributes : [];
@@ -100,7 +100,8 @@ export function buildBpMatchInput(payload: BpMatchSavePayload): MatchAnalyticsIn
     const isWin = p.playerId === winner.playerId;
     const baseScore = isWin ? others : -1;
     const tributeCount = tributeCountBySeat.get(seatNo) ?? 0;
-    const tributeScore = roundHalf(tributeCount * BP_TRIBUTE_BONUS);
+    const givenCount = seenTributeFrom.has(seatNo) ? 1 : 0;
+    const tributeScore = roundHalf((tributeCount - givenCount) * BP_TRIBUTE_BONUS);
     p.isWinner = isWin;
     p.baseScore = baseScore;
     p.tributeCount = tributeCount;

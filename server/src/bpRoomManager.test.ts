@@ -84,6 +84,11 @@ describe('BpRoomManager（纯 BP 联机房间 + 代点 + 断线重连 + 多局�
       totalScore: 1.5, // 2人局胜+1，获致敬1次+0.5
       tributeCount: 1,
     });
+    expect(host.latest().standings[1]).toMatchObject({
+      playerName: '队友乙',
+      totalScore: -1.5, // 负-1，送致敬1次-0.5
+      tributeCount: 0,
+    });
 
     // 8. 开启下一局 + 手动结束房间
     bpMgr.nextGame(host.socket.id, { orderMode: 'winnerFirst' });

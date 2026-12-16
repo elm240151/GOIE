@@ -4989,10 +4989,13 @@ body.is-card-dragging {
   flex-wrap: wrap;
 }
 .bp4-btn-sm {
+  width: auto !important;
+  height: auto !important;
   padding: 6px 12px !important;
   font-size: 12px !important;
   min-height: 32px !important;
   border-radius: 10px !important;
+  letter-spacing: 0.02em !important;
 }
 .bp4-room-badge {
   display: inline-flex;
@@ -5282,41 +5285,31 @@ body.is-card-dragging {
 .bp4-seat-bans {
   display: flex;
   align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-.bp4-ban-thumb {
-  position: relative;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  overflow: hidden;
-  border: 1px solid rgba(224, 72, 104, 0.42);
-  opacity: 0.78;
+.bp4-ban-name-chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #fde8ee;
+  border: 1px solid rgba(224, 72, 104, 0.36);
+  color: #a6223f;
+  font-size: 10px;
+  font-weight: 700;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.bp4-ban-thumb .role-avatar {
-  width: 24px !important;
-  height: 24px !important;
-  font-size: 10px !important;
-}
-.bp4-ban-thumb.is-empty {
+.bp4-ban-name-chip.is-empty {
+  background: transparent;
   border: 1px dashed rgba(120, 140, 185, 0.35);
-  font-size: 9px;
   color: #8a94ad;
-  opacity: 0.6;
-}
-.bp4-ban-slash-sm::after {
-  content: '';
-  position: absolute;
-  left: -3px;
-  right: -3px;
-  top: 50%;
-  height: 2px;
-  background: #e04868;
-  transform: rotate(-35deg);
+  font-weight: 500;
 }
 
 .bp4-seat-tile-used {
@@ -5488,9 +5481,10 @@ body.is-card-dragging {
 .bp4-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-auto-rows: max-content;
   gap: 8px;
   overflow-y: auto;
-  padding: 4px 4px 6px 2px;
+  padding: 4px 4px 10px 2px;
   flex: 1;
   min-height: 0;
   align-content: start;
@@ -5513,7 +5507,8 @@ body.is-card-dragging {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 102px;
   padding: 10px 6px 8px;
   border-radius: 13px;
   border: 1px solid rgba(120, 140, 185, 0.22);
@@ -5523,6 +5518,14 @@ body.is-card-dragging {
   transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
   color: #181c26;
   min-width: 0;
+}
+.bp4-card .role-avatar-md {
+  width: 50px;
+  height: 50px;
+  border-radius: 13px;
+}
+.bp4-card .role-avatar-md .role-avatar-fallback {
+  font-size: 20px;
 }
 .bp4-card:hover {
   border-color: rgba(26, 115, 232, 0.55);
@@ -5652,10 +5655,18 @@ body.is-card-dragging {
 .bp4-lock-tag.is-mine {
   background: #5b5ce6;
 }
-.bp4-ban-tag {
+.bp4-ban-tag,
+.bp4-ban-form-tag {
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   color: #b42343;
+  background: #fde8ee;
+  padding: 1px 6px;
+  border-radius: 999px;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── 右栏：全高详情 & 积分榜 ── */
@@ -5788,7 +5799,13 @@ body.is-card-dragging {
   font-weight: 700;
 }
 .bp4-form-tab.is-taken {
-  opacity: 0.5;
+  opacity: 0.55;
+}
+.bp4-form-tab.is-banned {
+  border-color: rgba(224, 72, 104, 0.48);
+  background: #fdeef2;
+  color: #a6223f;
+  text-decoration: line-through;
 }
 
 .bp4-detail-metrics {
@@ -6048,6 +6065,12 @@ body.is-card-dragging {
 }
 .bp4-game-card-bans {
   color: #7c8499;
+}
+.bp4-game-card-note {
+  color: #50576b;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 3px 7px;
+  border-radius: 7px;
 }
 
 /* 赛后结算面板 */

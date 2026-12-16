@@ -224,9 +224,10 @@ describe('纯 BP 房间多局整合与致敬加分', () => {
     expect(room.bpRoomId).toBe('BP-777888');
     expect(room.totalGames).toBe(2);
     const bob = room.standings.find((s) => s.playerName === 'Bob')!;
-    // 第1局 Bob 胜(+2) + 2次致敬(+1) = +3；第2局 -1 => +2
-    expect(bob.totalScore).toBe(2);
+    // 第1局 Bob 胜(+2) + 收2次致敬(+1) = +3；第2局 负(-1) + 送1次致敬(-0.5) = -1.5 => 合计 +1.5
+    expect(bob.totalScore).toBe(1.5);
     expect(bob.tributeCount).toBe(2);
+    expect(room.standings.reduce((sum, s) => sum + s.totalScore, 0)).toBe(0);
 
     expect(() => buildBpMatchInput({ ...p1, tributes: [{ fromSeat: 1, toSeat: 1 }] })).toThrow('不能给自己点致敬');
     expect(() =>
