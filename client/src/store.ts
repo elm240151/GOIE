@@ -36,6 +36,7 @@ import {
 import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
 import { LS_IDENTITY, LS_NAME, STR } from './strings';
+import { flyDrawCards, sweepTableCards } from './utils/flyCard';
 
 export type Screen = 'lobby' | 'room' | 'game' | 'scoreboard' | 'bp';
 
@@ -361,6 +362,8 @@ function loadIdentity(): RejoinIdentity | null {
   }
   return null;
 }
+
+let lastRoundEndedAt = 0;
 
 export const useStore = create<AppStore>((set, get) => ({
   screen: readUrlBpRoomCode() ? 'bp' : 'lobby',
@@ -1222,6 +1225,7 @@ export const useStore = create<AppStore>((set, get) => ({
         break;
       }
       case 'round:ended': {
+        lastRoundEndedAt = Date.now();
         cancelDrawnToast(); // 轮末摸牌由 roundEndToast 播报（避免「摸了 N 张」重复）
         const curRev = get().revealed;
         const keepReveal = !!curRev;
@@ -1235,6 +1239,7 @@ export const useStore = create<AppStore>((set, get) => ({
           });
           ruChiClearTimer = setTimeout(() => {
             ruChiClearTimer = null;
+            sweepTableCards();
             useStore.setState({
               tablePlayerId: null,
               roundPlayLog: [],
@@ -1243,7 +1248,8 @@ export const useStore = create<AppStore>((set, get) => ({
             });
           }, 1800);
         } else {
-          // 本轮牌全部进弃牌堆：清空中央暂存区与出牌记录、判定牌、展示区（黑脸/韬战展示保留缓冲后自动清）
+          // 本轮牌全部进弃牌堆：清桌前先触发聚拢飞出动画，再清空中央暂存区与出牌记录
+          sweepTableCards();
           set({
             tablePlayerId: null,
             roundPlayLog: [],
@@ -1381,11 +1387,23 @@ export const useStore = create<AppStore>((set, get) => ({
       case 'cards:drawn': {
         // 别人摸牌 toast（自己的摸牌由手牌动画反馈）；轮末摸牌会紧随 round:ended，
         // 延迟 80ms 播出并在 round:ended 撤销，避免与「无人能管…继续出」重复
-        set((s) => ({ drawnAt: { ...s.drawnAt, [e.playerId as string]: Date.now() } }));
-        if ((e.playerId as string) === get().myId) break;
-        const drawnPlayer = room?.players.find((p) => p.id === e.playerId);
-        const drawnName = drawnPlayer?.name ?? (e.playerId as string);
-        const isMystic = drawnPlayer?.roleId === 'xin-jian';
+        const drawPlayerId = e.playerId as string;
+        const drawCount = Math.max(1, Number(e.count ?? 1));
+        const isMeDraw = drawPlayerId === get().myId;
+        const drawnPlayer = room?.players.find((p) => p.id === drawPlayerId);
+        const isMystic = drawnPlayer?.roleId === 'xin-jian' && !isMeDraw;
+        const afterRoundEnd = Date.now() - lastRoundEndedAt < 200;
+        const drawInitialDelay = afterRoundEnd ? 120 : 0;
+        set((s) => ({
+          drawnAt: { ...s.drawnAt, [drawPlayerId]: Date.now() },
+        }));
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            flyDrawCards(drawPlayerId, drawCount, isMeDraw, isMystic, drawInitialDelay);
+          });
+        }
+        if (isMeDraw) break;
+        const drawnName = drawnPlayer?.name ?? drawPlayerId;
         cancelDrawnToast();
         pendingDrawnToast = {
           playerId: e.playerId as string,

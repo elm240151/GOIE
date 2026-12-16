@@ -1,11 +1,12 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
 import { parseComboWithWild, playableWithWild } from '../wild';
+import { flyElementFrom, flyOpeningDeal, type DealTarget } from '../utils/flyCard';
 import Banner from '../components/Banner';
 import Card from '../components/Card';
 import ComboBadge from '../components/ComboBadge';
@@ -472,6 +473,146 @@ export default function GameTable() {
   // 技能询问条出现时也滚一次——询问条会占掉牌桌高度，刚打出的牌不能被顶出可视区
   const pileRef = useRef<HTMLDivElement>(null);
   const latestItemRef = useRef<HTMLDivElement | null>(null);
+  const stagedStripRef = useRef<HTMLDivElement | null>(null);
+  const playMountedRef = useRef(false);
+  const lastFlownPlayKeyRef = useRef('');
+  const prevStagedCountRef = useRef(0);
+  const openingDealtRef = useRef(false);
+
+  const getOriginRect = (playerId: string): DOMRect | null => {
+    if (!playerId) return null;
+    if (playerId === myId) {
+      const handEl = document.querySelector('[data-hand-anchor]');
+      if (!handEl) return null;
+      const r = handEl.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      return new DOMRect(r.left + r.width / 2 - 28, r.top + 8, 56, 78);
+    }
+    const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(playerId) : playerId.replace(/"/g, '\\"');
+    const seatEl = document.querySelector(`[data-seat-id="${safeId}"]`);
+    if (!seatEl) return null;
+    const r = seatEl.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r : null;
+  };
+
+  // 出牌飞落牌桌：自己手牌区 / 对手座位 -> 中央暂存区最新一手
+  const latestPlay = pileEntries.length > 0 ? pileEntries[pileEntries.length - 1] : null;
+  const latestPlayKey = latestPlay
+    ? `${pileEntries.length}-${latestPlay.playerId}-${latestPlay.combo.cards.map((c) => c.id).join(',')}`
+    : '';
+
+  useLayoutEffect(() => {
+    if (!playMountedRef.current) {
+      playMountedRef.current = true;
+      lastFlownPlayKeyRef.current = latestPlayKey;
+      return;
+    }
+    if (!latestPlayKey || !latestPlay || latestPlayKey === lastFlownPlayKeyRef.current) return;
+    lastFlownPlayKeyRef.current = latestPlayKey;
+    const originRect = getOriginRect(latestPlay.playerId);
+    if (!originRect || !latestItemRef.current) return;
+    const cardEls = Array.from(
+      latestItemRef.current.querySelectorAll<HTMLElement>('.table-pile-cards > .table-card-deal'),
+    ).slice(0, 10);
+    cardEls.forEach((el, i) => {
+      flyElementFrom(el, originRect, {
+        delay: i * 30,
+        duration: 300,
+        startScale: 0.72,
+        rotate: latestPlay.playerId === myId ? -4 : -9,
+      });
+    });
+  }, [latestPlayKey]);
+
+  // 公开弃牌飞入暂存条
+  useLayoutEffect(() => {
+    const curLen = stagedDiscards.length;
+    if (curLen === 0) {
+      prevStagedCountRef.current = 0;
+      return;
+    }
+    if (curLen <= prevStagedCountRef.current) {
+      prevStagedCountRef.current = curLen;
+      return;
+    }
+    const startIdx = prevStagedCountRef.current;
+    prevStagedCountRef.current = curLen;
+    if (!stagedStripRef.current) return;
+    const entries = Array.from(stagedStripRef.current.querySelectorAll<HTMLElement>('.table-staged-entry'));
+    for (let i = startIdx; i < curLen; i++) {
+      const entryData = stagedDiscards[i];
+      const entryEl = entries[i];
+      if (!entryData || !entryEl) continue;
+      const originRect = getOriginRect(entryData.playerId);
+      if (!originRect) continue;
+      const cards = Array.from(entryEl.querySelectorAll<HTMLElement>('.card')).slice(0, 10);
+      cards.forEach((cardEl, idx) => {
+        flyElementFrom(cardEl, originRect, {
+          delay: idx * 32,
+          duration: 320,
+          startScale: 0.8,
+          rotate: -7,
+        });
+      });
+    }
+  }, [stagedDiscards.length]);
+
+  // 开局利落轮转发牌（~0.9s，不阻断交互；断线重连进入已有进度局时自动跳过）
+  useEffect(() => {
+    if (!snap || snap.phase !== 'playing' || finished) {
+      openingDealtRef.current = false;
+      return;
+    }
+    if (openingDealtRef.current || myHand.length === 0) return;
+    openingDealtRef.current = true;
+    const isFreshOpening =
+      pileEntries.length === 0 && (snap.discardCount ?? 0) === 0 && roundPlayLog.length === 0;
+    if (!isFreshOpening) return;
+
+    const raf = requestAnimationFrame(() => {
+      const deckEl = document.querySelector('[data-deck-anchor]');
+      if (!deckEl) return;
+      const deckRect = deckEl.getBoundingClientRect();
+      if (deckRect.width === 0 || deckRect.height === 0) return;
+
+      const targets: DealTarget[] = [];
+      const startIdx = Math.max(
+        0,
+        players.findIndex((p) => p.id === (snap.roundLeaderId || myId)),
+      );
+      for (let offset = 0; offset < players.length; offset++) {
+        const p = players[(startIdx + offset) % players.length];
+        if (!p || p.eliminated) continue;
+        if (p.id === myId) {
+          const handEl = document.querySelector('[data-hand-anchor]');
+          if (handEl && myHand.length > 0) {
+            const hr = handEl.getBoundingClientRect();
+            if (hr.width > 0 && hr.height > 0) {
+              targets.push({
+                rect: new DOMRect(hr.left + hr.width / 2 - 28, hr.top + 8, 56, 78),
+                count: myHand.length,
+                isMe: true,
+              });
+            }
+          }
+        } else {
+          const safeId =
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+              ? CSS.escape(p.id)
+              : p.id.replace(/"/g, '\\"');
+          const r = document.querySelector(`[data-seat-id="${safeId}"]`)?.getBoundingClientRect();
+          const cnt = p.roleId === 'xin-jian' ? 5 : Math.max(0, p.handCount);
+          if (r && r.width > 0 && r.height > 0 && cnt > 0) {
+            targets.push({ rect: r, count: cnt, isMe: false });
+          }
+        }
+      }
+      if (targets.length > 0) {
+        flyOpeningDeal(deckRect, targets);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [snap?.phase, finished, myHand.length]);
   useEffect(() => {
     const el = pileRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -808,64 +949,83 @@ export default function GameTable() {
         </span>
       </header>
 
-      {/* 对手座位（点击查看技能；选目标/分牌/拖牌询问时高亮直接交互） */}
+      {/* 对手座位（移动端顶部横排，桌面端 ≥1000px 自动环绕牌桌左/上/右；点击查看技能） */}
       <div className="game-opponents">
-        {opponents.map((p) => {
-          const seatDropTarget =
-            !p.eliminated &&
-            ((!!giveAsk && (giveAsk.targetCandidates ?? []).includes(p.id)) ||
-              (!!exchangeAsk && (exchangeAsk.targetCandidates ?? []).includes(p.id)));
-          const seatGiveCount = giveAsk
-            ? giveGiven.filter((g) => g.playerId === p.id).length
-            : exchangeAsk
-              ? Object.values(askExchange).filter((pid) => pid === p.id).length
-              : 0;
-          const isPickTarget =
-            !p.eliminated && !!pickTargetAsk && (pickTargetAsk.targetCandidates ?? []).includes(p.id);
-          const isCountDistTarget =
-            !p.eliminated && !!countDistAsk && (countDistAsk.targetCandidates ?? []).includes(p.id);
-          const tapGiveReady = seatDropTarget && (giveAsk ? tapGiveCardId !== null : selectedDraftId !== null);
-          return (
-            <PlayerSeat
-              key={p.id}
-              player={p}
-              isMe={false}
-              turnDeadline={snap?.turnPlayerId === p.id ? deadline : 0}
-              giveTarget={seatDropTarget}
-              giveOver={seatDropTarget && drag?.mode === 'seat' && drag.overSeat === p.id}
-              giveCount={seatGiveCount}
-              pickTarget={isPickTarget || isCountDistTarget || tapGiveReady}
-              pickHint={
-                isCountDistTarget
-                  ? STR.game.askSeatAllocHint
-                  : STR.game.askSeatPickHint
-              }
-              allocCount={isCountDistTarget ? (askAlloc[p.id] ?? 0) : undefined}
-              onAllocMinus={
-                isCountDistTarget ? () => allocStep(p.id, -1, countDistAsk.cardCount ?? 0) : undefined
-              }
-              onPickTarget={() => {
-                if (Date.now() < suppressClickUntil.current) return;
-                if (isPickTarget && pickTargetAsk) {
-                  void answerSkill({ askId: pickTargetAsk.askId, targetPlayerId: p.id });
-                } else if (isCountDistTarget && countDistAsk) {
-                  allocStep(p.id, 1, countDistAsk.cardCount ?? 0);
-                } else if (giveAsk && tapGiveCardId !== null) {
-                  giveDrop(tapGiveCardId, p.id);
-                  setTapGiveCardId(null);
-                } else if (exchangeAsk && selectedDraftId !== null) {
-                  setAskExchange(selectedDraftId, p.id);
-                  setSelectedDraftId(null);
+        {(() => {
+          const renderOpponentSeat = (p: (typeof opponents)[number]) => {
+            const seatDropTarget =
+              !p.eliminated &&
+              ((!!giveAsk && (giveAsk.targetCandidates ?? []).includes(p.id)) ||
+                (!!exchangeAsk && (exchangeAsk.targetCandidates ?? []).includes(p.id)));
+            const seatGiveCount = giveAsk
+              ? giveGiven.filter((g) => g.playerId === p.id).length
+              : exchangeAsk
+                ? Object.values(askExchange).filter((pid) => pid === p.id).length
+                : 0;
+            const isPickTarget =
+              !p.eliminated && !!pickTargetAsk && (pickTargetAsk.targetCandidates ?? []).includes(p.id);
+            const isCountDistTarget =
+              !p.eliminated && !!countDistAsk && (countDistAsk.targetCandidates ?? []).includes(p.id);
+            const tapGiveReady = seatDropTarget && (giveAsk ? tapGiveCardId !== null : selectedDraftId !== null);
+            return (
+              <PlayerSeat
+                key={p.id}
+                player={p}
+                isMe={false}
+                turnDeadline={snap?.turnPlayerId === p.id ? deadline : 0}
+                giveTarget={seatDropTarget}
+                giveOver={seatDropTarget && drag?.mode === 'seat' && drag.overSeat === p.id}
+                giveCount={seatGiveCount}
+                pickTarget={isPickTarget || isCountDistTarget || tapGiveReady}
+                pickHint={
+                  isCountDistTarget
+                    ? STR.game.askSeatAllocHint
+                    : STR.game.askSeatPickHint
                 }
-              }}
-              onView={() => {
-                if (Date.now() < suppressClickUntil.current) return;
-                setRoleViewPlayer(p.id);
-              }}
-              onSleepHouseView={() => setPeekSleepHouse(p.id)}
-            />
+                allocCount={isCountDistTarget ? (askAlloc[p.id] ?? 0) : undefined}
+                onAllocMinus={
+                  isCountDistTarget ? () => allocStep(p.id, -1, countDistAsk.cardCount ?? 0) : undefined
+                }
+                onPickTarget={() => {
+                  if (Date.now() < suppressClickUntil.current) return;
+                  if (isPickTarget && pickTargetAsk) {
+                    void answerSkill({ askId: pickTargetAsk.askId, targetPlayerId: p.id });
+                  } else if (isCountDistTarget && countDistAsk) {
+                    allocStep(p.id, 1, countDistAsk.cardCount ?? 0);
+                  } else if (giveAsk && tapGiveCardId !== null) {
+                    giveDrop(tapGiveCardId, p.id);
+                    setTapGiveCardId(null);
+                  } else if (exchangeAsk && selectedDraftId !== null) {
+                    setAskExchange(selectedDraftId, p.id);
+                    setSelectedDraftId(null);
+                  }
+                }}
+                onView={() => {
+                  if (Date.now() < suppressClickUntil.current) return;
+                  setRoleViewPlayer(p.id);
+                }}
+                onSleepHouseView={() => setPeekSleepHouse(p.id)}
+              />
+            );
+          };
+
+          const leftOpps = opponents.length >= 2 ? opponents.slice(-1) : [];
+          const rightOpps = opponents.length >= 2 ? opponents.slice(0, 1) : [];
+          const topOpps =
+            opponents.length === 1
+              ? opponents
+              : opponents.length >= 3
+                ? opponents.slice(1, -1)
+                : [];
+
+          return (
+            <>
+              <div className="seats-left">{leftOpps.map(renderOpponentSeat)}</div>
+              <div className="seats-top">{topOpps.map(renderOpponentSeat)}</div>
+              <div className="seats-right">{rightOpps.map(renderOpponentSeat)}</div>
+            </>
           );
-        })}
+        })()}
       </div>
 
       <div
@@ -880,62 +1040,102 @@ export default function GameTable() {
         )}
         {/* 本回合出牌记录条：每一手牌按时间序展示，回合结束统一弃置 */}
         <RoundHistory />
-        {/* 中央牌堆：卡背叠（5 张封顶）+ 张数；顶部牌背随张数变化脉冲（摸牌反馈）；
-            辛歼（神秘）本人另有独立牌堆/弃牌堆并排显示（只对本人可见） */}
-        {!finished && (
-          <div className="deck-row">
-            <div className="deck-zone" title={STR.game.deckLeft.replace('{n}', String(snap?.deckCount ?? 0))}>
-              <div className="deck-stack">
-                {(snap?.deckCount ?? 0) > 0 ? (
-                  Array.from({ length: Math.min(snap?.deckCount ?? 0, 5) }, (_, i) => (
-                    <span
-                      key={i === 0 ? `top-${snap?.deckCount ?? 0}` : `under-${i}`}
-                      className={`deck-back${i === 0 ? ' deck-back-top' : ''}`}
-                    />
-                  ))
-                ) : (
-                  <span className="deck-back deck-back-empty" />
-                )}
-              </div>
-              <em className="deck-count deck-count-pop" key={snap?.deckCount ?? 0}>
-                {STR.game.deckLeft.replace('{n}', String(snap?.deckCount ?? 0))}
-              </em>
-            </div>
-            {(snap?.privateDeckCount != null || snap?.privateDiscardCount != null) && (
-              <div className="deck-zone private-zone" title={STR.game.privateZoneTitle}>
-                <div className="deck-stack">
-                  {(snap?.privateDeckCount ?? 0) > 0 ? (
-                    Array.from({ length: Math.min(snap?.privateDeckCount ?? 0, 5) }, (_, i) => (
-                      <span
-                        key={i === 0 ? `ptop-${snap?.privateDeckCount ?? 0}` : `punder-${i}`}
-                        className={`deck-back${i === 0 ? ' deck-back-top' : ''}`}
-                      />
-                    ))
+        {/* 中央实体双牌堆：厚度随 deckCount 变化的摸牌堆 + 实体弃牌堆；
+            辛歼（神秘）另有独立牌堆/弃牌堆并排显示（只对本人可见） */}
+        {!finished && (() => {
+          const deckCount = snap?.deckCount ?? 0;
+          const deckLayers = deckCount === 0 ? 0 : Math.min(6, Math.max(1, Math.ceil(deckCount / 22)));
+          const discardCount = snap?.discardCount ?? 0;
+          const discardLayers = discardCount === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil(discardCount / 16)));
+          return (
+            <div className="deck-row">
+              <div className="deck-zone" title={STR.game.deckLeft.replace('{n}', String(deckCount))}>
+                <div
+                  className="deck-stack"
+                  data-deck-anchor="1"
+                  style={{ '--stack-layers': deckLayers } as React.CSSProperties}
+                >
+                  {deckLayers > 0 ? (
+                    Array.from({ length: deckLayers }, (_, i) => {
+                      const isTop = i === deckLayers - 1;
+                      return (
+                        <span
+                          key={isTop ? `top-${deckCount}` : `under-${i}`}
+                          className={`deck-back${isTop ? ' deck-back-top' : ''}`}
+                          style={{ '--i': i } as React.CSSProperties}
+                        />
+                      );
+                    })
                   ) : (
                     <span className="deck-back deck-back-empty" />
                   )}
                 </div>
-                <em className="deck-count">{STR.game.privateDeck.replace('{n}', String(snap?.privateDeckCount ?? 0))}</em>
-                <em className="deck-count">{STR.game.privateDiscard.replace('{n}', String(snap?.privateDiscardCount ?? 0))}</em>
+                <em className="deck-count deck-count-pop" key={deckCount}>
+                  {STR.game.deckLeft.replace('{n}', String(deckCount))}
+                </em>
               </div>
-            )}
-          </div>
-        )}
 
+              <div className="deck-zone discard-zone" title={STR.game.discard.replace('{n}', String(discardCount))}>
+                <div className="discard-stack" data-discard-anchor="1">
+                  {discardLayers > 0 ? (
+                    Array.from({ length: discardLayers }, (_, i) => {
+                      const isTop = i === discardLayers - 1;
+                      return (
+                        <span
+                          key={isTop ? `dtop-${discardCount}` : `dunder-${i}`}
+                          className={`discard-card${isTop ? ' discard-card-top' : ''}`}
+                          style={{ '--di': i } as React.CSSProperties}
+                        />
+                      );
+                    })
+                  ) : (
+                    <span className="discard-empty" aria-hidden="true">◇</span>
+                  )}
+                </div>
+                <em className="deck-count">{STR.game.discard.replace('{n}', String(discardCount))}</em>
+              </div>
+
+              {(snap?.privateDeckCount != null || snap?.privateDiscardCount != null) && (
+                <div className="deck-zone private-zone" title={STR.game.privateZoneTitle}>
+                  <div className="deck-stack">
+                    {(snap?.privateDeckCount ?? 0) > 0 ? (
+                      Array.from({ length: Math.min(snap?.privateDeckCount ?? 0, 5) }, (_, i) => (
+                        <span
+                          key={i === 0 ? `ptop-${snap?.privateDeckCount ?? 0}` : `punder-${i}`}
+                          className={`deck-back${i === 0 ? ' deck-back-top' : ''}`}
+                          style={{ '--i': i } as React.CSSProperties}
+                        />
+                      ))
+                    ) : (
+                      <span className="deck-back deck-back-empty" />
+                    )}
+                  </div>
+                  <em className="deck-count">{STR.game.privateDeck.replace('{n}', String(snap?.privateDeckCount ?? 0))}</em>
+                  <em className="deck-count">{STR.game.privateDiscard.replace('{n}', String(snap?.privateDiscardCount ?? 0))}</em>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        <div className="table-stage">
         {snap?.table ? (
           <>
             {/* 中央暂存区（线下打牌感）：本回合所有打过的牌以真实牌面摊在场上——含刚出的当前一手
                 （最新一手金框高亮，可点选翻面），谁出的看边上出牌记录条；回合结束统一弃置 */}
             {(pileEntries.length > 0 || judgedCards.length > 0) && (
-              <div className="table-pile" ref={pileRef} title={STR.game.pileTitle}>
+              <div className="table-pile" ref={pileRef} data-table-pile="1" title={STR.game.pileTitle}>
                 {pileEntries.map((entry, i) => {
                   const latest = i === pileEntries.length - 1;
                   // 答疑改点：最新一手主显改点后的新点数 label（金色），原牌型由旁边小标展示
                   const latestRetagged = latest && !!snap.tableRankNote;
+                  const tilts = [-2.1, 1.5, -1.3, 1.9, -0.9, 1.2];
+                  const tiltDeg = tilts[(entry.combo.cards[0]?.id ?? i) % tilts.length];
                   return (
                     <div
                       key={entry.combo.cards[0]?.id ?? i}
                       ref={latest ? latestItemRef : null}
+                      style={{ '--tilt': `${tiltDeg}deg` } as React.CSSProperties}
                       className={
                         latest
                           ? `table-pile-item table-pile-item-latest${entry.combo.type === 'bomb' ? ' table-pile-item-bomb' : ''}`
@@ -1009,7 +1209,7 @@ export default function GameTable() {
         )}
         {/* 公开弃置的牌（澜猜想替换的两牌、凌星静夜密贱、兰登伯爵范文、重铸等）横向紧凑条展示，不挤压桌面 */}
         {!finished && stagedDiscards.length > 0 && (
-          <div className="table-staged-strip" title={STR.game.discardStageTitle}>
+          <div className="table-staged-strip" ref={stagedStripRef} title={STR.game.discardStageTitle}>
             <span className="table-pile-name">{STR.game.discardStageLabel}</span>
             {stagedDiscards.map((e, idx) => (
               <div className="table-staged-entry" key={`${e.playerId}-${idx}-${e.cards[0]?.id ?? 0}`}>
@@ -1079,12 +1279,13 @@ export default function GameTable() {
 
         {/* 公开判定/展示牌：所有玩家可见，逐张亮出（张数封顶，避免亮全手牌时挤爆桌面）；退场淡出 */}
         <RevealPanel revealed={revealed} />
+        </div>
       </div>
 
       {/* 出牌记录侧条：桌面端（≥1000px）右侧竖排；移动端隐藏（用牌桌顶部横条） */}
       <RoundHistory variant="side" />
 
-      <div className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}`}>
+      <div className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}`} data-hand-anchor="1">
         <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
           <span className="my-name">
             {me?.name}

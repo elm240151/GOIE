@@ -180,6 +180,7 @@ export default function PlayerSeat({
       className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
+      data-seat-id={player.id}
       title={title}
       onClick={handleClick}
     >

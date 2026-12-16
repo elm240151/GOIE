@@ -3877,6 +3877,28 @@ body.is-card-dragging {
   transition: filter 0.12s ease;
 }
 
+/* WAAPI 跨容器飞牌复用卡背与幽灵牌 */
+.fly-card-back {
+  position: fixed;
+  z-index: 130;
+  pointer-events: none;
+  margin: 0;
+  will-change: transform, opacity;
+}
+.fly-card-ghost {
+  pointer-events: none;
+  margin: 0;
+  will-change: transform, opacity;
+}
+
+/* 桌面端：公开展示区与展开的底部询问抽屉同屏时轻微上移避让，互不遮挡 */
+@media (min-width: 900px) {
+  .game:has(.ask-sheet) .game-table:has(.reveal-panel) .reveal-panel {
+    transform: translateY(-28px);
+    transition: transform 0.22s var(--ease-silk);
+  }
+}
+
 /* 全局错误边界兜底页 */
 .error-boundary-screen {
   display: flex;
@@ -6369,4 +6391,239 @@ body.is-card-dragging {
 .stats-mini-del:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   真实桌游实体感升级（保持浅雾蓝/象牙白美学，不加金线与暗黑底）
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 1. 实体双牌堆（厚度随张数变化 + 实体弃牌堆） */
+.deck-row {
+  gap: 20px;
+  align-items: flex-end;
+}
+.deck-stack {
+  width: 44px;
+  height: 62px;
+}
+.deck-stack .deck-back {
+  width: 42px;
+  height: 60px;
+  transform: translate(calc(var(--i, 0) * -1.8px), calc(var(--i, 0) * -1.8px));
+  box-shadow:
+    1px 1px 0 rgba(255, 255, 255, 0.9),
+    2px 3px 6px rgba(32, 48, 86, 0.22);
+  transition: transform 0.2s var(--ease-silk);
+}
+.deck-stack .deck-back:nth-child(n + 2) {
+  filter: none;
+}
+.deck-stack .deck-back:not(.deck-back-top) {
+  filter: brightness(0.95);
+}
+.discard-zone .discard-stack {
+  position: relative;
+  width: 44px;
+  height: 62px;
+}
+.discard-empty {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 60px;
+  border: 1.5px dashed rgba(120, 144, 184, 0.36);
+  border-radius: 7px;
+  background: rgba(235, 241, 250, 0.38);
+  color: rgba(120, 144, 184, 0.55);
+  font-size: 16px;
+}
+.discard-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42px;
+  height: 60px;
+  border-radius: 6px;
+  background: linear-gradient(155deg, #ffffff 0%, #f5f7fc 75%, #e8edf6 100%);
+  border: 1px solid rgba(178, 192, 220, 0.85);
+  box-shadow: 0 2px 6px rgba(38, 56, 98, 0.16);
+  transform: translate(calc(var(--di, 0) * 1.5px), calc(var(--di, 0) * -1px))
+    rotate(calc((var(--di, 0) - 1.5) * 4deg));
+}
+.discard-card::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(154, 172, 208, 0.28);
+  border-radius: 3px;
+}
+.discard-card-top {
+  animation: discard-land 0.28s var(--ease-silk);
+}
+@keyframes discard-land {
+  0% {
+    transform: translateY(-10px) scale(1.06) rotate(-5deg);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(calc(var(--di, 0) * 1.5px), calc(var(--di, 0) * -1px))
+      rotate(calc((var(--di, 0) - 1.5) * 4deg));
+    opacity: 1;
+  }
+}
+
+/* 2. 去白框感高级浅色桌垫 + 固定双牌堆位置 + 自然落桌微倾与景深 */
+.game-table {
+  margin: 4px 8px;
+  justify-content: flex-start;
+  padding-top: 10px;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 42%, rgba(255, 255, 255, 0.48), rgba(226, 234, 248, 0.34) 72%, rgba(214, 224, 242, 0.28)),
+    transparent;
+  border: 1px solid rgba(164, 182, 214, 0.28);
+  box-shadow:
+    inset 0 2px 14px rgba(130, 152, 194, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+.game-table .deck-row {
+  flex: none;
+}
+.table-stage {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.table-pile {
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  padding: 10px 14px;
+  gap: 12px 16px;
+}
+.table-pile-item {
+  background: transparent;
+  border: 1px solid transparent;
+  transform: rotate(var(--tilt, 0deg)) scale(0.93);
+  opacity: 0.88;
+  transition: transform 0.26s var(--ease-silk), opacity 0.26s ease, box-shadow 0.26s ease;
+}
+.table-pile-item .card {
+  box-shadow: 0 3px 8px rgba(32, 48, 86, 0.16);
+}
+.table-pile-cards {
+  display: flex;
+  align-items: center;
+}
+.table-pile-cards > span + span:not(.table-side),
+.table-pile-cards > .card + .card {
+  margin-left: -10px;
+}
+.table-pile-item-latest {
+  transform: rotate(0deg) scale(1);
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1.5px solid var(--gold);
+  box-shadow:
+    0 8px 22px rgba(68, 96, 154, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.table-pile-item-latest .card {
+  box-shadow: 0 4px 12px rgba(32, 48, 86, 0.22);
+}
+
+/* 3. 移动端保持顶部横排座位，桌面端 ≥1000px 升级为真实围桌方位 */
+.seats-left,
+.seats-top,
+.seats-right {
+  display: contents;
+}
+
+@media (min-width: 1000px) {
+  .deck-stack,
+  .discard-zone .discard-stack {
+    width: 54px;
+    height: 76px;
+  }
+  .deck-stack .deck-back,
+  .discard-empty,
+  .discard-card {
+    width: 52px;
+    height: 74px;
+  }
+  .table-pile-cards > span + span:not(.table-side),
+  .table-pile-cards > .card + .card {
+    margin-left: -16px;
+  }
+  .game {
+    grid-template-columns: auto minmax(0, 1fr) auto 236px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'top top top top'
+      'left seats-top right side'
+      'left table right side'
+      'bottom bottom bottom side';
+  }
+  .game-opponents {
+    display: contents;
+  }
+  .seats-top {
+    grid-area: seats-top;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 12px 2px;
+  }
+  .seats-top:empty {
+    padding: 0;
+  }
+  .seats-left {
+    grid-area: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+  }
+  .seats-left:not(:empty) {
+    width: 176px;
+    padding: 8px 6px 8px 12px;
+  }
+  .seats-right {
+    grid-area: right;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+  }
+  .seats-right:not(:empty) {
+    width: 176px;
+    padding: 8px 12px 8px 6px;
+  }
+  .seats-left .seat,
+  .seats-right .seat {
+    width: 100%;
+    min-width: 0;
+  }
+  .game-table {
+    margin: 6px 10px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .seats-left:not(:empty) {
+    width: 196px;
+  }
+  .seats-right:not(:empty) {
+    width: 196px;
+  }
 }
