@@ -39,15 +39,18 @@ const pool = rawPool as unknown as RawPool;
 
 export const BP_POOL_SOURCE: string = pool.source;
 
-export const BP_FACTIONS: readonly BpFactionDef[] = pool.factions;
-
 export const BP_FACTION_LABEL: Record<BpFaction, string> = {
   top8: '前八席',
-  teachers: '老师',
-  stars: '学生',
-  unknown: '无阵营',
-  groups: '学生群像',
+  teachers: '教谕院',
+  stars: '群星署',
+  unknown: '逸客',
+  groups: '群星群像',
 };
+
+export const BP_FACTIONS: readonly BpFactionDef[] = pool.factions.map((f) => ({
+  id: f.id,
+  label: BP_FACTION_LABEL[f.id] ?? f.label,
+}));
 
 /** 阵营代码 → 中文名（未知代码原样返回） */
 export function bpFactionLabel(faction: string): string {

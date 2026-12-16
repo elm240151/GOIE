@@ -3,6 +3,7 @@ import {
   BP_BANS_PER_PLAYER,
   BP_CHARACTERS,
   BP_FACTIONS,
+  BP_FACTION_LABEL,
   aggregateBpRoomStandings,
   bpBanBlockReason,
   bpCharacterAvailability,
@@ -25,6 +26,7 @@ import {
   formatBpRoomSummaryText,
   formatBpScore,
   getBpCharacter,
+  getBpCharacterSkills,
   listBpCharacters,
 } from '../index';
 
@@ -272,5 +274,19 @@ describe('纯 BP 状态机', () => {
     const csv = buildBpRoomCsvData(report);
     expect(csv.headers).toContain('致敬加分');
     expect(csv.rows.length).toBe(3);
+  });
+
+  it('统一帝国阵营命名且《指导纲要.pdf》未上线角色技能可正常读取', () => {
+    expect(BP_FACTION_LABEL.top8).toBe('前八席');
+    expect(BP_FACTION_LABEL.teachers).toBe('教谕院');
+    expect(BP_FACTION_LABEL.stars).toBe('群星署');
+    expect(BP_FACTION_LABEL.groups).toBe('群星群像');
+    expect(BP_FACTION_LABEL.unknown).toBe('逸客');
+
+    expect(getBpCharacterSkills('bp:挂哥').map((s) => s.name)).toEqual(['挂哥', '藤甲']);
+    expect(getBpCharacterSkills('bp:修仙者').map((s) => s.name)).toEqual(['隐匿', '得道', '弹劾']);
+    expect(getBpCharacterSkills('bp:神女').map((s) => s.name)).toEqual(['金科', '玉律', '金玉良言']);
+    expect(getBpCharacterSkills('bp:学农·组长').some((s) => s.tag === '场地技' && s.name === '学农')).toBe(true);
+    expect(getBpCharacterSkills('bp:军事战略部门').map((s) => s.name)).toEqual(['回忆', '殁亡']);
   });
 });
