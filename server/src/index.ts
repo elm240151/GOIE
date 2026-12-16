@@ -1,9 +1,10 @@
 // 服务端入口：http + Socket.IO；prod 时托管 client/dist；启动时自动加载全部角色。
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, type Stats } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { Server } from 'socket.io';
 import { listRoles, type RoleRegistry } from '@gdys/shared';
 import { loadAllRoles } from '@gdys/shared/roles/loader.node';
@@ -11,6 +12,7 @@ import { RoomManager } from './roomManager';
 import { JsonFileScoreStore } from './scoreStore';
 import { registerHandlers } from './socketHandlers';
 import { SupabaseAnalyticsStore } from './supabaseStore';
+import { JsonFileBpMatchStore } from './bpMatch';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -39,8 +41,9 @@ function getLanAddresses(): { name: string; address: string }[] {
 await loadAllRoles();
 const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
 const scoreStore = new JsonFileScoreStore(join(here, '..', 'data', 'scores.json'));
+const bpStore = new JsonFileBpMatchStore(join(here, '..', 'data', 'bp-matches.json'));
 const analyticsStore = new SupabaseAnalyticsStore();
-const rooms = new RoomManager({ roles, scoreStore, analyticsStore });
+const rooms = new RoomManager({ roles, scoreStore, analyticsStore, bpStore });
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -55,12 +58,15 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-/** prod：托管 client/dist（SPA 回退 index.html）；/avatars/* 优先实时读取 client/public/avatars 且不缓存 */
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml']);
+
+/** prod：托管 client/dist（SPA 回退 index.html）；启用 Gzip、ETag 协商与分层缓存 */
 function serveStatic(req: IncomingMessage, res: ServerResponse): void {
   try {
     const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]!);
     const isAvatar = urlPath.startsWith('/avatars/');
     let file: string;
+    let stat: Stats;
     if (isAvatar) {
       const rel = urlPath.slice('/avatars/'.length);
       const liveFile = normalize(join(publicAvatarsDir, rel));
@@ -68,11 +74,11 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
         res.writeHead(403).end();
         return;
       }
-      if (existsSync(liveFile) && statSync(liveFile).isFile()) {
+      if (existsSync(liveFile) && (stat = statSync(liveFile)).isFile()) {
         file = liveFile;
       } else {
         const distFile = normalize(join(distDir, urlPath));
-        if (!distFile.startsWith(distDir) || !existsSync(distFile) || !statSync(distFile).isFile()) {
+        if (!distFile.startsWith(distDir) || !existsSync(distFile) || !(stat = statSync(distFile)).isFile()) {
           res.writeHead(404).end();
           return;
         }
@@ -84,23 +90,71 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
         res.writeHead(403).end();
         return;
       }
-      if (!existsSync(file) || !statSync(file).isFile()) {
+      if (!existsSync(file) || !(stat = statSync(file)).isFile()) {
         // 带扩展名的资源缺失 → 404（避免把 index.html 当 js/css 吐回去）；无扩展名才按 SPA 路由回退
         if (extname(urlPath)) {
           res.writeHead(404).end();
           return;
         }
         file = join(distDir, 'index.html');
+        stat = statSync(file);
       }
     }
-    // 缓存策略：index.html 与 /avatars/* 永远现取（换头像直接刷新浏览器即生效，无需重启/重建）；
-    // 带 hash 的构建产物可长缓存。
-    const noCache = file.endsWith('.html') || isAvatar;
+
+    const ext = extname(file).toLowerCase();
+    const isHtml = ext === '.html';
+    const isHashedAsset = !isAvatar && (urlPath.startsWith('/assets/') || ext === '.js' || ext === '.css');
+    // 缓存策略：
+    // - HTML：no-cache 配合 ETag 协商，发版即时生效且未变更走 304
+    // - /avatars/*：24 小时缓存
+    // - 打包带哈希 JS/CSS：1 年强缓存 immutable
+    const cacheControl = isHtml
+      ? 'no-cache'
+      : isAvatar
+        ? 'public, max-age=86400'
+        : isHashedAsset
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=86400';
+
+    const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+    const ifNoneMatch = req.headers['if-none-match'];
+    const baseHeaders: Record<string, string> = {
+      'Content-Type': MIME[ext] ?? 'application/octet-stream',
+      'Cache-Control': cacheControl,
+      ETag: etag,
+      Vary: 'Accept-Encoding',
+    };
+
+    if (ifNoneMatch === etag) {
+      res.writeHead(304, baseHeaders).end();
+      return;
+    }
+
+    if (req.method === 'HEAD') {
+      res.writeHead(200, baseHeaders).end();
+      return;
+    }
+
+    const raw = readFileSync(file);
+    const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+    const canGzip = COMPRESSIBLE_EXTS.has(ext) && raw.length >= 1024 && /\bgzip\b/i.test(acceptEncoding);
+
+    if (canGzip) {
+      const gz = gzipSync(raw, { level: 6 });
+      res.writeHead(200, {
+        ...baseHeaders,
+        'Content-Encoding': 'gzip',
+        'Content-Length': String(gz.length),
+      });
+      res.end(gz);
+      return;
+    }
+
     res.writeHead(200, {
-      'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
-      'Cache-Control': noCache ? 'no-store' : 'public, max-age=31536000, immutable',
+      ...baseHeaders,
+      'Content-Length': String(raw.length),
     });
-    res.end(readFileSync(file));
+    res.end(raw);
   } catch {
     res.writeHead(500).end();
   }
@@ -118,6 +172,12 @@ const io = new Server(httpServer, {
   cors: {
     origin: '*',
     methods: ['GET', 'POST'],
+  },
+  pingTimeout: 20000,
+  pingInterval: 10000,
+  connectionStateRecovery: {
+    maxDisconnectionDuration: 2 * 60 * 1000,
+    skipMiddlewares: true,
   },
 });
 registerHandlers(io, rooms);

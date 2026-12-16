@@ -169,6 +169,16 @@
 - Seat.isBot 无 socket、Room 定时器驱动：botAct = listPlayable 候选逐个试 playCards → 都不行 pass → 还不行 abortGame（起牌死锁守卫兜底）
 - buildDeck 布局：花色内点数升序，id = d*54 + s*13 + (r−3)；3♠=0…2♠=12、3♥=13、3♣=26、3♦=39、deck[52]=小王、deck[53]=大王；第二/三副牌的王在牌堆末尾（ids 106/107/160/161）
 
+### 纯 BP 模拟器 / 线下辅助器（2026-12-14 用户纠正后 2.0 定稿）
+
+- 独立于对局引擎的 Ban/Pick + 战绩工具：`client/src/screens/BpSim.tsx`、`shared/src/bp/rules.ts`、`shared/src/bp/characters.ts`（池子来自 `shared/bp-characters.json` = 角色大全.xlsx 的 137 角色 / 66 系列，含未上线新角色）；首页入口进入
+- **全局 BP（用户 m13368 纠正）**：跨连续多局按座位累计 `usedBySeat[seatId][seriesId]`——**前八席系列整场最多用 2 次、其余系列 1 次**；**同一局里同一系列（含所有衍生形态）只能被选一次**（`bpSimSeriesPick` / `bpPickBlockReason`）
+- **连续多局**：`bpSimNextGame(state, winnerSeatId)` 保留座次与已用记录、清本局 Ban/Pick，可把上一局赢家排到先手；进度/局号/本场记录持久化到 localStorage `gdys.bpSim.v2`；「重置本场」清空（带确认框）
+- **选将台式布局**：角色池按系列分组成一个格子（本体显示、`N 形态` 角标、`本场 x/limit`），**点格子只选中、不直接 Ban/Pick**；右侧详情卡 `.detail-forms-switch` 切形态、底部「禁用此形态 / 锁定选用」按钮才动 BP；**不要用 hover 切换详情**（曾造成「右侧莫名其妙的抖动」）；同局被选的系列标 `已选·我/名字`、被禁标 `已禁`、本场用尽标 `本场用尽`
+- 「本场已用系列（全局 BP）」卡片列每座位各系列 x/limit（满额高亮）；「本场记录」列本场已保存的每局（局号、赢家、角色、房间号、云端/本地、回合数、备注、各座位选人）
+- 保存战绩走 `bp:saveMatch`（mode='bp'，Supabase 未配置自动落本地 `data/bp-matches.json`）；服务端校验 `server/src/bpMatch.ts`
+- **绝对不要动现有对局玩法**（用户硬约束：纯 BP 模拟器与引擎奖励无关，只允许改 `shared/src/bp/*` + `BpSim.tsx` + 相关 BP 服务端代码）
+
 ### 开发者 ID「自定义摸牌」（Elm / 挂哥）
 
 - 名单 `DEV_NAMES = ['Elm', '挂哥']` **服务端权威**（server room.ts），客户端按 isDev 字段渲染零硬编码

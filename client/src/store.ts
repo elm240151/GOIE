@@ -8,6 +8,8 @@ import {
   defaultRules,
   getRole,
   isJoker,
+  type BpMatchSaveAck,
+  type BpMatchSavePayload,
   type Card,
   type Combo,
   type GameRecord,
@@ -26,7 +28,7 @@ import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
 import { LS_IDENTITY, LS_NAME, STR } from './strings';
 
-export type Screen = 'lobby' | 'room' | 'game' | 'scoreboard';
+export type Screen = 'lobby' | 'room' | 'game' | 'scoreboard' | 'bp';
 
 export type HandSortMode = 'rank' | 'suit' | 'color';
 
@@ -186,6 +188,8 @@ interface AppStore {
   deleteSession(sessionId: string): Promise<void>;
   clearSessions(): Promise<void>;
   fetchStatsSummary(mode: StatsModeFilter): Promise<StatsSummaryAck | null>;
+  /** 纯 BP 模拟器：保存本局结果（写云端 + 本地备份） */
+  saveBpMatch(payload: BpMatchSavePayload): Promise<BpMatchSaveAck | null>;
 
   // 出牌
   toggleSelect(cardId: number): void;
@@ -224,6 +228,8 @@ interface AppStore {
 }
 
 let toastSeq = 0;
+let initialized = false;
+let syncingRoom = false;
 
 /** 拖拽分牌一次给的张数（公主【大风】固定 3 张） */
 const GIVE_SLOTS = 3;
@@ -339,27 +345,56 @@ export const useStore = create<AppStore>((set, get) => ({
   askExchange: {},
 
   init() {
+    if (initialized) return;
+    initialized = true;
     loadAllRolesClient();
     const socket = getSocket();
 
+    const syncRoomState = () => {
+      const { identity } = get();
+      if (!identity || !socket.connected || syncingRoom) return;
+      syncingRoom = true;
+      void emitAck(CLIENT_EVENTS.roomRejoin, {
+        code: identity.roomId,
+        playerId: identity.playerId,
+        secret: identity.secret,
+      })
+        .then((res) => {
+          if (!res.ok) {
+            const inLobby = get().screen === 'lobby';
+            localStorage.removeItem(LS_IDENTITY);
+            set({ identity: null, myId: '', screen: 'lobby' });
+            if (!inLobby) get().toast('error', (res as { error: string }).error);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          syncingRoom = false;
+        });
+    };
+
     socket.on('connect', () => {
       set({ connected: true });
-      const { identity } = get();
-      if (identity) {
-        // 自动重连恢复座位：若在大厅初次打开且旧房间已销毁（如服务端重启），静默清掉过期凭证，不再弹「房间不存在」
-        void emitAck(CLIENT_EVENTS.roomRejoin, identity)
-          .then((res) => {
-            if (!res.ok) {
-              const inLobby = get().screen === 'lobby';
-              localStorage.removeItem(LS_IDENTITY);
-              set({ identity: null, myId: '', screen: 'lobby' });
-              if (!inLobby) get().toast('error', (res as { error: string }).error);
-            }
-          })
-          .catch(() => undefined);
-      }
+      // 自动重连恢复座位：若在大厅初次打开且旧房间已销毁（如服务端重启），静默清掉过期凭证，不再弹「房间不存在」
+      syncRoomState();
     });
     socket.on('disconnect', () => set({ connected: false }));
+
+    const handleResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!socket.connected) {
+        socket.connect();
+      } else {
+        syncRoomState();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleResume);
+    }
 
     socket.on(SERVER_EVENTS.roomUpdated, (room: RoomState) => {
       get().applyRoom(room);
@@ -556,6 +591,18 @@ export const useStore = create<AppStore>((set, get) => ({
   async fetchStatsSummary(mode) {
     try {
       const res = await emitAck<StatsSummaryAck>(CLIENT_EVENTS.statsSummary, { mode });
+      if (res.ok) return res;
+      get().toast('error', (res as { error: string }).error);
+      return null;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : STR.common.requestTimeout);
+      return null;
+    }
+  },
+
+  async saveBpMatch(payload) {
+    try {
+      const res = await emitAck<BpMatchSaveAck>(CLIENT_EVENTS.bpMatchSave, payload);
       if (res.ok) return res;
       get().toast('error', (res as { error: string }).error);
       return null;

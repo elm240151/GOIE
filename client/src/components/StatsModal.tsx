@@ -1,6 +1,6 @@
 // 首页「历史战绩与角色统计」入口弹窗：支持全部/仅比赛筛选、角色BP榜、玩家榜、近期战报与 Excel CSV 导出。
 import { useEffect, useMemo, useState } from 'react';
-import type { StatsModeFilter, StatsSummaryAck } from '@gdys/shared';
+import { bpFactionLabel, type StatsModeFilter, type StatsSummaryAck } from '@gdys/shared';
 import { useStore } from '../store';
 
 interface Props {
@@ -66,24 +66,26 @@ export default function StatsModal({ open, onClose }: Props) {
   const sortedRoles = useMemo(() => {
     if (!data) return [];
     return [...data.roles].sort((a, b) =>
-      mode === 'match'
+      mode === 'match' || mode === 'bp'
         ? b.bpPresencePct - a.bpPresencePct || b.banCount - a.banCount || b.winRatePct - a.winRatePct
         : b.picks - a.picks || b.winRatePct - a.winRatePct || b.banCount - a.banCount,
     );
   }, [data, mode]);
+  const modeTag = (mode: string) => (mode === 'match' ? '比赛模式' : mode === 'bp' ? '纯 BP 模式' : '普通模式');
+  const filterTag = (m: StatsModeFilter) => (m === 'match' ? '比赛模式' : m === 'bp' ? '纯BP模式' : '全部模式');
 
   if (!open) return null;
 
   const exportRoleCsv = () => {
     if (!data) return;
-    const tag = mode === 'match' ? '比赛模式' : '全部模式';
+    const tag = filterTag(mode);
     downloadCsv(
       `干瞪眼_角色BP统计_${tag}.csv`,
       ['角色ID', '角色名', '阵营', '总出场', '总胜场', '胜率(%)', '比赛出场', '比赛胜场', '比赛被Ban次数', '被Ban率(%)', 'BP参与率(%)'],
       sortedRoles.map((r) => [
         r.roleId,
         r.roleName,
-        FACTION_LABEL[r.faction] ?? r.faction,
+        FACTION_LABEL[r.faction] ?? bpFactionLabel(r.faction),
         r.picks,
         r.wins,
         r.winRatePct,
@@ -98,14 +100,14 @@ export default function StatsModal({ open, onClose }: Props) {
 
   const exportMatchesCsv = () => {
     if (!data) return;
-    const tag = mode === 'match' ? '比赛模式' : '全部模式';
+    const tag = filterTag(mode);
     downloadCsv(
       `干瞪眼_对战明细_${tag}.csv`,
       ['时间', '房间号', '模式', '总回合', '时长(秒)', '胜者', '胜者角色', '对局Players明细', '比赛Ban位明细'],
       data.recentMatches.map((m) => [
         formatTime(m.createdAt),
         m.roomCode,
-        m.mode === 'match' ? '比赛模式' : '普通模式',
+        modeTag(m.mode),
         m.totalRounds,
         m.durationSeconds,
         m.winnerName ?? '流局',
@@ -129,7 +131,8 @@ export default function StatsModal({ open, onClose }: Props) {
             </span>
             {data && (
               <span className="stats-summary-count">
-                共 {data.totalMatches} 局（比赛 {data.matchModeTotal} 局）
+                共 {data.totalMatches} 局（比赛 {data.matchModeTotal} 局
+                {data.bpModeTotal ? ` · 纯BP ${data.bpModeTotal} 局` : ''}）
               </span>
             )}
           </div>
@@ -155,6 +158,13 @@ export default function StatsModal({ open, onClose }: Props) {
               onClick={() => setMode('match')}
             >
               仅比赛模式
+            </button>
+            <button
+              type="button"
+              className={`roster-filter-chip ${mode === 'bp' ? 'is-active' : ''}`}
+              onClick={() => setMode('bp')}
+            >
+              仅纯 BP 模式
             </button>
           </div>
 
@@ -216,7 +226,7 @@ export default function StatsModal({ open, onClose }: Props) {
                   {sortedRoles.map((r) => (
                     <tr key={r.roleId}>
                       <td className="stats-strong">{r.roleName}</td>
-                      <td>{FACTION_LABEL[r.faction] ?? r.faction}</td>
+                      <td>{FACTION_LABEL[r.faction] ?? bpFactionLabel(r.faction)}</td>
                       <td>{r.picks}</td>
                       <td>{r.wins}</td>
                       <td className={r.winRatePct >= 50 ? 'is-plus' : ''}>{r.winRatePct}%</td>
@@ -266,8 +276,12 @@ export default function StatsModal({ open, onClose }: Props) {
               {data.recentMatches.map((m) => (
                 <li key={m.id} className="stats-match-card">
                   <div className="stats-match-head">
-                    <span className={`sb-mode-tag ${m.mode === 'match' ? 'is-match' : 'is-casual'}`}>
-                      {m.mode === 'match' ? '比赛模式' : '普通模式'}
+                    <span
+                      className={`sb-mode-tag ${
+                        m.mode === 'match' ? 'is-match' : m.mode === 'bp' ? 'is-bp' : 'is-casual'
+                      }`}
+                    >
+                      {modeTag(m.mode)}
                     </span>
                     <span className="sb-time">{formatTime(m.createdAt)}</span>
                     <span className="sb-room">房间 {m.roomCode}</span>
@@ -286,7 +300,7 @@ export default function StatsModal({ open, onClose }: Props) {
                       </span>
                     ))}
                   </div>
-                  {m.mode === 'match' && m.bans.length > 0 && (
+                  {(m.mode === 'match' || m.mode === 'bp') && m.bans.length > 0 && (
                     <div className="stats-match-bans">
                       <span className="stats-bans-label">Ban 位：</span>
                       {m.bans.map((b, idx) => (
@@ -295,6 +309,12 @@ export default function StatsModal({ open, onClose }: Props) {
                           {b.bannedByName && b.bannedByName !== '—' ? ` (${b.bannedByName})` : ''}
                         </span>
                       ))}
+                    </div>
+                  )}
+                  {m.mode === 'bp' && m.note && (
+                    <div className="stats-match-note">
+                      <span className="stats-bans-label">备注：</span>
+                      {m.note}
                     </div>
                   )}
                 </li>

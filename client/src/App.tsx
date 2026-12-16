@@ -4,6 +4,7 @@ import Lobby from './screens/Lobby';
 import Room from './screens/Room';
 import GameTable from './screens/GameTable';
 import Scoreboard from './screens/Scoreboard';
+import BpSim from './screens/BpSim';
 import ErrorBoundary from './components/ErrorBoundary';
 import Toast from './components/Toast';
 
@@ -23,6 +24,7 @@ export default function App() {
         {screen === 'room' && <Room />}
         {screen === 'game' && <GameTable />}
         {screen === 'scoreboard' && <Scoreboard />}
+        {screen === 'bp' && <BpSim />}
       </div>
     </ErrorBoundary>
   );

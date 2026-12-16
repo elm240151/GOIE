@@ -3,12 +3,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getRole,
   getRoleMeta,
+  type MatchMode,
   type PlayerRankStat,
   type RecentMatchBan,
   type RecentMatchPlayer,
   type RecentMatchReport,
   type RoleBpStat,
-  type RoomMode,
   type SessionRecord,
   type StatsModeFilter,
   type StatsSummaryAck,
@@ -38,7 +38,7 @@ export interface MatchPlayerInput {
 
 export interface MatchAnalyticsInput {
   roomCode: string;
-  mode: RoomMode;
+  mode: MatchMode;
   durationSeconds: number;
   totalRounds: number;
   winnerPlayerId: string | null;
@@ -46,6 +46,8 @@ export interface MatchAnalyticsInput {
   winnerRoleId: string | null;
   winnerRoleName: string | null;
   winnerFaction: string | null;
+  /** 纯 BP 模式的手动备注（可选） */
+  note?: string | null;
   players: MatchPlayerInput[];
   bans: MatchBanInput[];
 }
@@ -59,11 +61,12 @@ export interface AnalyticsStore {
 export interface RawMatchRow {
   id: string;
   room_code: string;
-  mode: RoomMode;
+  mode: MatchMode;
   duration_seconds: number;
   total_rounds: number;
   winner_name: string | null;
   winner_role_name: string | null;
+  note?: string | null;
   created_at: string;
   players: RecentMatchPlayer[];
   bans: RecentMatchBan[];
@@ -91,8 +94,16 @@ export function computeAnalyticsFromRecords(
   source: 'supabase' | 'local',
 ): StatsSummaryAck {
   const allMatchModeMatches = matches.filter((m) => m.mode === 'match');
+  const allBpModeMatches = matches.filter((m) => m.mode === 'bp');
   const matchModeTotal = allMatchModeMatches.length;
-  const scoped = modeFilter === 'match' ? allMatchModeMatches : matches;
+  const bpModeTotal = allBpModeMatches.length;
+  const bpCapableMatches = matches.filter((m) => m.mode === 'match' || m.mode === 'bp');
+  const scoped =
+    modeFilter === 'match' ? allMatchModeMatches : modeFilter === 'bp' ? allBpModeMatches : matches;
+  // Ban / 出场率统计的范围：比赛模式 + 纯 BP 模式（按视图筛选）
+  const bpScope =
+    modeFilter === 'match' ? allMatchModeMatches : modeFilter === 'bp' ? allBpModeMatches : bpCapableMatches;
+  const bpScopeTotal = bpScope.length;
 
   const roleMap = new Map<
     string,
@@ -104,6 +115,8 @@ export function computeAnalyticsFromRecords(
       wins: number;
       matchPicks: number;
       matchWins: number;
+      /** 在比赛模式 + 纯 BP 模式里的出场次数（BP 参与率分子） */
+      bpPicks: number;
       banCount: number;
       bannedMatchIds: Set<string>;
     }
@@ -121,6 +134,7 @@ export function computeAnalyticsFromRecords(
         wins: 0,
         matchPicks: 0,
         matchWins: 0,
+        bpPicks: 0,
         banCount: 0,
         bannedMatchIds: new Set<string>(),
       };
@@ -149,6 +163,7 @@ export function computeAnalyticsFromRecords(
         r.matchPicks++;
         if (p.isWinner) r.matchWins++;
       }
+      if (m.mode === 'match' || m.mode === 'bp') r.bpPicks++;
 
       const pname = p.playerName || '匿名玩家';
       let ps = playerMap.get(pname);
@@ -171,8 +186,8 @@ export function computeAnalyticsFromRecords(
     }
   }
 
-  // Ban 统计始终统计比赛模式下的 Ban 位数据（方便在全部/比赛两种视图下均能查看 BP 热度）
-  for (const m of allMatchModeMatches) {
+  // Ban 统计统计比赛模式 + 纯 BP 模式下的 Ban 位数据（方便在全部/比赛/纯BP 各视图下查看 BP 热度）
+  for (const m of bpScope) {
     for (const b of m.bans) {
       const r = ensureRole(b.roleId, b.roleName, roleFactionOf(b.roleId));
       r.banCount++;
@@ -191,8 +206,8 @@ export function computeAnalyticsFromRecords(
       matchPicks: r.matchPicks,
       matchWins: r.matchWins,
       banCount: r.banCount,
-      banRatePct: roundPct(r.bannedMatchIds.size, matchModeTotal),
-      bpPresencePct: roundPct(r.matchPicks + r.bannedMatchIds.size, matchModeTotal),
+      banRatePct: roundPct(r.bannedMatchIds.size, bpScopeTotal),
+      bpPresencePct: roundPct(r.bpPicks + r.bannedMatchIds.size, bpScopeTotal),
     }))
     .sort((a, b) => b.picks - a.picks || b.winRatePct - a.winRatePct || b.banCount - a.banCount);
 
@@ -231,6 +246,7 @@ export function computeAnalyticsFromRecords(
       totalRounds: m.total_rounds,
       winnerName: m.winner_name,
       winnerRoleName: m.winner_role_name,
+      note: m.note ?? null,
       createdAt: m.created_at,
       players: m.players,
       bans: [...m.bans].sort((a, b) => a.banOrder - b.banOrder),
@@ -241,17 +257,15 @@ export function computeAnalyticsFromRecords(
     mode: modeFilter,
     totalMatches: scoped.length,
     matchModeTotal,
+    bpModeTotal,
     roles,
     players,
     recentMatches,
   };
 }
 
-/** 未配置 Supabase 时从本地 sessions.json 降级聚合统计 */
-export function computeAnalyticsFromSessions(
-  sessions: SessionRecord[],
-  modeFilter: StatsModeFilter,
-): StatsSummaryAck {
+/** 把本地 sessions.json 展开成标准战绩行（供降级聚合 / 与纯 BP 本地战绩合并） */
+export function buildSessionMatchRows(sessions: SessionRecord[]): RawMatchRow[] {
   const rows: RawMatchRow[] = [];
   for (const s of sessions) {
     for (const r of s.rounds) {
@@ -286,7 +300,15 @@ export function computeAnalyticsFromSessions(
       });
     }
   }
-  return computeAnalyticsFromRecords(rows, modeFilter, 'local');
+  return rows;
+}
+
+/** 未配置 Supabase 时从本地 sessions.json 降级聚合统计 */
+export function computeAnalyticsFromSessions(
+  sessions: SessionRecord[],
+  modeFilter: StatsModeFilter,
+): StatsSummaryAck {
+  return computeAnalyticsFromRecords(buildSessionMatchRows(sessions), modeFilter, 'local');
 }
 
 export class SupabaseAnalyticsStore implements AnalyticsStore {
@@ -315,21 +337,33 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
   async recordMatch(input: MatchAnalyticsInput): Promise<void> {
     if (!this.client) return;
     try {
-      const { data: matchRow, error: matchErr } = await this.client
+      const baseRow = {
+        room_code: input.roomCode,
+        mode: input.mode,
+        duration_seconds: Math.max(0, Math.round(input.durationSeconds)),
+        total_rounds: Math.max(1, Math.round(input.totalRounds)),
+        winner_player_id: input.winnerPlayerId,
+        winner_name: input.winnerName,
+        winner_role_id: input.winnerRoleId,
+        winner_role_name: input.winnerRoleName,
+        winner_faction: input.winnerFaction,
+      };
+      const note = (input.note ?? '').trim();
+      let insertRow: Record<string, unknown> = note ? { ...baseRow, note } : baseRow;
+      let { data: matchRow, error: matchErr } = await this.client
         .from('matches')
-        .insert({
-          room_code: input.roomCode,
-          mode: input.mode,
-          duration_seconds: Math.max(0, Math.round(input.durationSeconds)),
-          total_rounds: Math.max(1, Math.round(input.totalRounds)),
-          winner_player_id: input.winnerPlayerId,
-          winner_name: input.winnerName,
-          winner_role_id: input.winnerRoleId,
-          winner_role_name: input.winnerRoleName,
-          winner_faction: input.winnerFaction,
-        })
+        .insert(insertRow)
         .select('id')
         .single();
+      // 旧库还没执行 schema 升级（没有 note 列）时，退回不带 note 再写一次，保证战绩不丢
+      if (matchErr && note && /note|column/i.test(matchErr.message ?? '')) {
+        insertRow = baseRow;
+        ({ data: matchRow, error: matchErr } = await this.client
+          .from('matches')
+          .insert(insertRow)
+          .select('id')
+          .single());
+      }
 
       if (matchErr || !matchRow?.id) {
         console.error('[Supabase] matches 写入失败:', matchErr?.message ?? 'missing id');
@@ -379,11 +413,26 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
     if (!this.client) {
       return computeAnalyticsFromRecords([], mode, 'local');
     }
-    const { data: matchRows, error: mErr } = await this.client
+    const baseCols = 'id, room_code, mode, duration_seconds, total_rounds, winner_name, winner_role_name, created_at';
+    let matchRows: any[] | null = null;
+    let mErr: any = null;
+    const first = await this.client
       .from('matches')
-      .select('id, room_code, mode, duration_seconds, total_rounds, winner_name, winner_role_name, created_at')
+      .select(`id, room_code, mode, duration_seconds, total_rounds, winner_name, winner_role_name, note, created_at`)
       .order('created_at', { ascending: false })
       .limit(300);
+    matchRows = first.data ?? null;
+    mErr = first.error;
+    // 旧库还没执行 schema 升级（没有 note 列）时退回不带 note 的查询
+    if (mErr && /note|column/i.test(mErr.message ?? '')) {
+      const fallback = await this.client
+        .from('matches')
+        .select(baseCols)
+        .order('created_at', { ascending: false })
+        .limit(300);
+      matchRows = fallback.data ?? null;
+      mErr = fallback.error;
+    }
 
     if (mErr || !matchRows) {
       throw new Error(mErr?.message ?? 'Supabase 查询 matches 失败');
@@ -444,11 +493,12 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
       return {
         id,
         room_code: String(m.room_code ?? ''),
-        mode: m.mode === 'match' ? 'match' : 'casual',
+        mode: m.mode === 'match' ? 'match' : m.mode === 'bp' ? 'bp' : 'casual',
         duration_seconds: Number(m.duration_seconds ?? 0),
         total_rounds: Number(m.total_rounds ?? 1),
         winner_name: m.winner_name ? String(m.winner_name) : null,
         winner_role_name: m.winner_role_name ? String(m.winner_role_name) : null,
+        note: m.note ? String(m.note) : null,
         created_at: String(m.created_at ?? ''),
         players: playersByMatch.get(id) ?? [],
         bans: bansByMatch.get(id) ?? [],

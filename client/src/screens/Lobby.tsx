@@ -146,6 +146,21 @@ export default function Lobby() {
           </div>
         </section>
 
+        <section className="g-bp-entry" aria-label="纯 BP 模拟器">
+          <div className="g-bp-entry-text">
+            <strong>纯 BP 模拟器 · 线下辅助器</strong>
+            <span>不走对局引擎，快速完成 Ban/Pick、录入胜负并同步战绩</span>
+          </div>
+          <button
+            type="button"
+            className="btn g-btn-tonal g-bp-entry-btn"
+            disabled={busy || !connected}
+            onClick={() => setScreen('bp')}
+          >
+            进入纯 BP 模拟器 →
+          </button>
+        </section>
+
         <footer className="g-lobby-foot">
           <button
             type="button"

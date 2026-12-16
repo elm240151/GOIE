@@ -1,8 +1,22 @@
 // 房间管理：建房/加入/回收（6 位数字房间号），socket → 房间路由。
-import type { RoleRegistry, RoomMode, SkillUsePayload, StatsModeFilter, StatsSummaryAck } from '@gdys/shared';
+import type {
+  BpMatchSaveAck,
+  BpMatchSavePayload,
+  RoleRegistry,
+  RoomMode,
+  SkillUsePayload,
+  StatsModeFilter,
+  StatsSummaryAck,
+} from '@gdys/shared';
 import { Room, type RoomOptions, type RoomSocket } from './room';
 import type { ScoreStore } from './scoreStore';
-import { computeAnalyticsFromSessions, type AnalyticsStore } from './supabaseStore';
+import {
+  buildSessionMatchRows,
+  computeAnalyticsFromRecords,
+  type AnalyticsStore,
+  type RawMatchRow,
+} from './supabaseStore';
+import { bpInputToRawRow, buildBpMatchInput, MemoryBpMatchStore, type BpMatchStore } from './bpMatch';
 
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
@@ -10,6 +24,7 @@ export class RoomManager {
   private readonly roles: RoleRegistry;
   private readonly scoreStore: ScoreStore;
   private readonly analyticsStore?: AnalyticsStore;
+  private readonly bpStore: BpMatchStore;
   private readonly autoPassMs: number;
   private readonly botTurnMs: number;
   private readonly botAskMs: number;
@@ -19,6 +34,7 @@ export class RoomManager {
     roles: RoleRegistry;
     scoreStore: ScoreStore;
     analyticsStore?: AnalyticsStore;
+    bpStore?: BpMatchStore;
     autoPassMs?: number;
     botTurnMs?: number;
     botAskMs?: number;
@@ -27,6 +43,7 @@ export class RoomManager {
     this.roles = opts.roles;
     this.scoreStore = opts.scoreStore;
     this.analyticsStore = opts.analyticsStore;
+    this.bpStore = opts.bpStore ?? new MemoryBpMatchStore();
     this.autoPassMs = opts.autoPassMs ?? 30_000;
     this.botTurnMs = opts.botTurnMs ?? 800;
     this.botAskMs = opts.botAskMs ?? 400;
@@ -176,7 +193,31 @@ export class RoomManager {
         console.error('[Supabase] getSummary 失败，降级使用本地战绩:', e);
       }
     }
-    return computeAnalyticsFromSessions(await this.scoreStore.listSessions(), mode);
+    const rows: RawMatchRow[] = [
+      ...buildSessionMatchRows(await this.scoreStore.listSessions()),
+      ...(await this.bpStore.list()),
+    ];
+    return computeAnalyticsFromRecords(rows, mode, 'local');
+  }
+
+  /** 纯 BP 模拟器：保存一局结果（写云端 + 本地备份；云端未配置时仅本地） */
+  async saveBpMatch(payload: BpMatchSavePayload): Promise<BpMatchSaveAck> {
+    const input = buildBpMatchInput(payload);
+    const savedAt = new Date().toISOString();
+    const localRow = bpInputToRawRow(
+      input,
+      `local-bp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      savedAt,
+    );
+    await this.bpStore.append(localRow);
+    if (this.analyticsStore?.enabled) {
+      await this.analyticsStore.recordMatch(input);
+    }
+    return {
+      roomCode: input.roomCode,
+      storage: this.analyticsStore?.enabled ? 'supabase' : 'local',
+      savedAt,
+    };
   }
 
   get roomCount(): number {

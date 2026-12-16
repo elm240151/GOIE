@@ -4,6 +4,8 @@ import {
   CLIENT_EVENTS,
   type AckResult,
   type BpActionPayload,
+  type BpMatchSaveAck,
+  type BpMatchSavePayload,
   type PlayPayload,
   type ReadyPayload,
   type RoleSelectPayload,
@@ -48,7 +50,8 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
 
     socket.on(CLIENT_EVENTS.roomRejoin, (payload: RoomRejoinPayload | undefined, ack?: (res: AckResult) => void) => {
       try {
-        rooms.rejoin(String(payload?.code ?? ''), String(payload?.playerId ?? ''), String(payload?.secret ?? ''), socket);
+        const code = payload?.code ?? (payload as { roomId?: string } | undefined)?.roomId ?? '';
+        rooms.rejoin(String(code), String(payload?.playerId ?? ''), String(payload?.secret ?? ''), socket);
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });
@@ -226,8 +229,20 @@ export function registerHandlers(io: Server, rooms: RoomManager): void {
       CLIENT_EVENTS.statsSummary,
       async (payload: StatsSummaryPayload | undefined, ack?: (res: AckResult<StatsSummaryAck>) => void) => {
         try {
-          const mode = payload?.mode === 'match' ? 'match' : 'all';
+          const raw = payload?.mode;
+          const mode = raw === 'match' || raw === 'bp' ? raw : 'all';
           ack?.({ ok: true, ...(await rooms.getStatsSummary(mode)) });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.bpMatchSave,
+      async (payload: BpMatchSavePayload | undefined, ack?: (res: AckResult<BpMatchSaveAck>) => void) => {
+        try {
+          ack?.({ ok: true, ...(await rooms.saveBpMatch(payload as BpMatchSavePayload)) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
         }

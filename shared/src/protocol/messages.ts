@@ -4,6 +4,9 @@ import type { DevCardSpec } from '../roles/types';
 
 export type RoomMode = 'casual' | 'match';
 
+/** 战绩里的对局模式：普通 / 线上比赛 / 纯 BP 线下辅助模式 */
+export type MatchMode = RoomMode | 'bp';
+
 export const CLIENT_EVENTS = {
   roomCreate: 'room:create',
   roomJoin: 'room:join',
@@ -12,6 +15,8 @@ export const CLIENT_EVENTS = {
   roleSelect: 'role:select',
   bpBan: 'bp:ban',
   bpPick: 'bp:pick',
+  /** 纯 BP 模拟器：保存本局 BP + 胜负结果 */
+  bpMatchSave: 'bp:saveMatch',
   roomReady: 'room:ready',
   roomStart: 'room:start',
   roomRematch: 'room:rematch',
@@ -50,6 +55,41 @@ export interface RoomSetModePayload {
 
 export interface BpActionPayload {
   roleId: string;
+}
+
+/** 纯 BP 模拟器：保存一局结果 */
+export interface BpMatchSavePlayer {
+  /** 座次（1 起，1 = 先手；也是选人顺位） */
+  seat: number;
+  playerName: string;
+  roleId: string;
+}
+
+export interface BpMatchSaveBan {
+  roleId: string;
+  /** 发起 Ban 的座次（1 起） */
+  seat: number;
+  /** 全局 Ban 顺序（1 起） */
+  banOrder: number;
+}
+
+export interface BpMatchSavePayload {
+  players: BpMatchSavePlayer[];
+  bans: BpMatchSaveBan[];
+  /** 获胜座次（1 起） */
+  winnerSeat: number;
+  /** 可选：本局回合数 */
+  rounds?: number;
+  /** 可选：本局备注 */
+  note?: string;
+}
+
+export interface BpMatchSaveAck {
+  /** 战绩编号 / room_code（如 BP-123456） */
+  roomCode: string;
+  /** supabase = 已写入云端；local = 云端未配置，仅写入本地战绩 */
+  storage: 'supabase' | 'local';
+  savedAt: string;
 }
 
 export interface RoomCreateAck {
@@ -212,7 +252,7 @@ export interface ScoreDeleteAck {
   sessions: SessionRecord[];
 }
 
-export type StatsModeFilter = 'all' | 'match';
+export type StatsModeFilter = 'all' | 'match' | 'bp';
 
 export interface StatsSummaryPayload {
   mode?: StatsModeFilter;
@@ -264,11 +304,13 @@ export interface RecentMatchPlayer {
 export interface RecentMatchReport {
   id: string;
   roomCode: string;
-  mode: RoomMode;
+  mode: MatchMode;
   durationSeconds: number;
   totalRounds: number;
   winnerName: string | null;
   winnerRoleName: string | null;
+  /** 纯 BP 模式的手动备注（可选） */
+  note?: string | null;
   createdAt: string;
   players: RecentMatchPlayer[];
   bans: RecentMatchBan[];
@@ -279,6 +321,8 @@ export interface StatsSummaryAck {
   mode: StatsModeFilter;
   totalMatches: number;
   matchModeTotal: number;
+  /** 纯 BP（线下辅助）模式总局数 */
+  bpModeTotal?: number;
   roles: RoleBpStat[];
   players: PlayerRankStat[];
   recentMatches: RecentMatchReport[];

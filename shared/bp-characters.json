@@ -1,0 +1,1458 @@
+{
+  "version": 1,
+  "source": "角色大全.xlsx",
+  "factions": [
+    {
+      "id": "top8",
+      "label": "前八席"
+    },
+    {
+      "id": "teachers",
+      "label": "老师"
+    },
+    {
+      "id": "stars",
+      "label": "学生"
+    },
+    {
+      "id": "unknown",
+      "label": "无阵营"
+    },
+    {
+      "id": "groups",
+      "label": "学生群像"
+    }
+  ],
+  "characters": [
+    {
+      "id": "skywalker",
+      "name": "杰杰一世",
+      "engineName": "首席 杰杰一世",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:挂哥",
+      "name": "挂哥",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:修仙者",
+      "name": "修仙者",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "false-skywalker",
+      "name": "虚假的天空行者",
+      "engineName": "虚假的天空行者",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "smoke-skywalker",
+      "name": "烟·杰杰",
+      "engineName": "烟·杰杰",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:谋·杰杰一世",
+      "name": "谋·杰杰一世",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:幻·杰杰",
+      "name": "幻·杰杰",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·骚尼",
+      "name": "学农·骚尼",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:skywalker",
+      "seriesName": "杰杰一世",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "elm-yao",
+      "name": "圣母",
+      "engineName": "第二席 圣母",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:曹彧",
+      "name": "曹彧",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "elmyyy",
+      "name": "脚滑男",
+      "engineName": "脚滑男",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "elmy",
+      "name": "界·柱神",
+      "engineName": "界·柱神",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:走读柱",
+      "name": "走读柱",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:萳莣",
+      "name": "萳莣",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:榆淑瑶",
+      "name": "榆淑瑶",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:榆舒曜",
+      "name": "榆舒曜",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:谋·圣母",
+      "name": "谋·圣母",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:夢·淑瑶",
+      "name": "夢·淑瑶",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·柱哥",
+      "name": "学农·柱哥",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:elm-yao",
+      "seriesName": "圣母",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "unhumanity",
+      "name": "儒艮",
+      "engineName": "第三席 儒艮",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:蹈虚者",
+      "name": "蹈虚者",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:羲伏王",
+      "name": "羲伏王",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "mou-unhumanity",
+      "name": "谋·儒艮",
+      "engineName": "谋·儒艮",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:夢·羲伏",
+      "name": "夢·羲伏",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "director",
+      "name": "房导",
+      "engineName": "房导",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·青浦小霸王",
+      "name": "学农·青浦小霸王",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:unhumanity",
+      "seriesName": "儒艮",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "flashpoint",
+      "name": "阿毛",
+      "engineName": "第四席 阿毛",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:flashpoint",
+      "seriesName": "阿毛",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:夜行者",
+      "name": "夜行者",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:flashpoint",
+      "seriesName": "阿毛",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "mou-flashpoint",
+      "name": "谋·阿毛",
+      "engineName": "谋·阿毛",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:flashpoint",
+      "seriesName": "阿毛",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:弥诺陶洛斯之勇·暗影之使",
+      "name": "弥诺陶洛斯之勇·暗影之使",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:flashpoint",
+      "seriesName": "阿毛",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·阿毛",
+      "name": "学农·阿毛",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:flashpoint",
+      "seriesName": "阿毛",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "yy-xue",
+      "name": "雪灾天使",
+      "engineName": "第五席 雪灾天使",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:走读雪灾",
+      "name": "走读雪灾",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "smoke-yy-xue",
+      "name": "烟·雪灾",
+      "engineName": "烟·雪灾",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "mou-yy-xue",
+      "name": "谋·雪灾",
+      "engineName": "谋·雪灾天使",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:美狄亚之心·灾天使",
+      "name": "美狄亚之心·灾天使",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·雪灾",
+      "name": "学农·雪灾",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:yy-xue",
+      "seriesName": "雪灾天使",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "cs-champion",
+      "name": "企鹅",
+      "engineName": "第六席 企鹅",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:cs-champion",
+      "seriesName": "企鹅",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:吟唱者",
+      "name": "吟唱者",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:cs-champion",
+      "seriesName": "企鹅",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "mou-cs-champion",
+      "name": "谋·企鹅",
+      "engineName": "谋·企鹅",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:cs-champion",
+      "seriesName": "企鹅",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·企鹅",
+      "name": "学农·企鹅",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:cs-champion",
+      "seriesName": "企鹅",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "patrick",
+      "name": "圣帕特里克",
+      "engineName": "第七席 圣帕特里克",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:patrick",
+      "seriesName": "圣帕特里克",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:走读无名",
+      "name": "走读无名",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:patrick",
+      "seriesName": "圣帕特里克",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "mou-patrick",
+      "name": "谋·圣帕特里克",
+      "engineName": "谋·圣帕特里克",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:patrick",
+      "seriesName": "圣帕特里克",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·葱蓉",
+      "name": "学农·葱蓉",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:patrick",
+      "seriesName": "圣帕特里克",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "zecheng",
+      "name": "肖亡",
+      "engineName": "末席 肖亡",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:走读王",
+      "name": "走读王",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "nash-zero",
+      "name": "纳什零世",
+      "engineName": "纳什零世",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "dukko",
+      "name": "嘟嘟可",
+      "engineName": "嘟嘟可",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "nash",
+      "name": "萧望",
+      "engineName": "萧望",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": true
+    },
+    {
+      "id": "bp:谋·肖亡",
+      "name": "谋·肖亡",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:夢·萧辋",
+      "name": "夢·萧辋",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·肖亡",
+      "name": "学农·肖亡",
+      "faction": "top8",
+      "gender": "男",
+      "seriesId": "series:zecheng",
+      "seriesName": "肖亡",
+      "seriesLimit": 2,
+      "engine": false
+    },
+    {
+      "id": "button",
+      "name": "轴承",
+      "engineName": "轴承",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:button",
+      "seriesName": "轴承",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:幻·轴承",
+      "name": "幻·轴承",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:button",
+      "seriesName": "轴承",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "pivot",
+      "name": "支枢",
+      "engineName": "支枢",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:pivot",
+      "seriesName": "支枢",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:神女",
+      "name": "神女",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:神女",
+      "seriesName": "神女",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:叶龙",
+      "name": "叶龙",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:神女",
+      "seriesName": "神女",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "amo",
+      "name": "阿摩",
+      "engineName": "阿摩",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:amo",
+      "seriesName": "阿摩",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·阿摩",
+      "name": "学农·阿摩",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:amo",
+      "seriesName": "阿摩",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:甲酚",
+      "name": "甲酚",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:甲酚",
+      "seriesName": "甲酚",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "xin-jian",
+      "name": "辛歼",
+      "engineName": "辛歼",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:xin-jian",
+      "seriesName": "辛歼",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "aesh",
+      "name": "小尘",
+      "engineName": "小尘",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:aesh",
+      "seriesName": "小尘",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "starjolt",
+      "name": "星劫",
+      "engineName": "星劫",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:starjolt",
+      "seriesName": "星劫",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "rf",
+      "name": "兰登费夫",
+      "engineName": "兰登·费夫 R.F",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:rf",
+      "seriesName": "兰登费夫",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "man",
+      "name": "兰登伯爵",
+      "engineName": "兰登伯爵",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:rf",
+      "seriesName": "兰登费夫",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:吠犬",
+      "name": "吠犬",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:吠犬",
+      "seriesName": "吠犬",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:豹罚",
+      "name": "豹罚",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:豹罚",
+      "seriesName": "豹罚",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:幻·豹罚",
+      "name": "幻·豹罚",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:豹罚",
+      "seriesName": "豹罚",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "sleepyhead",
+      "name": "修普诺斯",
+      "engineName": "修普诺斯",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:sleepyhead",
+      "seriesName": "修普诺斯",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "toto",
+      "name": "南丁格尔",
+      "engineName": "南丁格尔",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:toto",
+      "seriesName": "南丁格尔",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·TOTO",
+      "name": "学农·TOTO",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:toto",
+      "seriesName": "南丁格尔",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:小花",
+      "name": "小花",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:小花",
+      "seriesName": "小花",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:谋·小花",
+      "name": "谋·小花",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:小花",
+      "seriesName": "小花",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "yicheng",
+      "name": "凌星静夜",
+      "engineName": "凌星静夜",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:yicheng",
+      "seriesName": "凌星静夜",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "lam",
+      "name": "澜",
+      "engineName": "澜",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:lam",
+      "seriesName": "澜",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "su",
+      "name": "玊",
+      "engineName": "玊",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:su",
+      "seriesName": "玊",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:明启",
+      "name": "明启",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:明启",
+      "seriesName": "明启",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "qm-hou",
+      "name": "裸阳",
+      "engineName": "裸阳",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:明启",
+      "seriesName": "明启",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:谋·裸阳",
+      "name": "谋·裸阳",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:明启",
+      "seriesName": "明启",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:夢·裸暘",
+      "name": "夢·裸暘",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:明启",
+      "seriesName": "明启",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·裸阳",
+      "name": "学农·裸阳",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:明启",
+      "seriesName": "明启",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "ms-qiu",
+      "name": "秋小姐",
+      "engineName": "秋小姐",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:ms-qiu",
+      "seriesName": "秋小姐",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:啾啾",
+      "name": "啾啾",
+      "faction": "stars",
+      "gender": "女",
+      "seriesId": "series:啾啾",
+      "seriesName": "啾啾",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:狄唙",
+      "name": "狄唙",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:狄唙",
+      "seriesName": "狄唙",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:陆玖",
+      "name": "陆玖",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:陆玖",
+      "seriesName": "陆玖",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:蛮牛",
+      "name": "蛮牛",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:蛮牛",
+      "seriesName": "蛮牛",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:幻·蛮牛",
+      "name": "幻·蛮牛",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:蛮牛",
+      "seriesName": "蛮牛",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "zu-zhang",
+      "name": "组长",
+      "engineName": "组长",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:zu-zhang",
+      "seriesName": "组长",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:幻·组长",
+      "name": "幻·组长",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:zu-zhang",
+      "seriesName": "组长",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:故·组长",
+      "name": "故·组长",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:zu-zhang",
+      "seriesName": "组长",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·组长",
+      "name": "学农·组长",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:zu-zhang",
+      "seriesName": "组长",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "captain",
+      "name": "阿色",
+      "engineName": "阿色",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:captain",
+      "seriesName": "阿色",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "fishy",
+      "name": "海棠",
+      "engineName": "海棠",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:fishy",
+      "seriesName": "海棠",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·小鱼",
+      "name": "学农·小鱼",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:fishy",
+      "seriesName": "海棠",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "doggie",
+      "name": "修勾",
+      "engineName": "修勾",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:doggie",
+      "seriesName": "修勾",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:故·修勾",
+      "name": "故·修勾",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:doggie",
+      "seriesName": "修勾",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:老刘",
+      "name": "老刘",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:老刘",
+      "seriesName": "老刘",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "leshan",
+      "name": "乐山",
+      "engineName": "乐山",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:leshan",
+      "seriesName": "乐山",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "conquer",
+      "name": "幻·乐山",
+      "engineName": "幻·乐山",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:leshan",
+      "seriesName": "乐山",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "princess",
+      "name": "公主",
+      "engineName": "公主",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:princess",
+      "seriesName": "公主",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "jing-zai",
+      "name": "静仔",
+      "engineName": "静仔",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:princess",
+      "seriesName": "公主",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "xiao-yan",
+      "name": "硝烟",
+      "engineName": "硝烟",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:xiao-yan",
+      "seriesName": "硝烟",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:中哥",
+      "name": "中哥",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:中哥",
+      "seriesName": "中哥",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "guo-tt",
+      "name": "橐驼",
+      "engineName": "橐驼",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:guo-tt",
+      "seriesName": "橐驼",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "king-nan",
+      "name": "楠王",
+      "engineName": "楠王",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:king-nan",
+      "seriesName": "楠王",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:吉吉",
+      "name": "吉吉",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:吉吉",
+      "seriesName": "吉吉",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:小祖",
+      "name": "小祖",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:小祖",
+      "seriesName": "小祖",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:大祖",
+      "name": "大祖",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:大祖",
+      "seriesName": "大祖",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "queen",
+      "name": "党委",
+      "engineName": "党委",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:queen",
+      "seriesName": "党委",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "juyuan",
+      "name": "巨渊",
+      "engineName": "巨渊",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:juyuan",
+      "seriesName": "巨渊",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:谋·巨源",
+      "name": "谋·巨源",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:juyuan",
+      "seriesName": "巨渊",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·草莓",
+      "name": "学农·草莓",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:juyuan",
+      "seriesName": "巨渊",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "miao-tiao",
+      "name": "苗条",
+      "engineName": "苗条",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:miao-tiao",
+      "seriesName": "苗条",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "sha-sha",
+      "name": "煞蔱",
+      "engineName": "煞蔱",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:sha-sha",
+      "seriesName": "煞蔱",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:幻·煞蔱",
+      "name": "幻·煞蔱",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:sha-sha",
+      "seriesName": "煞蔱",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "duo-ge",
+      "name": "惰戈",
+      "engineName": "惰戈",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:duo-ge",
+      "seriesName": "惰戈",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "antique",
+      "name": "古董",
+      "engineName": "古董",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:antique",
+      "seriesName": "古董",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "xiang-rui",
+      "name": "祥瑞",
+      "engineName": "祥瑞",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:xiang-rui",
+      "seriesName": "祥瑞",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:晓",
+      "name": "晓",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:晓",
+      "seriesName": "晓",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:耿子",
+      "name": "耿子",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:耿子",
+      "seriesName": "耿子",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bao-guo",
+      "name": "陈正",
+      "engineName": "陈正",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:bao-guo",
+      "seriesName": "陈正",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "qiong",
+      "name": "茕莜",
+      "engineName": "茕莜",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:qiong",
+      "seriesName": "茕莜",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:叙宝",
+      "name": "叙宝",
+      "faction": "unknown",
+      "gender": "男",
+      "seriesId": "series:叙宝",
+      "seriesName": "叙宝",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:谋·叙宝",
+      "name": "谋·叙宝",
+      "faction": "unknown",
+      "gender": "男",
+      "seriesId": "series:叙宝",
+      "seriesName": "叙宝",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:幻·叙宝",
+      "name": "幻·叙宝",
+      "faction": "unknown",
+      "gender": "男",
+      "seriesId": "series:叙宝",
+      "seriesName": "叙宝",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "unknown",
+      "name": "德育·常侍",
+      "engineName": "德育·常侍",
+      "faction": "teachers",
+      "gender": "无",
+      "seriesId": "series:unknown",
+      "seriesName": "德育·常侍",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:有凤来仪",
+      "name": "有凤来仪",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:有凤来仪",
+      "seriesName": "有凤来仪",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:晓惠",
+      "name": "晓惠",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:晓惠",
+      "seriesName": "晓惠",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "yuxin",
+      "name": "屿昕",
+      "engineName": "屿昕",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:yuxin",
+      "seriesName": "屿昕",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:莺酱",
+      "name": "莺酱",
+      "faction": "teachers",
+      "gender": "女",
+      "seriesId": "series:莺酱",
+      "seriesName": "莺酱",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:军事战略部门",
+      "name": "军事战略部门",
+      "faction": "groups",
+      "gender": "男",
+      "seriesId": "series:军事战略部门",
+      "seriesName": "军事战略部门",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:奔饭仔",
+      "name": "奔饭仔",
+      "faction": "groups",
+      "gender": "男",
+      "seriesId": "series:军事战略部门",
+      "seriesName": "军事战略部门",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "dreamer",
+      "name": "呓述者",
+      "engineName": "呓述者",
+      "faction": "groups",
+      "gender": "男",
+      "seriesId": "series:军事战略部门",
+      "seriesName": "军事战略部门",
+      "seriesLimit": 1,
+      "engine": true
+    },
+    {
+      "id": "bp:学农·悍愍",
+      "name": "学农·悍愍",
+      "faction": "unknown",
+      "gender": "男",
+      "seriesId": "series:学农·悍愍",
+      "seriesName": "学农·悍愍",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·钮杰",
+      "name": "学农·钮杰",
+      "faction": "teachers",
+      "gender": "男",
+      "seriesId": "series:学农·钮杰",
+      "seriesName": "学农·钮杰",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:学农·土毅",
+      "name": "学农·土毅",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:学农·土毅",
+      "seriesName": "学农·土毅",
+      "seriesLimit": 1,
+      "engine": false
+    }
+  ]
+}

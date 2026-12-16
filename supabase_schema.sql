@@ -3,11 +3,11 @@
 
 create extension if not exists pgcrypto;
 
--- 1. 对局总表
+-- 1. 对局总表（mode：casual 普通 / match 比赛 / bp 纯 BP 线下辅助）
 create table if not exists public.matches (
   id uuid primary key default gen_random_uuid(),
   room_code text not null,
-  mode text not null check (mode in ('casual', 'match')),
+  mode text not null check (mode in ('casual', 'match', 'bp')),
   duration_seconds integer not null default 0 check (duration_seconds >= 0),
   total_rounds integer not null default 1 check (total_rounds >= 0),
   winner_player_id text,
@@ -15,6 +15,7 @@ create table if not exists public.matches (
   winner_role_id text,
   winner_role_name text,
   winner_faction text,
+  note text,
   created_at timestamptz not null default now()
 );
 
@@ -58,12 +59,13 @@ create table if not exists public.match_bans (
 create index if not exists idx_match_bans_match_id on public.match_bans (match_id);
 create index if not exists idx_match_bans_role_id on public.match_bans (role_id);
 
--- 4. 统计视图：按角色聚合出场次数、胜场、胜率、比赛模式被 Ban 次数 / 被 Ban 率 / BP 参与率
+-- 4. 统计视图：按角色聚合出场次数、胜场、胜率、被 Ban 次数 / 被 Ban 率 / BP 参与率
+--    BP 口径 = 比赛模式 + 纯 BP（线下辅助）模式
 create or replace view public.v_role_bp_stats as
-with total_match_mode as (
+with total_bp_mode as (
   select count(*)::numeric as cnt
   from public.matches
-  where mode = 'match'
+  where mode in ('match', 'bp')
 ),
 pick_agg as (
   select
@@ -73,7 +75,8 @@ pick_agg as (
     count(*)::bigint as total_picks,
     count(*) filter (where mp.is_winner)::bigint as total_wins,
     count(*) filter (where m.mode = 'match')::bigint as match_picks,
-    count(*) filter (where m.mode = 'match' and mp.is_winner)::bigint as match_wins
+    count(*) filter (where m.mode = 'match' and mp.is_winner)::bigint as match_wins,
+    count(*) filter (where m.mode in ('match', 'bp'))::bigint as bp_picks
   from public.match_players mp
   join public.matches m on m.id = mp.match_id
   group by mp.role_id
@@ -86,7 +89,7 @@ ban_agg as (
     count(distinct mb.match_id)::bigint as banned_matches
   from public.match_bans mb
   join public.matches m on m.id = mb.match_id
-  where m.mode = 'match'
+  where m.mode in ('match', 'bp')
   group by mb.role_id
 )
 select
@@ -110,12 +113,12 @@ select
   end as ban_rate_pct,
   case
     when t.cnt > 0
-      then round(((coalesce(p.match_picks, 0) + coalesce(b.banned_matches, 0))::numeric / t.cnt) * 100, 1)
+      then round(((coalesce(p.bp_picks, 0) + coalesce(b.banned_matches, 0))::numeric / t.cnt) * 100, 1)
     else 0.0
   end as bp_presence_pct
 from pick_agg p
 full outer join ban_agg b on p.role_id = b.role_id
-cross join total_match_mode t
+cross join total_bp_mode t
 order by total_picks desc, win_rate_pct desc, ban_count desc;
 
 -- 5. 统计视图：按玩家昵称聚合总场次、胜场、胜率、累计净胜分与最常使用角色
@@ -160,3 +163,13 @@ select
 from player_agg pa
 left join fav_role fr on fr.player_name = pa.player_name
 order by wins desc, win_rate_pct desc, total_games desc;
+
+-- ============================================================
+-- 升级 SQL（已有数据库执行一次；新建数据库直接跑上面全部即可）
+-- 2026-12-14 纯 BP 模拟器：mode 增加 'bp'、matches 增加 note 列、BP 统计口径并入纯 BP 局
+-- ============================================================
+alter table public.matches drop constraint if exists matches_mode_check;
+alter table public.matches
+  add constraint matches_mode_check check (mode in ('casual', 'match', 'bp'));
+alter table public.matches add column if not exists note text;
+-- 视图 v_role_bp_stats 已在上方用 create or replace 重建；把上面整段 v_role_bp_stats 重新执行一次即可生效。
