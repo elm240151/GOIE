@@ -20,7 +20,7 @@ npm test         # shared + server 全部测试
 
 ## 云端部署
 
-Render 免费档一键部署（代码推到 GitHub → Render 控制台 New → Blueprint 选仓库，`render.yaml` 自动生效），步骤见 [docs/07-deploy.md](docs/07-deploy.md)。
+支持阿里云 Ubuntu ECS 单端口（`0.0.0.0:3000`）生产托管与 Supabase 云端战绩入库，详见 [docs/07-deploy.md](docs/07-deploy.md)。
 
 ## 文档
 
