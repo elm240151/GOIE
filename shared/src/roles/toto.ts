@@ -5,6 +5,7 @@
 // ·【冲拳】整局游戏限 1 次（全局计），且只能对曾被你锁喉过的角色发动：当你打出的牌与对方桌面同牌型同张数、点数更大
 //   （倒序更小）但正常规则压不过时，弹出确认询问；确认则消耗机会并 allowAnyway 放行。
 import { canBeat } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 interface TotoState {
@@ -108,6 +109,7 @@ const toto: RoleDef = {
             targetCandidates: candidates,
             declineAllowed: true,
             prompt: `【锁喉】（剩 ${left} 次）选择一名角色本回合不得出牌（放弃则不发动）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -150,6 +152,7 @@ const toto: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【冲拳】？（本局仅 1 次）以「${c.label}」直接压制 ${ownerName} 的「${table.label}」`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

@@ -10,6 +10,7 @@
 //   ① 第一个人打完手牌时，令他摸 1 张——是王则他直接获胜，否则继续（连他自己打光也照样触发）。
 //   ② 他因任何原因被淘汰时，清空睡眠之家、弃掉手牌、摸 5 张重新回到游戏。
 import { isJoker } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface SleepyState {
@@ -208,6 +209,7 @@ const sleepyhead: RoleDef = {
         ask: {
           kind: 'confirm',
           prompt: `【眠龙】睡眠中：是否摸 1 张明置进睡眠之家？（${house.length}/${HOUSE_MAX}）`,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

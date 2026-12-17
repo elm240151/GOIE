@@ -1,6 +1,7 @@
 // 角色：呓述者（群星署 · 男同学）—— 双技能【如痴】+【下跪】。
 // 【如痴】（锁定技）：当一轮内累计出牌次数达到 X（X = 当前存活人数）时，本轮立即结束且牌权属于最后出牌者。
 // 【下跪】（非亡语，每轮限一次）：每当自己或他人打出 3 张及以上手牌时，你可以摸等量手牌并获得之（放弃不消耗次数）。
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
 
 const XIA_GUI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -48,6 +49,7 @@ const dreamer: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【下跪】${who} 打出了 ${n} 张牌，是否摸 ${n} 张牌？（每轮限 1 次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

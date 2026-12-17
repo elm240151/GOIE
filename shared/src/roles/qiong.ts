@@ -7,6 +7,7 @@
 //   随后你可弃置原有手牌中至多 3 张与其同花色的牌（交来的牌本身不可弃置；王按最有利花色计）。
 import { isJoker, rankLabel, SUITS, suitChoices, type Card } from '../cards';
 import { getRoleMeta } from './meta';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const YOU_YAO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -57,6 +58,7 @@ function advanceShuaTou(ctx: HookContext, st: QiongState): HookResult | void {
         cards: [...hand],
         min: need,
         max: need,
+        timeoutMs: ASK_TIMEOUT.EXTENDED,
       },
     };
   }
@@ -189,7 +191,7 @@ const qiong: RoleDef = {
           ok: true,
           ask: {
             kind: 'confirm',
-            timeoutMs: 6000,
+            timeoutMs: ASK_TIMEOUT.QUICK,
             prompt: '【刷透】（限定技）是否发动？全体依次摸 3 张（超上限即淘汰）并弃 3 张，你获得下一轮牌权',
           },
         };

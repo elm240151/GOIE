@@ -9,6 +9,7 @@
 //             翻开星枢顶「她没接上的那手牌张数」张进弃牌堆，点数平均值更大 → 她获得牌权起下一轮；
 //             否则从星枢摸 1 张。**不论哪种结果，本轮都直接结束**（2026-12-09 用户定稿）。
 import { isJoker, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type RoleDef, type SkillUsageLimit } from './types';
 
 const ZHI_MING_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -48,6 +49,7 @@ function pickAsk(peeked: readonly Card[]) {
       min: 1,
       max: 1,
       declineAllowed: true,
+      timeoutMs: ASK_TIMEOUT.QUICK,
     },
   };
 }
@@ -129,7 +131,7 @@ const dukko: RoleDef = {
                 cards,
                 faceDown: false,
                 // 开局准备阶段：不限时（2026-12-09 用户要求，不影响后续体验）
-                timeoutMs: 0,
+                timeoutMs: ASK_TIMEOUT.UNLIMITED,
               },
             };
           }
@@ -241,6 +243,7 @@ const dukko: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【织命】(2)？翻开星枢顶 ${flip} 张进弃牌堆：点数平均值大于 ${base.toFixed(2)} 就由你起下一轮，否则你从星枢摸 1 张（不论结果本轮都结束）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

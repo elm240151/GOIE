@@ -1,5 +1,23 @@
 import type { RoleDef, RoleHooks } from './types';
 
+/** 标准化技能询问限时分级（ms）——按触发频率与决策复杂度拉大区分度 */
+export const ASK_TIMEOUT = {
+  /** 极速抢先插队（cutIn：必胜 / 跪 / 无名插队） */
+  INSTANT: 3500,
+  /** 高频他人出牌即时打断（密贱 / 圆规 / 猜想 / 狂吠 / 吐饼前插确认 / 引吭 / 务国弃牌） */
+  FLASH: 4500,
+  /** 触发型被动确认 / 轮始轮末固定确认（confirm / 简单 2 选 1 / 单步 pickTarget） */
+  QUICK: 6000,
+  /** 常规决策（新默认：主动技 / 多选项 choice / suit / 盲抽 / 猜牌 / 投票 / 讲题代打） */
+  NORMAL: 10000,
+  /** 复杂多牌操作（distribute 多张分配 / 弃 3 张 / 多张倒置成饼 / 双方自选多张交换） */
+  EXTENDED: 18000,
+  /** 高计算量决策（萧望【谋算】凑点数和弃牌） */
+  DEEP: 22000,
+  /** 特殊不限时（嘟嘟可【星枢】开局排序） */
+  UNLIMITED: 0,
+} as const;
+
 /** 标准化 6 类技能触发时机（不用 TS enum，遵循项目 strict 规范） */
 export const SKILL_TIMING = {
   /** 游戏开始前（发牌/开局建区/先手初始选择） */

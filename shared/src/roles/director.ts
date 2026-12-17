@@ -4,6 +4,7 @@
 // 五大觉醒技：【多人】（多选 1 人）、【超量】（传道上限 +1）、【保密】（传道时窃笑看牌）、【受业】（学员结业前技能不可指定房导）、【解惑】（等量换牌）。
 // 【猿啼】普通学员非次序替打 3 次，房导失去所有技能。
 // 【表彰】限定技，失去【传道】【猿啼】，指定 1 名荣誉学员（永久必出且视作房导打出）。
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 type InsightMode = 'lead' | 'idle' | 'beat';
@@ -456,6 +457,7 @@ const director: RoleDef = {
             min: flow.k,
             max: flow.k,
             declineAllowed: false,
+            timeoutMs: ASK_TIMEOUT.EXTENDED,
           },
         };
       }
@@ -479,6 +481,7 @@ const director: RoleDef = {
             max: flow.k,
             askPlayerId: curStudentId,
             declineAllowed: false,
+            timeoutMs: ASK_TIMEOUT.EXTENDED,
           },
         };
       }

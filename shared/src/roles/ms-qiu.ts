@@ -11,6 +11,7 @@
 //         **不是**「当场判胜」。任何人打光手牌那一刻秋小姐都能发动共舞，全场（含刚打光的人）
 //         一起重分，打光的人重新拿到牌就继续打。
 import type { Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface QiuState {
@@ -59,6 +60,7 @@ function askTarget(ctx: HookContext, st: QiuState) {
       targetCandidates: targets,
       // 本轮可以弃牌，也可以放弃（2026-12-07 用户要求有「放弃」按钮）
       declineAllowed: true,
+      timeoutMs: ASK_TIMEOUT.QUICK,
     },
   };
 }
@@ -72,6 +74,7 @@ function danceAsk(st: QiuState, reason?: string): HookResult {
       prompt: `${reason ? `${reason}——` : ''}【共舞】每人保底 ${st.danceBase} 张，还需分出 ${st.danceExtra} 张：给每个玩家定多拿几张（分完点「确定」）`,
       cardCount: st.danceExtra,
       targetCandidates: [...st.danceReceivers],
+      timeoutMs: ASK_TIMEOUT.EXTENDED,
     },
   };
 }
@@ -215,6 +218,7 @@ const msQiu: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: '是否发动【翩跹】？摸 1 张进入翩跹（本轮每出一次牌得 1 个「秋」标记）',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -246,6 +250,7 @@ const msQiu: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【${who}】打光了手牌，是否发动亡语【共舞】？随机均分全场手牌——他会重新拿到牌、游戏继续（限定技，本局一次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

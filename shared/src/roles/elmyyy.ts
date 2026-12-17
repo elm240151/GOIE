@@ -2,6 +2,7 @@
 // 【脚滑】限定技：轮到你出牌时可与一名玩家交换手牌；若场上存在第三席及其衍生物，可额外对其触发一次（分开计：普通 1 次 + 专属 1 次）。
 // 【务国】游戏开始时选定 1 名国务卿；其每摸一次牌你摸 1 张；其每打出一次牌你自选弃 1 张（手牌 ≤ 3 时不弃）。
 import { getRoleOriginId } from './meta';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, RoleDef } from './types';
 
 interface ElmyyyState {
@@ -102,6 +103,7 @@ const elmyyy: RoleDef = {
             prompt: '【务国】请选择一名玩家作为「国务卿」',
             targetCandidates: candidates,
             declineAllowed: false,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -142,6 +144,7 @@ const elmyyy: RoleDef = {
             min: 1,
             max: 1,
             declineAllowed: false,
+            timeoutMs: ASK_TIMEOUT.FLASH,
           },
         };
       }

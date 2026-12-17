@@ -6,6 +6,7 @@
 // 【炽白】（觉醒技，随时可点主动技）：弃置 3 个「灼」（选获得技能则每次消耗 +1：3→4→5…）选一项：
 //   （1）获得 1 个技能（中柱/狂吠/无名/观股/隐匿/讲题/暂信/端庄，不重复）；（2）摸 3 张牌（固定耗 3 灼）。
 import { JOKER_BIG, isJoker, jokerSuits, rankLabel, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { GrantedSkillKey, HookContext, RoleDef } from './types';
 
 interface QmHouState {
@@ -125,6 +126,7 @@ const qmHou: RoleDef = {
           min: 1,
           max: 1,
           declineAllowed: st.awakened,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

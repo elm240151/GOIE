@@ -76,7 +76,7 @@ export const defaultRules: RuleConfig = {
   scoring: { winner: 'playersMinus1', loser: -1, cumulative: true },
   players: { min: 2, max: 6 },
   hand: { limit: 20, overLimitEliminate: true },
-  timeout: { turnMs: 30000, disconnectedAutoPassMs: 15000, skillAskMs: 15000 },
+  timeout: { turnMs: 30000, disconnectedAutoPassMs: 15000, skillAskMs: 10000 },
 };
 
 /** 校验配置合法性，返回中文错误列表（空 = 合法） */

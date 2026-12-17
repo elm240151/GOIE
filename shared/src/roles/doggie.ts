@@ -7,6 +7,7 @@
 // 【狂吠】出牌后可以立刻按正常管牌规则压自己打出的牌，可连压到放弃/压不了。
 import { RANK_2, RANK_3, RANK_A } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const DA_YI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -89,6 +90,7 @@ const doggie: RoleDef = {
             kind: 'choice',
             prompt: `【答疑】为这手牌（${played.label}）答疑：不改变牌型，把判定点数改为你选的值（顺子/连对改起点，限合法范围；每回合限一次，弃权不消耗）`,
             options: [...rankChoicesFor(played, ctx.game.orderReversed()), '放弃'],
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

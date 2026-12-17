@@ -8,6 +8,7 @@
 //   非亡语（2026-10-06 用户裁定）：打光压出最后一手直接获胜，约等不再询问。
 // 【直播】每当你打出大于一张的牌后有人压你的牌，你可选择一项（可放弃、不限次）：
 //   ①交给对方一张牌（手牌 ≥2 时才有此选项，不能给出最后一张）②令对方摸两张牌。
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type AskAnswer, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const YUE_DENG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -199,6 +200,7 @@ const shaSha: RoleDef = {
         ask: {
           kind: 'confirm',
           prompt: `【约等】是否收回刚打的这手牌，与一名你选定的角色均分手牌？（你拿 ⌊X/2⌋、对方拿其余，X 为双方手牌总数；收回后从你下家继续接牌）`,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },
@@ -225,6 +227,7 @@ const shaSha: RoleDef = {
           kind: 'confirm',
           prompt:
             '【约等】你拥有牌权（本回合相当于出了 0 张牌）：是否收回本回合打出的手牌，与一名你选定的角色均分手牌？（不用摸牌；收回后从你下家继续接牌）',
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

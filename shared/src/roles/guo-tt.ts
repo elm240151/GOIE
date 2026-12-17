@@ -10,6 +10,7 @@
 //   正倒序一致（倒序下无穷小才是最大的，与用户确认 2026-10-03）。
 import { isJoker, jokerSuits } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const DI_TAN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -107,6 +108,7 @@ const guoTT: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【地坛】是否判定 ${name} 打出的这手牌（${played.label}）？翻一张牌，花色与其中任意一张相同则其下回合不得出牌（王按颜色算 ♠♣/♥♦；每回合限一次，弃权不消耗）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

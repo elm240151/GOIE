@@ -6,6 +6,7 @@
 //         （2026-12-07 用户确认：只决定「每个人几张」，不给每张牌指定归属——具体哪张给谁随机）。
 import { isExactFollow, listPlayable } from '../engine/combos';
 import { pointValue, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, RoleDef } from './types';
 
 interface ShuiTiState {
@@ -73,6 +74,7 @@ function distributeAsk(ctx: HookContext, st: ShuiTiState, prompt: string) {
       // 只下发总张数与目标：牌面不展示、逐张归属由角色随机
       cardCount: st.pending.length,
       targetCandidates: [...st.targets],
+      timeoutMs: ASK_TIMEOUT.EXTENDED,
     },
   };
 }
@@ -130,6 +132,7 @@ const starJolt: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【水题】？（你打出 ${played.label}，点数 ${revealCount}：展示牌堆顶 ${revealCount} 张，随机获得其中最大的合法牌型，其余分给别人；本局还可发动 ${limit - st.used} 次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

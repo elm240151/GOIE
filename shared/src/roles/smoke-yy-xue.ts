@@ -5,6 +5,7 @@
 //   凑齐红黑双色标记立即淘汰，且烟·雪灾【烟雾】次数 +1。
 import { isJoker, RANK_2, RANK_3, rankLabel, SUITS } from '../cards';
 import { createSmokeState, handleSmokeAction, type SmokeSharedState } from '../engine/smokeHelper';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 type SmokeYyXueState = SmokeSharedState;
@@ -98,6 +99,7 @@ const smokeYyXue: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【石巨】${ownerName} 打出了 ${played.label}，是否消耗 1 次【石巨】翻牌堆顶作为其烟雾标记？（剩 ${st.skill2Remaining} 次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

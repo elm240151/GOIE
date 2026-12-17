@@ -16,6 +16,7 @@
 import type { Card, CardRank } from '../cards';
 import { distinctSuitsPossible, isJoker, jokerSuits, minSuitCount } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HeldGroup, HookContext, HookResult, RoleDef } from './types';
 
 interface MiaoTiaoState {
@@ -229,6 +230,7 @@ const miaoTiao: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【尖叫】回合开始前：是否扣置手牌？（本局还可扣置 ${total - st.jianjiaoUsed} 次；弃权不消耗）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

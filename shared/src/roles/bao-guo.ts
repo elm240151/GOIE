@@ -14,6 +14,7 @@
 // 拼点通用点数（2026-10-05 用户确认）：3~10 按牌面、J=11、Q=12、K=13、A=1、2=2、大小王都 = 14（陈正 +2 后最大 16）。
 // 亡语同场顺序（2026-10-05 用户确认）：旺旺(100) → 五连鞭 → 压腿 → 巨石(0)，故 priority 90。
 import { isJoker, RANK_2, RANK_A, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef } from './types';
 
 interface BaoGuoState {
@@ -103,7 +104,7 @@ function wlbGrant(ctx: HookContext, st: BaoGuoState, player: string, ytApplies: 
   if (ctx.game.phase() !== 'playing') return;
   if (ytApplies) {
     st.interruptStage = 'yt';
-    return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt } };
+    return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt, timeoutMs: ASK_TIMEOUT.QUICK } };
   }
 }
 
@@ -268,6 +269,7 @@ function fanLiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
           ask: {
             kind: 'confirm',
             prompt: '你的牌权被抢夺，是否发动【反力矩】？（任取一名角色拼点：双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -443,12 +445,13 @@ const baoGuo: RoleDef = {
             ask: {
               kind: 'confirm',
               prompt: `${name} 打出了 ${played.cards.length} 张牌，是否令其摸 1 张？`,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
           };
         }
         if (ytApplies) {
           st.interruptStage = 'yt';
-          return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt } };
+          return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt, timeoutMs: ASK_TIMEOUT.QUICK } };
         }
         return;
       }
@@ -471,7 +474,7 @@ const baoGuo: RoleDef = {
         if (ctx.game.phase() !== 'playing') return;
         if (ytApplies) {
           st.interruptStage = 'yt';
-          return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt } };
+          return { ok: true, ask: { kind: 'confirm', prompt: ytPrompt, timeoutMs: ASK_TIMEOUT.QUICK } };
         }
         return;
       }

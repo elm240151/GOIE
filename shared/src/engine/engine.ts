@@ -13,6 +13,7 @@ import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
 import { type GameSnapshot } from './snapshot';
 import { SkillUsageTracker } from './usageTracker';
+import { ASK_TIMEOUT } from '../roles/skillTiming';
 import {
   type ActionMods,
   type AskAnswer,
@@ -95,6 +96,8 @@ interface PendingAsk {
   pendingVoters?: string[];
   /** 同步投票：票齐后的结算（拿最终票型） */
   onVotes?: (votes: Map<string, string>) => void;
+  /** 盲抽（hidden pickCards）：虚拟负数 token → 真实 card.id 映射，防止抓包反推牌面 */
+  hiddenTokenMap?: Map<number, number>;
 }
 
 export class GameEngine {
@@ -763,6 +766,9 @@ export class GameEngine {
     if (p.playerId !== playerId) return fail('不是你的技能询问');
     if (p.ask.askId !== answer.askId) return fail('询问已失效');
     this.pendingAsk = null;
+    if (p.hiddenTokenMap && answer.cardIds?.length) {
+      answer = { ...answer, cardIds: answer.cardIds.map((id) => p.hiddenTokenMap!.get(id) ?? id) };
+    }
     // 引擎级询问：直接交给答复处理（神秘初始手牌/摸牌 1-2 等，不走钩子重跑）
     if (p.kind === 'engine') {
       p.onResolve?.(this.effectiveAnswer(p.ask, answer));
@@ -868,9 +874,9 @@ export class GameEngine {
     // 同步投票（暂信）：所有待投玩家都要拿到这份询问
     const isVoter = !!p.pendingVoters?.includes(playerId);
     if (p.playerId !== playerId && !isVoter) return null;
-    // 盲抽（hidden pickCards）：只暴露牌背——id 保留供回传，牌面字段掩码，杜绝偷看
+    // 盲抽（hidden pickCards）：只暴露牌背——使用虚拟负数 token，彻底杜绝抓包从真实 card.id 反推花色点数
     if (p.ask.hidden && p.ask.cards) {
-      const masked = p.ask.cards.map((c) => ({ id: c.id, rank: 0, suit: 0 }) as unknown as Card);
+      const masked = p.ask.cards.map((_, idx) => ({ id: -(idx + 1), deck: 0, rank: 0, suit: 0 }) as unknown as Card);
       return { ...p.ask, cards: masked };
     }
     return p.ask;
@@ -2197,6 +2203,7 @@ export class GameEngine {
       this.suspend(selfId, null, null, [], () => {}, {
         kind: 'selfFollow',
         prompt: '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）',
+        timeoutMs: ASK_TIMEOUT.FLASH,
       });
       return this.suspendedOk();
     }
@@ -2266,6 +2273,7 @@ export class GameEngine {
       {
         kind: 'confirm',
         prompt: '【吐饼】恰好接得上，要前插吃饼吗？（吃饼 = 特殊响应、不算出牌：亮一组恰好接上的牌 → 从牌堆摸 N 张 → 倒置 N 张成饼；弃权则本手不再问）',
+        timeoutMs: ASK_TIMEOUT.FLASH,
       },
       'pancake'
     );
@@ -2332,6 +2340,7 @@ export class GameEngine {
           min: drawn,
           max: drawn,
           prompt: `【吐饼】选择 ${drawn} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
+          timeoutMs: ASK_TIMEOUT.EXTENDED,
         },
         'pancake'
       );
@@ -2426,6 +2435,7 @@ export class GameEngine {
         min: this.pancakeFlipCount,
         max: this.pancakeFlipCount,
         prompt: `【吐饼】选择 ${this.pancakeFlipCount} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
+        timeoutMs: ASK_TIMEOUT.EXTENDED,
       },
       'pancake'
     );
@@ -2475,6 +2485,7 @@ export class GameEngine {
     this.suspend(playerId, null, null, [], () => {}, {
       kind: 'selfFollow',
       prompt: '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）',
+      timeoutMs: ASK_TIMEOUT.FLASH,
     });
     return this.ok();
   }
@@ -2597,6 +2608,7 @@ export class GameEngine {
     this.suspend(playerId, null, null, [], () => {}, {
       kind: 'cutIn',
       prompt: '是否抢先接牌？（须含与被压牌同花色的牌，王按颜色算；也可弃权）',
+      timeoutMs: ASK_TIMEOUT.INSTANT,
     });
     return this.ok();
   }
@@ -2633,10 +2645,10 @@ export class GameEngine {
     }
     const isBiSheng = (this.yuxinBiShengRounds.get(cutter.id) ?? 0) > 0;
     const ask: SkillAsk = isBiSheng
-      ? { kind: 'cutIn', prompt: '【必胜】无视顺位抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
+      ? { kind: 'cutIn', prompt: '【必胜】无视顺位抢先接牌？（3.5 秒自动跳过）', timeoutMs: ASK_TIMEOUT.INSTANT }
       : this.hasRoleFlag(cutter.id, 'canFreeCutIn')
-        ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: 3500 }
-        : { kind: 'cutIn', prompt: '是否抢先接牌？' };
+        ? { kind: 'cutIn', prompt: '【跪】抢先接牌？（3.5 秒自动跳过）', timeoutMs: ASK_TIMEOUT.INSTANT }
+        : { kind: 'cutIn', prompt: '是否抢先接牌？', timeoutMs: ASK_TIMEOUT.INSTANT };
     this.suspend(cutter.id, null, null, [], () => {}, ask);
     return this.suspendedOk();
   }
@@ -2802,6 +2814,7 @@ export class GameEngine {
               prompt: '【神秘】摸牌阶段：选择摸 1 张或 2 张',
               options: ['摸 1 张', '摸 2 张'],
               declineAllowed: false,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
             (answer) => {
               const n = answer.choice === '摸 2 张' ? 2 : 1;
@@ -4485,6 +4498,13 @@ export class GameEngine {
           !this.isTargetBlockedByShuYao(playerId, id),
       );
     }
+    let hiddenTokenMap: Map<number, number> | undefined;
+    if (ask.hidden && ask.cards && ask.cards.length > 0) {
+      // 盲抽统一洗牌：杜绝通过手牌位置推测新摸/刚交出的牌；同时建立虚拟负数 token 映射防抓包反推
+      ask.cards = shuffle([...ask.cards], this.rng);
+      hiddenTokenMap = new Map<number, number>();
+      ask.cards.forEach((c, idx) => hiddenTokenMap!.set(-(idx + 1), c.id));
+    }
     // 被询问者缺省为技能所有者（playerId）；「依次自选」/讲题代打类技能经 ask.askPlayerId 指向其他人
     // 讲题（硝烟）proxyPlay 询问可从任意提问钩子（回合开始）挂起：按 ask.kind 自动识别调度标签，
     // 否则 resolveAsk 会走通用重跑路径、把代打答案误判为「未能打出」（2026-10-06 修复）
@@ -4497,6 +4517,7 @@ export class GameEngine {
       hookName,
       args,
       resume,
+      ...(hiddenTokenMap ? { hiddenTokenMap } : {}),
       ...(isBallot ? { pendingVoters: [...ask.voters!], votes: new Map<string, string>() } : {}),
     };
   }

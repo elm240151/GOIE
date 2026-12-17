@@ -3,6 +3,7 @@
 // 可从牌堆顶扣置 1 张牌，令全场未淘汰玩家（含谋·雪灾本人及出牌者本人）同步盲猜其花色（王按 ♥♦ / ♠♣）。
 // 猜错者摸 1 张；除谋·雪灾外的猜对者每人令出牌者摸 1 张（出牌者本人猜对免罚）；谋·雪灾猜对直接淘汰出牌者。
 import { cardLabel, isJoker, RANK_2, RANK_3, SUITS, suitChoices } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface MouYyXueState {
@@ -103,6 +104,7 @@ const mouYyXue: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【巨石】${ownerName} 打出了 ${played.label}，是否扣置牌堆顶 1 张令全场盲猜花色？`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

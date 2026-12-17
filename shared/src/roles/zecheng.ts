@@ -4,6 +4,7 @@
 // 否则（含平局）→ 大跌：自己从展示牌中自选 2 张拿走。
 import { cardColor } from '../cards';
 import type { Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 interface ZechengState {
@@ -29,7 +30,7 @@ const zecheng: RoleDef = {
       const st = ctx.state as ZechengState;
       const a = ctx.answer;
       if (!a) {
-        return { ok: true, ask: { kind: 'confirm', prompt: '是否发动【观股】？展示 5 张：红多则大涨，否则大跌' } };
+        return { ok: true, ask: { kind: 'confirm', prompt: '是否发动【观股】？展示 5 张：红多则大涨，否则大跌', timeoutMs: ASK_TIMEOUT.QUICK } };
       }
       // 大涨自选进行中：处理当前被询问者的选择（弃权/超时 → 自动拿剩余最小牌）
       if (st.boom && st.pool) {

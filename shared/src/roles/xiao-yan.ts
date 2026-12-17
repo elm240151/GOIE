@@ -10,6 +10,7 @@
 //   （讲题强制代打优先于禁打）；温柔「宝贝」也不得代打组长的牌（resolveProxyPlay 守卫）。
 // 【血压】锁定技（引擎守卫 RoleDef.bloodPressure）：手牌 ≥8 时其余人的技能一律不能对硝烟生效
 //   （含增益，引擎各技能守卫 bpProtected）；禁打对其无效（playBanned 豁免）；动态生效。
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const JIANG_TI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -187,6 +188,7 @@ const xiaoYan: RoleDef = {
             kind: 'confirm',
             prompt:
               '【讲题】轮到你接牌：是否发动？摸 1 张并指定一人替你出牌（其打出视作你打出；未能打出则其选择：令你弃 1 张或其摸 1 张）。每回合限一次，弃权不消耗',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

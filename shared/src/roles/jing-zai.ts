@@ -3,6 +3,7 @@
 // 【妄灾】「Jing」累积到 X（X = 人数）时，可以令全场每人弃光手牌、摸回同样张数、再各摸 1 张
 //         （2026-12-07 用户定稿：「重铸」= 弃光再摸回同样张数；额外那 1 张是**全场每人**都摸，
 //          不是只有静仔摸）；发动后「Jing」清零。
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const MENG_DONG_PLAYED_LIMIT: SkillUsageLimit = {
@@ -76,6 +77,7 @@ const jingZai: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `本轮你一张牌都没出，是否发动【懵懂】？摸 1 张并累计 1 个「Jing」（当前 ${st.marks}/${threshold(ctx)}）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

@@ -10,6 +10,7 @@
 //         杂色 = 一手牌里出现黑红两种颜色即可，不要求同点数）。
 import { suitChoices, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface PrincessState {
@@ -63,6 +64,7 @@ function assignAsk(ctx: HookContext, reason?: string): HookResult {
       cardCount: 3,
       targetCandidates: receivers(ctx),
       declineAllowed: true,
+      timeoutMs: ASK_TIMEOUT.EXTENDED,
     },
   };
 }
@@ -77,6 +79,7 @@ function daFengStep(ctx: HookContext, st: PrincessState): HookResult | void {
         ask: {
           kind: 'confirm',
           prompt: '是否发动【大风】？选 3 张手牌交给别人（给 X 个人就摸 4−X 张）',
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     }

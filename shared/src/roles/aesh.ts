@@ -8,6 +8,7 @@
 //   X = 人数，弃权不消耗）→ 额外摸 X 张牌并取代其获得牌权（下一轮开始仍照常摸牌权那 1 张）。
 import { maxSuitCount } from '../cards';
 import { isInOrderResponse } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 export { isInOrderResponse };
@@ -104,6 +105,7 @@ const aesh: RoleDef = {
               targetCandidates: candidates,
               declineAllowed: true,
               prompt: `【涂鸦】打出了 ${suits} 种花色：选择一名角色（含自己）摸 ${drawN} 张牌（放弃则不发动）`,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
           };
         }
@@ -143,6 +145,7 @@ const aesh: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【球技】？${actorName} 打出了非次序应接「${played.label}」，令其摸 1 张牌`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -182,6 +185,7 @@ const aesh: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【球技】（剩 ${left} 次）？${name} 因非次序牌获得牌权，可额外摸 ${x} 张并取代其获得牌权`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

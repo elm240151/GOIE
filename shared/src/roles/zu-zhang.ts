@@ -7,6 +7,7 @@
 //   自选 Y（任意值，受手牌上限 20 与人数约束）→ 多摸 Y 张 + 依次标记至多 Y 名其他成员为「宝贝」
 //   （不能标自己，可提前结束）；宝贝本回合无条件不得响应组长的出牌——压牌/插队/吃饼/狂吠/翻面/
 //   茄汤成炸/讲题代打等一切出牌类技能响应全禁（引擎守卫），改判/判定/增益类不受影响；轮末自动解除。
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface ZuZhangState {
@@ -131,6 +132,7 @@ const zuZhang: RoleDef = {
             prompt: `【处分】${name} 压了你的牌，选择一项：`,
             options,
             declineAllowed: false, // 放弃已是显式选项，去掉多余弃权按钮（2026-10-06 用户确认；超时按第一项）
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -211,6 +213,7 @@ const zuZhang: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【温柔】回合开始：是否发动？自选 Y：多摸 Y 张并令至多 Y 名成员成为「宝贝」（本回合不得响应你的出牌）。每局限 ${x} 次（已用 ${st.wenrouUsed}），弃权不消耗`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

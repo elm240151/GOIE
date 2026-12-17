@@ -1,5 +1,6 @@
 import { cardColor } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const DA_FO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -71,6 +72,7 @@ const conquer: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【大佛】${nameOf(ctx, actorId)} ${isBomb ? '使用了炸弹' : '压了你的牌'}——是否令其判定？（黑色石化他两轮，红色你摸回判定牌；本轮限一次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -101,6 +103,7 @@ const conquer: RoleDef = {
             kind: 'confirm',
             prompt:
               '【黑肘】（限定技，下一轮开始前发动）令除你外所有人各判定一次：黑色的人石化两个整轮，红色的人摸 3 张；然后由你摸牌起下一轮。是否发动？',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

@@ -9,6 +9,7 @@
 // ·【景仰】（非亡语）：当你的牌被他人压住时，可将被压的那一手牌交给场上任意一名其他角色
 //   （含压牌者本人，不含自己，受手牌上限约束——可令恰好到达上限的对手超限淘汰）。
 import { JOKER_BIG, isJoker, rankLabel, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const CAI_XIANG_ROUND_LIMIT: SkillUsageLimit = {
@@ -55,7 +56,7 @@ function tryAskGuess(ctx: HookContext, st: LamState): HookResult | void {
       min: 1,
       max: 1,
       declineAllowed: true,
-      timeoutMs: 4500,
+      timeoutMs: ASK_TIMEOUT.FLASH,
     },
   };
 }
@@ -237,6 +238,7 @@ const lam: RoleDef = {
               prompt: '【景仰】你的牌被压了！选择一名其他角色，将被压的牌交给其手牌（可放弃）',
               targetCandidates: candidates,
               declineAllowed: true,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
           };
         }
@@ -257,6 +259,7 @@ const lam: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: '【猜想】本手无人再压，是否发动限定技获得下一轮牌权？（每局限一次，放弃不消耗）',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

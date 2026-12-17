@@ -5,13 +5,18 @@
 //         现改为**一屏一次提交**——刚摸到的牌摊开，点「这张给谁」就换一张（他随机还你一张），换完点按钮结束。
 // 【闪击】你的 3 视作王使用（可自由选择：既能当 3，也能当王补牌，引擎做双解释解析）；
 //         你的 2 可以被别人的 3 压（allowAnyway 放行）。
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface QueenState {
-  /** 【博学】多阶段：idle = 不在流程中；count = 选摸几张；exchange = 一屏交换 */
-  stage: 'idle' | 'count' | 'exchange';
+  /** 【博学】多阶段：idle = 不在流程中；count = 选摸几张；exchange = 一屏选换牌目标；blindPick = 依次看牌背盲抽 */
+  stage: 'idle' | 'count' | 'exchange' | 'blindPick';
   /** 本次摸牌阶段摸到的牌（可以被换出去） */
   drafted: number[];
+  /** 待依次看牌背盲抽的交换队列 */
+  pendingSwaps: { targetId: string; giveCardIds: number[] }[];
+  /** 本轮累计成功交换张数 */
+  swappedTotal: number;
 }
 
 /** 换牌对象：其他未淘汰、未受保护且有手牌的玩家 */
@@ -30,6 +35,7 @@ function askCount(ctx: HookContext): HookResult {
       prompt: `【博学】把摸牌阶段改成摸几张？（最多 ${x} 张，之后可以拿这些牌和别人交换手牌）`,
       options,
       declineAllowed: false,
+      timeoutMs: ASK_TIMEOUT.QUICK,
     },
   };
 }
@@ -51,13 +57,52 @@ function askExchange(ctx: HookContext, st: QueenState): HookResult | void {
       assignCards: true,
       // 可换任意张（0 张也行）：不要求全部指定，换完点「换完了」结束
       assignOptional: true,
-      prompt: `【博学】把刚摸的牌点给谁就和他换一张（他会随机还你一张）；不换就直接结束`,
+      prompt: `【博学】把刚摸的牌点给谁就从他牌背盲抽一张交换；不换就直接结束`,
       cards,
       cardCount: cards.length,
       targetCandidates: list,
       declineAllowed: true,
+      timeoutMs: ASK_TIMEOUT.EXTENDED,
     },
   };
+}
+
+/** 弹出队列下一位目标的看牌背盲抽询问；队列为空则收尾播报 */
+function askNextBlindSwap(ctx: HookContext, st: QueenState): HookResult | void {
+  while (st.pendingSwaps.length > 0) {
+    const head = st.pendingSwaps[0]!;
+    const theirs = ctx.game.handOf(head.targetId);
+    const mineHand = ctx.game.handOf(ctx.self.id);
+    const validGive = head.giveCardIds.filter((id) => mineHand.some((c) => c.id === id));
+    const count = Math.min(validGive.length, theirs.length);
+    if (count <= 0) {
+      st.pendingSwaps.shift();
+      continue;
+    }
+    head.giveCardIds = validGive.slice(0, count);
+    const targetName = ctx.game.players().find((p) => p.id === head.targetId)?.name ?? head.targetId;
+    return {
+      ok: true,
+      ask: {
+        kind: 'pickCards',
+        prompt: `【博学】从 ${targetName} 的手牌背面盲抽 ${count} 张用于交换`,
+        cards: [...theirs],
+        min: count,
+        max: count,
+        hidden: true,
+        declineAllowed: false,
+        timeoutMs: ASK_TIMEOUT.NORMAL,
+      },
+    };
+  }
+  if (st.swappedTotal > 0) {
+    ctx.game.announce('queen', 'bo-xue', `【博学】用手牌与别人交换了 ${st.swappedTotal} 张`);
+  }
+  st.stage = 'idle';
+  st.drafted = [];
+  st.pendingSwaps = [];
+  st.swappedTotal = 0;
+  return;
 }
 
 /** 【博学】多阶段推进：返回 ask 继续问，返回 undefined = 本次摸牌阶段结束 */
@@ -91,26 +136,46 @@ function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
     if (entries.length === 0) {
       st.stage = 'idle';
       st.drafted = [];
+      st.pendingSwaps = [];
+      st.swappedTotal = 0;
       return;
     }
-    let done = 0;
+    const grouped = new Map<string, number[]>();
     for (const [idStr, pid] of entries) {
       const id = Number(idStr);
-      const mine = ctx.game.handOf(ctx.self.id).find((c) => c.id === id);
-      const theirs = ctx.game.handOf(pid);
-      if (!mine || theirs.length === 0) continue;
-      const taken = theirs[Math.floor(ctx.rng() * theirs.length)]!;
-      ctx.game.giveFrom(ctx.self.id, [id]);
-      ctx.game.giveTo(pid, [mine]);
-      ctx.game.giveFrom(pid, [taken.id]);
-      ctx.game.giveTo(ctx.self.id, [taken]);
-      st.drafted = st.drafted.filter((x) => x !== id);
-      done++;
+      const arr = grouped.get(pid) ?? [];
+      arr.push(id);
+      grouped.set(pid, arr);
     }
-    if (done > 0) ctx.game.announce('queen', 'bo-xue', `【博学】用手牌与别人交换了 ${done} 张`);
-    st.stage = 'idle';
-    st.drafted = [];
-    return;
+    st.pendingSwaps = [...grouped.entries()].map(([targetId, giveCardIds]) => ({ targetId, giveCardIds }));
+    st.swappedTotal = 0;
+    st.stage = 'blindPick';
+    return askNextBlindSwap(ctx, st);
+  }
+  if (st.stage === 'blindPick') {
+    const head = st.pendingSwaps.shift();
+    if (head) {
+      const theirs = ctx.game.handOf(head.targetId);
+      const pickedIds = (ctx.answer?.cardIds ?? []).filter((id) => theirs.some((c) => c.id === id));
+      const count = Math.min(head.giveCardIds.length, theirs.length);
+      const takenList =
+        pickedIds.length >= count
+          ? pickedIds.slice(0, count).map((id) => theirs.find((c) => c.id === id)!)
+          : theirs.slice(0, count);
+      for (let i = 0; i < takenList.length; i++) {
+        const giveId = head.giveCardIds[i]!;
+        const mine = ctx.game.handOf(ctx.self.id).find((c) => c.id === giveId);
+        const taken = takenList[i]!;
+        if (!mine) continue;
+        ctx.game.giveFrom(ctx.self.id, [giveId]);
+        ctx.game.giveTo(head.targetId, [mine]);
+        ctx.game.giveFrom(head.targetId, [taken.id]);
+        ctx.game.giveTo(ctx.self.id, [taken]);
+        st.drafted = st.drafted.filter((x) => x !== giveId);
+        st.swappedTotal++;
+      }
+    }
+    return askNextBlindSwap(ctx, st);
   }
   return;
 }
@@ -135,7 +200,7 @@ const queen: RoleDef = {
     },
   ],
   setup(): QueenState {
-    return { stage: 'idle', drafted: [] };
+    return { stage: 'idle', drafted: [], pendingSwaps: [], swappedTotal: 0 };
   },
   hooks: {
     onRoundEnd(ctx): HookResult | void {

@@ -3,6 +3,7 @@
 // ② 响应他人出牌后（起牌不触发，非亡语）：可翻开牌堆顶 1 张牌，
 //    若在「你打出的牌」或「被压的牌」任一方中存在与展示牌相同的花色，令被响应者摸 X 张（X = 你打出牌点数和，A=1..K=13）。
 import { cardLabel, pointValue, suitChoices } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface MouPatrickState {
@@ -63,6 +64,7 @@ const mouPatrick: RoleDef = {
               optKeepA,
               optKeepB,
             ],
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -109,6 +111,7 @@ const mouPatrick: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【无名】是否翻开牌堆顶 1 张牌？若与你或对方打出的牌存在相同花色，令 ${targetName} 摸 ${x} 张牌`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

@@ -140,6 +140,15 @@ describe('虚假的天空行者 —— 仁德', () => {
     const pickAsk = askOf(engine, 'p1');
     const done = engine.resolveAsk('p1', { askId: pickAsk.askId!, targetPlayerId: 'p0' });
     expect(done.ok).toBe(true);
+    const blind = engine.currentAsk('p0');
+    expect(blind?.kind).toBe('pickCards');
+    expect(blind?.hidden).toBe(true);
+    expect(blind?.cards?.length).toBe(7); // 5 + 摸 2
+    const done2 = engine.resolveAsk('p0', {
+      askId: blind!.askId!,
+      cardIds: [blind!.cards![0]!.id, blind!.cards![1]!.id],
+    });
+    expect(done2.ok).toBe(true);
     const snap = engine.snapshotFor('p1');
     expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(5); // 被抽走 2
     expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(7); // 抽到的 2 张

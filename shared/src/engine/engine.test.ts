@@ -723,12 +723,12 @@ describe('框架：淘汰 / 手牌上限 / 询问挂起 / 插队 / 翻牌池', (
     const r = engine.pass('p1');
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
     expect(ask?.hidden).toBe(true);
-    // 服务端下发（currentAsk）时牌面已掩码，id 保留供回传
+    // 服务端下发（currentAsk）时牌面已掩码，使用虚拟负数 token 供回传（防抓包反推真实 card.id）
     const served = engine.currentAsk('p0');
     expect(served?.kind).toBe('pickCards');
     expect(served?.cards?.length).toBe(5);
     expect(served?.cards?.every((c) => (c as { rank: number }).rank === 0 && (c as { suit: number }).suit === 0)).toBe(true);
-    expect(served?.cards?.map((c) => c.id)).toEqual(hands.p1.map((c) => c.id));
+    expect(served?.cards?.map((c) => c.id)).toEqual([-1, -2, -3, -4, -5]);
     expect(engine.currentAsk('p1')).toBeNull(); // 只发给被询问者
   });
 

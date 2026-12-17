@@ -6,6 +6,7 @@
 //         **牌权与摸牌一起走**：新起牌者会摸牌后再起牌，原起牌者不摸（谁起牌谁摸牌）。
 import { suitChoices, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface XiangRuiState {
@@ -62,6 +63,7 @@ const xiangRui: RoleDef = {
             min: 1,
             max: 1,
             declineAllowed: true,
+            timeoutMs: ASK_TIMEOUT.FLASH,
           },
         };
       }
@@ -102,6 +104,7 @@ const xiangRui: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `本局还可发动 ${max - st.used} 次：是否发动【强权】？自己摸 1 张，并指定一人获得下一轮起牌权（他会摸牌后起牌；可以是你自己）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

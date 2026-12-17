@@ -7,6 +7,7 @@
 //   ♥ 令上家摸 2 张后弃 1 张；♠ 与上家随机交换 1 张手牌；♦ 摸 1 张牌并将其永久视作王。
 //   若含 ♣ 强制失去【进步】、清空全部 ♦ 视作王标记，且需重新插队 2 次才能再次觉醒。
 import { JOKER_BIG, isJoker, rankLabel, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const FAN_WEN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -177,6 +178,7 @@ const man: RoleDef = {
             kind: 'choice',
             prompt: `【插队】是否更换出牌位置或摸 1 张牌？（当前插队 ${st.cutCount}/2${st.awakened ? '，已觉醒' : ''}）`,
             options,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -402,6 +404,7 @@ const man: RoleDef = {
         ask: {
           kind: 'confirm',
           prompt: `是否发动【进步】？将依次结算：${suitLabels}`,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

@@ -7,6 +7,7 @@
 // 判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦，2026-10-03 用户确认）。
 // 询问顺序（2026-10-07 用户反馈）：先确认是否发动 → 障目猜手牌数 → 再声明花色 → 最后翻牌判定。
 import { isJoker, jokerSuits, RANK_2, RANK_3, SUITS } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface YyXueState {
@@ -137,6 +138,7 @@ const yyXue: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【巨石】驱逐 ${ownerName}？（发动后先声明花色再翻牌判定，翻到该花色即驱逐；本场还可判定 ${ctx.game.players().length + 1 - st.used} 次，弃权不消耗）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

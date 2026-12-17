@@ -3,6 +3,7 @@
 //   萧望自选若干组点数和均等于 S 的手牌提交弃置（引擎校验可拆分性；弃光直接获胜）；放弃或超时则拿走这两张展示牌。
 // 【数略】限定技（随时可点主动技）：永久失去所有技能，弃置全部手牌并重新摸 5 张。
 import { isJoker, pointValue, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, RoleDef } from './types';
 
 function nashPoint(c: Card): number {
@@ -91,6 +92,7 @@ function showAndAskDiscard(ctx: HookContext, st: NashState): { ok: true; ask: im
       min: 1,
       max: selfHand.length,
       declineAllowed: true,
+      timeoutMs: ASK_TIMEOUT.DEEP,
     },
   };
 }
@@ -310,6 +312,7 @@ const nash: RoleDef = {
             min: 1,
             max: selfHand.length,
             declineAllowed: true,
+            timeoutMs: ASK_TIMEOUT.DEEP,
           },
         };
       }

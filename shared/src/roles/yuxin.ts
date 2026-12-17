@@ -6,6 +6,7 @@
 // 【必胜】限定技（随时可点）：接下来的 6 回合无视接牌顺位（他人出牌有合法接牌即可抢先响应），
 //   无限延续【两面】时长（暂停衰减）；6 回合结束后被踢出游戏。
 import { getRoleMeta } from './meta';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, RoleDef } from './types';
 
 interface YuxinState {
@@ -106,6 +107,7 @@ const yuxin: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【档案】是否跳过本回合？跳过则本轮不出牌，摸 1 张牌并累积 1 个档案（当前 ${st.archives} 个）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -174,6 +176,7 @@ const yuxin: RoleDef = {
             ask: {
               kind: 'confirm',
               prompt: `【两面】你的牌被老师 ${attacker.name} 压住，是否复制其技能 2 回合？`,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
           };
         }
@@ -189,6 +192,7 @@ const yuxin: RoleDef = {
             ask: {
               kind: 'confirm',
               prompt: `【两面】你压住了学生 ${victim.name} 的牌，是否封锁其技能 2 回合？`,
+              timeoutMs: ASK_TIMEOUT.QUICK,
             },
           };
         }

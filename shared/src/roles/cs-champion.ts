@@ -5,6 +5,7 @@
 // 其余人全过则本轮结束（最后出牌者摸 1 张并起新回合，2 人局即对方直接摸 1 张起新回合），
 // 否则轮到下家正常接牌。
 import { cardColor, suitChoices } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface CsState {
@@ -33,6 +34,8 @@ function saoSaoAskBlind(ctx: HookContext, st: CsState, targetPlayerId: string): 
       min: need,
       max: need,
       hidden: true,
+      declineAllowed: false,
+      timeoutMs: ASK_TIMEOUT.NORMAL,
     },
   };
 }

@@ -4,23 +4,16 @@
 // 【仁德】每局游戏限 2X 次（X = 游戏人数）：自己回合内点按钮发动，摸两张牌，并选择一名玩家随机抽取你的两张手牌
 //         （2026-12-07 用户确认：先摸两张，净 +0；由你指定的人从你手里随机抽走 2 张）。
 // 实现说明：蛋神判定与首席 杰杰一世（shared/src/roles/skywalker.ts）完全一致，直接沿用同一套条件。
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface RenDeState {
   /** 本局已使用次数（上限 2 × 人数） */
   used: number;
-  /** 多阶段询问：confirm = 等「是否发动」；target = 等「选一名玩家」 */
-  stage: 'idle' | 'target';
-}
-
-/** 【仁德】随机抽走自己 hand 张牌（返回被抽的牌；不改状态，由调用方按阶段处理） */
-function randomTakeHand(ctx: HookContext, n: number): number[] {
-  const ids = ctx.game.handOf(ctx.self.id).map((c) => c.id);
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = Math.floor(ctx.rng() * (i + 1));
-    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  }
-  return ids.slice(0, n);
+  /** 多阶段询问：target = 等「选一名玩家」；blindPick = 等目标从自己手牌背面盲抽 */
+  stage: 'idle' | 'target' | 'blindPick';
+  /** 盲抽阶段的目标玩家 */
+  targetId: string | null;
 }
 
 const falseSkywalker: RoleDef = {
@@ -38,14 +31,14 @@ const falseSkywalker: RoleDef = {
       id: 'ren-de',
       name: '仁德',
       description:
-        '每局限 2 × 人数 次：自己回合内点技能按钮发动，摸两张牌，并选择一名玩家，由他从你手中随机抽走两张手牌。',
+        '每局限 2 × 人数 次：自己回合内点技能按钮发动，摸两张牌，并选择一名玩家，由他从你手牌背面盲抽两张手牌。',
       remaining: (state, playerCount) => 2 * playerCount - (state as RenDeState).used,
     },
   ],
   // 主动技：仁德做成按钮（发光 → 点了再确认），不再在自己回合开始自动弹框（2026-12-07 用户要求）
   skillActions: [{ skillId: 'ren-de', when: 'myTurn', label: '仁德' }],
   setup(): RenDeState {
-    return { used: 0, stage: 'idle' };
+    return { used: 0, stage: 'idle', targetId: null };
   },
   hooks: {
     beforePlay(ctx, proposed) {
@@ -96,7 +89,28 @@ const falseSkywalker: RoleDef = {
       const limit = 2 * ctx.game.players().length;
       if (st.used >= limit) return { ok: false, reason: '【仁德】本局已经用完了' };
       const answer = ctx.answer;
-      // 第二阶段：已选好目标 → 复核目标合法性后摸两张并随机抽 2 张交给目标（防止选人阶段弃权白嫖 2 牌）
+      // 第三阶段：目标从虚假的天空行者手牌背面盲抽 2 张
+      if (st.stage === 'blindPick') {
+        const target = st.targetId;
+        st.stage = 'idle';
+        st.targetId = null;
+        if (!target || ctx.game.eliminated(target)) return;
+        const selfHand = ctx.game.handOf(ctx.self.id);
+        const takeN = Math.min(2, selfHand.length);
+        if (takeN === 0) return;
+        const pickedIds = (answer?.cardIds ?? []).filter((id) => selfHand.some((c) => c.id === id));
+        const cards =
+          pickedIds.length >= takeN
+            ? pickedIds.slice(0, takeN).map((id) => selfHand.find((c) => c.id === id)!)
+            : selfHand.slice(0, takeN);
+        const ids = cards.map((c) => c.id);
+        ctx.game.giveFrom(ctx.self.id, ids);
+        ctx.game.giveTo(target, cards);
+        const targetName = ctx.game.players().find((p) => p.id === target)?.name ?? target;
+        ctx.game.announce('false-skywalker', 'ren-de', `【仁德】${targetName} 从你手牌背面盲抽了 ${cards.length} 张`);
+        return;
+      }
+      // 第二阶段：已选好目标 → 复核目标合法性后摸两张并请目标看牌背盲抽 2 张（防止选人阶段弃权白嫖 2 牌）
       if (st.stage === 'target') {
         st.stage = 'idle';
         const target = answer?.targetPlayerId ?? answer?.choice;
@@ -104,14 +118,25 @@ const falseSkywalker: RoleDef = {
         st.used++;
         ctx.game.draw(ctx.self.id, 2);
         if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) return;
-        const ids = randomTakeHand(ctx, 2);
-        if (ids.length === 0) return;
-        const cards = ctx.game.handOf(ctx.self.id).filter((c) => ids.includes(c.id));
-        ctx.game.giveFrom(ctx.self.id, ids);
-        ctx.game.giveTo(target, cards);
-        const targetName = ctx.game.players().find((p) => p.id === target)?.name ?? target;
-        ctx.game.announce('false-skywalker', 'ren-de', `【仁德】${targetName} 从你手中抽走 ${cards.length} 张`);
-        return;
+        const selfHand = ctx.game.handOf(ctx.self.id);
+        const takeN = Math.min(2, selfHand.length);
+        if (takeN === 0) return;
+        st.stage = 'blindPick';
+        st.targetId = target;
+        return {
+          ok: true,
+          ask: {
+            kind: 'pickCards',
+            askPlayerId: target,
+            prompt: `【仁德】请从 ${ctx.self.name} 的手牌背面盲抽 ${takeN} 张`,
+            cards: [...selfHand],
+            min: takeN,
+            max: takeN,
+            hidden: true,
+            declineAllowed: false,
+            timeoutMs: ASK_TIMEOUT.NORMAL,
+          },
+        };
       }
       // 第一阶段：要不要发动
       if (!answer) {
@@ -119,7 +144,8 @@ const falseSkywalker: RoleDef = {
           ok: true,
           ask: {
             kind: 'confirm',
-            prompt: `是否发动【仁德】？（摸两张，再由你指定的人从你手中随机抽走两张；本局还可发动 ${limit - st.used} 次）`,
+            prompt: `是否发动【仁德】？（摸两张，再由你指定的人从你手牌背面盲抽两张；本局还可发动 ${limit - st.used} 次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -131,9 +157,10 @@ const falseSkywalker: RoleDef = {
         ok: true,
         ask: {
           kind: 'pickTarget',
-          prompt: '选择一名玩家，由他从你手中随机抽走两张手牌',
+          prompt: '选择一名玩家，由他从你手牌背面盲抽两张手牌',
           targetCandidates: targets,
           declineAllowed: true,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

@@ -1,6 +1,7 @@
 // 角色：乐山 Conquer（幻·乐山的本体，教谕院 · 男性）
 // 【大佛】每两回合限一次（发动后冷却 1 轮）：非你的牌权获得者摸牌前，可令其选择「摸 2 张保牌权」或「交出牌权（你摸 3 张）」，均取代正常摸 1 张。
 // 【黑肘】每回合限一次（非亡语）：当你的牌被他人压后，可选「摸 1 张使此牌视作你打出」或「令其摸 2 张且本轮不得再出牌」。
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
 
 const LESHAN_DA_FO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.COOLDOWN_ROUNDS, max: 1 };
@@ -78,6 +79,7 @@ const leshan: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【大佛】？令 ${leaderName} 二选一：摸 2 张保牌权 / 交出牌权让你摸 3 张`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -92,6 +94,7 @@ const leshan: RoleDef = {
           options: ['摸 2 张保牌权', '交出牌权（乐山摸 3 张）'],
           askPlayerId: lastPlayerId,
           declineAllowed: false,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },
@@ -143,6 +146,7 @@ const leshan: RoleDef = {
           prompt: `【黑肘】你的牌被 ${attackerName} 压过，请选择一项：`,
           options: ['摸 1 张使此牌视作我打出', '令其摸 2 张且本轮禁出'],
           declineAllowed: true,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

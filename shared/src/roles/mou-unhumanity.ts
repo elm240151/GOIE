@@ -4,6 +4,7 @@
 //    谋·儒艮获得所有黑色判定牌（本回合免计手牌上限）；红牌由谋·儒艮决定放入弃牌堆或交给牌权拥有者。
 // ② 当你的手牌从 ≤ 10 跨过 > 10 时，可再进行一次判定至出现黑牌，将所有红色判定牌与手中所有红牌随机平均分配给其他玩家。
 import { cardColor, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 interface MouUnhumanityState {
@@ -54,6 +55,7 @@ const mouUnhumanity: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【黑脸】？将 ${leaderName} 的摸牌改为判定直到出现红牌`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -111,6 +113,7 @@ const mouUnhumanity: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: '【黑脸】手牌已超过 10 张！是否判定至黑牌，并将红色判定牌与手中所有红牌随机均分给其他玩家？',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }

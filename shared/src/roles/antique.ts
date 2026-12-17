@@ -6,6 +6,7 @@
 // ·【跪】：每回合限一次（放弃不消耗），跳过他人抢先接牌（不限花色；上家出牌本来就轮到自己时不触发；3.5 秒快问
 //   + 支持「本轮不问」）。若【跪】打出的那一手直接获得牌权，轮末令被你压的那个人警告次数 −1（最低 0）。
 import { distinctSuitsPossible, maxSuitCount, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 interface AntiqueState {
@@ -116,6 +117,7 @@ const antique: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `是否发动【滚出去】？令 ${actorName} 本回合失去所有技能且不得出牌，并警告其一次（当前警告 ${curWarn} 次）`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -240,6 +242,7 @@ const antique: RoleDef = {
             max: 3,
             declineAllowed: true,
             prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName} 踢出游戏（放弃则取消）`,
+            timeoutMs: ASK_TIMEOUT.EXTENDED,
           },
         };
       }
@@ -257,6 +260,7 @@ const antique: RoleDef = {
             max: 3,
             declineAllowed: true,
             prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName}（警告 ×${st.warnings[targetId]}）踢出游戏（放弃则取消）`,
+            timeoutMs: ASK_TIMEOUT.EXTENDED,
           },
         };
       }
@@ -276,6 +280,7 @@ const antique: RoleDef = {
             max: 3,
             declineAllowed: true,
             prompt: '【滚出去】所选 3 张牌花色必须互不相同，请重选 3 张不同花色牌（放弃则取消）',
+            timeoutMs: ASK_TIMEOUT.EXTENDED,
           },
         };
       }

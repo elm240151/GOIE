@@ -8,6 +8,7 @@
 //   无法获得牌权、不影响后续接牌、不触发其他压牌判定。
 import { JOKER_BIG, isJoker, rankLabel, type Card } from '../cards';
 import { canFormComboWith, type Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface YiChengState {
@@ -42,7 +43,7 @@ function tryAskYuanGui(ctx: HookContext, st: YiChengState, played: Combo): HookR
       min: 1,
       max: 1,
       declineAllowed: true,
-      timeoutMs: 4500,
+      timeoutMs: ASK_TIMEOUT.FLASH,
     },
   };
 }
@@ -128,6 +129,7 @@ const yicheng: RoleDef = {
             min: n,
             max: n,
             declineAllowed: true,
+            timeoutMs: ASK_TIMEOUT.FLASH,
           },
         };
       }

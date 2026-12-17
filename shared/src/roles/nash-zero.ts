@@ -4,6 +4,7 @@
 // 【朽绩】锁定技：手牌 > 7 张（≥8）时，弃置所有手牌并重摸 7 张；若此时你是牌权拥有者，全场存活玩家各随机弃 1 张手牌。
 // 【记念】限定技：回合开始前可发动，让全场玩家（含自己）失去技能 8 轮（不受任何技能影响）。
 import { isJoker, pointValue, type Card } from '../cards';
+import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
 
 function nashPoint(c: Card): number {
@@ -137,6 +138,7 @@ const nashZero: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: '【记念】是否发动限定技？令全场玩家（含自己）失去所有技能 8 轮（不受任何技能影响）',
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
@@ -151,6 +153,7 @@ const nashZero: RoleDef = {
         ask: {
           kind: 'confirm',
           prompt: `是否发动【韬战】？展示牌堆顶 3 张牌（本局还剩 ${limit - st.taoZhanUsed} 次）`,
+          timeoutMs: ASK_TIMEOUT.QUICK,
         },
       };
     },

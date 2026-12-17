@@ -87,7 +87,7 @@ describe('党委 —— 博学', () => {
     expect(exchange!.cards).toHaveLength(2); // 只有刚摸到的 2 张能换
     expect(exchange!.targetCandidates).toEqual(['p0']);
 
-    // 用其中一张换 p0（对方随机还一张）
+    // 用其中一张换 p0 → 弹出看牌背盲抽（hidden: true）
     const giveId = exchange!.cards![0]!.id;
     const r2 = engine.resolveAsk('p1', {
       askId: exchange!.askId!,
@@ -95,7 +95,15 @@ describe('党委 —— 博学', () => {
       distribution: { [String(giveId)]: 'p0' },
     });
     expect(r2.ok).toBe(true);
-    expect(r2.ok ? r2.pendingAsk : undefined).toBeFalsy(); // 一屏结束，不再追问
+    const blind = engine.currentAsk('p1');
+    expect(blind?.kind).toBe('pickCards');
+    expect(blind?.hidden).toBe(true);
+    const r3 = engine.resolveAsk('p1', {
+      askId: blind!.askId!,
+      cardIds: [blind!.cards![0]!.id],
+    });
+    expect(r3.ok).toBe(true);
+    expect(r3.ok ? r3.pendingAsk : undefined).toBeFalsy(); // 盲抽完成，不再追问
 
     // 出 1（5→4）+ 摸 2（→6）− 换出 1（→5）+ 换入 1（→6）；轮末默认摸牌已被抑制
     expect(handOf(engine, 'p1')).toBe(6);
@@ -139,6 +147,12 @@ describe('党委 —— 博学', () => {
       distribution: { [String(a!)]: 'p0', [String(b!)]: 'p2' },
     });
     expect(r2.ok).toBe(true);
+    const blind1 = engine.currentAsk('p1');
+    expect(blind1?.hidden).toBe(true);
+    expect(engine.resolveAsk('p1', { askId: blind1!.askId!, cardIds: [blind1!.cards![0]!.id] }).ok).toBe(true);
+    const blind2 = engine.currentAsk('p1');
+    expect(blind2?.hidden).toBe(true);
+    expect(engine.resolveAsk('p1', { askId: blind2!.askId!, cardIds: [blind2!.cards![0]!.id] }).ok).toBe(true);
     // 出 1 → 4；摸 2 → 6；换出 2 → 4；换入 2 → 6
     expect(handOf(engine, 'p1')).toBe(6);
     expect(handOf(engine, 'p0')).toBe(4);

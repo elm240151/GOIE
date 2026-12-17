@@ -8,6 +8,7 @@
 //   压牌者已打出最后一张牌时不再问（谁打完谁赢，引擎收尾直接判其获胜）。
 import { forcedSuitOverlap, isJoker, jokerSuits, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillAsk, type SkillUsageLimit } from './types';
 
 const ZAI_WEN_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1, consumeOn: 'ask' };
@@ -47,6 +48,7 @@ function chouNiAsk(ctx: HookContext, prompt: string): SkillAsk {
     prompt,
     targetCandidates: ctx.game.eligibleTargets(ctx.self.id),
     declineAllowed: true,
+    timeoutMs: ASK_TIMEOUT.QUICK,
   };
 }
 
@@ -227,7 +229,7 @@ const captain: RoleDef = {
         return;
       }
       if (!a) {
-        return { ok: true, ask: { kind: 'confirm', prompt: '有人压了你的牌，是否发动【再问】？（每轮限一次）' } };
+        return { ok: true, ask: { kind: 'confirm', prompt: '有人压了你的牌，是否发动【再问】？（每轮限一次）', timeoutMs: ASK_TIMEOUT.QUICK } };
       }
       if (a.choice === 'decline') {
         ctx.game.usage.consume('zai-wen', ZAI_WEN_LIMIT); // 弃权即消耗

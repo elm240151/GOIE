@@ -12,6 +12,7 @@
 //   王当百搭按所当点数、单王/对王视为无穷（差必封顶 3）。加的牌不豁免手牌上限。
 import { isJoker, pointValue, suitChoices } from '../cards';
 import type { Combo } from '../engine/combos';
+import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const WANG_WANG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -127,6 +128,7 @@ const kingNan: RoleDef = {
           ask: {
             kind: 'confirm',
             prompt: `【旺旺】是否判定压你牌的 ${name}？翻一张牌，非红桃 → 其进入成功班摸 3 张手牌（亡语：打光了手牌也无法立即获胜；红桃则无事发生）。判定牌弃置，王按颜色算 ♠♣/♥♦；每回合限一次，弃权不消耗`,
+            timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
