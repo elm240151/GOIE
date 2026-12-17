@@ -4117,7 +4117,7 @@ body.is-card-dragging {
   pointer-events: none;
 }
 
-/* ============ 纯 BP 模拟器（线下辅助器） ============ */
+/* ============ 纯 BP 模拟器入口（与大厅极光毛玻璃统一） ============ */
 .g-bp-entry {
   display: flex;
   align-items: center;
@@ -4125,11 +4125,13 @@ body.is-card-dragging {
   gap: 14px;
   width: 100%;
   padding: 14px 18px;
-  border: 1px solid #d7c9a8;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #f7f0dd 0%, #f1e6cc 100%);
-  box-shadow: 0 6px 18px rgba(120, 92, 40, 0.08);
+  border: 1px solid var(--m3-outline, rgba(120, 140, 185, 0.22));
+  border-radius: 18px;
+  background: var(--m3-surface, rgba(255, 255, 255, 0.84));
+  backdrop-filter: blur(18px);
+  box-shadow: var(--m3-elev-1, 0 4px 16px rgba(32, 52, 98, 0.07));
   margin-top: 14px;
+  box-sizing: border-box;
 }
 .g-bp-entry-text {
   display: flex;
@@ -4139,15 +4141,16 @@ body.is-card-dragging {
 }
 .g-bp-entry-text strong {
   font-size: 15px;
-  color: #4a3b20;
+  color: var(--m3-ink, #181c26);
 }
 .g-bp-entry-text span {
   font-size: 12px;
-  color: #7a6844;
+  color: var(--m3-ink-2, #50576b);
 }
 .g-bp-entry-btn {
   flex-shrink: 0;
   white-space: nowrap;
+  width: auto !important;
 }
 @media (max-width: 520px) {
   .g-bp-entry {
