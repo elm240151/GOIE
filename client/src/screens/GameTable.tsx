@@ -492,13 +492,14 @@ export default function GameTable() {
       return new DOMRect(r.left + r.width / 2 - 28, r.top + 8, 56, 78);
     }
     const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(playerId) : playerId.replace(/"/g, '\\"');
-    const seatEl = document.querySelector(`[data-seat-id="${safeId}"]`);
+    const seatEl = document.querySelector(`[data-seat-hand="${safeId}"]`) ?? document.querySelector(`[data-seat-id="${safeId}"]`);
     if (!seatEl) return null;
     const r = seatEl.getBoundingClientRect();
     return r.width > 0 && r.height > 0 ? r : null;
   };
 
-  // 出牌飞落牌桌：自己手牌区 / 对手座位 -> 中央暂存区最新一手
+  // 出牌飞落牌桌：自己手牌区 / 对手身前实体牌背 -> 中央暂存区最新一手
+  const hasTable = Boolean(snap?.table);
   const latestPlay = pileEntries.length > 0 ? pileEntries[pileEntries.length - 1] : null;
   const latestPlayKey = latestPlay
     ? `${pileEntries.length}-${latestPlay.playerId}-${latestPlay.combo.cards.map((c) => c.id).join(',')}`
@@ -507,25 +508,31 @@ export default function GameTable() {
   useLayoutEffect(() => {
     if (!playMountedRef.current) {
       playMountedRef.current = true;
-      lastFlownPlayKeyRef.current = latestPlayKey;
+      lastFlownPlayKeyRef.current = hasTable ? latestPlayKey : '';
       return;
     }
-    if (!latestPlayKey || !latestPlay || latestPlayKey === lastFlownPlayKeyRef.current) return;
-    lastFlownPlayKeyRef.current = latestPlayKey;
+    if (!latestPlayKey || !hasTable || !latestPlay) {
+      lastFlownPlayKeyRef.current = '';
+      return;
+    }
+    if (latestPlayKey === lastFlownPlayKeyRef.current) return;
+    if (!latestItemRef.current) return;
     const originRect = getOriginRect(latestPlay.playerId);
-    if (!originRect || !latestItemRef.current) return;
+    if (!originRect) return;
     const cardEls = Array.from(
       latestItemRef.current.querySelectorAll<HTMLElement>('.table-pile-cards > .table-card-deal'),
     ).slice(0, 10);
+    if (cardEls.length === 0) return;
+    lastFlownPlayKeyRef.current = latestPlayKey;
     cardEls.forEach((el, i) => {
       flyElementFrom(el, originRect, {
-        delay: i * 30,
+        delay: i * 26,
         duration: 300,
-        startScale: 0.72,
-        rotate: latestPlay.playerId === myId ? -4 : -9,
+        startScale: latestPlay.playerId === myId ? 0.84 : 0.62,
+        rotate: latestPlay.playerId === myId ? -2.5 : -5,
       });
     });
-  }, [latestPlayKey]);
+  }, [latestPlayKey, hasTable]);
 
   // 公开弃牌飞入暂存条
   useLayoutEffect(() => {
@@ -603,7 +610,7 @@ export default function GameTable() {
             typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
               ? CSS.escape(p.id)
               : p.id.replace(/"/g, '\\"');
-          const r = document.querySelector(`[data-seat-id="${safeId}"]`)?.getBoundingClientRect();
+          const r = (document.querySelector(`[data-seat-hand="${safeId}"]`) ?? document.querySelector(`[data-seat-id="${safeId}"]`))?.getBoundingClientRect();
           const cnt = p.roleId === 'xin-jian' ? 5 : Math.max(0, p.handCount);
           if (r && r.width > 0 && r.height > 0 && cnt > 0) {
             targets.push({ rect: r, count: cnt, isMe: false });
@@ -1168,9 +1175,18 @@ export default function GameTable() {
                           </span>
                         )}
                       </div>
-                      <span className={`table-pile-label${latestRetagged ? ' table-pile-label-retagged' : ''}`}>
-                        {latestRetagged ? (snap?.table?.label ?? entry.combo.label) : entry.combo.label}
-                      </span>
+                      <div className="table-pile-meta">
+                        {entry.playerId && (
+                          <span className="table-pile-who">
+                            {entry.playerId === myId
+                              ? STR.room.you
+                              : players.find((p) => p.id === entry.playerId)?.name ?? ''}
+                          </span>
+                        )}
+                        <span className={`table-pile-label${latestRetagged ? ' table-pile-label-retagged' : ''}`}>
+                          {latestRetagged ? (snap?.table?.label ?? entry.combo.label) : entry.combo.label}
+                        </span>
+                      </div>
                       {latest && snap.tableRankNote && (
                         <span
                           className="retag-badge"

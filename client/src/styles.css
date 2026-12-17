@@ -6628,6 +6628,118 @@ body.is-card-dragging {
   }
 }
 
+/* 4. 对手身前实体扇形牌背（最多 20 张真实叠压）+ 出牌座位微光反馈 + 桌面出牌者小标 */
+.seat-cards {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin-top: 4px;
+  padding: 2px 6px;
+}
+.seat-cardback {
+  width: 18px;
+  height: 26px;
+  margin-left: calc(max(-14px, -1 * (var(--cards, 5) * 0.75px + 4px)));
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(45deg, rgba(228, 233, 245, 0.1) 0 3px, transparent 3px 6px),
+    repeating-linear-gradient(-45deg, rgba(228, 233, 245, 0.1) 0 3px, transparent 3px 6px),
+    linear-gradient(155deg, #5e6b8c 0%, #4b5775 55%, #3a455e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 4px rgba(24, 38, 72, 0.22);
+  transform: rotate(calc(var(--off, 0) * 1.4deg));
+  transform-origin: center bottom;
+  transition: transform 0.22s var(--ease-silk), margin-left 0.22s var(--ease-silk);
+}
+.seat-cardback:first-child {
+  margin-left: 0;
+}
+.seat-cards-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(154, 174, 210, 0.55);
+  box-shadow: 0 1px 4px rgba(32, 48, 86, 0.16);
+  color: #364563;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.seat-cards-low .seat-cards-badge {
+  background: #fff6e0;
+  border-color: #d99b38;
+  color: #9e5c0a;
+}
+.seat-played-pulse {
+  animation: seat-play-nudge 0.48s var(--ease-silk);
+}
+@keyframes seat-play-nudge {
+  0% {
+    box-shadow: 0 0 0 0 rgba(88, 126, 204, 0.42);
+  }
+  45% {
+    box-shadow: 0 4px 16px rgba(88, 126, 204, 0.24);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(88, 126, 204, 0);
+  }
+}
+.table-pile-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.table-pile-who {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: rgba(235, 241, 250, 0.85);
+  border: 1px solid rgba(164, 182, 214, 0.35);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 17px;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table-pile-item-latest .table-pile-who {
+  color: #2f436e;
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(194, 152, 74, 0.45);
+}
+
+@media (min-width: 1000px) {
+  .seat-cards {
+    height: 40px;
+    margin-top: 6px;
+  }
+  .seat-cardback {
+    width: 26px;
+    height: 38px;
+    margin-left: calc(max(-20px, -1 * (var(--cards, 5) * 1.05px + 5px)));
+    border-radius: 4px;
+  }
+  .seat-cards-badge {
+    min-width: 18px;
+    height: 18px;
+    line-height: 16px;
+    font-size: 11px;
+  }
+}
+
 
 /* ============ 技能名实一致与专属状态视觉特效（VFX） ============ */
 

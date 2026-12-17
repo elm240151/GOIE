@@ -106,9 +106,9 @@ export function flyDrawCards(
       typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
         ? CSS.escape(playerId)
         : playerId.replace(/"/g, '\\"');
-    const seatEl = document.querySelector(`[data-seat-id="${safeId}"]`);
-    if (seatEl) {
-      const sr = seatEl.getBoundingClientRect();
+    const handAnchor = document.querySelector(`[data-seat-hand="${safeId}"]`) ?? document.querySelector(`[data-seat-id="${safeId}"]`);
+    if (handAnchor) {
+      const sr = handAnchor.getBoundingClientRect();
       if (sr.width > 0 && sr.height > 0) toRect = sr;
     }
   }
@@ -142,9 +142,9 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
 
   const {
     delay = 0,
-    duration = 320,
-    startScale = 0.75,
-    rotate = -8,
+    duration = 300,
+    startScale = 0.78,
+    rotate = -5,
   } = options;
 
   const clone = el.cloneNode(true) as HTMLElement;
@@ -168,12 +168,12 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
     [
       {
         transform: `translate(${dx}px, ${dy}px) rotate(${rotate}deg) scale(${startScale})`,
-        opacity: 0.92,
+        opacity: 0.9,
       },
       {
-        transform: `translate(${dx * 0.42}px, ${dy * 0.42 - 14}px) rotate(${rotate * 0.35}deg) scale(${(startScale + 1) / 2})`,
+        transform: `translate(${dx * 0.32}px, ${dy * 0.32 - 10}px) rotate(${rotate * 0.25}deg) scale(${startScale + (1 - startScale) * 0.68})`,
         opacity: 1,
-        offset: 0.55,
+        offset: 0.5,
       },
       {
         transform: 'none',
@@ -183,7 +183,7 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
     {
       duration,
       delay,
-      easing: 'cubic-bezier(.22, .68, .3, 1)',
+      easing: 'cubic-bezier(.18, .78, .28, 1)',
       fill: 'both',
     },
   );

@@ -89,6 +89,17 @@ export default function PlayerSeat({
     return () => clearTimeout(t);
   }, [drawnTs]);
 
+  // 出牌反馈：刚打出牌的座位短暂微光+轻推 480ms
+  const tablePlayerId = useStore((s) => s.tablePlayerId);
+  const lastPlayAt = useStore((s) => s.lastPlayAt);
+  const [playPulse, setPlayPulse] = useState(false);
+  useEffect(() => {
+    if (tablePlayerId !== player.id || !lastPlayAt) return;
+    setPlayPulse(true);
+    const t = setTimeout(() => setPlayPulse(false), 480);
+    return () => clearTimeout(t);
+  }, [tablePlayerId, lastPlayAt, player.id]);
+
   // 淘汰：座位抖动 + 红闪 1.2s（随后常驻灰态）
   const eliminatedTs = useStore((s) => s.eliminatedAt[player.id]);
   const [elimPop, setElimPop] = useState(false);
@@ -169,7 +180,7 @@ export default function PlayerSeat({
 
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -272,16 +283,26 @@ export default function PlayerSeat({
         </div>
       ) : (
         !player.eliminated &&
-        player.handCount > 0 && (
-          <div
-            className={`seat-cards ${drawnPop ? 'seat-cards-pop' : ''}`}
-            title={STR.game.seatHandTitle.replace('{name}', player.name).replace('{n}', String(player.handCount))}
-          >
-            {Array.from({ length: Math.min(player.handCount, 8) }, (_, i) => (
-              <span key={i} className="seat-cardback" />
-            ))}
-          </div>
-        )
+        player.handCount > 0 && (() => {
+          const visibleCount = Math.min(player.handCount, 20);
+          return (
+            <div
+              className={`seat-cards ${drawnPop ? 'seat-cards-pop' : ''} ${player.handCount <= 2 ? 'seat-cards-low' : ''}`}
+              data-seat-hand={player.id}
+              style={{ '--cards': visibleCount } as React.CSSProperties}
+              title={STR.game.seatHandTitle.replace('{name}', player.name).replace('{n}', String(player.handCount))}
+            >
+              {Array.from({ length: visibleCount }, (_, i) => (
+                <span
+                  key={i}
+                  className="seat-cardback"
+                  style={{ '--off': i - (visibleCount - 1) / 2 } as React.CSSProperties}
+                />
+              ))}
+              <em className="seat-cards-badge">{player.handCount}</em>
+            </div>
+          );
+        })()
       )}
       <div className="seat-bubble">
         {passedPhase !== 'gone' && (
