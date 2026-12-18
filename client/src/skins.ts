@@ -96,6 +96,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     desc: '极简素净，高强度读牌首选',
     preview: 'linear-gradient(180deg, #fcfdff 0%, #f1f4f9 100%)',
   },
+  {
+    id: 'qiyang-xilu',
+    slot: 'table',
+    name: '启阳晞露',
+    desc: '晨曦暖金桌布，缀以旭日与飞莺暗纹',
+    preview:
+      'radial-gradient(58% 58% at 50% 28%, rgba(255, 245, 200, 0.9) 0%, transparent 68%), linear-gradient(160deg, #f7e1a0 0%, #dfba64 55%, #c59535 100%)',
+  },
 
   // ── 牌背样式 ──
   {
@@ -113,6 +121,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     desc: '深邃墨蓝底配银灰细格',
     preview:
       'repeating-linear-gradient(45deg, rgba(212, 222, 245, 0.12) 0 3px, transparent 3px 6px), linear-gradient(155deg, #27324b 0%, #151c2e 100%)',
+  },
+  {
+    id: 'qiyang-xilu',
+    slot: 'cardBack',
+    name: '启阳晞露',
+    desc: '鎏金旭日飞莺牌背，典雅温润',
+    preview:
+      'radial-gradient(55% 55% at 50% 30%, rgba(255, 241, 184, 0.55) 0%, transparent 66%), linear-gradient(155deg, #dfae4c 0%, #b67f20 55%, #7e5210 100%)',
   },
 
   // ── 牌面纸质 ──
@@ -140,6 +156,51 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview: 'linear-gradient(135deg, #ffffff 0%, #dce4f5 100%)',
   },
 ];
+
+export interface RoleSkinDef {
+  id: string;
+  roleId: string;
+  roleName: string;
+  name: string;
+  desc: string;
+  preview: string;
+  /** 皮肤品质标识（如 'FMVP'） */
+  tier?: string;
+  /** 装备该皮肤且本人使用该角色进入对局时，临时覆写的牌桌与牌背 */
+  table?: string;
+  cardBack?: string;
+}
+
+export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
+  {
+    id: 'qiyang-xilu',
+    roleId: 'ying-jiang',
+    roleName: '莺酱',
+    name: '启阳晞露',
+    tier: 'FMVP',
+    desc: '晨曦破晓、朝露鎏金。选用莺酱出战时自动切换金色桌布与牌背。',
+    preview:
+      'radial-gradient(60% 60% at 28% 24%, #fff3c4 0%, rgba(255, 224, 130, 0.35) 55%, transparent 72%), linear-gradient(145deg, #e7be62 0%, #c68f2c 55%, #8f5f14 100%)',
+    table: 'qiyang-xilu',
+    cardBack: 'qiyang-xilu',
+  },
+];
+
+export function listRoleSkins(roleId: string): RoleSkinDef[] {
+  return ROLE_SKIN_REGISTRY.filter((s) => s.roleId === roleId);
+}
+
+export function getRoleSkinDef(roleId: string, skinId: string | undefined): RoleSkinDef | undefined {
+  if (!skinId || skinId === 'default') return undefined;
+  return ROLE_SKIN_REGISTRY.find((s) => s.roleId === roleId && s.id === skinId);
+}
+
+export interface SkinOverrides {
+  table?: string;
+  cardBack?: string;
+}
+
+let activeOverrides: SkinOverrides | null = null;
 
 export function listSkinsBySlot(slot: SkinSlot): SkinDef[] {
   return SKIN_REGISTRY.filter((s) => s.slot === slot);
@@ -198,8 +259,14 @@ export function applySkins(loadout?: SkinLoadout): SkinLoadout {
     const root = document.documentElement;
     root.dataset.theme = active.theme;
     root.dataset.backdrop = active.backdrop;
-    root.dataset.table = active.table;
-    root.dataset.cardback = active.cardBack;
+    root.dataset.table =
+      activeOverrides?.table && isValidSkinId('table', activeOverrides.table)
+        ? activeOverrides.table
+        : active.table;
+    root.dataset.cardback =
+      activeOverrides?.cardBack && isValidSkinId('cardBack', activeOverrides.cardBack)
+        ? activeOverrides.cardBack
+        : active.cardBack;
     root.dataset.cardface = active.cardFace;
     root.dataset.avatarFrame = active.avatarFrame;
 
@@ -210,6 +277,11 @@ export function applySkins(loadout?: SkinLoadout): SkinLoadout {
     }
   }
   return active;
+}
+
+export function setSkinOverrides(overrides: SkinOverrides | null): void {
+  activeOverrides = overrides;
+  applySkins();
 }
 
 export function saveSkins(patch: Partial<SkinLoadout>): SkinLoadout {

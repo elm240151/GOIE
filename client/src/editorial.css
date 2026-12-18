@@ -1099,6 +1099,7 @@ body:has(.g-bp) {
 
 /* 柔光极光立绘舞台 */
 .detail-banner {
+  position: relative;
   background:
     radial-gradient(85% 90% at 20% 0%, rgba(var(--ds-accent-rgb), 0.18) 0%, transparent 65%),
     radial-gradient(80% 80% at 90% 15%, rgba(var(--ds-indigo-rgb), 0.16) 0%, transparent 65%),
@@ -1109,6 +1110,27 @@ body:has(.g-bp) {
   flex-direction: column;
   gap: 14px;
   overflow: hidden;
+  transition: background 360ms var(--ease-silk), border-color 360ms ease;
+}
+.detail-banner > * {
+  position: relative;
+  z-index: 1;
+}
+.detail-banner.skin-tier-fmvp {
+  background:
+    radial-gradient(88% 82% at 50% 6%, rgba(255, 224, 130, 0.42) 0%, transparent 66%),
+    radial-gradient(64% 64% at 12% 20%, rgba(240, 185, 66, 0.22) 0%, transparent 64%),
+    linear-gradient(180deg, #fffaf0 0%, #fdf1cf 100%);
+  border-bottom-color: rgba(198, 143, 44, 0.34);
+}
+.detail-banner.skin-tier-fmvp::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(46% 42% at 50% 24%, rgba(255, 240, 178, 0.65) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+  animation: fmvp-banner-breathe 5.5s ease-in-out infinite;
 }
 .detail-banner-meta {
   display: flex;
@@ -2391,5 +2413,275 @@ body:has(.g-bp) {
   .skin-modal-foot {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+/* ── 选将台角色皮肤切换条、FMVP 品质徽章与换肤动效 ── */
+.detail-portrait-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: skin-portrait-in 380ms var(--ease-spring-soft) both;
+}
+.detail-portrait-aura {
+  position: absolute;
+  inset: -7px;
+  border-radius: 24px;
+  background: radial-gradient(circle, rgba(246, 203, 98, 0.42) 0%, rgba(226, 168, 45, 0.12) 62%, transparent 76%);
+  box-shadow: 0 0 22px rgba(229, 174, 52, 0.36);
+  pointer-events: none;
+  z-index: 0;
+  animation: fmvp-aura-pulse 3.2s ease-in-out infinite;
+}
+.detail-portrait-burst {
+  position: absolute;
+  inset: -5px;
+  border-radius: 24px;
+  border: 2px solid rgba(243, 194, 79, 0.85);
+  pointer-events: none;
+  z-index: 0;
+  animation: fmvp-burst 540ms ease-out forwards;
+}
+.detail-portrait-stage .role-avatar {
+  position: relative;
+  z-index: 1;
+}
+.detail-title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  animation: skin-title-in 320ms var(--ease-silk) both;
+}
+.detail-skin-heading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 12px 3px 8px;
+  border-radius: var(--ds-r-pill);
+  background: rgba(255, 248, 224, 0.92);
+  border: 1px solid rgba(212, 155, 36, 0.48);
+  box-shadow: 0 2px 10px rgba(198, 143, 44, 0.16);
+}
+.detail-skin-heading-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #7c4a08;
+}
+.skin-tier-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  border-radius: var(--ds-r-pill);
+  background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+}
+.skin-tier-badge.is-fmvp {
+  background: linear-gradient(135deg, #2a1a05 0%, #633d0a 52%, #2a1a05 100%);
+  color: #fff0b8;
+  border: 1.2px solid #f7d97e;
+  box-shadow: 0 3px 10px rgba(143, 95, 20, 0.34), inset 0 1px 0 rgba(255, 244, 198, 0.35);
+}
+.skin-tier-badge.is-fmvp::after {
+  content: '';
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 250, 224, 0.55) 50%, transparent 100%);
+  transform: skewX(-24deg);
+  pointer-events: none;
+  animation: fmvp-sheen 3.6s ease-in-out infinite;
+}
+.detail-portrait-tier {
+  position: absolute;
+  top: -9px;
+  right: -18px;
+  z-index: 3;
+  font-size: 11px;
+  padding: 2px 9px;
+}
+.skin-tier-badge.is-compact {
+  font-size: 10px;
+  padding: 1px 7px;
+  line-height: 1.35;
+}
+.detail-skin-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 2px;
+  padding: 10px 6px 2px;
+  border-top: 1px dashed rgba(100, 116, 139, 0.24);
+}
+.detail-skin-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ds-ink-2, #475569);
+  margin-right: 2px;
+}
+.detail-skin-chip {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--ds-r-pill);
+  border: 1px solid rgba(100, 116, 139, 0.28);
+  background: rgba(255, 255, 255, 0.90);
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  transition:
+    background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    transform var(--dur-press) var(--ease-spring-soft);
+}
+.detail-skin-chip:hover {
+  background: #ffffff;
+  border-color: rgba(180, 134, 46, 0.55);
+}
+.detail-skin-chip:active {
+  transform: scale(0.95);
+}
+.detail-skin-chip.is-active {
+  background: linear-gradient(135deg, #fff5cc 0%, #f6d57a 58%, #e5b340 100%);
+  border-color: #d49b24;
+  color: #5c3504;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(198, 143, 44, 0.28);
+}
+.detail-skin-chip.is-fmvp.is-active::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -65%;
+  width: 40%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.58) 50%, transparent 100%);
+  transform: skewX(-24deg);
+  pointer-events: none;
+  animation: fmvp-sheen 4.2s ease-in-out infinite;
+}
+.detail-skin-chip-tier {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: var(--ds-r-pill);
+  background: linear-gradient(135deg, #3b2608 0%, #6b430b 100%);
+  color: #ffe89e;
+  border: 1px solid rgba(246, 213, 122, 0.72);
+  line-height: 1.3;
+}
+.detail-skin-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(143, 95, 20, 0.45);
+  flex-shrink: 0;
+}
+.skin-role-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skin-role-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ds-ink-2);
+}
+
+@keyframes skin-portrait-in {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.9) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes skin-title-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fmvp-burst {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+@keyframes fmvp-aura-pulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+@keyframes fmvp-banner-breathe {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+}
+@keyframes fmvp-sheen {
+  0%, 62% {
+    left: -70%;
+    opacity: 0;
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    left: 145%;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-portrait-stage,
+  .detail-title-group,
+  .detail-portrait-aura,
+  .detail-portrait-burst,
+  .detail-banner.skin-tier-fmvp::before,
+  .skin-tier-badge.is-fmvp::after,
+  .detail-skin-chip.is-fmvp.is-active::after {
+    animation: none;
   }
 }

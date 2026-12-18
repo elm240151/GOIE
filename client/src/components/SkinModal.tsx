@@ -1,7 +1,17 @@
 // 外观与皮肤装扮弹窗（本地实时预览与持久化，预留未来全套皮肤扩展槽位）。
 import { useEffect } from 'react';
 import { useAnimatedOpen } from '../hooks/useAnimatedOpen';
-import { listSkinsBySlot, resetSkins, saveSkins, useSkins, type SkinSlot } from '../skins';
+import {
+  getRoleSkinId,
+  listSkinsBySlot,
+  resetSkins,
+  ROLE_SKIN_REGISTRY,
+  saveSkins,
+  setRoleSkin,
+  useSkins,
+  type RoleSkinDef,
+  type SkinSlot,
+} from '../skins';
 import { STR } from '../strings';
 
 interface Props {
@@ -91,6 +101,75 @@ export default function SkinModal({ open, onClose }: Props) {
               </section>
             );
           })}
+
+          {ROLE_SKIN_REGISTRY.length > 0 && (() => {
+            const byRole = new Map<string, { roleName: string; items: RoleSkinDef[] }>();
+            for (const sk of ROLE_SKIN_REGISTRY) {
+              const g = byRole.get(sk.roleId) ?? { roleName: sk.roleName, items: [] };
+              g.items.push(sk);
+              byRole.set(sk.roleId, g);
+            }
+            return (
+              <section className="skin-slot-section">
+                <h3 className="skin-slot-title">{STR.skins.roleSkinsTitle}</h3>
+                {[...byRole.entries()].map(([roleId, group]) => {
+                  const activeSkin = getRoleSkinId(roleId, loadout) ?? 'default';
+                  return (
+                    <div className="skin-role-group" key={roleId}>
+                      <div className="skin-role-name">{group.roleName}</div>
+                      <div className="skin-grid">
+                        <button
+                          type="button"
+                          className={`skin-card ${activeSkin === 'default' ? 'is-active' : ''}`}
+                          aria-pressed={activeSkin === 'default'}
+                          onClick={() => setRoleSkin(roleId, 'default')}
+                        >
+                          <span
+                            className="skin-swatch"
+                            style={{ background: 'linear-gradient(135deg, #f3f5fa 0%, #dce4f5 100%)' }}
+                            aria-hidden="true"
+                          />
+                          <span className="skin-card-meta">
+                            <strong>
+                              {STR.skins.roleSkinDefault}
+                              {activeSkin === 'default' && <em className="skin-active-tag">{STR.skins.inUse}</em>}
+                            </strong>
+                            <span>{STR.skins.roleSkinDefaultDesc}</span>
+                          </span>
+                        </button>
+                        {group.items.map((sk) => {
+                          const active = activeSkin === sk.id;
+                          return (
+                            <button
+                              key={sk.id}
+                              type="button"
+                              className={`skin-card ${active ? 'is-active' : ''}`}
+                              aria-pressed={active}
+                              onClick={() => setRoleSkin(roleId, sk.id)}
+                            >
+                              <span className="skin-swatch" style={{ background: sk.preview }} aria-hidden="true" />
+                              <span className="skin-card-meta">
+                                <strong>
+                                  {sk.name}
+                                  {sk.tier && (
+                                    <em className={`skin-tier-badge is-compact${sk.tier === 'FMVP' ? ' is-fmvp' : ''}`}>
+                                      {sk.tier}
+                                    </em>
+                                  )}
+                                  {active && <em className="skin-active-tag">{STR.skins.inUse}</em>}
+                                </strong>
+                                <span>{sk.desc}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })()}
         </div>
 
         <footer className="skin-modal-foot">

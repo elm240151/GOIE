@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { STR } from '../strings';
 import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
 import { useSlidingThumb } from '../hooks/useSlidingThumb';
+import { getRoleSkinDef, getRoleSkinId, listRoleSkins, setRoleSkin, useSkins } from '../skins';
 
 type RoleFilter = 'all' | 'top8' | 'teachers' | 'stars' | 'avail';
 
@@ -31,6 +32,7 @@ export default function Room() {
   const tileRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const roles = useMemo(() => listRoles(), []);
+  const skins = useSkins();
   const me = room?.players.find((p) => p.id === myId);
   const [inspectId, setInspectId] = useState<string>(() => me?.roleId || roles[0]?.id || '');
 
@@ -714,6 +716,10 @@ export default function Room() {
                     {inspectedForms.map((form, idx) => {
                       const fMeta = getRoleMeta(form.id);
                       const fIsMine = targetSeat?.roleId === form.id;
+                      const roleSkins = listRoleSkins(form.id);
+                      const activeSkin = getRoleSkinId(form.id, skins) ?? 'default';
+                      const activeSkinDef = getRoleSkinDef(form.id, activeSkin);
+                      const isFmvp = activeSkinDef?.tier === 'FMVP';
                       const dist = Math.abs(idx - visualProgress);
                       const slideOpacity = Math.max(0.45, 1 - dist * 0.42);
                       const slideScale = Math.max(0.95, 1 - dist * 0.04);
@@ -728,7 +734,10 @@ export default function Room() {
                               : undefined
                           }
                         >
-                          <div className="detail-banner">
+                          <div
+                            className={`detail-banner${activeSkinDef ? ' has-skin' : ''}${isFmvp ? ' skin-tier-fmvp' : ''}`}
+                            data-role-skin={activeSkin}
+                          >
                             <div className="detail-banner-meta">
                               <div className="detail-meta-left">
                                 <span className="detail-seat-tag">{factionBadgeText(form)}</span>
@@ -745,9 +754,65 @@ export default function Room() {
                               </span>
                             </div>
                             <div className="detail-portrait-wrap">
-                              <RoleAvatar role={form} size="lg" />
-                              <h3 className="detail-name">{form.name}</h3>
+                              <div className="detail-portrait-stage" key={`portrait-${form.id}-${activeSkin}`}>
+                                {activeSkinDef && (
+                                  <>
+                                    <span className="detail-portrait-burst" aria-hidden="true" />
+                                    <span className="detail-portrait-aura" aria-hidden="true" />
+                                  </>
+                                )}
+                                <RoleAvatar role={form} size="lg" />
+                                {activeSkinDef?.tier && (
+                                  <span className={`skin-tier-badge detail-portrait-tier${isFmvp ? ' is-fmvp' : ''}`}>
+                                    ✦ {activeSkinDef.tier}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="detail-title-group" key={`title-${form.id}-${activeSkin}`}>
+                                <h3 className="detail-name">{form.name}</h3>
+                                {activeSkinDef && (
+                                  <div className="detail-skin-heading">
+                                    {activeSkinDef.tier && (
+                                      <span className={`skin-tier-badge is-compact${isFmvp ? ' is-fmvp' : ''}`}>
+                                        {activeSkinDef.tier}
+                                      </span>
+                                    )}
+                                    <span className="detail-skin-heading-name">{activeSkinDef.name}</span>
+                                  </div>
+                                )}
+                              </div>
                             </div>
+                            {roleSkins.length > 0 && (
+                              <div className="detail-skin-bar" onPointerDown={(e) => e.stopPropagation()}>
+                                <span className="detail-skin-label">{STR.room.roleSkinLabel}</span>
+                                <button
+                                  type="button"
+                                  className={`detail-skin-chip ${activeSkin === 'default' ? 'is-active' : ''}`}
+                                  aria-pressed={activeSkin === 'default'}
+                                  onClick={() => setRoleSkin(form.id, 'default')}
+                                >
+                                  {STR.room.roleSkinDefault}
+                                </button>
+                                {roleSkins.map((sk) => {
+                                  const active = activeSkin === sk.id;
+                                  const chipFmvp = sk.tier === 'FMVP';
+                                  return (
+                                    <button
+                                      key={sk.id}
+                                      type="button"
+                                      className={`detail-skin-chip${active ? ' is-active' : ''}${chipFmvp ? ' is-fmvp' : ''}`}
+                                      aria-pressed={active}
+                                      title={sk.desc}
+                                      onClick={() => setRoleSkin(form.id, sk.id)}
+                                    >
+                                      <span className="detail-skin-dot" style={{ background: sk.preview }} aria-hidden="true" />
+                                      <span>{sk.name}</span>
+                                      {sk.tier && <em className="detail-skin-chip-tier">{sk.tier}</em>}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
 
                           <div className="detail-skills">

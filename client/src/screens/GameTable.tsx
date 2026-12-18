@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitOf, useStore } from '../store';
+import { getRoleSkinDef, getRoleSkinId, setSkinOverrides, useSkins } from '../skins';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
 import { parseComboWithWild, playableWithWild } from '../wild';
@@ -133,7 +134,21 @@ export default function GameTable() {
       : players.filter((p) => p.id !== myId);
   const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
   const myHand: readonly CardT[] = me?.hand ?? [];
-  const myRole = getRole(me?.roleId ?? '');
+  const myRoleId = me?.roleId ?? '';
+  const myRole = getRole(myRoleId);
+  const skins = useSkins();
+  useEffect(() => {
+    const skinId = myRoleId ? getRoleSkinId(myRoleId, skins) : undefined;
+    const def = myRoleId ? getRoleSkinDef(myRoleId, skinId) : undefined;
+    if (def && (def.table || def.cardBack)) {
+      setSkinOverrides({ table: def.table, cardBack: def.cardBack });
+    } else {
+      setSkinOverrides(null);
+    }
+    return () => {
+      setSkinOverrides(null);
+    };
+  }, [myRoleId, skins]);
   const effRoles = useMemo(() => {
     const list = myRole ? [myRole] : [];
     for (const cr of snap?.copiedRoles ?? []) {

@@ -43,6 +43,7 @@ export const ROLE_META: Record<string, RoleMeta> = {
   'zu-zhang': { faction: 'teachers', gender: 'female' },
   qiong: { faction: 'teachers', gender: 'female' },
   yuxin: { faction: 'teachers', gender: 'female' },
+  'ying-jiang': { faction: 'teachers', gender: 'female' },
 
   // ── 群星署（14） ──
   starjolt: { faction: 'stars', gender: 'male' },
