@@ -200,19 +200,16 @@ describe('海棠（洄游/隐匿）', () => {
     const engine = mkEngine(hands, { p0: fishy }, 'p1');
     const snap0 = engine.snapshotFor('p0');
     expect(snap0.deckCount).toBe(158);
-    // p1 起牌 → p0 过（压不了 5）→ 轮末：隐匿询问挂起
+    // p1 起牌 → p0 过（压不了 5）→ 轮末：隐匿直接弹出选牌询问（候选 = 全部手牌，1-1 张，可弃权）
     expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
     const r = engine.pass('p0');
-    const ask = askOf(r);
-    expect(ask?.kind).toBe('confirm');
-    expect(ask?.prompt).toContain('隐匿');
-    // 确认 → 选牌询问（候选 = 全部手牌，1-1 张）
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
+    const pickAsk = askOf(r);
     expect(pickAsk?.kind).toBe('pickCards');
+    expect(pickAsk?.prompt).toContain('隐匿');
     expect(pickAsk?.cards?.map((c) => c.id)).toEqual([hands.p0[0]!.id, hands.p0[1]!.id]);
     expect(pickAsk?.min).toBe(1);
     expect(pickAsk?.max).toBe(1);
+    expect(pickAsk?.declineAllowed).toBe(true);
     // 弃 9 → 摸 1（先于轮末补摸）
     const done = engine.resolveAsk('p0', { askId: pickAsk!.askId!, cardIds: [hands.p0[0]!.id] });
     expect(done.ok).toBe(true);
@@ -233,7 +230,8 @@ describe('海棠（洄游/隐匿）', () => {
     expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
     const r = engine.pass('p0');
     const ask = askOf(r);
-    expect(ask?.kind).toBe('confirm');
+    expect(ask?.kind).toBe('pickCards');
+    expect(ask?.declineAllowed).toBe(true);
     const d = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'decline' });
     expect(d.ok).toBe(true);
     expect(d.ok && !d.events.some((e) => e.type === 'skill:triggered' && /重铸/.test(e.text))).toBe(true);
@@ -276,9 +274,7 @@ describe('海棠（洄游/隐匿）', () => {
     const engine = mkEngine(hands, { p0: fishy }, 'p1');
     expect(engine.playCards('p1', [hands.p1[0]!.id]).ok).toBe(true);
     const r = engine.pass('p0');
-    const cAsk = askOf(r);
-    const pRes = engine.resolveAsk('p0', { askId: cAsk!.askId!, choice: 'yes' });
-    const pAsk = askOf(pRes);
+    const pAsk = askOf(r);
     const done = engine.resolveAsk('p0', { askId: pAsk!.askId!, cardIds: [0] });
     expect(done.ok).toBe(true);
     expect(done.ok && done.events.some((e) => e.type === 'skill:triggered' && /重铸/.test(e.text))).toBe(true);

@@ -47,6 +47,32 @@ const pivot: RoleDef = {
 
       if (!st.flow) {
         if (hand.length < 3) return { ok: false, reason: '手牌不足 3 张，无法同时打出明牌与暗牌（须至少留 1 张）' };
+        // 支持先选好明牌再点【微面】按钮：校验通过则直接进入第 2 步选暗牌
+        if (req.cardIds && req.cardIds.length > 0) {
+          const preMing = hand.filter((c) => req.cardIds!.includes(c.id));
+          const preCombo = preMing.length > 0 ? ctx.game.parseComboForSelf(preMing) : null;
+          const rev = ctx.game.orderReversed();
+          if (
+            preCombo !== null &&
+            preMing.length <= hand.length - 2 &&
+            canBeat(preCombo, ctx.game.table(), ctx.game.cfg, rev)
+          ) {
+            const mingSet = new Set(preMing.map((c) => c.id));
+            const remaining = hand.filter((c) => !mingSet.has(c.id));
+            st.flow = { stage: 'an', mingIds: [...mingSet] };
+            return {
+              ok: true,
+              ask: {
+                kind: 'pickCards',
+                prompt: `【微面】已选明牌「${preCombo.label}」，请选择扣置的【暗牌】（任意合法牌型，至少留 1 张手牌）`,
+                cards: remaining,
+                min: 1,
+                max: remaining.length - 1,
+                declineAllowed: true,
+              },
+            };
+          }
+        }
         st.flow = { stage: 'ming', mingIds: [] };
         return {
           ok: true,

@@ -102,6 +102,7 @@ const guoTT: RoleDef = {
       const a = ctx.answer;
       if (!a) {
         if (!ctx.game.usage.canUse('di-tan', DI_TAN_LIMIT)) return;
+        if (ctx.game.deckCount() + ctx.game.discardCount() === 0) return;
         const name = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
         return {
           ok: true,

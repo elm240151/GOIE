@@ -56,13 +56,10 @@ describe('角色：萧望 Nash', () => {
     expect(engine.pass('n').ok).toBe(true);
     expect(engine.pass('b').ok).toBe(true);
 
-    const askConfirm = engine.currentAsk('n')!;
-    expect(askConfirm.kind).toBe('confirm');
-    expect(engine.resolveAsk('n', { askId: askConfirm.askId!, choice: 'yes' }).ok).toBe(true);
-
-    // 盲选上家甲的 a5(5) 和下家乙的 b5(5) → 目标点数和 S = 10
+    // 直接盲选上家甲的 a5(5) 和下家乙的 b5(5) → 目标点数和 S = 10
     const pickPrev = engine.currentAsk('n')!;
     expect(pickPrev.hidden).toBe(true);
+    expect(pickPrev.declineAllowed).toBe(true);
     expect(engine.resolveAsk('n', { askId: pickPrev.askId!, cardIds: [a5.id] }).ok).toBe(true);
     const pickNext = engine.currentAsk('n')!;
     expect(pickNext.hidden).toBe(true);

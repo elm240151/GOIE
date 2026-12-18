@@ -15,6 +15,8 @@ interface AntiqueState {
   kneelVictimId: string | null;
   /** 踢人多阶段暂存：已选定的踢出目标 */
   kickTargetId: string | null;
+  /** 踢人预选 3 张不同花色牌（先选牌再点按钮时暂存，仅首次进入读取） */
+  kickPrepickedIds?: number[] | null;
   /** 障目猜牌门控暂存 */
   gate:
     | { kind: 'warn'; targetId: string }
@@ -214,7 +216,15 @@ const antique: RoleDef = {
       if (hand.length < 3 || maxSuitCount(hand) < 3) return { ok: false, reason: '手牌不足 3 张不同花色的牌' };
 
       const a = ctx.answer;
-      // 多名警告 ≥2 时先选目标；仅 1 名直接选 3 张不同花色手牌
+      // 首次进入且无中间态时检查是否预选了 3 张不同花色手牌
+      if (!a && st.kickTargetId === null && !st.kickPrepickedIds && req.cardIds?.length === 3) {
+        const preChosen = req.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
+        if (preChosen.length === 3 && distinctSuitsPossible(preChosen)) {
+          st.kickPrepickedIds = preChosen.map((c) => c.id);
+        }
+      }
+
+      // 多名警告 ≥2 时先选目标；仅 1 名直接进入弃牌或直接结算（若已预选 3 张）
       if (st.kickTargetId === null && kickCandidates.length > 1) {
         if (!a) {
           return {
@@ -229,47 +239,59 @@ const antique: RoleDef = {
         }
         if (a.choice === 'decline' || !a.targetPlayerId || !kickCandidates.includes(a.targetPlayerId)) {
           st.kickTargetId = null;
+          st.kickPrepickedIds = null;
           return { ok: true };
         }
         st.kickTargetId = a.targetPlayerId;
-        const tName = ctx.game.players().find((p) => p.id === st.kickTargetId)?.name ?? st.kickTargetId;
-        return {
-          ok: true,
-          ask: {
-            kind: 'pickCards',
-            cards: hand,
-            min: 3,
-            max: 3,
-            declineAllowed: true,
-            prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName} 踢出游戏（放弃则取消）`,
-            timeoutMs: ASK_TIMEOUT.EXTENDED,
-          },
-        };
+        if (st.kickPrepickedIds && st.kickPrepickedIds.length === 3) {
+          // 已预选 3 张异花色牌且目标已定：跳过 pickCards 直接进入结算
+        } else {
+          const tName = ctx.game.players().find((p) => p.id === st.kickTargetId)?.name ?? st.kickTargetId;
+          return {
+            ok: true,
+            ask: {
+              kind: 'pickCards',
+              cards: hand,
+              min: 3,
+              max: 3,
+              declineAllowed: true,
+              prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName} 踢出游戏（放弃则取消）`,
+              timeoutMs: ASK_TIMEOUT.EXTENDED,
+            },
+          };
+        }
       }
 
       const targetId = st.kickTargetId ?? kickCandidates[0]!;
       const tName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
-      if (!a) {
-        st.kickTargetId = targetId;
-        return {
-          ok: true,
-          ask: {
-            kind: 'pickCards',
-            cards: hand,
-            min: 3,
-            max: 3,
-            declineAllowed: true,
-            prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName}（警告 ×${st.warnings[targetId]}）踢出游戏（放弃则取消）`,
-            timeoutMs: ASK_TIMEOUT.EXTENDED,
-          },
-        };
+      const prepicked = st.kickPrepickedIds;
+      let chosen: Card[] = [];
+      if (prepicked && prepicked.length === 3) {
+        chosen = prepicked.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
+        st.kickPrepickedIds = null;
+      } else {
+        if (!a) {
+          st.kickTargetId = targetId;
+          return {
+            ok: true,
+            ask: {
+              kind: 'pickCards',
+              cards: hand,
+              min: 3,
+              max: 3,
+              declineAllowed: true,
+              prompt: `【滚出去】选择 3 张不同花色的手牌弃置并摸 3 张，将 ${tName}（警告 ×${st.warnings[targetId]}）踢出游戏（放弃则取消）`,
+              timeoutMs: ASK_TIMEOUT.EXTENDED,
+            },
+          };
+        }
+        if (a.choice === 'decline' || !a.cardIds) {
+          st.kickTargetId = null;
+          st.kickPrepickedIds = null;
+          return { ok: true };
+        }
+        chosen = a.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
       }
-      if (a.choice === 'decline' || !a.cardIds) {
-        st.kickTargetId = null;
-        return { ok: true };
-      }
-
-      const chosen = a.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
       if (chosen.length !== 3 || !distinctSuitsPossible(chosen)) {
         return {
           ok: true,

@@ -118,13 +118,32 @@ const smokeSkywalker: RoleDef = {
       }
       if (req.skillId !== 'huang-quan') return { ok: false, reason: '未知技能' };
 
-      // 皇权阶段 1：挑出手中所有 J/Q/K/A 让玩家选同点数 1 张或多张（不可打光手牌）
+      // 皇权阶段 1：支持先选手牌直接点【皇权】打出；未预选或预选不合法则弹 pickCards
       if (!ctx.answer) {
         if (ctx.game.turnPlayerId() !== ctx.self.id) return { ok: false, reason: '当前未轮到你' };
         if (st.skill2Remaining <= 0) return { ok: false, reason: '【皇权】次数已用尽' };
         if (ctx.self.hand.length < 2) return { ok: false, reason: '【皇权】不能用来收尾获胜（至少留 1 张牌）' };
         const eligible = ctx.self.hand.filter((c) => isRank(c.rank) && c.rank >= 11 && c.rank <= 14);
         if (eligible.length === 0) return { ok: false, reason: '手中没有 J/Q/K/A' };
+
+        if (req.cardIds && req.cardIds.length > 0 && !st.imperialPending) {
+          const picked = ctx.self.hand.filter((c) => req.cardIds!.includes(c.id));
+          if (picked.length > 0 && picked.length < ctx.self.hand.length) {
+            const combo = makeImperialCombo(picked, ctx.game.cfg);
+            if (
+              combo &&
+              canBeat(combo, ctx.game.table(), ctx.game.cfg, ctx.game.orderReversed()) &&
+              !ctx.game.playBanned(ctx.self.id) &&
+              !(ctx.game.table() && ctx.game.isBaby(ctx.self.id) && ctx.game.tableOwnerId() !== ctx.self.id && ctx.game.playGateBlocked(ctx.self.id))
+            ) {
+              st.skill2Remaining--;
+              ctx.game.announce('smoke-skywalker', 'huang-quan', `【皇权】打出 ${combo.label}！`, { banner: true });
+              ctx.game.playImperialCombo(combo);
+              return { ok: true };
+            }
+          }
+        }
+
         st.imperialPending = true;
         return {
           ok: true,

@@ -296,16 +296,13 @@ describe('阿色（抽你/再问）', () => {
     };
     const engine = mkEngine(hands, { p0: captain });
     startAsk(engine); // 开局整备：弃权
-    // 阿色出3 → p1 压4♥（余牌无 4 也无 ♥）→ 再问 → 是 → 候选为空
+    // 阿色出3 → p1 压4♥（余牌无 4 也无 ♥）→ 再问 → 是 → 候选为空直接归属改写
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.playCards('p1', [hands.p1[0]!.id]);
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(pickAsk?.cards).toHaveLength(0);
-    // p1 弃权 → 归属改写
-    const d = engine.resolveAsk('p1', { askId: pickAsk!.askId!, choice: 'decline' });
+    const d = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
     expect(d.ok).toBe(true);
+    expect(d.ok && !d.pendingAsk).toBe(true);
     expect(d.ok && d.events.some((e) => e.type === 'table:attributed' && e.playerId === 'p0' && e.fromPlayerId === 'p1')).toBe(true);
     expect(d.ok && d.events.some((e) => e.type === 'skill:triggered' && /归阿色/.test(e.text))).toBe(true);
     // 轮转从阿色下家（p1）继续；全过 → 牌权归阿色、整备再问（次数仍是 5）
@@ -337,14 +334,12 @@ describe('阿色（抽你/再问）', () => {
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     expect(ask?.kind).toBe('pickTarget');
     expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
-    // 新轮：阿色出3 → p1（被指定者）压4♥ → 再问 → p1 打不出 → 归属阿色
+    // 新轮：阿色出3 → p1（被指定者）压4♥ → 再问 → 是 → 候选为空直接归属阿色
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
     const r2 = engine.playCards('p1', [hands.p1[0]!.id]);
     const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    const yes2 = engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'yes' });
-    const pickAsk2 = yes2.ok ? (yes2.pendingAsk as SkillAsk) : null;
-    expect(pickAsk2?.cards).toHaveLength(0);
-    const d = engine.resolveAsk('p1', { askId: pickAsk2!.askId!, choice: 'decline' });
+    const d = engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'yes' });
+    expect(d.ok && !d.pendingAsk).toBe(true);
     expect(d.ok && d.events.some((e) => e.type === 'table:attributed' && e.playerId === 'p0')).toBe(true);
     // 轮转从阿色下家（p1）继续：实际压牌者可以接这张牌（现在视作阿色打出）
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
@@ -371,13 +366,12 @@ describe('阿色（抽你/再问）', () => {
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     expect(ask?.kind).toBe('pickTarget');
     expect(engine.resolveAsk('p0', { askId: ask!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
-    // 新轮：阿色出3 → p1 压4♥ → 再问打不出 → 归属阿色（限制照旧：只能 p1 响应）
+    // 新轮：阿色出3 → p1 压4♥ → 再问打不出直接归属阿色（限制照旧：只能 p1 响应）
     expect(engine.playCards('p0', [hands.p0[1]!.id]).ok).toBe(true);
     const r2 = engine.playCards('p1', [hands.p1[0]!.id]);
     const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
-    const yes2 = engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'yes' });
-    const pickAsk2 = yes2.ok ? (yes2.pendingAsk as SkillAsk) : null;
-    expect(engine.resolveAsk('p1', { askId: pickAsk2!.askId!, choice: 'decline' }).ok).toBe(true);
+    const d2 = engine.resolveAsk('p0', { askId: ask2!.askId!, choice: 'yes' });
+    expect(d2.ok && !d2.pendingAsk).toBe(true);
     // p1 不接（过）→ p2 想压5 被拦
     expect(engine.pass('p1').ok).toBe(true);
     const block = engine.playCards('p2', [hands.p2[0]!.id]);
@@ -425,16 +419,13 @@ describe('阿色（抽你/再问）', () => {
     };
     const engine = mkEngine(hands, { p0: captain });
     startAsk(engine); // 开局整备：弃权
-    // 阿色出3 → p1 压4♠ → 再问 → 是 → 候选为空（2♠ 同花但补打即空手）
+    // 阿色出3 → p1 压4♠ → 再问 → 是 → 候选为空（2♠ 同花但补打即空手）直接归属改写阿色
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.playCards('p1', [hands.p1[0]!.id]);
     const ask = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const yes = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
-    const pickAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(pickAsk?.cards).toHaveLength(0);
-    // 弃权 → 归属改写阿色
-    const d = engine.resolveAsk('p1', { askId: pickAsk!.askId!, choice: 'decline' });
+    const d = engine.resolveAsk('p0', { askId: ask!.askId!, choice: 'yes' });
     expect(d.ok).toBe(true);
+    expect(d.ok && !d.pendingAsk).toBe(true);
     expect(d.ok && d.events.some((e) => e.type === 'table:attributed' && e.playerId === 'p0' && e.fromPlayerId === 'p1')).toBe(true);
     expect(total(engine)).toBe(162);
   });

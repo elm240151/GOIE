@@ -34,8 +34,8 @@ interface BaoGuoState {
   /** 私摸到的牌 id（give 阶段的选择范围） */
   jianxiDrewIds: number[];
   // 反力矩
-  /** 阶段机：confirm = 被动触发确认；pickTarget = 选拼点目标 */
-  fanliStage: 'confirm' | 'pickTarget' | null;
+  /** 阶段机：pickTarget = 选拼点目标 */
+  fanliStage: 'pickTarget' | null;
   // 五连鞭/压腿（同一打断钩子的两段阶段机）
   interruptStage: 'wlb' | 'yt' | null;
   /** 障目再入：待门控的技能与目标（见习/反力矩选人、五连鞭/压腿出牌者） */
@@ -223,7 +223,7 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
 }
 
 /** 反力矩：选拼点目标（双方从牌堆顶各翻 1 张公开；陈正点数 +2，平局算陈正输） */
-function fanLiPickTarget(ctx: HookContext, st: BaoGuoState): HookResult | void {
+function fanLiPickTarget(ctx: HookContext, st: BaoGuoState, prompt?: string): HookResult | void {
   if (!ctx.game.usage.canUse('fan-li-ju', { scope: USAGE_SCOPE.PER_ROUND, max: 1 })) {
     return { ok: false, reason: '【反力矩】本轮已发动过' };
   }
@@ -237,8 +237,9 @@ function fanLiPickTarget(ctx: HookContext, st: BaoGuoState): HookResult | void {
     ok: true,
     ask: {
       kind: 'pickTarget',
-      prompt: '任取一名角色拼点（双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
+      prompt: prompt ?? '任取一名角色拼点（双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
       targetCandidates: others,
+      declineAllowed: true,
     },
   };
 }
@@ -261,26 +262,10 @@ function fanLiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
     return; // 防御
   }
   switch (st.fanliStage) {
-    case 'confirm': {
-      if (!a) {
-        // 被动触发（牌权被抢夺）首次进入：先询问是否发动
-        return {
-          ok: true,
-          ask: {
-            kind: 'confirm',
-            prompt: '你的牌权被抢夺，是否发动【反力矩】？（任取一名角色拼点：双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输）',
-            timeoutMs: ASK_TIMEOUT.QUICK,
-          },
-        };
-      }
-      st.fanliStage = null;
-      if (a.choice !== 'yes') return; // 弃权
-      return fanLiPickTarget(ctx, st);
-    }
     case 'pickTarget': {
       st.fanliStage = null;
-      const t = a?.targetPlayerId;
-      const ok = !!t && ctx.game.canTarget(ctx.self.id, t);
+      const t = a?.targetPlayerId ?? a?.choice;
+      const ok = !!t && t !== 'decline' && ctx.game.canTarget(ctx.self.id, t);
       if (!ok) return; // 弃权/非法：作罢
       // 障目门控（指向性：拼点目标为辛歼时先猜手牌数）
       st.gate = { skillId: 'fan-li-ju', targetId: t };
@@ -378,10 +363,14 @@ const baoGuo: RoleDef = {
           wasMine &&
           leader !== ctx.self.id &&
           ctx.game.deckCount() + ctx.game.discardCount() >= 2 &&
+          ctx.game.eligibleTargets(ctx.self.id).length > 0 &&
           ctx.game.usage.canUse('fan-li-ju', { scope: USAGE_SCOPE.PER_ROUND, max: 1 })
         ) {
-          st.fanliStage = 'confirm';
-          return fanLiFlow(ctx, st);
+          return fanLiPickTarget(
+            ctx,
+            st,
+            '你的牌权被抢夺，是否发动【反力矩】？任取一名角色拼点（双方从牌堆顶各翻 1 张公开，你的点数 +2，平局算你输；弃权不消耗）',
+          );
         }
         return;
       }

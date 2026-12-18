@@ -560,7 +560,12 @@ export class Room {
     const engine = this.requireEngine();
     let r: ActionResult;
     try {
-      r = req.askId ? engine.resolveAsk(playerId, toAskAnswer(req)) : engine.useSkillAction(playerId, { skillId: req.skillId ?? '' });
+      r = req.askId
+        ? engine.resolveAsk(playerId, toAskAnswer(req))
+        : engine.useSkillAction(playerId, {
+            skillId: req.skillId ?? '',
+            ...(req.cardIds?.length ? { cardIds: req.cardIds } : {}),
+          });
     } catch (e) {
       this.abortGame(e);
       return;

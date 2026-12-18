@@ -80,9 +80,9 @@ const xiangRui: RoleDef = {
       if (ctx.game.eliminated(ctx.self.id)) return;
       const max = limit(ctx);
       // 第二拍：指定下一轮起牌者 → 现在才结算（摸牌 + 计数 + 改牌权），超时/放弃则整次不发动
-      if (ctx.answer && (ctx.answer.targetPlayerId || ctx.answer.choice === 'decline')) {
-        const target = ctx.answer.targetPlayerId;
-        if (!target || !ctx.game.canTarget(ctx.self.id, target, { includeSelf: true })) return;
+      if (ctx.answer) {
+        const target = ctx.answer.targetPlayerId ?? ctx.answer.choice;
+        if (!target || target === 'decline' || !ctx.game.canTarget(ctx.self.id, target, { includeSelf: true })) return;
         const applyQiangQuan = () => {
           st.used++;
           ctx.game.draw(ctx.self.id, 1);
@@ -102,24 +102,15 @@ const xiangRui: RoleDef = {
         return {
           ok: true,
           ask: {
-            kind: 'confirm',
-            prompt: `本局还可发动 ${max - st.used} 次：是否发动【强权】？自己摸 1 张，并指定一人获得下一轮起牌权（他会摸牌后起牌；可以是你自己）`,
-            timeoutMs: ASK_TIMEOUT.QUICK,
+            kind: 'pickTarget',
+            // 可以指定自己，也可以指定任何人（含原起牌者）
+            prompt: `是否发动【强权】？自己摸 1 张，并指定一人获得下一轮起牌权（他会摸牌后起牌；可以是你自己；本局还可发动 ${max - st.used} 次；弃权不消耗）`,
+            targetCandidates: ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true }),
+            declineAllowed: true,
           },
         };
       }
-      if (ctx.answer.choice !== 'yes') return;
-      // 第一拍确认：先问指定谁（此时不改任何状态）
-      return {
-        ok: true,
-        ask: {
-          kind: 'pickTarget',
-          // 可以指定自己，也可以指定任何人（含原起牌者）
-          prompt: `指定一人获得下一轮的起牌权（他会摸牌后起牌；可以是你自己；本局还可发动 ${max - st.used} 次）`,
-          targetCandidates: ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true }),
-          declineAllowed: false,
-        },
-      };
+      return;
     },
   },
 };

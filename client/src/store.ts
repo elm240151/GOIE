@@ -894,7 +894,11 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   async useSkillAction(skillId) {
-    const res = await emitAck(CLIENT_EVENTS.gameUseSkill, { skillId });
+    const { selectedCardIds } = get();
+    const res = await emitAck(CLIENT_EVENTS.gameUseSkill, {
+      skillId,
+      ...(selectedCardIds.length > 0 ? { cardIds: selectedCardIds } : {}),
+    });
     if (res.ok) set({ selectedCardIds: [] });
     else get().toast('error', (res as { error: string }).error);
   },

@@ -5,7 +5,7 @@
 // 【记念】限定技：回合开始前可发动，让全场玩家（含自己）失去技能 8 轮（不受任何技能影响）。
 import { isJoker, pointValue, type Card } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
-import type { RoleDef } from './types';
+import type { HookContext, HookResult, RoleDef } from './types';
 
 function nashPoint(c: Card): number {
   return isJoker(c) ? 14 : pointValue(c.rank);
@@ -15,8 +15,41 @@ interface NashZeroState {
   taoZhanUsed: number;
   jiNianUsed: boolean;
   roundAskedJiNian: boolean;
-  stage: null | 'jiNian' | 'taoZhanConfirm' | 'taoZhanPick';
+  stage: null | 'choose' | 'jiNian' | 'taoZhanConfirm' | 'taoZhanPick';
   revealedIds: number[];
+}
+
+function executeTaoZhan(ctx: HookContext, st: NashZeroState): HookResult | void {
+  if (ctx.game.deckCount() + ctx.game.discardCount() === 0) {
+    ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
+    return;
+  }
+  const top3 = ctx.game.revealTop(3, '韬战展示');
+  if (top3.length === 0) {
+    ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
+    return;
+  }
+  st.taoZhanUsed++;
+  const sum = top3.reduce((s, c) => s + nashPoint(c), 0);
+  if (sum >= 20) {
+    st.revealedIds = top3.map((c) => c.id);
+    st.stage = 'taoZhanPick';
+    return {
+      ok: true,
+      ask: {
+        kind: 'pickCards',
+        prompt: `【韬战】3 张牌点数和为 ${sum} ≥ 20（王=14），请自选 1 张获得，其余交给牌权拥有者`,
+        cards: [...top3],
+        min: 1,
+        max: 1,
+        declineAllowed: false,
+      },
+    };
+  }
+  ctx.game.discardRevealed();
+  ctx.game.forceNextLeader(ctx.self.id, { roleId: 'nash-zero', skillId: 'tao-zhan', skillName: '韬战' });
+  ctx.game.announce('nash-zero', 'tao-zhan', `【韬战】点数和 ${sum} < 20，纳什零世获得牌权！`, { banner: true });
+  return;
 }
 
 const nashZero: RoleDef = {
@@ -58,7 +91,21 @@ const nashZero: RoleDef = {
       const st = ctx.state as NashZeroState;
 
       // 阶段：处理当前挂起回答
-      if (st.stage === 'jiNian' && ctx.answer) {
+      if (st.stage === 'choose' && ctx.answer) {
+        st.stage = null;
+        if (ctx.answer.choice?.startsWith('发动【记念】')) {
+          st.jiNianUsed = true;
+          ctx.game.setGlobalSkillsDisabled(8);
+          ctx.game.announce('nash-zero', 'ji-nian', '【记念】纳什零世发动限定技，全场玩家失去技能 8 轮！', {
+            banner: true,
+          });
+          return;
+        }
+        if (ctx.answer.choice?.startsWith('发动【韬战】')) {
+          return executeTaoZhan(ctx, st);
+        }
+        return;
+      } else if (st.stage === 'jiNian' && ctx.answer) {
         st.stage = null;
         if (ctx.answer.choice === 'yes') {
           st.jiNianUsed = true;
@@ -72,36 +119,7 @@ const nashZero: RoleDef = {
       } else if (st.stage === 'taoZhanConfirm' && ctx.answer) {
         st.stage = null;
         if (ctx.answer.choice !== 'yes') return;
-        if (ctx.game.deckCount() + ctx.game.discardCount() === 0) {
-          ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
-          return;
-        }
-        const top3 = ctx.game.revealTop(3, '韬战展示');
-        if (top3.length === 0) {
-          ctx.game.announce('nash-zero', 'tao-zhan', '【韬战】牌堆无牌可展示');
-          return;
-        }
-        st.taoZhanUsed++;
-        const sum = top3.reduce((s, c) => s + nashPoint(c), 0);
-        if (sum >= 20) {
-          st.revealedIds = top3.map((c) => c.id);
-          st.stage = 'taoZhanPick';
-          return {
-            ok: true,
-            ask: {
-              kind: 'pickCards',
-              prompt: `【韬战】3 张牌点数和为 ${sum} ≥ 20（王=14），请自选 1 张获得，其余交给牌权拥有者`,
-              cards: [...top3],
-              min: 1,
-              max: 1,
-              declineAllowed: false,
-            },
-          };
-        }
-        ctx.game.discardRevealed();
-        ctx.game.forceNextLeader(ctx.self.id, { roleId: 'nash-zero', skillId: 'tao-zhan', skillName: '韬战' });
-        ctx.game.announce('nash-zero', 'tao-zhan', `【韬战】点数和 ${sum} < 20，纳什零世获得牌权！`, { banner: true });
-        return;
+        return executeTaoZhan(ctx, st);
       } else if (st.stage === 'taoZhanPick' && ctx.answer) {
         st.stage = null;
         const ids = [...st.revealedIds];
@@ -129,8 +147,34 @@ const nashZero: RoleDef = {
         st.stage = null;
       }
 
+      const canJiNian = !st.jiNianUsed && !st.roundAskedJiNian;
+      const limit = 2 * ctx.game.players().length;
+      const canTaoZhan =
+        !ctx.game.hasSkillsDisabled(ctx.self.id) &&
+        st.taoZhanUsed < limit &&
+        ctx.game.deckCount() + ctx.game.discardCount() > 0;
+
+      // 两者同时可用时合并为 1 个 choice（不再每轮连弹 2 个 confirm）
+      if (canJiNian && canTaoZhan) {
+        st.roundAskedJiNian = true;
+        st.stage = 'choose';
+        return {
+          ok: true,
+          ask: {
+            kind: 'choice',
+            prompt: '回合开始前：选择要发动的技能（弃权均不发动）',
+            options: [
+              '发动【记念】（限定技，全场失去技能 8 轮）',
+              `发动【韬战】（展示牌堆顶 3 张，剩 ${limit - st.taoZhanUsed} 次）`,
+            ],
+            declineAllowed: true,
+            timeoutMs: ASK_TIMEOUT.QUICK,
+          },
+        };
+      }
+
       // 入口 A：【记念】限定技（不受任何技能封禁影响）
-      if (!st.jiNianUsed && !st.roundAskedJiNian) {
+      if (canJiNian) {
         st.roundAskedJiNian = true;
         st.stage = 'jiNian';
         return {
@@ -144,9 +188,7 @@ const nashZero: RoleDef = {
       }
 
       // 入口 B：【韬战】（受技能封禁约束，每局限 2X 次）
-      if (ctx.game.hasSkillsDisabled(ctx.self.id)) return;
-      const limit = 2 * ctx.game.players().length;
-      if (st.taoZhanUsed >= limit) return;
+      if (!canTaoZhan) return;
       st.stage = 'taoZhanConfirm';
       return {
         ok: true,

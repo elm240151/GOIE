@@ -202,9 +202,7 @@ describe('硝烟：讲题 + 血压', () => {
     };
     pad(hands, { p0: 4, p1: 4, p2: 4 }, [109, 159]);
     const engine = mkEngine(hands, { p0: zuZhang, p1: xiaoYan });
-    // 温柔：确认 → Y=1 → 标 p1（硝烟）
-    const c = ask(engine);
-    engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' });
+    // 温柔：直接选 Y=1 → 标 p1（硝烟）
     const y = ask(engine);
     engine.resolveAsk('p0', { askId: y.askId!, choice: '1' });
     const t = ask(engine);
@@ -289,7 +287,8 @@ describe('硝烟：讲题 + 血压', () => {
     const h1 = { p0: [deck[2]!], p1: [deck[3]!] };
     pad(h1, { p0: 8, p1: 9 }, [109, 159]);
     const e1 = mkEngine(h1, { p0: zuZhang, p1: xiaoYan });
-    expect(e1.resolveAsk('p0', { askId: ask(e1).askId!, choice: 'decline' }).ok).toBe(true); // 温柔弃权
+    // p1 开局 9 张已受血压保护，组长没有可标宝贝的其他成员，温柔直接跳过不弹询问
+    expect(e1.snapshotFor('p0').pendingAsk).toBeNull();
     e1.playCards('p0', [h1.p0[0]!.id]);
     expect(e1.resolveAsk('p1', { askId: ask(e1).askId!, choice: 'decline' }).ok).toBe(true); // 讲题弃权
     const r1 = e1.playCards('p1', [h1.p1[0]!.id]); // ♠6 压组长的牌 → 处分应被血压挡下

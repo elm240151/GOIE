@@ -5,6 +5,7 @@
 //         现改为**一屏一次提交**——刚摸到的牌摊开，点「这张给谁」就换一张（他随机还你一张），换完点按钮结束。
 // 【闪击】你的 3 视作王使用（可自由选择：既能当 3，也能当王补牌，引擎做双解释解析）；
 //         你的 2 可以被别人的 3 压（allowAnyway 放行）。
+import type { Card } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -67,6 +68,27 @@ function askExchange(ctx: HookContext, st: QueenState): HookResult | void {
   };
 }
 
+/** 执行一次博学盲抽交换 */
+function performBlindSwap(
+  ctx: HookContext,
+  st: QueenState,
+  head: { targetId: string; giveCardIds: number[] },
+  takenList: readonly Card[],
+): void {
+  for (let i = 0; i < takenList.length; i++) {
+    const giveId = head.giveCardIds[i]!;
+    const mine = ctx.game.handOf(ctx.self.id).find((c) => c.id === giveId);
+    const taken = takenList[i]!;
+    if (!mine) continue;
+    ctx.game.giveFrom(ctx.self.id, [giveId]);
+    ctx.game.giveTo(head.targetId, [mine]);
+    ctx.game.giveFrom(head.targetId, [taken.id]);
+    ctx.game.giveTo(ctx.self.id, [taken]);
+    st.drafted = st.drafted.filter((x) => x !== giveId);
+    st.swappedTotal++;
+  }
+}
+
 /** 弹出队列下一位目标的看牌背盲抽询问；队列为空则收尾播报 */
 function askNextBlindSwap(ctx: HookContext, st: QueenState): HookResult | void {
   while (st.pendingSwaps.length > 0) {
@@ -80,6 +102,11 @@ function askNextBlindSwap(ctx: HookContext, st: QueenState): HookResult | void {
       continue;
     }
     head.giveCardIds = validGive.slice(0, count);
+    if (count === theirs.length) {
+      st.pendingSwaps.shift();
+      performBlindSwap(ctx, st, head, [...theirs]);
+      continue;
+    }
     const targetName = ctx.game.players().find((p) => p.id === head.targetId)?.name ?? head.targetId;
     return {
       ok: true,
@@ -162,18 +189,7 @@ function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
         pickedIds.length >= count
           ? pickedIds.slice(0, count).map((id) => theirs.find((c) => c.id === id)!)
           : theirs.slice(0, count);
-      for (let i = 0; i < takenList.length; i++) {
-        const giveId = head.giveCardIds[i]!;
-        const mine = ctx.game.handOf(ctx.self.id).find((c) => c.id === giveId);
-        const taken = takenList[i]!;
-        if (!mine) continue;
-        ctx.game.giveFrom(ctx.self.id, [giveId]);
-        ctx.game.giveTo(head.targetId, [mine]);
-        ctx.game.giveFrom(head.targetId, [taken.id]);
-        ctx.game.giveTo(ctx.self.id, [taken]);
-        st.drafted = st.drafted.filter((x) => x !== giveId);
-        st.swappedTotal++;
-      }
+      performBlindSwap(ctx, st, head, takenList);
     }
     return askNextBlindSwap(ctx, st);
   }

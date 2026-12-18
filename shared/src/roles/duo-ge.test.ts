@@ -340,16 +340,10 @@ describe('惰戈（亢奋/法音）', () => {
     };
     const engine = mkEngine(hands, { p0: duoGe });
     const r = engine.playCards('p0', hands.p0.slice(0, 5).map((c) => c.id)); // 34567 四花色（25）→ 法音
-    const confirm = askOf(r);
-    expect(confirm?.prompt).toContain('法音');
-    const a1 = engine.resolveAsk('p0', { askId: confirm!.askId!, choice: 'yes' });
-    const pickT = askOf(a1);
-    const a2 = engine.resolveAsk('p0', { askId: pickT!.askId!, targetPlayerId: 'p1' });
-    const pickC = askOf(a2);
-    expect(pickC?.kind).toBe('pickCards');
-    expect(pickC?.askPlayerId).toBe('p1');
-    const done = engine.resolveAsk('p1', { askId: pickC!.askId!, cardIds: [hands.p1[0]!.id] });
-    expect(done.ok).toBe(true);
+    const pickT = askOf(r);
+    expect(pickT?.prompt).toContain('法音');
+    const done = engine.resolveAsk('p0', { askId: pickT!.askId!, targetPlayerId: 'p1' });
+    expect(done.ok).toBe(true); // 目标 p1 唯一手牌自动弃置
     // 被弃者手牌归零 → 空手判胜（同吐饼「不看来因」口径）：立即终局
     const snap = engine.snapshotFor('p0');
     expect(snap.players[1]!.handCount).toBe(0);
@@ -366,23 +360,18 @@ describe('惰戈（亢奋/法音）', () => {
       p2: byRank(6, 3),
     };
     const engine = mkEngine(hands, { p0: duoGe, p1: miaoTiao });
-    // 开局尖叫询问：苗条（p1）扣置 ♠8 ♠2（尖叫鸡：同花色）
-    const c = engine.snapshotFor('p0').pendingAsk as SkillAsk | null;
-    expect(c?.prompt).toContain('尖叫');
-    const yes = engine.resolveAsk('p1', { askId: c!.askId!, choice: 'yes' });
-    const kindAsk = askOf(yes);
+    // 开局尖叫询问：苗条（p1）直接选类型扣置 ♠8 ♠2（尖叫鸡：同花色）
+    const kindAsk = engine.snapshotFor('p0').pendingAsk as SkillAsk | null;
+    expect(kindAsk?.kind).toBe('choice');
+    expect(kindAsk?.prompt).toContain('尖叫');
     const k = engine.resolveAsk('p1', { askId: kindAsk!.askId!, choice: '尖叫鸡（至多 3 张花色相同）' });
     const pickH = askOf(k);
     expect(engine.resolveAsk('p1', { askId: pickH!.askId!, cardIds: [hands.p1[1]!.id, hands.p1[2]!.id] }).ok).toBe(true);
     expect(engine.snapshotFor('p0').players[1]!.heldCount).toBe(2);
-    // 法音：弃置苗条唯一手牌 ♠9
+    // 法音：弃置苗条唯一手牌 ♠9（唯一手牌自动弃置）
     const r = engine.playCards('p0', hands.p0.slice(0, 5).map((c) => c.id));
-    const confirm = askOf(r);
-    const a1 = engine.resolveAsk('p0', { askId: confirm!.askId!, choice: 'yes' });
-    const pickT = askOf(a1);
-    const a2 = engine.resolveAsk('p0', { askId: pickT!.askId!, targetPlayerId: 'p1' });
-    const pickC = askOf(a2);
-    const done = engine.resolveAsk('p1', { askId: pickC!.askId!, cardIds: [hands.p1[0]!.id] });
+    const pickT = askOf(r);
+    const done = engine.resolveAsk('p0', { askId: pickT!.askId!, targetPlayerId: 'p1' });
     expect(done.ok).toBe(true);
     // 手牌 0 但扣置 2 → 空手判胜不成立（扣置牌也算手牌）；游戏继续
     let snap = engine.snapshotFor('p0');

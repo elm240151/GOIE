@@ -66,6 +66,7 @@ const conquer: RoleDef = {
       const beatMine = ctx.game.prevTableOwnerId() === ctx.self.id;
       const isBomb = played.type === 'bomb';
       if (!beatMine && !isBomb) return;
+      if (ctx.game.deckCount() + ctx.game.discardCount() === 0) return;
       if (!ctx.answer) {
         return {
           ok: true,

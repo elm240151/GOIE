@@ -8,7 +8,6 @@
 //   非亡语（2026-10-06 用户裁定）：打光压出最后一手直接获胜，约等不再询问。
 // 【直播】每当你打出大于一张的牌后有人压你的牌，你可选择一项（可放弃、不限次）：
 //   ①交给对方一张牌（手牌 ≥2 时才有此选项，不能给出最后一张）②令对方摸两张牌。
-import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type AskAnswer, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
 
 const YUE_DENG_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
@@ -32,7 +31,7 @@ const nameOf = (ctx: HookContext, id: string): string =>
   ctx.game.players().find((p) => p.id === id)?.name ?? id;
 
 /** 约等选人询问（候选：其他未淘汰、未受保护玩家） */
-function yueDengPickAsk(ctx: HookContext, st: ShaShaState): HookResult {
+function yueDengPickAsk(ctx: HookContext, st: ShaShaState, prompt?: string): HookResult {
   const candidates = ctx.game.eligibleTargets(ctx.self.id);
   if (candidates.length === 0) return { ok: false, reason: '【约等】没有可均分的对象' };
   st.yueDengPick = true;
@@ -40,8 +39,9 @@ function yueDengPickAsk(ctx: HookContext, st: ShaShaState): HookResult {
     ok: true,
     ask: {
       kind: 'pickTarget',
-      prompt: '【约等】选择均分对象（你拿 ⌊X/2⌋、对方拿其余，X 为双方手牌总数）',
+      prompt: prompt ?? '【约等】选择均分对象（你拿 ⌊X/2⌋、对方拿其余，X 为双方手牌总数；弃权不消耗）',
       targetCandidates: candidates,
+      declineAllowed: true,
     },
   };
 }
@@ -181,10 +181,9 @@ const shaSha: RoleDef = {
       if (g0) return g0;
       const a = ctx.answer;
       if (a) {
-        // 约等确认/选人回答（无门控时才会走到这里）
+        // 约等选人回答（无门控时才会走到这里）
         if (st.yueDengPick) return yueDengPickAnswer(ctx, st, a);
-        if (a.choice !== 'yes') return; // 弃权不消耗
-        return yueDengPickAsk(ctx, st);
+        return;
       }
       st.yueDengPick = false; // 防御：新触发重置选人残留
       if (!ctx.game.usage.canUse('yue-deng', YUE_DENG_LIMIT)) return;
@@ -195,14 +194,11 @@ const shaSha: RoleDef = {
       if (!ctx.game.prevTable()) return;
       if (ctx.game.eliminated(beaten)) return; // 防御
       if (ctx.game.eligibleTargets(ctx.self.id).length === 0) return;
-      return {
-        ok: true,
-        ask: {
-          kind: 'confirm',
-          prompt: `【约等】是否收回刚打的这手牌，与一名你选定的角色均分手牌？（你拿 ⌊X/2⌋、对方拿其余，X 为双方手牌总数；收回后从你下家继续接牌）`,
-          timeoutMs: ASK_TIMEOUT.QUICK,
-        },
-      };
+      return yueDengPickAsk(
+        ctx,
+        st,
+        '【约等】是否收回刚打的这手牌？选择均分对象（你拿 ⌊X/2⌋、对方拿其余，X 为双方手牌总数；收回后从你下家继续接牌；弃权不消耗）',
+      );
     },
     onRoundEnd(ctx, lastId) {
       const st = ctx.state as ShaShaState;
@@ -213,23 +209,18 @@ const shaSha: RoleDef = {
       if (!ctx.game.usage.canUse('yue-deng', YUE_DENG_LIMIT)) return;
       const a = ctx.answer;
       if (a) {
-        // 约等确认/选人回答（无门控时才会走到这里）
+        // 约等选人回答（无门控时才会走到这里）
         if (st.yueDengPick) return yueDengPickAnswer(ctx, st, a);
-        if (a.choice !== 'yes') return; // 弃权不消耗
-        return yueDengPickAsk(ctx, st);
+        return;
       }
       st.yueDengPick = false; // 防御：新触发重置选人残留
       if (ctx.game.eligibleTargets(ctx.self.id).length === 0) return;
       // 触发 B：拥有牌权（该回合出了 0 张牌，不用摸牌即可发动）
-      return {
-        ok: true,
-        ask: {
-          kind: 'confirm',
-          prompt:
-            '【约等】你拥有牌权（本回合相当于出了 0 张牌）：是否收回本回合打出的手牌，与一名你选定的角色均分手牌？（不用摸牌；收回后从你下家继续接牌）',
-          timeoutMs: ASK_TIMEOUT.QUICK,
-        },
-      };
+      return yueDengPickAsk(
+        ctx,
+        st,
+        '【约等】你拥有牌权（本回合相当于出了 0 张牌）：是否收回本回合打出的手牌？选择均分对象（不用摸牌；收回后从你下家继续接牌；弃权不消耗）',
+      );
     },
     onPlayInterrupt(ctx) {
       const st = ctx.state as ShaShaState;

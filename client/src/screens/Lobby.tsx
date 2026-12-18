@@ -4,6 +4,7 @@ import { listRoles, type RoomMode } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import StatsModal from '../components/StatsModal';
+import SkinModal from '../components/SkinModal';
 
 /** 极简现代四芒星徽（Google 蓝紫渐变） */
 function GoogleSparkEmblem() {
@@ -11,12 +12,12 @@ function GoogleSparkEmblem() {
     <svg className="g-emblem" viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="gSparkGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1a73e8" />
-          <stop offset="55%" stopColor="#5e5ce6" />
-          <stop offset="100%" stopColor="#9c4dcc" />
+          <stop offset="0%" stopColor="var(--ds-brand-grad-a)" />
+          <stop offset="55%" stopColor="var(--ds-brand-grad-b)" />
+          <stop offset="100%" stopColor="var(--ds-brand-grad-c)" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="36" height="36" rx="12" fill="#e8f0fe" />
+      <rect x="2" y="2" width="36" height="36" rx="12" fill="var(--ds-accent-soft)" />
       <path
         d="M20 8C20.8 14.6 25.4 19.2 32 20C25.4 20.8 20.8 25.4 20 32C19.2 25.4 14.6 20.8 8 20C14.6 19.2 19.2 14.6 20 8Z"
         fill="url(#gSparkGrad)"
@@ -35,6 +36,7 @@ export default function Lobby() {
   const [mode, setMode] = useState<RoomMode>('casual');
   const [busy, setBusy] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [skinOpen, setSkinOpen] = useState(false);
 
   const roleCount = listRoles().length;
   const setName = (name: string) => useStore.setState({ playerName: name.slice(0, 12) });
@@ -165,6 +167,13 @@ export default function Lobby() {
           <button
             type="button"
             className="g-text-btn"
+            onClick={() => setSkinOpen(true)}
+          >
+            {STR.skins.entry}
+          </button>
+          <button
+            type="button"
+            className="g-text-btn"
             disabled={busy || !connected}
             onClick={() => setStatsOpen(true)}
           >
@@ -180,6 +189,7 @@ export default function Lobby() {
           </button>
         </footer>
       </main>
+      <SkinModal open={skinOpen} onClose={() => setSkinOpen(false)} />
       <StatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
     </div>
   );

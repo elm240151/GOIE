@@ -129,13 +129,9 @@ describe('虚假的天空行者 —— 仁德', () => {
     expect(engine.snapshotFor('p1').pendingAsk).toBeNull(); // 不再自动弹框
     const r = engine.useSkillAction('p1', { skillId: 'ren-de' });
     expect(r.ok).toBe(true);
-    const a = r.ok ? (r.pendingAsk as SkillAsk | null) : null;
-    expect(a?.kind).toBe('confirm');
-    expect(a?.prompt).toContain('仁德');
-    const yes = engine.resolveAsk('p1', { askId: a!.askId!, choice: 'yes' });
-    expect(yes.ok).toBe(true);
-    const pick = yes.ok ? (yes.pendingAsk as SkillAsk | null) : null;
+    const pick = r.ok ? (r.pendingAsk as SkillAsk | null) : null;
     expect(pick?.kind).toBe('pickTarget');
+    expect(pick?.prompt).toContain('仁德');
     expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(5); // 选定目标后才摸 2 并抽走 2（防弃权白嫖）
     const pickAsk = askOf(engine, 'p1');
     const done = engine.resolveAsk('p1', { askId: pickAsk.askId!, targetPlayerId: 'p0' });

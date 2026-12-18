@@ -113,6 +113,11 @@ const qmHou: RoleDef = {
       if (hasHeld) return;
       const hand = ctx.game.handOf(ctx.self.id);
       if (hand.length === 0) return;
+      if (!st.awakened && hand.length === 1) {
+        ctx.game.holdZhuoHenCard(hand[0]!.id);
+        ctx.game.announce('qm-hou', 'zhuo-hen', '【灼痕】裸阳扣置了 1 张手牌');
+        return;
+      }
 
       st.roundAskStage = 'pickHold';
       return {

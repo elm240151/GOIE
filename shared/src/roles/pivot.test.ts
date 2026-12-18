@@ -122,4 +122,37 @@ describe('角色：支枢 Pivot', () => {
     expect(snap.players.find((x) => x.id === 'p')!.handCount).toBe(3);
     expect(snap.players.find((x) => x.id === 'p')!.hand!.some((x) => x.id === p8.id)).toBe(true);
   });
+
+  it('【微面】先选好明牌再点技能按钮：直接跳过第 1 步进入暗牌选择', () => {
+    const p5 = c(5, 0);
+    const p8 = c(8, 1);
+    const pK = c(13, 2);
+    const a6 = c(6, 0);
+    const aQ = c(12, 1);
+
+    const engine = new GameEngine(
+      defaultRules,
+      [
+        { id: 'p', name: '支枢', roleId: 'pivot' },
+        { id: 'a', name: '甲', roleId: 'd1' },
+      ],
+      {
+        rng: mulberry32(925),
+        startPlayerId: 'p',
+        roles: mkRegistry(pivot, dummyRole('d1', '甲')),
+        handsOverride: { p: [p5, p8, pK], a: [a6, aQ] },
+      },
+    );
+    engine.start();
+
+    expect(engine.useSkillAction('p', { skillId: 'wei-mian', cardIds: [p5.id] }).ok).toBe(true);
+    const askAn = engine.currentAsk('p')!;
+    expect(askAn.kind).toBe('pickCards');
+    expect(askAn.prompt).toContain('暗牌');
+    expect(askAn.cards?.some((x) => x.id === p5.id)).toBe(false);
+
+    expect(engine.resolveAsk('p', { askId: askAn.askId!, cardIds: [p8.id] }).ok).toBe(true);
+    expect(engine.snapshotFor('p').table?.rank).toBe(5);
+    expect(engine.snapshotFor('p').pivotHidden?.cards?.map((x) => x.id)).toEqual([p8.id]);
+  });
 });

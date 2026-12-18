@@ -66,16 +66,16 @@ describe('煞蔱：约等 + 直播', () => {
     };
     const engine = mkEngine(hands, { p0: shaSha }, 'p1');
     expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true); // p1 起牌 ♠3
-    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4 → 约等询问
-    const c1 = ask(engine);
-    expect(c1.prompt).toContain('约等');
-    expect(engine.resolveAsk('p0', { askId: c1.askId!, choice: 'decline' }).ok).toBe(true);
+    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4 → 直接弹出约等选人询问
+    const p1Ask = ask(engine);
+    expect(p1Ask.kind).toBe('pickTarget');
+    expect(p1Ask.prompt).toContain('约等');
+    expect(p1Ask.declineAllowed).toBe(true);
+    expect(engine.resolveAsk('p0', { askId: p1Ask.askId!, choice: 'decline' }).ok).toBe(true);
     // 弃权不消耗：约等仍可再次触发
     expect((engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.roleState as { yueDengUsed: boolean }).yueDengUsed).toBe(false);
     expect(engine.playCards('p1', [deck[2]!.id]).ok).toBe(true); // p1 压 ♠5
-    expect(engine.playCards('p0', [deck[3]!.id]).ok).toBe(true); // 煞蔱压 ♠6 → 约等再次询问
-    const c2 = ask(engine);
-    expect(engine.resolveAsk('p0', { askId: c2.askId!, choice: 'yes' }).ok).toBe(true);
+    expect(engine.playCards('p0', [deck[3]!.id]).ok).toBe(true); // 煞蔱压 ♠6 → 约等再次询问选人
     // 选人阶段：候选 = 其他存活玩家（2 人局只有 p1）
     const pick = ask(engine);
     expect(pick.kind).toBe('pickTarget');
@@ -101,12 +101,9 @@ describe('煞蔱：约等 + 直播', () => {
     expect(engine.playCards('p1', [deck[12]!.id, deck[25]!.id]).ok).toBe(true); // 对面领出对 2
     const r = engine.playCards('p0', [deck[4]!.id, deck[17]!.id, deck[30]!.id, deck[43]!.id]); // 煞蔱炸弹压
     expect(r.ok).toBe(true);
-    const a = ask(engine);
-    expect(a.prompt).toContain('约等');
-    expect(engine.resolveAsk('p0', { askId: a.askId!, choice: 'yes' }).ok).toBe(true);
-    // 选人：p1
     const pick = ask(engine);
     expect(pick.kind).toBe('pickTarget');
+    expect(pick.prompt).toContain('约等');
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 回退后：桌面 = 对 2、轮到对面接牌
     let s = engine.snapshotFor('p0');
@@ -128,13 +125,10 @@ describe('煞蔱：约等 + 直播', () => {
     const engine = mkEngine(hands, { p0: shaSha });
     expect(engine.playCards('p0', [deck[2]!.id]).ok).toBe(true); // 领出 ♠5
     expect(engine.pass('p1').ok).toBe(true);
-    // 轮末：煞蔱拥有牌权 → 约等询问（触发 B）
-    const c = ask(engine);
-    expect(c.prompt).toContain('牌权');
-    expect(engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' }).ok).toBe(true);
-    // 选人：p1
+    // 轮末：煞蔱拥有牌权 → 直接弹出约等选人询问（触发 B）
     const pick = ask(engine);
     expect(pick.kind).toBe('pickTarget');
+    expect(pick.prompt).toContain('牌权');
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 收回 ♠5（2 张：♠A♠5）与 p1（2 张）均分：X = 4 → 煞蔱 2、p1 2；不用摸牌
     const snap = engine.snapshotFor('p0');
@@ -153,9 +147,7 @@ describe('煞蔱：约等 + 直播', () => {
     };
     const engine = mkEngine(hands, { p0: shaSha }, 'p1');
     expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true);
-    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 压 ♠4 → 约等询问
-    const c = ask(engine);
-    expect(engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' }).ok).toBe(true);
+    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 压 ♠4 → 直接弹出约等选人询问
     const pick = ask(engine);
     expect(pick.kind).toBe('pickTarget');
     // 选人阶段弃权（客户端无弃权按钮，超时自动弃权走此路）
@@ -166,11 +158,9 @@ describe('煞蔱：约等 + 直播', () => {
     expect(s.table?.rank).toBe(4); // 桌面未回退（♠4 还在桌上）
     // 不消耗：再次压牌仍可触发约等
     expect(engine.playCards('p1', [deck[2]!.id]).ok).toBe(true); // p1 压 ♠5
-    expect(engine.playCards('p0', [deck[3]!.id]).ok).toBe(true); // 煞蔱压 ♠6 → 约等再次询问
-    const c2 = ask(engine);
-    expect(c2.prompt).toContain('约等');
-    expect(engine.resolveAsk('p0', { askId: c2.askId!, choice: 'yes' }).ok).toBe(true);
+    expect(engine.playCards('p0', [deck[3]!.id]).ok).toBe(true); // 煞蔱压 ♠6 → 约等再次询问选人
     const pick2 = ask(engine);
+    expect(pick2.prompt).toContain('约等');
     expect(engine.resolveAsk('p0', { askId: pick2.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 均分照常：X = 2 + 1 = 3 → 煞蔱 1、p1 2
     const snap = engine.snapshotFor('p0');
@@ -189,9 +179,8 @@ describe('煞蔱：约等 + 直播', () => {
     expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true);
     expect(engine.pass('p2').ok).toBe(true); // 3 人局轮转：p1 → p2 过 → p0
     expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true);
-    const c = ask(engine);
-    expect(engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' }).ok).toBe(true);
     const pick = ask(engine);
+    expect(pick.kind).toBe('pickTarget');
     expect(pick.targetCandidates).toEqual(['p1', 'p2']);
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p2' }).ok).toBe(true);
     // 与 p2 均分：X = 3（煞蔱收回 ♠4 后）+ 2 = 5 → 煞蔱 ⌊5/2⌋ = 2、p2 3；p1 不受影响
@@ -211,9 +200,8 @@ describe('煞蔱：约等 + 直播', () => {
     const engine = mkEngine(hands, { p0: shaSha, p1: xinJian }, 'p1');
     expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true);
     expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true);
-    const c = ask(engine);
-    expect(engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' }).ok).toBe(true);
     const pick = ask(engine);
+    expect(pick.kind).toBe('pickTarget');
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 障目：猜辛歼手牌数（实际 2 张），猜 3 → 猜错
     const g = ask(engine);
@@ -318,13 +306,11 @@ describe('煞蔱：约等 + 直播', () => {
     };
     const engine = mkEngine(hands, { p0: shaSha, p1: xinJian }, 'p1');
     expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true); // 辛歼起牌 ♠3
-    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4 → 约等询问
-    const c1 = ask(engine);
-    expect(c1.prompt).toContain('约等');
-    expect(engine.resolveAsk('p0', { askId: c1.askId!, choice: 'yes' }).ok).toBe(true);
+    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4 → 直接弹出约等选人询问
     // 选人：选辛歼 → 障目门控先猜手牌数
     const pick = ask(engine);
     expect(pick.kind).toBe('pickTarget');
+    expect(pick.prompt).toContain('约等');
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     // 障目：猜辛歼手牌数（♠5♣5 共 2 张）
     const g = ask(engine);

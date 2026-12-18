@@ -161,96 +161,96 @@ const nash: RoleDef = {
           const hasNext = !nextBp && nextCount >= 2;
           if (!hasPrev && !hasNext) return;
         }
-        st.mouSuan = {
-          stage: 'confirm',
-          prevId,
-          nextId,
-          prevCardIds: [],
-          nextCardIds: [],
-          targetSum: 0,
-        };
-        return {
-          ok: true,
-          ask: {
-            kind: 'confirm',
-            prompt: '是否发动【谋算】？盲选上家与下家各 1 张手牌展示并结算点数和',
-          },
-        };
-      }
-
-      const flow = st.mouSuan;
-      if (flow.stage === 'confirm') {
-        if (ctx.answer?.choice !== 'yes') {
-          st.mouSuan = null;
-          return;
-        }
-        const prevHand = ctx.game.handOf(flow.prevId);
-        if (flow.prevId === flow.nextId) {
+        const prevHand = ctx.game.handOf(prevId);
+        if (prevId === nextId) {
           const need = Math.min(2, prevHand.length);
-          if (need === 0) {
-            st.mouSuan = null;
-            return;
-          }
-          flow.stage = 'pickPrev';
+          if (need === 0) return;
+          st.mouSuan = {
+            stage: 'pickPrev',
+            prevId,
+            nextId,
+            prevCardIds: [],
+            nextCardIds: [],
+            targetSum: 0,
+          };
           return {
             ok: true,
             ask: {
               kind: 'pickCards',
-              prompt: `【谋算】请从对方手牌盲选 ${need} 张展示`,
+              prompt: `【谋算】是否发动？请从对方手牌盲选 ${need} 张展示（弃权则不发动）`,
               cards: [...prevHand],
               min: need,
               max: need,
               hidden: true,
-              declineAllowed: false,
+              declineAllowed: true,
             },
           };
         }
-        if (prevHand.length > 0 && !ctx.game.bpProtected(flow.prevId)) {
-          flow.stage = 'pickPrev';
-          const prevName = ctx.game.players().find((p) => p.id === flow.prevId)?.name ?? flow.prevId;
+        if (prevHand.length > 0 && !prevBp) {
+          st.mouSuan = {
+            stage: 'pickPrev',
+            prevId,
+            nextId,
+            prevCardIds: [],
+            nextCardIds: [],
+            targetSum: 0,
+          };
+          const prevName = ctx.game.players().find((p) => p.id === prevId)?.name ?? prevId;
           return {
             ok: true,
             ask: {
               kind: 'pickCards',
-              prompt: `【谋算】请从上家 ${prevName} 手中盲选 1 张牌`,
+              prompt: `【谋算】是否发动？请从上家 ${prevName} 手中盲选 1 张牌（弃权则不发动）`,
               cards: [...prevHand],
               min: 1,
               max: 1,
               hidden: true,
-              declineAllowed: false,
+              declineAllowed: true,
             },
           };
         }
-        const nextHand = ctx.game.handOf(flow.nextId);
-        if (nextHand.length > 0 && !ctx.game.bpProtected(flow.nextId)) {
-          flow.stage = 'pickNext';
-          const nextName = ctx.game.players().find((p) => p.id === flow.nextId)?.name ?? flow.nextId;
+        const nextHand = ctx.game.handOf(nextId);
+        if (nextHand.length > 0 && !nextBp) {
+          st.mouSuan = {
+            stage: 'pickNext',
+            prevId,
+            nextId,
+            prevCardIds: [],
+            nextCardIds: [],
+            targetSum: 0,
+          };
+          const nextName = ctx.game.players().find((p) => p.id === nextId)?.name ?? nextId;
           return {
             ok: true,
             ask: {
               kind: 'pickCards',
-              prompt: `【谋算】请从下家 ${nextName} 手中盲选 1 张牌`,
+              prompt: `【谋算】是否发动？请从下家 ${nextName} 手中盲选 1 张牌（弃权则不发动）`,
               cards: [...nextHand],
               min: 1,
               max: 1,
               hidden: true,
-              declineAllowed: false,
+              declineAllowed: true,
             },
           };
         }
-        st.mouSuan = null;
         return;
       }
+
+      const flow = st.mouSuan;
 
       if (flow.stage === 'pickPrev') {
         const prevHand = ctx.game.handOf(flow.prevId);
         const ids = (ctx.answer?.cardIds ?? []).filter((id) => prevHand.some((c) => c.id === id));
+        if (ctx.answer?.choice === 'decline' || ids.length === 0) {
+          st.mouSuan = null;
+          return;
+        }
         if (flow.prevId === flow.nextId) {
           const need = Math.min(2, prevHand.length);
           flow.prevCardIds = ids.length === need ? ids : prevHand.slice(0, need).map((c) => c.id);
           return showAndAskDiscard(ctx, st);
         }
-        flow.prevCardIds = ids.length >= 1 ? [ids[0]!] : prevHand[0] ? [prevHand[0].id] : [];
+        flow.prevCardIds = [ids[0]!];
         const nextHand = ctx.game.handOf(flow.nextId);
         if (nextHand.length > 0 && !ctx.game.bpProtected(flow.nextId)) {
           flow.stage = 'pickNext';
@@ -274,6 +274,10 @@ const nash: RoleDef = {
       if (flow.stage === 'pickNext') {
         const nextHand = ctx.game.handOf(flow.nextId);
         const ids = (ctx.answer?.cardIds ?? []).filter((id) => nextHand.some((c) => c.id === id));
+        if (flow.prevCardIds.length === 0 && (ctx.answer?.choice === 'decline' || ids.length === 0)) {
+          st.mouSuan = null;
+          return;
+        }
         flow.nextCardIds = ids.length >= 1 ? [ids[0]!] : nextHand[0] ? [nextHand[0].id] : [];
         return showAndAskDiscard(ctx, st);
       }

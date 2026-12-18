@@ -146,6 +146,11 @@ const xiaoYan: RoleDef = {
             ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟已无手牌可弃');
             return { ok: true };
           }
+          if (hand.length === 1) {
+            ctx.game.discardFromHand(ctx.self.id, [hand[0]!.id]);
+            ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟弃置了一张牌');
+            return { ok: true };
+          }
           st.stage = 4;
           return {
             ok: true,

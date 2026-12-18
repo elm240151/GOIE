@@ -57,14 +57,12 @@ function ask(engine: GameEngine): SkillAsk {
   return a as unknown as SkillAsk;
 }
 
-/** 开局扣置流程：确认 → 选类型 → 选牌（返回扣置后的手牌/扣置张数） */
+/** 开局扣置流程：选类型 → 选牌（返回扣置后的手牌/扣置张数） */
 function holdAt(engine: GameEngine, kind: '范文（至多 4 张花色互不相同）' | '尖叫鸡（至多 3 张花色相同）', ids: number[]) {
-  const c = ask(engine);
-  expect(c.prompt).toContain('尖叫');
-  const yes = engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' });
-  const kindAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-  expect(kindAsk?.kind).toBe('choice');
-  const k = engine.resolveAsk('p0', { askId: kindAsk!.askId!, choice: kind });
+  const kindAsk = ask(engine);
+  expect(kindAsk.kind).toBe('choice');
+  expect(kindAsk.prompt).toContain('尖叫');
+  const k = engine.resolveAsk('p0', { askId: kindAsk.askId!, choice: kind });
   const pick = k.ok ? (k.pendingAsk as SkillAsk) : null;
   expect(pick?.kind).toBe('pickCards');
   expect(engine.resolveAsk('p0', { askId: pick!.askId!, cardIds: ids }).ok).toBe(true);
@@ -330,7 +328,7 @@ describe('苗条：苗条技 + 尖叫', () => {
     expect(engine.pass('p1').ok).toBe(true);
     // 轮 3：扣置已收回 → 恢复询问
     const c = ask(engine);
-    expect(c.kind).toBe('confirm');
+    expect(c.kind).toBe('choice');
     expect(engine.resolveAsk('p0', { askId: c.askId!, choice: 'decline' }).ok).toBe(true);
     assertConserved(engine);
   });
@@ -342,11 +340,9 @@ describe('苗条：苗条技 + 尖叫', () => {
     };
     pad(hands, { p0: 12, p1: 4 }, [109, 159]); // p0 补 8 张供后续轮扣置/领出
     const engine = mkEngine(hands, { p0: miaoTiao });
-    const c = ask(engine);
-    const yes = engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' });
-    const kindAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    expect(kindAsk?.kind).toBe('choice');
-    const k = engine.resolveAsk('p0', { askId: kindAsk!.askId!, choice: '范文（至多 4 张花色互不相同）' });
+    const kindAsk = ask(engine);
+    expect(kindAsk.kind).toBe('choice');
+    const k = engine.resolveAsk('p0', { askId: kindAsk.askId!, choice: '范文（至多 4 张花色互不相同）' });
     const pick = k.ok ? (k.pendingAsk as SkillAsk) : null;
     expect(pick?.kind).toBe('pickCards');
     // 非法提交：♠5 ♠6 花色相同 → 播报提示 + 重发选牌询问，次数不消耗
@@ -384,28 +380,24 @@ describe('苗条：苗条技 + 尖叫', () => {
       p1: [deck[0]!, deck[13]!, deck[27]!, deck[41]!], // 过牌
     };
     const engine = mkEngine(hands, { p0: miaoTiao });
-    // 轮 1：确认 → 范文 → 选牌阶段放弃 → 回到类型选择 → 「放弃」→ 真正结束、不消耗次数
-    const c = ask(engine);
-    const yes = engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' });
-    const kindAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
-    const k = engine.resolveAsk('p0', { askId: kindAsk!.askId!, choice: '范文（至多 4 张花色互不相同）' });
+    // 轮 1：直接选类型 范文 → 选牌阶段放弃 → 回到类型选择 → 弃权 → 真正结束、不消耗次数
+    const kindAsk = ask(engine);
+    const k = engine.resolveAsk('p0', { askId: kindAsk.askId!, choice: '范文（至多 4 张花色互不相同）' });
     const pick = k.ok ? (k.pendingAsk as SkillAsk) : null;
     expect(pick?.kind).toBe('pickCards');
     const r = engine.resolveAsk('p0', { askId: pick!.askId!, choice: 'decline' });
     const back = r.ok ? (r.pendingAsk as SkillAsk) : null;
     expect(back?.kind).toBe('choice');
-    expect(engine.resolveAsk('p0', { askId: back!.askId!, choice: '放弃' }).ok).toBe(true);
+    expect(engine.resolveAsk('p0', { askId: back!.askId!, choice: 'decline' }).ok).toBe(true);
     let snap = engine.snapshotFor('p0');
     expect(snap.pendingAsk).toBeNull();
     expect((snap.players.find((p) => p.id === 'p0')!.roleState as { jianjiaoUsed: number }).jianjiaoUsed).toBe(0);
     // 过轮
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // ♠7
     expect(engine.pass('p1').ok).toBe(true);
-    // 轮 2：确认 → 范文 → 选牌阶段放弃 → 回到类型选择 → 改选尖叫鸡 → 成功扣置 ♠5 ♠6（同花色）
-    const c2 = ask(engine);
-    const yes2 = engine.resolveAsk('p0', { askId: c2.askId!, choice: 'yes' });
-    const kindAsk2 = yes2.ok ? (yes2.pendingAsk as SkillAsk) : null;
-    const k2 = engine.resolveAsk('p0', { askId: kindAsk2!.askId!, choice: '范文（至多 4 张花色互不相同）' });
+    // 轮 2：范文 → 选牌阶段放弃 → 回到类型选择 → 改选尖叫鸡 → 成功扣置 ♠5 ♠6（同花色）
+    const kindAsk2 = ask(engine);
+    const k2 = engine.resolveAsk('p0', { askId: kindAsk2.askId!, choice: '范文（至多 4 张花色互不相同）' });
     const pick2 = k2.ok ? (k2.pendingAsk as SkillAsk) : null;
     const r2 = engine.resolveAsk('p0', { askId: pick2!.askId!, choice: 'decline' });
     const back2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;

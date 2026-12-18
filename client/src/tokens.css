@@ -1,0 +1,135 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   全站统一 Design Tokens（唯一事实源）
+   浅色冷雾蓝靛基底（严格零绿色）+ 苹果级毛玻璃 / 顶部内高光 / 双层环境阴影 / 弹簧动效
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── 基底与表面层级 ── */
+  --ds-bg: #eff2f8;
+  --ds-bg-deep: #e8ecf4;
+  --ds-surface: rgba(255, 255, 255, 0.84);
+  --ds-surface-raised: #ffffff;
+  --ds-surface-tonal: rgba(232, 238, 250, 0.72);
+  --ds-surface-hover: rgba(255, 255, 255, 0.96);
+
+  /* ── 文字层级 ── */
+  --ds-ink: #1b202b;
+  --ds-ink-2: #525a6e;
+  --ds-ink-3: #7a8398;
+  --ds-ink-inverse: #ffffff;
+
+  /* ── 统一主强调色：「清透雾靛」（严格零绿色） ── */
+  --ds-accent: #3b6fd8;
+  --ds-accent-hover: #2f5ec0;
+  --ds-accent-soft: rgba(59, 111, 216, 0.10);
+  --ds-accent-on-soft: #1d4699;
+  --ds-indigo: #5a63a8;
+  --ds-indigo-dark: #48508c;
+  --ds-indigo-soft: rgba(90, 99, 168, 0.11);
+
+  /* ── 品牌渐变 ── */
+  --ds-brand-grad-a: #3b6fd8;
+  --ds-brand-grad-b: #5a63a8;
+  --ds-brand-grad-c: #7c62b8;
+  --ds-grad-brand: linear-gradient(
+    135deg,
+    var(--ds-brand-grad-a) 0%,
+    var(--ds-brand-grad-b) 56%,
+    var(--ds-brand-grad-c) 100%
+  );
+  --ds-grad-btn: linear-gradient(135deg, var(--ds-accent) 0%, var(--ds-indigo) 100%);
+
+  /* ── 语义色（仅用于关键提示） ── */
+  --ds-danger: #c44943;
+  --ds-danger-soft: rgba(196, 73, 67, 0.10);
+  --ds-warn: #c48435;
+  --ds-warn-deep: #9c6724;
+  --ds-warn-soft: rgba(196, 132, 53, 0.12);
+
+  /* ── 苹果级毛玻璃、发丝线与顶部高光 ── */
+  --ds-glass-bg: rgba(255, 255, 255, 0.78);
+  --ds-glass-bg-strong: rgba(255, 255, 255, 0.90);
+  --ds-glass-blur: blur(18px) saturate(1.6);
+  --ds-glass-blur-sm: blur(12px) saturate(1.4);
+  --ds-hairline: rgba(36, 48, 82, 0.10);
+  --ds-hairline-strong: rgba(36, 48, 82, 0.18);
+  --ds-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* ── 双层冷调环境阴影 ── */
+  --ds-elev-1:
+    0 1px 3px rgba(27, 36, 62, 0.06),
+    0 4px 12px rgba(27, 36, 62, 0.05),
+    var(--ds-specular);
+  --ds-elev-2:
+    0 2px 6px rgba(27, 36, 62, 0.06),
+    0 10px 26px rgba(27, 36, 62, 0.09),
+    var(--ds-specular);
+  --ds-elev-3:
+    0 4px 12px rgba(27, 36, 62, 0.08),
+    0 18px 46px rgba(27, 36, 62, 0.13),
+    var(--ds-specular);
+
+  /* ── 同心圆角阶梯（outer = inner + padding） ── */
+  --ds-r-xs: 6px;
+  --ds-r-sm: 10px;
+  --ds-r-md: 14px;
+  --ds-r-lg: 20px;
+  --ds-r-xl: 26px;
+  --ds-r-pill: 999px;
+
+  /* ── 苹果感弹簧与阻尼动效曲线 ── */
+  --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-soft: cubic-bezier(0.28, 1.24, 0.56, 1);
+  --ease-spring: var(--ease-spring-soft);
+  --dur-press: 110ms;
+  --dur-fast: 160ms;
+  --dur-normal: 240ms;
+  --dur-slow: 340ms;
+
+  /* ── 皮肤槽位默认值（可被 themes.css 按 html[data-*] 覆写） ── */
+  --skin-theme-color: #eff2f8;
+  --skin-backdrop-bg:
+    radial-gradient(56% 50% at 16% 10%, rgba(92, 146, 232, 0.13) 0%, transparent 66%),
+    radial-gradient(50% 46% at 86% 14%, rgba(116, 124, 210, 0.10) 0%, transparent 64%),
+    radial-gradient(60% 50% at 50% 45%, rgba(255, 255, 255, 0.55) 0%, transparent 72%),
+    var(--ds-bg);
+  --skin-table-bg:
+    radial-gradient(64% 48% at 16% 10%, rgba(92, 146, 232, 0.08) 0%, transparent 64%),
+    radial-gradient(56% 44% at 86% 14%, rgba(116, 124, 210, 0.07) 0%, transparent 62%),
+    linear-gradient(180deg, #f6f8fc 0%, #eff2f8 56%, #e9edf5 100%);
+
+  --skin-cardback-a: #5e6b8c;
+  --skin-cardback-b: #3e4964;
+  --skin-cardback-border: #a8b5d1;
+  --skin-cardback-mark: #e4e9f5;
+  --skin-cardback-bg:
+    repeating-linear-gradient(45deg, rgba(228, 233, 245, 0.10) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(-45deg, rgba(228, 233, 245, 0.10) 0 4px, transparent 4px 8px),
+    linear-gradient(155deg, var(--skin-cardback-a) 0%, #4b5775 55%, var(--skin-cardback-b) 100%);
+
+  --skin-cardface-bg: linear-gradient(165deg, #ffffff 0%, #f8faff 100%);
+  --skin-cardface-border: #cfd9e8;
+  --skin-joker-bg: radial-gradient(circle at 50% 30%, #ffffff 0%, #f5f6fb 58%, #eceff8 100%);
+
+  --skin-avatar-frame-border: 1.5px solid rgba(255, 255, 255, 0.88);
+  --skin-avatar-frame-shadow: 0 4px 12px rgba(27, 36, 62, 0.10);
+}
+
+/* ── 统一减弱动态模式（prefers-reduced-motion） ── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 1ms;
+    --dur-fast: 1ms;
+    --dur-normal: 1ms;
+    --dur-slow: 1ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

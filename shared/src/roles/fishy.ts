@@ -5,7 +5,6 @@
 //   比点反转（3 炸最强）。倒序下留 2 不禁止，禁止收尾的变成单 3/对 3。
 // 【隐匿】轮末结算（上一回合的结算阶段，早于整备类技能）：本回合一次也没出过牌（含插队）→ 询问
 //   是否弃一张手牌并摸一张（重铸）；弃权/超时则放弃。
-import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface FishyState {
@@ -28,19 +27,16 @@ function yinNiFlow(ctx: HookContext, st: FishyState): HookResult | void {
     }
     return;
   }
-  if (!a) {
-    return { ok: true, ask: { kind: 'confirm', prompt: '【隐匿】本回合你尚未出牌，是否弃一张手牌并摸一张？', timeoutMs: ASK_TIMEOUT.QUICK } };
-  }
-  if (a.choice !== 'yes') return; // 弃权
   st.stage = 'pick';
   return {
     ok: true,
     ask: {
       kind: 'pickCards',
-      prompt: '【隐匿】选择要弃置的一张手牌（弃权则放弃重铸）',
+      prompt: '【隐匿】本回合你尚未出牌，选择要弃置的一张手牌并摸一张（弃权则放弃重铸）',
       cards: [...ctx.game.handOf(ctx.self.id)],
       min: 1,
       max: 1,
+      declineAllowed: true,
     },
   };
 }

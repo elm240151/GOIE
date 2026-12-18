@@ -59,9 +59,9 @@ function enterSleep(ctx: HookContext): HookResult {
 }
 
 /** 【出世】一个按钮两用：睡眠中 = 醒来（睡眠之家 ≥5 张）；醒着 = 弃 1 张手牌换睡眠之家 1 张并跳过出牌阶段 */
-function chuShi(ctx: HookContext): HookResult {
+function chuShi(ctx: HookContext, preCardIds?: number[]): HookResult {
   if (ctx.game.isAsleep(ctx.self.id)) return wakeUp(ctx);
-  return replaceCard(ctx);
+  return replaceCard(ctx, preCardIds);
 }
 
 /** 【出世】醒来（睡眠之家 ≥5 张） */
@@ -78,7 +78,7 @@ function wakeUp(ctx: HookContext): HookResult {
 }
 
 /** 【出世·替换】弃 1 张手牌 + 从睡眠之家**自选**摸 1 张 + 跳过这次出牌阶段 */
-function replaceCard(ctx: HookContext): HookResult {
+function replaceCard(ctx: HookContext, preCardIds?: number[]): HookResult {
   const self = ctx.self.id;
   const st = ctx.state as SleepyState | undefined;
   if (ctx.game.isAsleep(self)) return { ok: false, reason: '【出世】他还在睡眠中，要先醒来' };
@@ -136,6 +136,25 @@ function replaceCard(ctx: HookContext): HookResult {
         max: 1,
         declineAllowed: false,
         prompt: '【出世·替换】从睡眠之家自选 1 张带走（牌已弃好）',
+      },
+    };
+  }
+
+  // 第一步：支持先选 1 张手牌点【出世】直接跳过选弃牌，直奔睡眠之家选牌（可放弃防误触）
+  if (!ctx.answer && !st?.replaceStage && preCardIds?.length === 1 && hand.some((c) => c.id === preCardIds[0])) {
+    if (st) {
+      st.replaceHandPick = preCardIds[0]!;
+      st.replaceStage = 'house';
+    }
+    return {
+      ok: true,
+      ask: {
+        kind: 'pickCards',
+        cards: [...house],
+        min: 1,
+        max: 1,
+        declineAllowed: true,
+        prompt: '【出世·替换】已选要弃的手牌，请从睡眠之家自选 1 张带走（可放弃）',
       },
     };
   }
@@ -216,7 +235,7 @@ const sleepyhead: RoleDef = {
 
     onSkillAction(ctx, req): HookResult | void {
       if (req.skillId === 'mian-long') return enterSleep(ctx);
-      if (req.skillId === 'chu-shi') return chuShi(ctx);
+      if (req.skillId === 'chu-shi') return chuShi(ctx, req.cardIds);
     },
 
     /** 【不合时宜】①：第一个打光手牌的人摸 1 张，是王则直接获胜 */

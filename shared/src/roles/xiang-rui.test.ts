@@ -93,15 +93,12 @@ describe('祥瑞 —— 强权', () => {
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const before = handOf(engine, 'p1');
     engine.pass('p1');
-    // 轮末先问是否发动（不是随时按钮，也不是出牌时问）
-    const ask = askFor(engine, 'p1')!;
-    expect(ask.kind).toBe('confirm');
-    expect(ask.prompt).toContain('强权');
-    const r = engine.resolveAsk('p1', { askId: ask.askId!, choice: 'yes' });
-    expect(r.ok).toBe(true);
-    const pick = r.ok ? r.pendingAsk : null;
+    // 轮末直接弹出选人询问（不是随时按钮，也不是出牌时问）
+    const pick = askFor(engine, 'p1')!;
     expect(pick?.kind).toBe('pickTarget');
-    expect(pick!.targetCandidates).toEqual(['p0', 'p1']); // 可以指定自己
+    expect(pick.prompt).toContain('强权');
+    expect(engine.currentAsk('p1')?.declineAllowed).toBe(true);
+    expect(engine.currentAsk('p1')?.targetCandidates).toEqual(['p0', 'p1']); // 可以指定自己
     expect(engine.resolveAsk('p1', { askId: pick!.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     expect(stateOf(engine, 'p1').used).toBe(1);
     // 谁起牌谁摸牌：p1 = 强权 +1 + 轮末摸牌 +1，原起牌者 p0 不摸
@@ -129,9 +126,7 @@ describe('祥瑞 —— 强权', () => {
     const engine = mkEngine(hands, { p1: xiangRui });
     engine.playCards('p0', [hands.p0[0]!.id]);
     engine.pass('p1');
-    const ask = askFor(engine, 'p1')!;
-    const r = engine.resolveAsk('p1', { askId: ask.askId!, choice: 'yes' });
-    const pick = r.ok ? r.pendingAsk : null;
+    const pick = askFor(engine, 'p1')!;
     engine.resolveAsk('p1', { askId: pick!.askId!, targetPlayerId: 'p0' });
     // 2 人局 X−1 = 1 次，已用完：第二轮轮末不该再问
     engine.playCards('p0', [hands.p0[1]!.id]);

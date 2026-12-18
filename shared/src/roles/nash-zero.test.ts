@@ -43,17 +43,16 @@ describe('角色：纳什零世 Nash.0', () => {
     );
     engine.start();
 
-    // 第 1 轮先跳过记念，再测试韬战（推 3 张牌堆顶：大王=14, 5, 4 → 和 = 23 ≥ 20）
-    const jn1 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: jn1.askId!, choice: 'no' }).ok).toBe(true);
-
+    // 第 1 轮：记念与韬战合并为 1 个 choice，推 3 张牌堆顶（大王=14, 5, 4 → 和 = 23 ≥ 20）直接选发动【韬战】
     const bigJ: Card = { id: ++seq, deck: 0, suit: 0, rank: JOKER_BIG };
     const topB = c(5, 1);
     const topC = c(4, 2);
     (engine as unknown as { deck: Card[] }).deck.push(topC, topB, bigJ);
 
-    const tz1 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: tz1.askId!, choice: 'yes' }).ok).toBe(true);
+    const c1 = engine.currentAsk('n')!;
+    expect(c1.kind).toBe('choice');
+    const tzOpt1 = c1.options!.find((o) => o.startsWith('发动【韬战】'))!;
+    expect(engine.resolveAsk('n', { askId: c1.askId!, choice: tzOpt1 }).ok).toBe(true);
     const pick1 = engine.currentAsk('n')!;
     expect(pick1.kind).toBe('pickCards');
     expect(engine.resolveAsk('n', { askId: pick1.askId!, cardIds: [bigJ.id] }).ok).toBe(true);
@@ -67,20 +66,20 @@ describe('角色：纳什零世 Nash.0', () => {
     expect(engine.playCards('n', [n6.id]).ok).toBe(true);
     expect(engine.pass('a').ok).toBe(true);
 
-    // 第 2 轮：跳过记念，发动韬战（推 3 张小牌：A=1, 2=2, 3=3 → 和 = 6 < 20 → 弃 3 张且纳什零世夺牌权）
-    const jn2 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: jn2.askId!, choice: 'no' }).ok).toBe(true);
+    // 第 2 轮：合并 choice 直接选发动【韬战】（推 3 张小牌：A=1, 2=2, 3=3 → 和 = 6 < 20 → 弃 3 张且纳什零世夺牌权）
     (engine as unknown as { deck: Card[] }).deck.push(c(3, 0), c(15, 0), c(14, 0));
-    const tz2 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: tz2.askId!, choice: 'yes' }).ok).toBe(true);
+    const c2 = engine.currentAsk('n')!;
+    const tzOpt2 = c2.options!.find((o) => o.startsWith('发动【韬战】'))!;
+    expect(engine.resolveAsk('n', { askId: c2.askId!, choice: tzOpt2 }).ok).toBe(true);
     expect(engine.snapshotFor('n').roundLeaderId).toBe('n');
 
     // 第 3 轮触发【记念】：全场失去技能 8 轮
     const nCard = engine.snapshotFor('n').players.find((p) => p.id === 'n')!.hand![0]!;
     expect(engine.playCards('n', [nCard.id]).ok).toBe(true);
     expect(engine.pass('a').ok).toBe(true);
-    const jn3 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: jn3.askId!, choice: 'yes' }).ok).toBe(true);
+    const c3 = engine.currentAsk('n')!;
+    const jnOpt3 = c3.options!.find((o) => o.startsWith('发动【记念】'))!;
+    expect(engine.resolveAsk('n', { askId: c3.askId!, choice: jnOpt3 }).ok).toBe(true);
     expect(engine.snapshotFor('n').globalSkillsDisabledRounds).toBe(8);
   });
 
@@ -104,24 +103,21 @@ describe('角色：纳什零世 Nash.0', () => {
     );
     engine.start();
 
-    const jn1 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: jn1.askId!, choice: 'no' }).ok).toBe(true);
-    const tz1 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: tz1.askId!, choice: 'no' }).ok).toBe(true);
+    const c1 = engine.currentAsk('n')!;
+    expect(engine.resolveAsk('n', { askId: c1.askId!, choice: 'decline' }).ok).toBe(true);
 
     // n 出 3 → a 出 5 → n 出 6 → a 过 → 轮末牌权归 n，n 摸 1 张变 7 张；再出一次不，直接让 n 摸第 8 张：
     // 此时 n 有 7 张，直接用 rawDraw 或通过韬战拿 1 张让 n 变 8 张！
     expect(engine.playCards('n', [nHand[0]!.id]).ok).toBe(true);
     expect(engine.pass('a').ok).toBe(true);
-    // 第 2 轮轮末 n 摸 1 张变 7 张；先跳过记念，发动韬战拿 1 张变 8 张触发【朽绩】！
-    const jn2 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: jn2.askId!, choice: 'no' }).ok).toBe(true);
+    // 第 2 轮轮末 n 摸 1 张变 7 张；合并 choice 直接选发动韬战拿 1 张变 8 张触发【朽绩】！
     const cardA = c(10, 0);
     const cardB = c(11, 1);
     const cardC = c(12, 2);
     (engine as unknown as { deck: Card[] }).deck.push(cardC, cardB, cardA);
-    const tz2 = engine.currentAsk('n')!;
-    expect(engine.resolveAsk('n', { askId: tz2.askId!, choice: 'yes' }).ok).toBe(true);
+    const c2 = engine.currentAsk('n')!;
+    const tzOpt2 = c2.options!.find((o) => o.startsWith('发动【韬战】'))!;
+    expect(engine.resolveAsk('n', { askId: c2.askId!, choice: tzOpt2 }).ok).toBe(true);
     const pick = engine.currentAsk('n')!;
     // n 是牌权拥有者，所以自选 1 张 + 余 2 张全归 n（7 → 10 张 > 7），触发【朽绩】重摸 7 张 + 全场各随机弃 1 张（n 变 6 张，甲变 2 张）！
     expect(engine.resolveAsk('n', { askId: pick.askId!, cardIds: [cardA.id] }).ok).toBe(true);

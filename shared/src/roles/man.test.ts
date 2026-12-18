@@ -116,12 +116,10 @@ describe('角色：兰登伯爵 MAN', () => {
     );
     engine.start();
 
-    // 轮 1：选择「更换出牌位置（插队+1）」到甲之后（原顺序 a -> b -> m，现变为 a -> m -> b，m 上家变为 a）
+    // 轮 1：选择「更换出牌位置（插队+1）」，唯一目标甲自动结算（原顺序 a -> b -> m，现变为 a -> m -> b，m 上家变为 a）
     const c1 = engine.currentAsk('m')!;
     expect(engine.resolveAsk('m', { askId: c1.askId!, choice: '更换出牌位置（插队+1）' }).ok).toBe(true);
-    const t1 = engine.currentAsk('m')!;
-    expect(t1.targetCandidates).toEqual(['a']);
-    expect(engine.resolveAsk('m', { askId: t1.askId!, targetPlayerId: 'a' }).ok).toBe(true);
+    expect(engine.currentAsk('m')).toBeNull();
 
     // 验证出牌顺序已永久变为 a -> m -> b
     expect(engine.playCards('a', [a4.id]).ok).toBe(true);

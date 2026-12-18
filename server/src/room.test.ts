@@ -578,9 +578,7 @@ describe('技能询问（阿色）', () => {
     s.manager.play(s.sockets[1]!.id, [four.id]);
     const zw = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
     s.manager.useSkill(s.sockets[0]!.id, { askId: zw.askId!, choice: 'yes' });
-    const pickAsk = lastEmit<SkillAsk>(s.sockets[1]!, SERVER_EVENTS.skillAsk)!;
-    expect(pickAsk.cards).toHaveLength(0);
-    vi.advanceTimersByTime(15_001); // 超时弃权 → 归属改写
+    // 候选为空直接归属改写，无需再发空 pickCards 等待超时
     const after = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(after.pendingAsk).toBeNull();
     expect(after.turnPlayerId).toBe(s.ids[1]); // 轮转从阿色下家继续
@@ -640,18 +638,15 @@ describe('技能询问（海棠）', () => {
     const snap0 = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(snap0.turnPlayerId).toBe(s.ids[1]); // 下家先手
     expect(snap0.orderReversed).toBe(false);
-    // 下家出 3♠ → 海棠过（9/8 压不了）→ 轮末隐匿询问直达海棠
+    // 下家出 3♠ → 海棠过（9/8 压不了）→ 轮末隐匿直接弹出选牌（1-1 张，可弃权）
     s.manager.play(s.sockets[1]!.id, [0]);
     s.manager.pass(s.sockets[0]!.id);
     const mid = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(mid.pendingAsk?.playerId).toBe(s.ids[0]);
-    const ask = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-    expect(ask.kind).toBe('confirm');
-    expect(ask.prompt).toContain('隐匿');
-    // 确认 → 选牌（1-1 张）
-    s.manager.useSkill(s.sockets[0]!.id, { askId: ask.askId!, choice: 'yes' });
     const pickAsk = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
     expect(pickAsk.kind).toBe('pickCards');
+    expect(pickAsk.prompt).toContain('隐匿');
+    expect(pickAsk.declineAllowed).toBe(true);
     expect(pickAsk.cards!.map((c) => c.id).sort()).toEqual([5, 6]);
     // 弃 9♠ → 摸 1，轮末下家照常补摸
     s.manager.useSkill(s.sockets[0]!.id, { askId: pickAsk.askId!, cardIds: [6] });
@@ -671,7 +666,7 @@ describe('技能询问（海棠）', () => {
     s.manager.play(s.sockets[1]!.id, [0]);
     s.manager.pass(s.sockets[0]!.id);
     const ask = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
-    expect(ask.kind).toBe('confirm');
+    expect(ask.kind).toBe('pickCards');
     vi.advanceTimersByTime(15_001); // 技能询问超时
     const after = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(after.pendingAsk).toBeNull();

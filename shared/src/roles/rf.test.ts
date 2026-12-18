@@ -173,15 +173,8 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    // ① 确认 → 自选一组恰好牌（N = 桌面张数 = 1）
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    expect(pick1?.kind).toBe('pickCards');
-    expect(pick1?.min).toBe(1);
-    expect(pick1?.max).toBe(1);
-    expect(pick1?.cards?.some((c) => c.id === hands.p1[0]!.id)).toBe(true); // 候选含恰好牌
-    // ② 亮单6 → 摸 1 张
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    // ① 确认唯一恰好牌 → 直接亮单6并摸 1 张进入倒置成饼
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     expect(a2.ok).toBe(true);
     expect(eventsOf(a2)).toContain('cards:revealed'); // 公开亮牌
     expect(eventsOf(a2)).toContain('cards:drawn');
@@ -219,9 +212,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![0]!.id] });
     expect(a3.ok).toBe(true);
@@ -242,10 +233,8 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    // 亮对6 → 摸 2 → 倒置摸到的 2 张成饼（对6 留手中）→ 饼 2、手牌 3：吃饼时 2 < 3 不获胜
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    // 唯一恰好对6 → 确认后直接亮对6摸 2 → 倒置摸到的 2 张成饼（对6 留手中）→ 饼 2、手牌 3：吃饼时 2 < 3 不获胜
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     expect(pick2?.cards?.length).toBe(5); // 3 + 摸 2
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![3]!.id, pick2!.cards![4]!.id] });
@@ -277,9 +266,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     expect(da?.kind).toBe('choice'); // 对子是答疑可改判牌型 → 修勾先被问（此时 R.F 饼 0 < 手牌 3，未满足获胜条件）
     const d = engine.resolveAsk('p2', { askId: da!.askId!, choice: 'decline' }); // 修勾弃权答疑
     const ask = askOf(d); // 弃权答疑后轮到吃饼询问
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![3]!.id, pick2!.cards![4]!.id] });
     expect(a3.ok).toBe(true);
@@ -310,9 +297,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const d = engine.resolveAsk('p1', { askId: da!.askId!, choice: 'decline' }); // 修勾弃权答疑
     const ask = askOf(d);
     expect(ask?.kind).toBe('confirm'); // R.F 对6 恰好 → 吃饼
-    const a1 = engine.resolveAsk('p2', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p2', { askId: pick1!.askId!, cardIds: [hands.p2[0]!.id, hands.p2[1]!.id] });
+    const a2 = engine.resolveAsk('p2', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     expect(pick2?.cards?.length).toBe(6); // 4 + 摸 2
     const a3 = engine.resolveAsk('p2', { askId: pick2!.askId!, cardIds: [pick2!.cards![4]!.id, pick2!.cards![5]!.id] });
@@ -347,10 +332,8 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    // 亮对6 → 摸 2 → 倒置摸到的 2 张成饼 → 饼 2、手牌 3：吃饼时 2 < 3 不获胜
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    // 亮对6 → 摸 2 → 倒置摸到的 2 张成饼（对6 留手中）→ 饼 2、手牌 3：吃饼时 2 < 3 不获胜
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     expect(pick2?.cards?.length).toBe(5); // 3 + 摸 2
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![3]!.id, pick2!.cards![4]!.id] });
@@ -361,10 +344,8 @@ describe('兰登·费夫 R.F：吐饼', () => {
     // p1 自动过（无 2/炸弹）→ p2（惰戈）出对6♣♦ 压对5 → 法音选 R.F 弃 1 张 → 手牌 2 = 饼 2 → 立即获胜
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p2');
     const r2 = engine.playCards('p2', [hands.p2[0]!.id, hands.p2[1]!.id]);
-    const fask = askOf(r2);
-    expect(fask?.prompt).toContain('法音');
-    const fy = engine.resolveAsk('p2', { askId: fask!.askId!, choice: 'yes' });
-    const tpick = askOf(fy);
+    const tpick = askOf(r2);
+    expect(tpick?.prompt).toContain('法音');
     expect(tpick?.kind).toBe('pickTarget');
     const tsel = engine.resolveAsk('p2', { askId: tpick!.askId!, targetPlayerId: 'p1' });
     const dpick = askOf(tsel);
@@ -386,9 +367,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf, p2: thief() });
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![3]!.id, pick2!.cards![4]!.id] });
     expect(a3.ok).toBe(true);
@@ -417,9 +396,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf });
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     expect(a2.ok).toBe(true);
     expect(askOf(a2)).toBeNull(); // 摸到 21 张被淘汰 → 无倒置询问
     const snap = engine.snapshotFor('p0');
@@ -468,9 +445,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     expect(engine.snapshotFor('p0').orderReversed).toBe(true); // 海棠自己打出切换一次
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm'); // 倒序单4 恰好接单5
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![0]!.id] });
     expect(a3.ok).toBe(true);
@@ -515,9 +490,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id]); // 单2 → 倒序
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm'); // 倒序 A 响应 2 = 恰好
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![0]!.id] });
     expect(a3.ok).toBe(true);
@@ -584,9 +557,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf });
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [pick2!.cards![0]!.id] });
     expect(a3.ok).toBe(true);
@@ -618,14 +589,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id, hands.p0[2]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    expect(pick1?.min).toBe(3);
-    expect(pick1?.max).toBe(3);
-    const a2 = engine.resolveAsk('p1', {
-      askId: pick1!.askId!,
-      cardIds: [hands.p1[0]!.id, hands.p1[1]!.id, hands.p1[2]!.id],
-    });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     expect(a2.ok).toBe(true);
     const pick2 = askOf(a2);
     expect(pick2?.min).toBe(3); // 摸 3 倒 3
@@ -649,16 +613,13 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const r = engine.playCards('p0', [hands.p0[0]!.id, hands.p0[1]!.id]);
     const ask = askOf(r);
     expect(ask?.kind).toBe('confirm');
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    expect(pick1?.cards?.length).toBe(2); // 5 + 鬼
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     expect(a2.ok).toBe(true);
     const pick2 = askOf(a2);
     expect(pick2?.min).toBe(2); // N = 桌面对子张数
   });
 
-  it('亮牌阶段超时：吃饼作废（无副作用），本手不再问', () => {
+  it('确认阶段超时/弃权：吃饼作废（无副作用），本手不再问', () => {
     const hands = {
       p0: byRank(5, 5),
       p1: [pick(6, 0), pick(9, 0)], // R.F
@@ -667,9 +628,8 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf });
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, choice: 'decline' }); // 超时弃选
+    expect(ask?.kind).toBe('confirm');
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'decline' }); // 超时/弃权
     expect(a2.ok).toBe(true);
     expect(askOf(a2)).toBeNull(); // 作废：不再问、无倒置阶段
     expect(handOf(engine, 'p1')).toBe(2); // 未摸牌
@@ -686,9 +646,7 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf });
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const a2 = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[0]!.id] });
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
     const pick2 = askOf(a2);
     const a3 = engine.resolveAsk('p1', { askId: pick2!.askId!, choice: 'decline' }); // 超时弃选
     expect(a3.ok).toBe(true);
@@ -706,14 +664,17 @@ describe('兰登·费夫 R.F：吐饼', () => {
     const engine = mkEngine(hands, { p1: rf });
     const r = engine.playCards('p0', [hands.p0[0]!.id]);
     const ask = askOf(r);
-    const a1 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
-    const pick1 = askOf(a1);
-    const bad = engine.resolveAsk('p1', { askId: pick1!.askId!, cardIds: [hands.p1[1]!.id] }); // 单9 不恰好
+    const a2 = engine.resolveAsk('p1', { askId: ask!.askId!, choice: 'yes' });
+    const pick2 = askOf(a2);
+    expect(pick2?.kind).toBe('pickCards');
+    expect(engine.currentAsk('p1')?.declineAllowed).toBe(false);
+    const bad = engine.resolveAsk('p1', { askId: pick2!.askId!, cardIds: [999999] }); // 非手牌 ID
     expect(bad.ok).toBe(true);
     expect(eventsOf(bad)).toContain('game:error');
     const again = askOf(bad);
     expect(again?.kind).toBe('pickCards'); // 重新询问
-    const ok2 = engine.resolveAsk('p1', { askId: again!.askId!, cardIds: [hands.p1[0]!.id] });
-    expect(askOf(ok2)?.kind).toBe('pickCards'); // 进入倒置阶段
+    const ok2 = engine.resolveAsk('p1', { askId: again!.askId!, cardIds: [pick2!.cards![0]!.id] });
+    expect(ok2.ok).toBe(true);
+    expect(pancakeOf(engine, 'p1')).toBe(1); // 成功成饼
   });
 });

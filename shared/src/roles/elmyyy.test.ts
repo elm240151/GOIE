@@ -45,10 +45,8 @@ describe('角色：脚滑男 Elmyyy', () => {
     );
     engine.start();
 
-    // 第 1 轮开始询问指定国务卿（无第三席在场时，脚滑仅显示 1 次）
-    const secAsk = engine.currentAsk('e')!;
-    expect(secAsk.kind).toBe('pickTarget');
-    expect(engine.resolveAsk('e', { askId: secAsk.askId!, targetPlayerId: 'a' }).ok).toBe(true);
+    // 2 人局唯一目标甲自动成为国务卿，无需弹出 pickTarget（无第三席在场时，脚滑仅显示 1 次）
+    expect(engine.currentAsk('e')).toBeNull();
     expect(engine.snapshotFor('e').secretaryId).toBe('a');
     expect(elmyyy.skills[0]!.remaining!(engine.snapshotFor('e').players.find((p) => p.id === 'e')!.roleState, 2)).toBe(1);
 

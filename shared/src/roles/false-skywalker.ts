@@ -138,31 +138,22 @@ const falseSkywalker: RoleDef = {
           },
         };
       }
-      // 第一阶段：要不要发动
+      // 第一阶段：去掉多余 confirm，点按钮直接选目标（放弃则不发动且零消耗）
       if (!answer) {
+        const targets = ctx.game.eligibleTargets(ctx.self.id);
+        if (targets.length === 0) return { ok: false, reason: '【仁德】没有可指定的目标' };
+        st.stage = 'target';
         return {
           ok: true,
           ask: {
-            kind: 'confirm',
-            prompt: `是否发动【仁德】？（摸两张，再由你指定的人从你手牌背面盲抽两张；本局还可发动 ${limit - st.used} 次）`,
+            kind: 'pickTarget',
+            prompt: `【仁德】选择一名玩家，由他从你手牌背面盲抽两张（摸两张后被抽两张，本局还可发动 ${limit - st.used} 次）`,
+            targetCandidates: targets,
+            declineAllowed: true,
             timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };
       }
-      if (answer.choice !== 'yes') return;
-      const targets = ctx.game.eligibleTargets(ctx.self.id);
-      if (targets.length === 0) return;
-      st.stage = 'target';
-      return {
-        ok: true,
-        ask: {
-          kind: 'pickTarget',
-          prompt: '选择一名玩家，由他从你手牌背面盲抽两张手牌',
-          targetCandidates: targets,
-          declineAllowed: true,
-          timeoutMs: ASK_TIMEOUT.QUICK,
-        },
-      };
     },
   },
 };

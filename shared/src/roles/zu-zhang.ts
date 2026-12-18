@@ -207,37 +207,20 @@ const zuZhang: RoleDef = {
         }
       }
       if (st.wenrouUsed >= x) return;
+      const maxY = Math.min(20 - ctx.self.handCount, ctx.game.eligibleTargets(ctx.self.id).length);
+      if (maxY < 1) return;
       if (!a) {
         return {
           ok: true,
           ask: {
-            kind: 'confirm',
-            prompt: `【温柔】回合开始：是否发动？自选 Y：多摸 Y 张并令至多 Y 名成员成为「宝贝」（本回合不得响应你的出牌）。每局限 ${x} 次（已用 ${st.wenrouUsed}），弃权不消耗`,
-            timeoutMs: ASK_TIMEOUT.QUICK,
+            kind: 'choice',
+            prompt: `【温柔】回合开始：选择 Y（多摸 Y 张并标至多 Y 名宝贝，本回合不得响应你的出牌；每局限 ${x} 次，已用 ${st.wenrouUsed}，弃权不消耗）`,
+            options: Array.from({ length: maxY }, (_, i) => `${i + 1}`),
+            declineAllowed: true,
           },
         };
       }
       if (a.choice === 'decline') return; // 弃权不消耗
-      if (a.choice === 'yes') {
-        // Y 任意值：受手牌上限 20 与人数约束（标宝贝不能标自己）
-        const maxY = Math.min(
-          20 - ctx.self.handCount,
-          ctx.game.players().filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id)).length
-        );
-        if (maxY < 1) {
-          ctx.game.announce('zu-zhang', 'wen-rou', '【温柔】手牌已满或没有其他成员，无法发动');
-          return { ok: true };
-        }
-        return {
-          ok: true,
-          ask: {
-            kind: 'choice',
-            prompt: '【温柔】选择 Y（多摸 Y 张并标至多 Y 名宝贝）：',
-            options: Array.from({ length: maxY }, (_, i) => `${i + 1}`),
-          },
-        };
-      }
-      const maxY = Math.min(20 - ctx.self.handCount, ctx.game.eligibleTargets(ctx.self.id).length);
       const y = Number(a.choice);
       if (!Number.isInteger(y) || y < 1 || y > maxY) return; // 防御：非法或超限答案
       st.wenrouUsed++; // 发动即消耗

@@ -266,10 +266,8 @@ describe('阿摩（贪婪/耀武）', () => {
     expect(engine.playCards('p2', [hands.p2[0]!.id]).ok).toBe(true); // 单3
     expect(engine.pass('p0').ok).toBe(true); // 阿摩过
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk | null) : null;
-    expect(ask1?.kind).toBe('confirm');
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk | null) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk | null) : null;
+    expect(ask2?.kind).toBe('pickCards');
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] }); // ♠A♠2 同花色
     const askC = r3.ok ? (r3.pendingAsk as SkillAsk | null) : null;
     expect(askC?.kind).toBe('choice');

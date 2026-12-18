@@ -120,14 +120,33 @@ function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
   return chouNiEffect(ctx, st, a.targetPlayerId);
 }
 
+/** 再问归属改写（与血压保护） */
+function rewriteZaiWenOwner(ctx: HookContext, st: CaptainState, beater: string): void {
+  if (ctx.game.bpProtected(beater)) {
+    // 血压（硝烟）全挡：归属改写是技能对其生效（改变其出牌的归属/判定基准）→ 不归属
+    ctx.game.announce('captain', 'zai-wen', '压牌未补打；受血压保护，不改变归属');
+    return;
+  }
+  ctx.game.attributeTable(ctx.self.id);
+  // 抽你联动：归属后的手牌仍是阿色的牌，响应限制照旧（被指定者淘汰/掉线限制继续有效）
+  if (st.designated) ctx.game.setTableResponderRestrict(st.designated);
+  ctx.game.announce('captain', 'zai-wen', '压牌未补打，归阿色');
+}
+
 /** 再问阶段二询问（障目门控通过后执行）：压牌者补打一张同点数或同花色的牌 */
-function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResult {
-  st.zwBeater = beater;
+function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResult | void {
   const hand = ctx.game.handOf(beater);
   const special = ctx.game.orderReversed() ? 3 : 15;
   const valid = hand.filter(
     (c) => matchesRankOrSuit(c, ctx.game.table()!) && !(hand.length === 1 && c.rank === special)
   );
+  if (valid.length === 0) {
+    st.zwBeater = null;
+    ctx.game.usage.consume('zai-wen', ZAI_WEN_LIMIT);
+    rewriteZaiWenOwner(ctx, st, beater);
+    return;
+  }
+  st.zwBeater = beater;
   return {
     ok: true,
     ask: {
@@ -217,15 +236,7 @@ const captain: RoleDef = {
           ctx.game.announce('captain', 'zai-wen', `${name} 补打一张`);
           return;
         }
-        if (ctx.game.bpProtected(beater)) {
-          // 血压（硝烟）全挡：归属改写是技能对其生效（改变其出牌的归属/判定基准）→ 不归属
-          ctx.game.announce('captain', 'zai-wen', '压牌未补打；受血压保护，不改变归属');
-          return;
-        }
-        ctx.game.attributeTable(ctx.self.id);
-        // 抽你联动：归属后的手牌仍是阿色的牌，响应限制照旧（被指定者淘汰/掉线限制继续有效）
-        if (st.designated) ctx.game.setTableResponderRestrict(st.designated);
-        ctx.game.announce('captain', 'zai-wen', '压牌未补打，归阿色');
+        rewriteZaiWenOwner(ctx, st, beater);
         return;
       }
       if (!a) {

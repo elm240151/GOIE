@@ -68,14 +68,12 @@ describe('组长：处分 + 温柔', () => {
     pad(hands, { p0: 8, p1: 8, p2: 5 }, [109, 159]);
     const engine = mkEngine(hands, { p0: zuZhang });
 
-    // 温柔：确认 → 选 Y → 标宝贝
-    const c = ask(engine);
-    expect(c.kind).toBe('confirm');
-    expect(c.prompt).toContain('温柔');
-    const yes = engine.resolveAsk('p0', { askId: c.askId!, choice: 'yes' });
-    const yAsk = yes.ok ? (yes.pendingAsk as SkillAsk) : null;
+    // 温柔：直接选 Y → 标宝贝
+    const yAsk = ask(engine);
     expect(yAsk?.kind).toBe('choice');
-    expect(yAsk?.options).toEqual(['1', '2']); // Y 上限 = min(20−8, 其他成员 2) = 2
+    expect(yAsk?.prompt).toContain('温柔');
+    expect(engine.currentAsk('p0')?.declineAllowed).toBe(true);
+    expect(engine.currentAsk('p0')?.options).toEqual(['1', '2']); // Y 上限 = min(20−8, 其他成员 2) = 2
     const y = engine.resolveAsk('p0', { askId: yAsk!.askId!, choice: '2' });
     expect(engine.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(10); // 8 + 2
     const t1 = y.ok ? (y.pendingAsk as SkillAsk) : null;

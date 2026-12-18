@@ -1,0 +1,75 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   皮肤 / 主题覆写层（按 html[data-*] 属性切换）
+   未来新增皮肤图片或主题配色，只需在此追加选择器块并在 skins.ts 注册。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 主题配色：淡烟紫韵 ── */
+html[data-theme='royal-violet'] {
+  --ds-bg: #f1eff9;
+  --ds-bg-deep: #e9e6f4;
+  --ds-accent: #6254c8;
+  --ds-accent-hover: #5043b2;
+  --ds-accent-soft: rgba(98, 84, 200, 0.11);
+  --ds-accent-on-soft: #3d3194;
+  --ds-indigo: #7c56b8;
+  --ds-indigo-dark: #63429a;
+  --ds-indigo-soft: rgba(124, 86, 184, 0.12);
+  --ds-brand-grad-a: #6254c8;
+  --ds-brand-grad-b: #7c56b8;
+  --ds-brand-grad-c: #a65ab8;
+  --skin-theme-color: #f1eff9;
+}
+
+/* ── 局外背景：轻盈极光 ── */
+html[data-backdrop='aurora-soft'] {
+  --skin-backdrop-bg:
+    radial-gradient(52% 48% at 14% 8%, rgba(66, 133, 244, 0.18) 0%, transparent 65%),
+    radial-gradient(48% 46% at 88% 12%, rgba(138, 92, 246, 0.16) 0%, transparent 66%),
+    radial-gradient(44% 42% at 82% 88%, rgba(244, 114, 152, 0.10) 0%, transparent 64%),
+    var(--ds-bg);
+}
+
+/* ── 局外背景：月白极简 ── */
+html[data-backdrop='pearl-clean'] {
+  --skin-backdrop-bg: linear-gradient(180deg, #fafbfe 0%, #eef1f7 100%);
+}
+
+/* ── 牌桌桌布：月白纸感 ── */
+html[data-table='pearl-clean'] {
+  --skin-table-bg: linear-gradient(180deg, #fcfdff 0%, #f1f4f9 100%);
+}
+
+/* ── 牌背样式：墨蓝星纹 ── */
+html[data-cardback='obsidian-star'] {
+  --skin-cardback-a: #28334e;
+  --skin-cardback-b: #161d2f;
+  --skin-cardback-border: #8fa1c8;
+  --skin-cardback-mark: #e8eefb;
+  --skin-cardback-bg:
+    repeating-linear-gradient(45deg, rgba(212, 222, 245, 0.10) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(-45deg, rgba(212, 222, 245, 0.10) 0 4px, transparent 4px 8px),
+    linear-gradient(155deg, var(--skin-cardback-a) 0%, #1e273d 55%, var(--skin-cardback-b) 100%);
+}
+
+/* ── 牌面纸质：暖象牙纸（保持高对比度红黑花色） ── */
+html[data-cardface='ivory-linen'] {
+  --skin-cardface-bg: linear-gradient(165deg, #fffdf9 0%, #f7f2e8 100%);
+  --skin-cardface-border: #dcd4c4;
+  --skin-joker-bg: radial-gradient(circle at 50% 30%, #fffdf9 0%, #f7f2e7 58%, #efe8d8 100%);
+}
+
+/* ── 头像框预留（默认柔边；未来可扩展金色/流光框） ── */
+[data-avatar-frame='default'] {
+  border: var(--skin-avatar-frame-border);
+  box-shadow: var(--skin-avatar-frame-shadow);
+}
+
+/*
+ * 未来图片皮肤模板示例：
+ * html[data-table='custom-ink'] {
+ *   --skin-table-bg: url('/skins/tables/custom-ink.webp') center / cover no-repeat;
+ * }
+ * html[data-cardback='custom-crest'] {
+ *   --skin-cardback-bg: url('/skins/cardbacks/custom-crest.webp') center / cover no-repeat;
+ * }
+ */

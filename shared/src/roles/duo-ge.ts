@@ -18,14 +18,21 @@ interface DuoGeState {
   gate: { skillId: 'fa-yin'; targetId: string } | null;
 }
 
-/** 法音弃牌询问（障目门控通过后执行）：被弃者自选弃哪张（超时自动弃第一张） */
+/** 法音弃牌询问（障目门控通过后执行）：被弃者自选弃哪张（唯一手牌直接结算，超时自动弃第一张） */
 function faYinAskDiscard(ctx: HookContext, st: DuoGeState, t: string): HookResult | void {
-  st.target = t;
   const hand = ctx.game.handOf(t);
   if (hand.length === 0) {
     st.target = null;
     return;
   }
+  if (hand.length === 1) {
+    st.target = null;
+    ctx.game.discardFromHand(t, [hand[0]!.id]);
+    const name = ctx.game.players().find((p) => p.id === t)?.name ?? t;
+    ctx.game.announce('duo-ge', 'fa-yin', `${name} 弃置一张牌`);
+    return;
+  }
+  st.target = t;
   return {
     ok: true,
     ask: {

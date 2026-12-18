@@ -47,6 +47,10 @@ function advanceShuaTou(ctx: HookContext, st: QiongState): HookResult | void {
     const hand = ctx.game.handOf(pid);
     const need = Math.min(3, hand.length);
     if (need <= 0) continue;
+    if (hand.length <= need) {
+      ctx.game.discardFromHand(pid, hand.map((c) => c.id));
+      continue;
+    }
     st.shuaTouCurrent = pid;
     return {
       ok: true,
@@ -66,6 +70,50 @@ function advanceShuaTou(ctx: HookContext, st: QiongState): HookResult | void {
   st.shuaTouCurrent = null;
 }
 
+/** 细语：目标交牌后摸 1 张并检查茕莜同花色弃牌 */
+function applyXiYuGive(ctx: HookContext, st: QiongState, targetId: string, card: Card): HookResult {
+  st.xiYuUsedRound = true;
+  ctx.game.usage.consume('xi-yu', XI_YU_LIMIT);
+  ctx.game.giveFrom(targetId, [card.id]);
+  ctx.game.giveTo(ctx.self.id, [card]);
+  ctx.game.draw(targetId, 1);
+
+  const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
+  const cardStr = isJoker(card)
+    ? card.rank === 17
+      ? '大王'
+      : '小王'
+    : `${SUITS[card.suit]}${rankLabel(card.rank)}`;
+
+  if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) {
+    st.xiYuPending = null;
+    return { ok: true };
+  }
+
+  const eligible = xiYuEligibleCards(ctx.game.handOf(ctx.self.id), card);
+  if (eligible.length === 0) {
+    st.xiYuPending = null;
+    ctx.game.announce('qiong', 'xi-yu', `【细语】${targetName} 交给茕莜 ${cardStr} 并摸 1 张（无可弃同花色牌）`);
+    return { ok: true };
+  }
+  const maxDiscard = Math.min(3, eligible.length);
+  st.xiYuPending = {
+    phase: 'discard',
+    targetId,
+    givenCard: card,
+    eligibleIds: eligible.map((c) => c.id),
+  };
+  return {
+    ok: true,
+    ask: {
+      kind: 'pickCards',
+      prompt: `【细语】收到 ${targetName} 的 ${cardStr}，可弃置原有手牌中至多 ${maxDiscard} 张同花色牌（可放弃不弃）`,
+      cards: [...eligible],
+      min: 0,
+      max: maxDiscard,
+    },
+  };
+}
 /** 计算茕莜原有手牌中（不含刚收到的牌）与 givenCard 同花色的可弃牌（王按最有利花色取最大匹配集） */
 function xiYuEligibleCards(hand: readonly Card[], givenCard: Card): Card[] {
   const others = hand.filter((c) => c.id !== givenCard.id);
@@ -303,6 +351,9 @@ const qiong: RoleDef = {
             st.xiYuPending = null;
             return { ok: true };
           }
+          if (tHand.length === 1) {
+            return applyXiYuGive(ctx, st, targetId, tHand[0]!);
+          }
           st.xiYuPending = { phase: 'targetGive', targetId };
           return {
             ok: true,
@@ -327,47 +378,7 @@ const qiong: RoleDef = {
             st.xiYuPending = null;
             return { ok: true };
           }
-          st.xiYuUsedRound = true;
-          ctx.game.usage.consume('xi-yu', XI_YU_LIMIT);
-          ctx.game.giveFrom(targetId, [card.id]);
-          ctx.game.giveTo(ctx.self.id, [card]);
-          ctx.game.draw(targetId, 1);
-
-          const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
-          const cardStr = isJoker(card)
-            ? card.rank === 17
-              ? '大王'
-              : '小王'
-            : `${SUITS[card.suit]}${rankLabel(card.rank)}`;
-
-          if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) {
-            st.xiYuPending = null;
-            return { ok: true };
-          }
-
-          const eligible = xiYuEligibleCards(ctx.game.handOf(ctx.self.id), card);
-          if (eligible.length === 0) {
-            st.xiYuPending = null;
-            ctx.game.announce('qiong', 'xi-yu', `【细语】${targetName} 交给茕莜 ${cardStr} 并摸 1 张（无可弃同花色牌）`);
-            return { ok: true };
-          }
-          const maxDiscard = Math.min(3, eligible.length);
-          st.xiYuPending = {
-            phase: 'discard',
-            targetId,
-            givenCard: card,
-            eligibleIds: eligible.map((c) => c.id),
-          };
-          return {
-            ok: true,
-            ask: {
-              kind: 'pickCards',
-              prompt: `【细语】收到 ${targetName} 的 ${cardStr}，可弃置原有手牌中至多 ${maxDiscard} 张同花色牌（可放弃不弃）`,
-              cards: [...eligible],
-              min: 0,
-              max: maxDiscard,
-            },
-          };
+          return applyXiYuGive(ctx, st, targetId, card);
         }
 
         // phase === 'discard'

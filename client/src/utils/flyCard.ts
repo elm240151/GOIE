@@ -3,6 +3,9 @@
  * 完全复用 s4 自有的 .deck-back 牌背与真实卡牌样式，不引入第三方动画库。
  */
 
+/** 与 CSS --ease-silk 对齐的高初速临界阻尼曲线 */
+const EASE_SILK = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof Element === 'undefined') return true;
   if (typeof Element.prototype.animate !== 'function') return true;
@@ -68,7 +71,7 @@ export function flyBack(fromRect: DOMRect, toRect: DOMRect, options: FlyBackOpti
       {
         duration,
         delay,
-        easing: 'cubic-bezier(.22, .68, .3, 1)',
+        easing: EASE_SILK,
         fill: 'both',
       },
     );
@@ -183,7 +186,7 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
     {
       duration,
       delay,
-      easing: 'cubic-bezier(.18, .78, .28, 1)',
+      easing: EASE_SILK,
       fill: 'both',
     },
   );
@@ -325,7 +328,7 @@ export function flyOpeningDeal(deckRect: DOMRect, targets: readonly DealTarget[]
         {
           duration: 300,
           delay,
-          easing: 'cubic-bezier(.22, .68, .3, 1)',
+          easing: EASE_SILK,
           fill: 'both',
         },
       );

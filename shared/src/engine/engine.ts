@@ -2264,20 +2264,59 @@ export class GameEngine {
       this.soloJokerAllowed(rf.id)
     );
     if (combos.length === 0) return null;
+    if (combos.length === 1) {
+      this.suspend(
+        rf.id,
+        null,
+        null,
+        [],
+        () => {},
+        {
+          kind: 'confirm',
+          prompt: '【吐饼】恰好接得上，要前插吃饼吗？（确认后直接亮出唯一恰好接上的牌并摸 N 张倒置成饼；弃权则本手不再问）',
+          timeoutMs: ASK_TIMEOUT.FLASH,
+        },
+        'pancake'
+      );
+      return this.suspendedOk();
+    }
+    this.reaskPancakeCombo(rf.id);
+    return this.suspendedOk();
+  }
+
+  /** 吐饼：亮牌并摸 N 张进入阶段 2 倒置成饼 */
+  private revealAndDrawPancake(rf: string, combo: Combo): ActionResult {
+    const n = this.tableCombo!.cards.length;
+    this.emit({ type: 'cards:revealed', playerId: rf, cards: combo.cards, purpose: '吐饼亮牌' });
+    // 从牌堆摸 N 张（N = 桌面那手牌的张数；牌堆不足摸 min(N, 牌堆)；超手牌上限照常淘汰，淘汰即败）
+    const drawn = this.rawDraw(rf, n);
+    if (drawn > 0) this.emit({ type: 'cards:drawn', playerId: rf, count: drawn });
+    if (this.phase !== 'playing' || this.eliminated.has(rf)) {
+      this.pancakeStage = 0;
+      this.requeue(this.afterPlayTail());
+      return this.ok();
+    }
+    this.pancakeFlipCount = drawn;
+    if (drawn === 0) return this.finishPancake(rf, []); // 没摸到牌：无饼可倒，直接结算
+    this.pancakeStage = 2;
     this.suspend(
-      rf.id,
+      rf,
       null,
       null,
       [],
       () => {},
       {
-        kind: 'confirm',
-        prompt: '【吐饼】恰好接得上，要前插吃饼吗？（吃饼 = 特殊响应、不算出牌：亮一组恰好接上的牌 → 从牌堆摸 N 张 → 倒置 N 张成饼；弃权则本手不再问）',
-        timeoutMs: ASK_TIMEOUT.FLASH,
+        kind: 'pickCards',
+        cards: [...this.hands.get(rf)!],
+        min: drawn,
+        max: drawn,
+        declineAllowed: false,
+        prompt: `【吐饼】选择 ${drawn} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
+        timeoutMs: ASK_TIMEOUT.EXTENDED,
       },
       'pancake'
     );
-    return this.suspendedOk();
+    return this.ok();
   }
 
   /** 吐饼答案（多阶段）：确认 → 自选亮一组恰好牌 → 摸 N 张 → 自选 N 张倒置成饼 → 立即检查获胜 */
@@ -2285,10 +2324,22 @@ export class GameEngine {
     const rf = playerId;
     // 吃饼询问只在有桌面时挂起（挂起期间无任何动作，桌面不会消失）
     const table = this.tableCombo!;
-    const n = table.cards.length;
     if (this.pancakeStage === 0) {
       // 确认询问：弃权/超时 → 放弃本手（之后有人再出牌照常再问）
       if (answer.choice !== 'yes') {
+        this.pancakeStage = 0;
+        this.requeue(this.afterPlayTail());
+        return this.ok();
+      }
+      const combos = exactFollows(
+        this.hands.get(rf)!,
+        table,
+        this.cfg,
+        this.orderReversed(),
+        this.soloJokerAllowed(rf)
+      );
+      if (combos.length === 1) return this.revealAndDrawPancake(rf, combos[0]!);
+      if (combos.length === 0) {
         this.pancakeStage = 0;
         this.requeue(this.afterPlayTail());
         return this.ok();
@@ -2297,6 +2348,11 @@ export class GameEngine {
       return this.reaskPancakeCombo(rf);
     }
     if (this.pancakeStage === 1) {
+      if (answer.choice === 'decline') {
+        this.pancakeStage = 0;
+        this.requeue(this.afterPlayTail());
+        return this.ok();
+      }
       // 自选一组恰好接上的牌公开亮出（牌留在手中，不进饼）；非法选牌重新询问
       const hand = this.hands.get(rf)!;
       const cards: Card[] = [];
@@ -2316,35 +2372,7 @@ export class GameEngine {
       if (!combo || !canBeat(combo, table, this.cfg, rev) || !isExactFollow(combo, table, rev)) {
         return this.reaskPancakeCombo(rf, '必须选择恰好接上桌面的一组牌');
       }
-      this.emit({ type: 'cards:revealed', playerId: rf, cards: combo.cards, purpose: '吐饼亮牌' });
-      // 从牌堆摸 N 张（N = 桌面那手牌的张数；牌堆不足摸 min(N, 牌堆)；超手牌上限照常淘汰，淘汰即败）
-      const drawn = this.rawDraw(rf, n);
-      if (drawn > 0) this.emit({ type: 'cards:drawn', playerId: rf, count: drawn });
-      if (this.phase !== 'playing' || this.eliminated.has(rf)) {
-        this.pancakeStage = 0;
-        this.requeue(this.afterPlayTail());
-        return this.ok();
-      }
-      this.pancakeFlipCount = drawn;
-      if (drawn === 0) return this.finishPancake(rf, []); // 没摸到牌：无饼可倒，直接结算
-      this.pancakeStage = 2;
-      this.suspend(
-        rf,
-        null,
-        null,
-        [],
-        () => {},
-        {
-          kind: 'pickCards',
-          cards: [...this.hands.get(rf)!],
-          min: drawn,
-          max: drawn,
-          prompt: `【吐饼】选择 ${drawn} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
-          timeoutMs: ASK_TIMEOUT.EXTENDED,
-        },
-        'pancake'
-      );
-      return this.ok();
+      return this.revealAndDrawPancake(rf, combo);
     }
     // 阶段 2：自选 N 张倒置成饼；超时/弃选 → 自动倒置前 N 张（已摸的牌不可退回，确定化兜底）
     const hand = this.hands.get(rf)!;
@@ -2394,13 +2422,17 @@ export class GameEngine {
   private reaskPancakeCombo(playerId: string, reason?: string): ActionResult {
     if (reason) this.emit({ type: 'game:error', playerId, reason });
     this.pancakeStage = 1;
-    const cards = exactFollows(
+    const cardMap = new Map<number, Card>();
+    for (const c of exactFollows(
       this.hands.get(playerId)!,
       this.tableCombo!,
       this.cfg,
       this.orderReversed(),
       this.soloJokerAllowed(playerId)
-    ).flatMap((c) => c.cards);
+    )) {
+      for (const card of c.cards) cardMap.set(card.id, card);
+    }
+    const cards = [...cardMap.values()];
     this.suspend(
       playerId,
       null,
@@ -2412,7 +2444,8 @@ export class GameEngine {
         cards,
         min: this.tableCombo!.length,
         max: this.tableCombo!.length,
-        prompt: '【吐饼】自选一组恰好接上桌面的牌公开亮出（亮出的牌留在手中）',
+        declineAllowed: true,
+        prompt: '【吐饼】自选一组恰好接上桌面的牌公开亮出（亮出的牌留在手中；弃权则放弃吃饼）',
       },
       'pancake'
     );
@@ -2434,6 +2467,7 @@ export class GameEngine {
         cards: [...this.hands.get(playerId)!],
         min: this.pancakeFlipCount,
         max: this.pancakeFlipCount,
+        declineAllowed: false,
         prompt: `【吐饼】选择 ${this.pancakeFlipCount} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
         timeoutMs: ASK_TIMEOUT.EXTENDED,
       },
@@ -2605,9 +2639,15 @@ export class GameEngine {
   /** 插队非法选牌：播报原因并重新询问（不消耗机会、不推进轮次，防止「点错就卡死/白过一轮」） */
   private reaskCutIn(playerId: string, reason: string): ActionResult {
     this.emit({ type: 'game:error', playerId, reason });
+    const isBiSheng = (this.yuxinBiShengRounds.get(playerId) ?? 0) > 0;
+    const prompt = isBiSheng
+      ? '【必胜】无视顺位抢先接牌？（3.5 秒自动跳过）'
+      : this.hasRoleFlag(playerId, 'canFreeCutIn')
+        ? '【跪】抢先接牌？（3.5 秒自动跳过）'
+        : '是否抢先接牌？（须含与被压牌同花色的牌，王按颜色算；也可弃权）';
     this.suspend(playerId, null, null, [], () => {}, {
       kind: 'cutIn',
-      prompt: '是否抢先接牌？（须含与被压牌同花色的牌，王按颜色算；也可弃权）',
+      prompt,
       timeoutMs: ASK_TIMEOUT.INSTANT,
     });
     return this.ok();

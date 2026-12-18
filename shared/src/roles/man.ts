@@ -202,6 +202,16 @@ const man: RoleDef = {
             st.cutFlow = null;
             return;
           }
+          if (moveTargets.length === 1) {
+            st.cutFlow = null;
+            const tid = moveTargets[0]!;
+            const moved = ctx.game.moveSeatAfter(ctx.self.id, tid);
+            if (moved) {
+              const targetName = ctx.game.players().find((p) => p.id === tid)?.name ?? tid;
+              recordCutIn(ctx, st, `【插队】兰登伯爵将位置调整至 ${targetName} 之后`);
+            }
+            return;
+          }
           flow.stage = 'pickTarget';
           return {
             ok: true,
@@ -364,19 +374,23 @@ const man: RoleDef = {
           ctx.game.draw(flow.prevId, 2);
           const prevHand = ctx.game.handOf(flow.prevId);
           if (!ctx.game.eliminated(flow.prevId) && prevHand.length > 0) {
-            flow.stage = 'heartDiscard';
-            return {
-              ok: true,
-              ask: {
-                kind: 'pickCards',
-                askPlayerId: flow.prevId,
-                prompt: '【进步♥】你因兰登伯爵【进步】摸了 2 张牌，请自选弃置 1 张手牌',
-                cards: [...prevHand],
-                min: 1,
-                max: 1,
-                declineAllowed: false,
-              },
-            };
+            if (prevHand.length === 1) {
+              ctx.game.discardFromHand(flow.prevId, [prevHand[0]!.id]);
+            } else {
+              flow.stage = 'heartDiscard';
+              return {
+                ok: true,
+                ask: {
+                  kind: 'pickCards',
+                  askPlayerId: flow.prevId,
+                  prompt: '【进步♥】你因兰登伯爵【进步】摸了 2 张牌，请自选弃置 1 张手牌',
+                  cards: [...prevHand],
+                  min: 1,
+                  max: 1,
+                  declineAllowed: false,
+                },
+              };
+            }
           }
         }
         st.jinBuFlow = null;

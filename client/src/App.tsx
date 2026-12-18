@@ -20,11 +20,13 @@ export default function App() {
     <ErrorBoundary>
       <div className="app">
         <Toast />
-        {screen === 'lobby' && <Lobby />}
-        {screen === 'room' && <Room />}
-        {screen === 'game' && <GameTable />}
-        {screen === 'scoreboard' && <Scoreboard />}
-        {screen === 'bp' && <BpSim />}
+        <div className="screen-stage" key={screen}>
+          {screen === 'lobby' && <Lobby />}
+          {screen === 'room' && <Room />}
+          {screen === 'game' && <GameTable />}
+          {screen === 'scoreboard' && <Scoreboard />}
+          {screen === 'bp' && <BpSim />}
+        </div>
       </div>
     </ErrorBoundary>
   );

@@ -189,6 +189,7 @@ const princess: RoleDef = {
       // 【大风】压了别人的牌：手牌 ≥4 就能发动（一轮中间没有摸牌阶段，照样给 3 摸 4−X）
       if (!mine || !ctx.game.prevTable()) return;
       if (ctx.game.handOf(ctx.self.id).length < 4) return;
+      if (receivers(ctx).length === 0) return;
       st.stage = 'confirm';
       st.mode = 'beat';
       st.doneFlow = false;
@@ -223,6 +224,7 @@ const princess: RoleDef = {
       // 只有「获得牌权」的她才在轮末走这套（摸牌换成给 3 摸 4−X）
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       if (ctx.game.handOf(ctx.self.id).length < 4) return;
+      if (receivers(ctx).length === 0) return;
       st.stage = 'confirm';
       st.mode = 'roundEnd';
       st.doneFlow = false;

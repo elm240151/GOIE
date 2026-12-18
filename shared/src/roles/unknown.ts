@@ -87,7 +87,7 @@ const unknown: RoleDef = {
       if (ctx.game.table() !== null) return { ok: false, reason: '只能在起牌前发动【迷雾】' };
       if (!ctx.game.usage.canUse('mi-wu', MI_WU_LIMIT)) return { ok: false, reason: '本回合已发动过【迷雾】' };
 
-      // 先摸 1 张，再强制从手牌选 1 张置入迷雾区
+      // 先摸 1 张，再从手牌选 1 张置入迷雾区
       st.usedThisRound = true;
       ctx.game.usage.consume('mi-wu', MI_WU_LIMIT);
       ctx.game.draw(ctx.self.id, 1);

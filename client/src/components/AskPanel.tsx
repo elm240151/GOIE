@@ -571,8 +571,11 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
           </span>
 
           {left !== null && (
-            <span className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}>
-              {urgent ? STR.game.askTimeoutSoon : `${left}s`}
+            <span
+              className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
+              title={urgent ? STR.game.askTimeoutSoon : undefined}
+            >
+              {left}s
             </span>
           )}
 
@@ -827,8 +830,11 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
             <div className="ask-sheet-head">
               <span className="ask-title">⚡ {title}</span>
               {left !== null && (
-                <span className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}>
-                  {urgent ? STR.game.askTimeoutSoon : `${left}s`}
+                <span
+                  className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
+                  title={urgent ? STR.game.askTimeoutSoon : undefined}
+                >
+                  {left}s
                 </span>
               )}
               <button type="button" className="btn btn-ghost btn-small ask-sheet-close" onClick={() => setExpanded(false)}>

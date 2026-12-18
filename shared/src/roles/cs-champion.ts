@@ -97,17 +97,45 @@ const csChampion: RoleDef = {
           },
         };
       };
-      // 阶段 1：确认发动
+      // 阶段 1：去掉多余 confirm，点【骚骚】直接选牌；若已预选 2 张合法手牌则直接跳过选牌
       if (!a) {
         if (ctx.self.hand.length < 2) {
           return { ok: false, reason: '【骚骚】手牌不足 2 张无法发动' };
         }
+        if (req.cardIds?.length === 2 && !st.trade) {
+          const give = ctx.self.hand.filter((c) => req.cardIds!.includes(c.id));
+          if (give.length === 2) {
+            const colors = new Set(give.map((c) => cardColor(c)));
+            const canShareSuit = suitChoices(give[0]!).some((s) => give.every((c) => suitChoices(c).includes(s)));
+            if (canShareSuit || colors.size === 1) {
+              const sameSuit = canShareSuit;
+              st.trade = {
+                giveIds: give.map((c) => c.id),
+                mode: sameSuit ? 1 : 2,
+                targetPlayerId: null,
+                chooseTake: sameSuit,
+              };
+              if (!sameSuit) return askTarget();
+              return {
+                ok: true,
+                ask: {
+                  kind: 'choice',
+                  prompt: '同花色也算同颜色：换对方 1 张还是 2 张？',
+                  options: ['换 1 张', '换 2 张'],
+                },
+              };
+            }
+          }
+        }
         return {
           ok: true,
           ask: {
-            kind: 'confirm',
-            prompt:
-              '是否发动【骚骚】？同花色 2 张换对方 1 张（也可选换 2 张），仅同颜色 2 张换 2 张（换牌取代本次出牌，视为过牌）',
+            kind: 'pickCards',
+            prompt: '【骚骚】选出 2 张手牌交给对方（同花色可选换 1 或 2 张，仅同颜色换 2 张）',
+            cards: [...ctx.self.hand],
+            min: 2,
+            max: 2,
+            declineAllowed: true,
           },
         };
       }
@@ -115,18 +143,6 @@ const csChampion: RoleDef = {
       if (a.choice === 'decline') {
         st.trade = null;
         return;
-      }
-      if (a.choice === 'yes') {
-        return {
-          ok: true,
-          ask: {
-            kind: 'pickCards',
-            prompt: '选出 2 张手牌交给对方（同花色可选换 1 或 2 张，仅同颜色换 2 张）',
-            cards: [...ctx.self.hand],
-            min: 2,
-            max: 2,
-          },
-        };
       }
       // 阶段 4：目标与盲抽均已定 → 执行交换（目标存于 st.trade，盲抽答案只有 cardIds）
       if (a.cardIds && st.trade?.targetPlayerId) {

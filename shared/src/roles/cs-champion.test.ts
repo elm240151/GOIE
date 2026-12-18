@@ -34,17 +34,13 @@ describe('第六席 企鹅（骚骚）', () => {
     p2: byRank(11, 5),
   };
 
-  it('五段询问：同花色 2 张换目标 1 张（自选换 1 张），换完轮下家', () => {
+  it('四段询问：点按钮直接选 2 张，同花色换目标 1 张，换完轮下家', () => {
     const engine = mkEngine(hands, { p1: csChampion });
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true); // p0 起单3
-    // 阶段 1：确认
+    // 阶段 1：点按钮直接选自己 2 张（已去掉多余 confirm）
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
     expect(r1.ok && r1.suspended).toBe(true);
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    expect(ask1?.kind).toBe('confirm');
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    // 阶段 2：选自己 2 张
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     expect(ask2?.kind).toBe('pickCards');
     expect(ask2?.min).toBe(2);
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] }); // ♠4♠5 同花色
@@ -80,9 +76,7 @@ describe('第六席 企鹅（骚骚）', () => {
     const engine = mkEngine(hands, { p1: csChampion });
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     // ♠4 + ♣5：同黑色不同花色 → 换 2 张
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[2]!.id] });
     const ask3 = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
@@ -106,9 +100,7 @@ describe('第六席 企鹅（骚骚）', () => {
     const engine = mkEngine(hands, { p1: csChampion });
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     // ♠4 + ♥5：花色不同、颜色不同
     const a = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[3]!.id] });
     expect(a.ok).toBe(true);
@@ -122,9 +114,7 @@ describe('第六席 企鹅（骚骚）', () => {
     const engine = mkEngine(hands, { p1: csChampion });
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] }); // ♠4♠5 同花色
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     expect(askChoice?.kind).toBe('choice');
@@ -162,9 +152,7 @@ describe('第六席 企鹅（骚骚）', () => {
     const engine = mkEngine(hands2, { p1: csChampion });
     expect(engine.playCards('p0', [hands2.p0[0]!.id]).ok).toBe(true); // p0 起单3
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands2.p1[0]!.id, hands2.p1[1]!.id] }); // ♠4♠5
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     expect(askChoice?.kind).toBe('choice');
@@ -194,9 +182,7 @@ describe('第六席 企鹅（骚骚）', () => {
     expect(engine.playCards('p0', [hands3.p0[0]!.id]).ok).toBe(true);
     expect(engine.pass('p1').ok).toBe(true);
     const r1 = engine.useSkillAction('p2', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p2', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p2', { askId: ask2!.askId!, cardIds: [hands3.p2[0]!.id, hands3.p2[1]!.id] }); // ♠4♠5
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     expect(askChoice?.kind).toBe('choice');
@@ -225,9 +211,7 @@ describe('第六席 企鹅（骚骚）', () => {
     expect(engine.playCards('p0', [hands3.p0[0]!.id]).ok).toBe(true);
     expect(engine.playCards('p1', [hands3.p1[0]!.id]).ok).toBe(true); // p1 接 ♠4
     const r1 = engine.useSkillAction('p2', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p2', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p2', { askId: ask2!.askId!, cardIds: [hands3.p2[0]!.id, hands3.p2[1]!.id] }); // ♠5♠6
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     expect(askChoice?.kind).toBe('choice');
@@ -254,9 +238,7 @@ describe('第六席 企鹅（骚骚）', () => {
     const engine = mkEngine(hands3, { p1: csChampion });
     expect(engine.playCards('p0', [hands3.p0[0]!.id]).ok).toBe(true);
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands3.p1[0]!.id, hands3.p1[1]!.id] }); // ♠4♠5 同花色
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     expect(askChoice?.kind).toBe('choice');
@@ -283,9 +265,7 @@ describe('第六席 企鹅（骚骚）', () => {
     expect(engine.playCards('p0', [hands.p0[0]!.id]).ok).toBe(true);
     // 第一次：走到选目标阶段后弃权
     const r1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const ask1 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
-    const r2 = engine.resolveAsk('p1', { askId: ask1!.askId!, choice: 'yes' });
-    const ask2 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
+    const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     const r3 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] }); // ♠4♠5
     const askChoice = r3.ok ? (r3.pendingAsk as SkillAsk) : null;
     const r3b = engine.resolveAsk('p1', { askId: askChoice!.askId!, choice: '换 1 张' });
@@ -294,13 +274,10 @@ describe('第六席 企鹅（骚骚）', () => {
     const r4 = engine.resolveAsk('p1', { askId: ask3!.askId!, choice: 'decline' }); // 选目标阶段弃权
     expect(r4.ok).toBe(true);
     expect(engine.snapshotFor('p1').turnPlayerId).toBe('p1'); // 轮次不变
-    // 第二次：完整走通（中间态已清，不会被上一次卡死）
-    const s1 = engine.useSkillAction('p1', { skillId: 'sao-sao' });
-    const a1 = s1.ok ? (s1.pendingAsk as SkillAsk) : null;
-    const s2 = engine.resolveAsk('p1', { askId: a1!.askId!, choice: 'yes' });
-    const a2 = s2.ok ? (s2.pendingAsk as SkillAsk) : null;
-    const s3 = engine.resolveAsk('p1', { askId: a2!.askId!, cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
-    const aChoice = s3.ok ? (s3.pendingAsk as SkillAsk) : null;
+    // 第二次：直接预选 2 张牌点技能按钮跳过选牌！
+    const s1 = engine.useSkillAction('p1', { skillId: 'sao-sao', cardIds: [hands.p1[0]!.id, hands.p1[1]!.id] });
+    const aChoice = s1.ok ? (s1.pendingAsk as SkillAsk) : null;
+    expect(aChoice?.kind).toBe('choice');
     const s3b = engine.resolveAsk('p1', { askId: aChoice!.askId!, choice: '换 1 张' });
     const a3 = s3b.ok ? (s3b.pendingAsk as SkillAsk) : null;
     const s4 = engine.resolveAsk('p1', { askId: a3!.askId!, targetPlayerId: 'p0' });

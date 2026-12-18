@@ -95,6 +95,16 @@ function tryAwakenStep(ctx: HookContext, st: DirectorState): HookResult | void {
       ctx.game.announce('director', 'zheng-bei', '【整备】奇想再满 5 点，获得 1 次【传道】');
       continue;
     }
+    if (unawakened.length === 1) {
+      const chosen = unawakened[0]!;
+      st.awakened.push(chosen.id);
+      st.whimsy -= 5;
+      if (!st.honored) {
+        st.chuanDaoCharges = Math.min(maxCharges(st), st.chuanDaoCharges + 1);
+      }
+      ctx.game.announce('director', 'zheng-bei', `【整备】奇想满 5 点！房导觉醒 ${chosen.label}`, { banner: true });
+      continue;
+    }
     st.awakenPending = true;
     return {
       ok: true,

@@ -4,8 +4,15 @@
 
 - React 18 + Zustand 单 store（client/src/store.ts）：屏幕路由 + 房间状态 + 快照 + 选牌 + Toast，**全部由服务端广播驱动**，客户端零规则判定
 - 所有中文文案集中在 `client/src/strings.ts`（`STR` 对象），**界面零硬编码**；改文案只动这一个文件
-- 样式单文件 `client/src/styles.css`：mobile-first，CSS 变量（`--felt` 深蓝桌布 + `--gold` 金色点缀、牌面白、牌型色；用户不喜欢绿色，2026-09-27 已从绿色系换为深蓝系）；手机竖屏优先，桌面居中放宽
-- 组件：Card / Hand / ComboBadge / PlayerSeat / RoleCard / AskPanel / Toast；屏幕：Lobby / Room / GameTable / Scoreboard
+- 样式架构：**[tokens.css](file:///c:/Users/34592/Desktop/s4/client/src/tokens.css)** 为全站统一 Design Token 唯一事实源（浅色冷雾蓝靛基底 + 清透雾靛强调色 + 毛玻璃/内高光/双层环境阴影/同心圆角/弹簧动效曲线，严格零绿色），[styles.css](file:///c:/Users/34592/Desktop/s4/client/src/styles.css)（局内）与 [editorial.css](file:///c:/Users/34592/Desktop/s4/client/src/editorial.css)（局外）全部桥接到 `--ds-*` / `--skin-*`，[themes.css](file:///c:/Users/34592/Desktop/s4/client/src/themes.css) 负责皮肤覆写；手机竖屏优先，桌面居中放宽
+- 组件：Card / Hand / ComboBadge / PlayerSeat / RoleCard / RoleAvatar / AskPanel / SkinModal / Toast；屏幕：Lobby / Room / GameTable / Scoreboard / BpSim
+
+## 皮肤槽位与资源目录约定（纯客户端预留）
+
+- 注册与持久化：[skins.ts](file:///c:/Users/34592/Desktop/s4/client/src/skins.ts)（`localStorage: gdys.skins.v1`），在 `main.tsx` 挂载 React 前同步调用 `applySkins()` 挂载 `html[data-*]` 并同步 `<meta name="theme-color">`，避免刷新闪烁（FOUC）。
+- 6+1 个扩展槽位：`theme`（主题配色）、`backdrop`（局外背景）、`table`（牌桌桌布）、`cardBack`（统一覆盖 6 处牌背与 `flyCard.ts` 飞牌卡背）、`cardFace`（牌面纸质）、`avatarFrame`（头像边框）及 `roleSkins`（角色头像皮肤，`RoleAvatar` 三级回落：`avatars/skins/<roleId>/<skinId>.png` → `avatars/<roleId>.png` → 首字色盘）。
+- 静态资源目录预留：`client/public/avatars/skins/<roleId>/<skinId>.png`、`client/public/skins/{tables,cardbacks,backdrops}/<skinId>.webp`。
+- 大厅页脚提供「外观装扮」弹窗（[SkinModal.tsx](file:///c:/Users/34592/Desktop/s4/client/src/components/SkinModal.tsx)），支持实时预览切换与恢复默认。
 
 ## 屏幕
 

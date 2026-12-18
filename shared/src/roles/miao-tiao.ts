@@ -16,7 +16,6 @@
 import type { Card, CardRank } from '../cards';
 import { distinctSuitsPossible, isJoker, jokerSuits, minSuitCount } from '../cards';
 import type { Combo } from '../engine/combos';
-import { ASK_TIMEOUT } from './skillTiming';
 import type { HeldGroup, HookContext, HookResult, RoleDef } from './types';
 
 interface MiaoTiaoState {
@@ -225,27 +224,21 @@ const miaoTiao: RoleDef = {
       if (ctx.game.heldGroups().length > 0) return; // 已有扣置牌（跨回合保留）→ 不再询问
       if (ctx.game.handOf(ctx.self.id).length < 2) return; // 扣置后手牌须 ≥ 1，至少需要 2 张手牌
       if (!a) {
-        return {
-          ok: true,
-          ask: {
-            kind: 'confirm',
-            prompt: `【尖叫】回合开始前：是否扣置手牌？（本局还可扣置 ${total - st.jianjiaoUsed} 次；弃权不消耗）`,
-            timeoutMs: ASK_TIMEOUT.QUICK,
-          },
-        };
-      }
-      if (a.choice === 'decline') return; // 弃权不消耗
-      if (a.choice === 'yes') {
         const hand = ctx.game.handOf(ctx.self.id);
         const options: string[] = [];
         if (hand.length >= 2) options.push('范文（至多 4 张花色互不相同）');
         options.push('尖叫鸡（至多 3 张花色相同）');
-        options.push('放弃');
         return {
           ok: true,
-          ask: { kind: 'choice', prompt: '【尖叫】选择扣置类型：', options },
+          ask: {
+            kind: 'choice',
+            prompt: `【尖叫】回合开始前：选择扣置类型（本局还可扣置 ${total - st.jianjiaoUsed} 次；弃权不消耗）`,
+            options,
+            declineAllowed: true,
+          },
         };
       }
+      if (a.choice === 'decline') return; // 弃权不消耗
       const choice = a.choice ?? '';
       const kind = choice.startsWith('范文') ? 'fanwen' : choice.startsWith('尖叫鸡') ? 'jianjiaoji' : null;
       if (!kind) return; // 放弃（不消耗）

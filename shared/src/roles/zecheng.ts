@@ -63,11 +63,22 @@ const zecheng: RoleDef = {
           st.boom.next++;
         }
         if (st.boom.next < st.boom.ids.length && st.pool.length > 0) {
-          // 下一位自选（弃权/超时同路径：自动拿最小并继续）
-          return {
-            ok: true,
-            ask: { kind: 'pickCards', prompt: '【观股】大涨！自选 1 张（弃权/超时自动拿最小牌）', cards: [...st.pool], min: 1, max: 1, askPlayerId: st.boom.ids[st.boom.next]! },
-          };
+          if (st.pool.length === 1) {
+            ctx.game.giveRevealed(st.boom.ids[st.boom.next]!, [st.pool[0]!.id]);
+            if (ctx.game.phase() !== 'playing') {
+              st.pool = null;
+              st.boom = null;
+              ctx.game.discardRevealed();
+              return;
+            }
+            st.pool = [];
+          } else {
+            // 下一位自选（弃权/超时同路径：自动拿最小并继续）
+            return {
+              ok: true,
+              ask: { kind: 'pickCards', prompt: '【观股】大涨！自选 1 张（弃权/超时自动拿最小牌）', cards: [...st.pool], min: 1, max: 1, askPlayerId: st.boom.ids[st.boom.next]! },
+            };
+          }
         }
         // 队列走完（或牌已分完）：多出的弃置
         if (st.pool.length > 0) ctx.game.discardRevealed();

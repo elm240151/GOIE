@@ -162,6 +162,10 @@ const starJolt: RoleDef = {
         ctx.game.discardRevealed(rest.map((c) => c.id));
         return;
       }
+      if (targets.length === 1) {
+        ctx.game.giveRevealed(targets[0]!, rest.map((c) => c.id));
+        return;
+      }
       st.stage = 'distribute';
       st.pending = rest.map((c) => ({ ...c }));
       st.targets = targets;

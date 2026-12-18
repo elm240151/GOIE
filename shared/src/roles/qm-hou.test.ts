@@ -132,17 +132,18 @@ describe('角色：裸阳 QM.HOU', () => {
     );
     engine.start();
 
-    // 轮 1：屿昕跳过（不封）；裸阳扣 ♦5；纳什零世放弃记念与韬战
+    // 轮 1：屿昕跳过（不封）；裸阳扣 ♦5；纳什零世放弃合并 choice（记念与韬战）
     expect(engine.resolveAsk('y', { askId: engine.currentAsk('y')!.askId!, choice: 'decline' }).ok).toBe(true);
     expect(engine.resolveAsk('q', { askId: engine.currentAsk('q')!.askId!, cardIds: [qD5.id] }).ok).toBe(true);
-    expect(engine.resolveAsk('nz', { askId: engine.currentAsk('nz')!.askId!, choice: 'decline' }).ok).toBe(true);
     expect(engine.resolveAsk('nz', { askId: engine.currentAsk('nz')!.askId!, choice: 'decline' }).ok).toBe(true);
 
     // 轮 2：纳什零世【记念】全局封技 8 轮 → 即使裸阳是持恒技，afterPlay 也不会触发【灼痕】
     expect(engine.playCards('y', [ySK.id]).ok).toBe(true);
     expect(engine.pass('nz').ok).toBe(true);
     expect(engine.resolveAsk('y', { askId: engine.currentAsk('y')!.askId!, choice: 'decline' }).ok).toBe(true);
-    expect(engine.resolveAsk('nz', { askId: engine.currentAsk('nz')!.askId!, choice: 'yes' }).ok).toBe(true); // 发动【记念】！
+    const nzAsk = engine.currentAsk('nz')!;
+    const jnOpt = nzAsk.options!.find((o) => o.startsWith('发动【记念】'))!;
+    expect(engine.resolveAsk('nz', { askId: nzAsk.askId!, choice: jnOpt }).ok).toBe(true); // 发动【记念】！
     expect(engine.snapshotFor('q').globalSkillsDisabledRounds).toBe(8);
 
     // 屿昕打出 ♦4（同花色 ♦），但全场被【记念】封技，持恒技也被挡住不触发灼标记！

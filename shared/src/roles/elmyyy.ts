@@ -95,7 +95,7 @@ const elmyyy: RoleDef = {
         st.secretaryChosen = true;
         return;
       }
-      if (!ctx.answer) {
+      if (!ctx.answer && candidates.length > 1) {
         return {
           ok: true,
           ask: {
@@ -108,7 +108,7 @@ const elmyyy: RoleDef = {
         };
       }
       st.secretaryChosen = true;
-      const tid = ctx.answer.targetPlayerId ?? ctx.answer.choice;
+      const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
       const chosen = candidates.includes(tid ?? '') ? tid! : candidates[0]!;
       ctx.game.setSecretary(chosen);
       const name = ctx.game.players().find((p) => p.id === chosen)?.name ?? chosen;
