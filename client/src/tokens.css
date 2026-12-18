@@ -5,11 +5,11 @@
 
 :root {
   /* ── 基底与表面层级 ── */
-  --ds-bg: #eff2f8;
-  --ds-bg-deep: #e8ecf4;
-  --ds-surface: rgba(255, 255, 255, 0.84);
-  --ds-surface-raised: #ffffff;
-  --ds-surface-tonal: rgba(232, 238, 250, 0.72);
+  --ds-bg: #e7ecf5;
+  --ds-bg-deep: #dde4f0;
+  --ds-surface: rgba(255, 255, 255, 0.72);
+  --ds-surface-raised: rgba(255, 255, 255, 0.94);
+  --ds-surface-tonal: rgba(232, 238, 250, 0.68);
   --ds-surface-hover: rgba(255, 255, 255, 0.96);
 
   /* ── 文字层级 ── */
@@ -20,12 +20,14 @@
 
   /* ── 统一主强调色：「清透雾靛」（严格零绿色） ── */
   --ds-accent: #3b6fd8;
+  --ds-accent-rgb: 59, 111, 216;
   --ds-accent-hover: #2f5ec0;
-  --ds-accent-soft: rgba(59, 111, 216, 0.10);
+  --ds-accent-soft: rgba(59, 111, 216, 0.11);
   --ds-accent-on-soft: #1d4699;
   --ds-indigo: #5a63a8;
+  --ds-indigo-rgb: 90, 99, 168;
   --ds-indigo-dark: #48508c;
-  --ds-indigo-soft: rgba(90, 99, 168, 0.11);
+  --ds-indigo-soft: rgba(90, 99, 168, 0.12);
 
   /* ── 品牌渐变 ── */
   --ds-brand-grad-a: #3b6fd8;
@@ -46,27 +48,28 @@
   --ds-warn-deep: #9c6724;
   --ds-warn-soft: rgba(196, 132, 53, 0.12);
 
-  /* ── 苹果级毛玻璃、发丝线与顶部高光 ── */
-  --ds-glass-bg: rgba(255, 255, 255, 0.78);
-  --ds-glass-bg-strong: rgba(255, 255, 255, 0.90);
-  --ds-glass-blur: blur(18px) saturate(1.6);
-  --ds-glass-blur-sm: blur(12px) saturate(1.4);
-  --ds-hairline: rgba(36, 48, 82, 0.10);
+  /* ── 苹果级真正通透的毛玻璃、镜面亮边与双层环境阴影 ── */
+  --ds-glass-bg: rgba(255, 255, 255, 0.58);
+  --ds-glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --ds-glass-blur: blur(26px) saturate(1.9);
+  --ds-glass-blur-sm: blur(18px) saturate(1.65);
+  --ds-hairline: rgba(255, 255, 255, 0.72);
   --ds-hairline-strong: rgba(36, 48, 82, 0.18);
-  --ds-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ds-edge-dark: rgba(27, 36, 62, 0.08);
+  --ds-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(255, 255, 255, 0.52);
 
-  /* ── 双层冷调环境阴影 ── */
+  /* ── 双层冷调环境阴影（明显浮起） ── */
   --ds-elev-1:
-    0 1px 3px rgba(27, 36, 62, 0.06),
-    0 4px 12px rgba(27, 36, 62, 0.05),
+    0 2px 6px rgba(27, 36, 62, 0.06),
+    0 8px 20px rgba(27, 36, 62, 0.07),
     var(--ds-specular);
   --ds-elev-2:
-    0 2px 6px rgba(27, 36, 62, 0.06),
-    0 10px 26px rgba(27, 36, 62, 0.09),
+    0 4px 12px rgba(27, 36, 62, 0.07),
+    0 14px 36px rgba(27, 36, 62, 0.11),
     var(--ds-specular);
   --ds-elev-3:
-    0 4px 12px rgba(27, 36, 62, 0.08),
-    0 18px 46px rgba(27, 36, 62, 0.13),
+    0 8px 20px rgba(27, 36, 62, 0.09),
+    0 26px 64px rgba(27, 36, 62, 0.16),
     var(--ds-specular);
 
   /* ── 同心圆角阶梯（outer = inner + padding） ── */
@@ -80,23 +83,26 @@
   /* ── 苹果感弹簧与阻尼动效曲线 ── */
   --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring-soft: cubic-bezier(0.28, 1.24, 0.56, 1);
+  --ease-ios-slide: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: var(--ease-spring-soft);
   --dur-press: 110ms;
-  --dur-fast: 160ms;
-  --dur-normal: 240ms;
-  --dur-slow: 340ms;
+  --dur-fast: 180ms;
+  --dur-normal: 260ms;
+  --dur-slow: 380ms;
 
-  /* ── 皮肤槽位默认值（可被 themes.css 按 html[data-*] 覆写） ── */
-  --skin-theme-color: #eff2f8;
+  /* ── 皮肤槽位默认值（雕塑感立体冷雾背景 + 三层聚光牌桌舞台） ── */
+  --skin-theme-color: #e7ecf5;
   --skin-backdrop-bg:
-    radial-gradient(56% 50% at 16% 10%, rgba(92, 146, 232, 0.13) 0%, transparent 66%),
-    radial-gradient(50% 46% at 86% 14%, rgba(116, 124, 210, 0.10) 0%, transparent 64%),
-    radial-gradient(60% 50% at 50% 45%, rgba(255, 255, 255, 0.55) 0%, transparent 72%),
+    radial-gradient(62% 54% at 14% 12%, rgba(68, 128, 240, 0.24) 0%, transparent 66%),
+    radial-gradient(56% 50% at 88% 16%, rgba(118, 96, 224, 0.21) 0%, transparent 64%),
+    radial-gradient(48% 44% at 78% 88%, rgba(156, 124, 230, 0.14) 0%, transparent 62%),
+    radial-gradient(64% 54% at 50% 45%, rgba(255, 255, 255, 0.60) 0%, transparent 72%),
     var(--ds-bg);
   --skin-table-bg:
-    radial-gradient(64% 48% at 16% 10%, rgba(92, 146, 232, 0.08) 0%, transparent 64%),
-    radial-gradient(56% 44% at 86% 14%, rgba(116, 124, 210, 0.07) 0%, transparent 62%),
-    linear-gradient(180deg, #f6f8fc 0%, #eff2f8 56%, #e9edf5 100%);
+    radial-gradient(58% 44% at 50% 44%, rgba(255, 255, 255, 0.80) 0%, transparent 68%),
+    radial-gradient(52% 46% at 12% 10%, rgba(72, 124, 230, 0.14) 0%, transparent 64%),
+    radial-gradient(50% 44% at 90% 14%, rgba(116, 102, 210, 0.12) 0%, transparent 62%),
+    linear-gradient(180deg, #eef2f9 0%, #e4eaf5 56%, #d8e0ef 100%);
 
   --skin-cardback-a: #5e6b8c;
   --skin-cardback-b: #3e4964;
@@ -113,6 +119,60 @@
 
   --skin-avatar-frame-border: 1.5px solid rgba(255, 255, 255, 0.88);
   --skin-avatar-frame-shadow: 0 4px 12px rgba(27, 36, 62, 0.10);
+}
+
+/* ── 形态左右滑动动画（手机式双向交错淡入淡出） ── */
+@keyframes form-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(44px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes form-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-44px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes form-exit-next {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-44px) scale(0.95);
+  }
+}
+@keyframes form-exit-prev {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(44px) scale(0.95);
+  }
+}
+.form-slide-next {
+  animation: form-slide-next 260ms var(--ease-ios-slide);
+}
+.form-slide-prev {
+  animation: form-slide-prev 260ms var(--ease-ios-slide);
+}
+.form-exit-next {
+  animation: form-exit-next 260ms var(--ease-ios-slide) forwards;
+}
+.form-exit-prev {
+  animation: form-exit-prev 260ms var(--ease-ios-slide) forwards;
 }
 
 /* ── 统一减弱动态模式（prefers-reduced-motion） ── */

@@ -1,5 +1,6 @@
 // 外观与皮肤装扮弹窗（本地实时预览与持久化，预留未来全套皮肤扩展槽位）。
 import { useEffect } from 'react';
+import { useAnimatedOpen } from '../hooks/useAnimatedOpen';
 import { listSkinsBySlot, resetSkins, saveSkins, useSkins, type SkinSlot } from '../skins';
 import { STR } from '../strings';
 
@@ -12,6 +13,7 @@ const SLOT_ORDER: readonly SkinSlot[] = ['theme', 'backdrop', 'table', 'cardBack
 
 export default function SkinModal({ open, onClose }: Props) {
   const loadout = useSkins();
+  const { mounted, closing } = useAnimatedOpen(open, 220);
 
   useEffect(() => {
     if (!open) return;
@@ -22,11 +24,11 @@ export default function SkinModal({ open, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
-      className="modal-overlay overlay-in"
+      className={`modal-overlay overlay-in ${closing ? 'overlay-closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={STR.skins.title}
@@ -34,7 +36,7 @@ export default function SkinModal({ open, onClose }: Props) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal modal-in skin-modal">
+      <div className={`modal modal-in skin-modal ${closing ? 'modal-closing' : ''}`}>
         <header className="skin-modal-head">
           <div>
             <h2>{STR.skins.title}</h2>

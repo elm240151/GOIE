@@ -1,6 +1,6 @@
 // 纯 BP 模拟器（横向座次战况条 + 宽敞角色备战阵列 + 全高右侧技能详情/积分榜）：
 // 支持单人本地全代操 & 多人实时联机代点（断线重连防丢）、同房间多局战绩整合、赛后致敬加分（+0.5）与整场战报导出。
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BP_BANS_PER_PLAYER,
   BP_FACTIONS,
@@ -39,6 +39,7 @@ import {
   type StatsSummaryAck,
 } from '@gdys/shared';
 import RoleAvatar from '../components/RoleAvatar';
+import { useSlidingThumb } from '../hooks/useSlidingThumb';
 import { useStore } from '../store';
 import { copyBpRoomSummary, copyTextWithFallback, exportBpRoomCsv } from '../utils/bpExport';
 
@@ -400,6 +401,29 @@ export default function BpSim() {
   }, [selectedId, filteredGroups]);
 
   const activeGroup = activeChar ? SERIES_BY_ID.get(activeChar.seriesId) ?? null : null;
+  const activeBaseId = activeGroup?.base.id ?? activeChar?.id ?? '';
+  const activeFormIdx =
+    activeGroup && activeChar ? activeGroup.forms.findIndex((f) => f.id === activeChar.id) : -1;
+  const prevFormRef = useRef<{ baseId: string; idx: number } | null>(null);
+  const bpFormSlideCls =
+    prevFormRef.current &&
+    prevFormRef.current.baseId === activeBaseId &&
+    activeFormIdx !== -1 &&
+    prevFormRef.current.idx !== activeFormIdx
+      ? activeFormIdx > prevFormRef.current.idx
+        ? 'form-slide-next'
+        : 'form-slide-prev'
+      : '';
+
+  useEffect(() => {
+    prevFormRef.current = { baseId: activeBaseId, idx: activeFormIdx };
+  }, [activeBaseId, activeFormIdx]);
+
+  const {
+    containerRef: bpFormSwitchRef,
+    thumbStyle: bpFormThumbStyle,
+    ready: bpFormThumbReady,
+  } = useSlidingThumb(activeChar?.id);
   const activeSkills = useMemo(() => (activeChar ? getBpCharacterSkills(activeChar.id) : []), [activeChar]);
   const activeStat: RoleBpStat | undefined = useMemo(
     () => (activeChar ? stats?.roles.find((r) => r.roleId === activeChar.id) : undefined),
@@ -795,7 +819,7 @@ export default function BpSim() {
         activeChar ? (
           <div className="bp4-detail-pane">
             <div className={`bp4-detail-accent f-${activeChar.faction}`} />
-            <div className="bp4-detail-head">
+            <div className={`bp4-detail-head ${bpFormSlideCls}`} key={`head-${activeChar.id}`}>
               <RoleAvatar role={activeChar} size="lg" />
               <div className="bp4-detail-title">
                 <div className="bp4-detail-name-row">
@@ -812,7 +836,18 @@ export default function BpSim() {
             </div>
 
             {activeGroup && activeGroup.forms.length > 1 && (
-              <div className="bp4-forms-switch" role="tablist" aria-label="切换形态">
+              <div
+                className="bp4-forms-switch"
+                role="tablist"
+                aria-label="切换形态"
+                key={`switch-${activeBaseId}`}
+                ref={bpFormSwitchRef}
+              >
+                <span
+                  className={`bp4-form-thumb ${bpFormThumbReady ? 'is-ready' : ''}`}
+                  style={bpFormThumbStyle}
+                  aria-hidden="true"
+                />
                 {activeGroup.forms.map((f) => {
                   const fAvail = bpCharacterAvailability(sim, f.id);
                   const fBanned = sim.bans.some((b) => b.roleId === f.id);
@@ -834,7 +869,7 @@ export default function BpSim() {
               </div>
             )}
 
-            <div className="bp4-detail-metrics">
+            <div className={`bp4-detail-metrics ${bpFormSlideCls}`} key={`${activeChar.id}-metrics`}>
               <div>
                 <span>胜率</span>
                 <b>{activeStat ? `${activeStat.winRatePct}%` : '—'}</b>
@@ -853,7 +888,7 @@ export default function BpSim() {
               </div>
             </div>
 
-            <div className="bp4-skills-scroll">
+            <div className={`bp4-skills-scroll ${bpFormSlideCls}`} key={`${activeChar.id}-skills`}>
               {activeSkills.length > 0 ? (
                 activeSkills.map((sk) => (
                   <div key={sk.name} className="bp4-skill-card">

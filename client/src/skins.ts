@@ -44,7 +44,7 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     name: '清透雾靛',
     desc: '低饱和冷雾蓝靛，克制耐看',
     preview: 'linear-gradient(135deg, #3b6fd8 0%, #5a63a8 100%)',
-    themeColor: '#eff2f8',
+    themeColor: '#e7ecf5',
   },
   {
     id: 'royal-violet',
@@ -52,7 +52,7 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     name: '淡烟紫韵',
     desc: '柔和紫靛调，轻奢高冷感',
     preview: 'linear-gradient(135deg, #6254c8 0%, #8a56b8 100%)',
-    themeColor: '#f1eff9',
+    themeColor: '#ebe7f6',
   },
 
   // ── 局外背景 ──

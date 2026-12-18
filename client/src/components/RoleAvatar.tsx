@@ -1,7 +1,7 @@
 // 角色头像组件：支持皮肤头像三级回落（皮肤图 -> 默认图 -> 首字色盘占位）。
 import { memo, useEffect, useState } from 'react';
 import type { RoleDef } from '@gdys/shared';
-import { getRoleSkinId, useSkins } from '../skins';
+import { getRoleSkinId, loadSkins, useSkins } from '../skins';
 
 interface Props {
   role: Pick<RoleDef, 'id' | 'name'>;
@@ -19,6 +19,30 @@ const TONES = ['tone-blue', 'tone-indigo', 'tone-lavender', 'tone-rose', 'tone-a
 const AVATAR_SESSION_V = Date.now();
 /** 缓存已确认加载失败的完整 URL，避免切换筛选或重渲染时反复请求 404 */
 const failedUrls = new Set<string>();
+const preloadedUrls = new Set<string>();
+
+/** 静默预加载同角色其他形态头像，切换形态滑动时零闪白 */
+export function preloadRoleAvatars(roleIds: readonly string[]): void {
+  if (typeof Image === 'undefined') return;
+  const loadout = loadSkins();
+  for (const id of roleIds) {
+    const urls: string[] = [];
+    const skinId = getRoleSkinId(id, loadout);
+    if (skinId && skinId !== 'default') {
+      urls.push(`/avatars/skins/${id}/${skinId}.png?v=${AVATAR_SESSION_V}`);
+    }
+    urls.push(`/avatars/${id}.png?v=${AVATAR_SESSION_V}`);
+    for (const url of urls) {
+      if (preloadedUrls.has(url) || failedUrls.has(url)) continue;
+      preloadedUrls.add(url);
+      const img = new Image();
+      img.onerror = () => {
+        failedUrls.add(url);
+      };
+      img.src = url;
+    }
+  }
+}
 
 function toneOf(id: string): string {
   let h = 0;

@@ -1,9 +1,10 @@
 // 房间页：帝国选将台——Google M3 顶栏与准备进度条 + 3列席位网格 + 左 4 列头像网格（前八席/教谕院/群星署筛选 + 形态折叠）+ 右立绘详情与形态切换。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { getRoleMeta, getRoleOriginId, listRoles, type RoleDef } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
-import RoleAvatar from '../components/RoleAvatar';
+import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
+import { useSlidingThumb } from '../hooks/useSlidingThumb';
 
 type RoleFilter = 'all' | 'top8' | 'teachers' | 'stars' | 'avail';
 
@@ -96,13 +97,47 @@ export default function Room() {
     });
   }, [baseRoles, formsByOrigin, q, filter, takenOriginMap, myId]);
 
-  if (!room) return null;
-
   const activeInspectId = rollingId ?? inspectId;
   const inspectedRole = roles.find((r) => r.id === activeInspectId) ?? filteredBases[0] ?? roles[0] ?? null;
   const inspectedMeta = inspectedRole ? getRoleMeta(inspectedRole.id) : null;
   const inspectedOriginId = inspectedRole ? (inspectedMeta?.originRoleId ?? inspectedRole.id) : null;
   const inspectedForms = inspectedOriginId ? (formsByOrigin.get(inspectedOriginId) ?? (inspectedRole ? [inspectedRole] : [])) : [];
+  const inspectedBaseId = inspectedForms[0]?.id ?? inspectedRole?.id ?? '';
+  const activeFormIdx = inspectedRole ? inspectedForms.findIndex((f) => f.id === inspectedRole.id) : -1;
+  const safeFormIdx = activeFormIdx >= 0 ? activeFormIdx : 0;
+
+  const carouselViewportRef = useRef<HTMLDivElement | null>(null);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [viewportW, setViewportW] = useState(374);
+  const swipeRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    locked: 'h' | 'v' | null;
+    dx: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (inspectedForms.length > 1) {
+      preloadRoleAvatars(inspectedForms.map((f) => f.id));
+    }
+  }, [inspectedBaseId]);
+
+  useEffect(() => {
+    swipeRef.current = null;
+    setDragOffset(0);
+    setIsDragging(false);
+  }, [inspectedBaseId, inspectedRole?.id]);
+
+  const {
+    containerRef: formSwitchRef,
+    thumbStyle: formThumbStyle,
+    ready: formThumbReady,
+  } = useSlidingThumb(inspectedRole?.id);
+
+  if (!room) return null;
   const inspectedOriginTaken = inspectedOriginId ? (takenOriginMap.get(inspectedOriginId) ?? null) : null;
   const inspectedTakenBy = inspectedOriginTaken ? inspectedOriginTaken.name : null;
   const isMatch = room.mode === 'match';
@@ -174,6 +209,72 @@ export default function Room() {
       if (targetSeat?.roleId !== roleId) void selectRole(roleId, pickingSeat?.id);
     }
   };
+
+  const handleCarouselPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (inspectedForms.length <= 1 || rollingId) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    setViewportW(carouselViewportRef.current?.clientWidth || 374);
+    swipeRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      locked: null,
+      dx: 0,
+    };
+  };
+
+  const handleCarouselPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (!sw || sw.id !== e.pointerId) return;
+    const rawDx = e.clientX - sw.startX;
+    const rawDy = e.clientY - sw.startY;
+    if (sw.locked === null) {
+      if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+      if (Math.abs(rawDx) > Math.abs(rawDy) * 1.15) {
+        sw.locked = 'h';
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        setIsDragging(true);
+      } else {
+        sw.locked = 'v';
+        swipeRef.current = null;
+        return;
+      }
+    }
+    if (sw.locked === 'h') {
+      const w = carouselViewportRef.current?.clientWidth || 374;
+      const canGoPrev = safeFormIdx > 0;
+      const canGoNext = safeFormIdx < inspectedForms.length - 1;
+      const atEdge = (rawDx > 0 && !canGoPrev) || (rawDx < 0 && !canGoNext);
+      const damped = atEdge ? rawDx * 0.28 : Math.max(-w, Math.min(w, rawDx));
+      sw.dx = rawDx;
+      setDragOffset(damped);
+    }
+  };
+
+  const finishCarouselSwipe = (e: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
+    const sw = swipeRef.current;
+    if (!sw || sw.id !== e.pointerId) return;
+    const elapsed = Math.max(1, performance.now() - sw.startTime);
+    const velocity = sw.dx / elapsed;
+    const w = carouselViewportRef.current?.clientWidth || 374;
+    if (commit && sw.locked === 'h') {
+      const shouldNext = (sw.dx < -w * 0.22 || (velocity < -0.35 && sw.dx < -18)) && safeFormIdx < inspectedForms.length - 1;
+      const shouldPrev = (sw.dx > w * 0.22 || (velocity > 0.35 && sw.dx > 18)) && safeFormIdx > 0;
+      if (shouldNext) {
+        const nextForm = inspectedForms[safeFormIdx + 1];
+        if (nextForm) pickOrInspect(nextForm.id);
+      } else if (shouldPrev) {
+        const prevForm = inspectedForms[safeFormIdx - 1];
+        if (prevForm) pickOrInspect(prevForm.id);
+      }
+    }
+    swipeRef.current = null;
+    setIsDragging(false);
+    setDragOffset(0);
+  };
+
+  const visualProgress = safeFormIdx - dragOffset / Math.max(200, viewportW);
 
   /** 一键随机选将：在当前筛选结果下的所有可选形态（含衍生形态）中滚动高亮落定 */
   const handleRandomPick = () => {
@@ -530,31 +631,21 @@ export default function Room() {
 
           <aside className="roster-detail">
             {inspectedRole && inspectedMeta ? (
-              <>
-                <div className="detail-banner">
-                  <div className="detail-banner-meta">
-                    <div className="detail-meta-left">
-                      <span className="detail-seat-tag">{factionBadgeText(inspectedRole)}</span>
-                      <span className={`detail-gender-tag gender-${inspectedMeta.gender}`}>
-                        {STR.room.genderName[inspectedMeta.gender]}
-                      </span>
-                    </div>
-                    <span className={`detail-state ${inspectedIsMine ? 'is-mine' : inspectedTakenByOther ? 'is-taken' : 'is-avail'}`}>
-                      {inspectedIsMine
-                        ? STR.room.roleYours
-                        : inspectedTakenByOther
-                          ? STR.room.roleTaken.replace('{name}', inspectedTakenBy!)
-                          : STR.room.roleAvail}
-                    </span>
-                  </div>
-                  <div className="detail-portrait-wrap">
-                    <RoleAvatar role={inspectedRole} size="lg" />
-                    <h3 className="detail-name">{inspectedRole.name}</h3>
-                  </div>
-
-                  {/* 多形态切换栏（本体 ↔ 衍生形态） */}
-                  {inspectedForms.length > 1 && (
-                    <div className="detail-forms-switch" role="tablist" aria-label={STR.room.formSwitchLabel}>
+              <div className="detail-swap" key={inspectedBaseId}>
+                {inspectedForms.length > 1 && (
+                  <div className="detail-forms-bar">
+                    <div
+                      className="detail-forms-switch"
+                      role="tablist"
+                      aria-label={STR.room.formSwitchLabel}
+                      key={`switch-${inspectedBaseId}`}
+                      ref={formSwitchRef}
+                    >
+                      <span
+                        className={`detail-form-thumb ${formThumbReady ? 'is-ready' : ''}`}
+                        style={formThumbStyle}
+                        aria-hidden="true"
+                      />
                       {inspectedForms.map((f) => {
                         const active = f.id === inspectedRole.id;
                         const formMine = me?.roleId === f.id;
@@ -573,24 +664,112 @@ export default function Room() {
                         );
                       })}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
-                <div className="detail-skills">
-                  {inspectedRole.skills.map((s) => {
-                    const kind = skillTypeOf(inspectedRole, s.id, s.locked);
-                    return (
-                      <div key={s.id} className="detail-skill-item">
-                        <div className="detail-skill-head">
-                          <span className="detail-skill-name">【{s.name}】</span>
-                          <em className={`detail-skill-type ${kind.cls}`}>{kind.label}</em>
+                <div
+                  ref={carouselViewportRef}
+                  className={`detail-carousel-viewport ${inspectedForms.length > 1 ? 'is-swipeable' : ''} ${isDragging ? 'is-dragging' : ''}`}
+                  onPointerDown={handleCarouselPointerDown}
+                  onPointerMove={handleCarouselPointerMove}
+                  onPointerUp={(e) => finishCarouselSwipe(e, true)}
+                  onPointerCancel={(e) => finishCarouselSwipe(e, false)}
+                >
+                  {inspectedForms.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        className="detail-carousel-arrow is-prev"
+                        aria-label="上一形态"
+                        disabled={safeFormIdx === 0 || !!rollingId}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => {
+                          const prev = inspectedForms[safeFormIdx - 1];
+                          if (prev) pickOrInspect(prev.id);
+                        }}
+                      >
+                        ‹
+                      </button>
+                      <button
+                        type="button"
+                        className="detail-carousel-arrow is-next"
+                        aria-label="下一形态"
+                        disabled={safeFormIdx >= inspectedForms.length - 1 || !!rollingId}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => {
+                          const next = inspectedForms[safeFormIdx + 1];
+                          if (next) pickOrInspect(next.id);
+                        }}
+                      >
+                        ›
+                      </button>
+                    </>
+                  )}
+                  <div
+                    className="detail-carousel-track"
+                    style={{
+                      transform: `translate3d(calc(${-safeFormIdx * 100}% + ${dragOffset}px), 0, 0)`,
+                    }}
+                  >
+                    {inspectedForms.map((form, idx) => {
+                      const fMeta = getRoleMeta(form.id);
+                      const fIsMine = targetSeat?.roleId === form.id;
+                      const dist = Math.abs(idx - visualProgress);
+                      const slideOpacity = Math.max(0.45, 1 - dist * 0.42);
+                      const slideScale = Math.max(0.95, 1 - dist * 0.04);
+                      return (
+                        <div
+                          key={`slide-${form.id}`}
+                          className="detail-carousel-slide"
+                          aria-hidden={idx !== safeFormIdx}
+                          style={
+                            inspectedForms.length > 1
+                              ? { opacity: slideOpacity, transform: `scale(${slideScale})` }
+                              : undefined
+                          }
+                        >
+                          <div className="detail-banner">
+                            <div className="detail-banner-meta">
+                              <div className="detail-meta-left">
+                                <span className="detail-seat-tag">{factionBadgeText(form)}</span>
+                                <span className={`detail-gender-tag gender-${fMeta.gender}`}>
+                                  {STR.room.genderName[fMeta.gender]}
+                                </span>
+                              </div>
+                              <span className={`detail-state ${fIsMine ? 'is-mine' : inspectedTakenByOther ? 'is-taken' : 'is-avail'}`}>
+                                {fIsMine
+                                  ? STR.room.roleYours
+                                  : inspectedTakenByOther
+                                    ? STR.room.roleTaken.replace('{name}', inspectedTakenBy!)
+                                    : STR.room.roleAvail}
+                              </span>
+                            </div>
+                            <div className="detail-portrait-wrap">
+                              <RoleAvatar role={form} size="lg" />
+                              <h3 className="detail-name">{form.name}</h3>
+                            </div>
+                          </div>
+
+                          <div className="detail-skills">
+                            {form.skills.map((s) => {
+                              const kind = skillTypeOf(form, s.id, s.locked);
+                              return (
+                                <div key={s.id} className="detail-skill-item">
+                                  <div className="detail-skill-head">
+                                    <span className="detail-skill-name">【{s.name}】</span>
+                                    <em className={`detail-skill-type ${kind.cls}`}>{kind.label}</em>
+                                  </div>
+                                  <p className="detail-skill-desc">{s.description}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <p className="detail-skill-desc">{s.description}</p>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </>
+              </div>
             ) : (
               <p className="detail-empty">{STR.room.rolePickHint}</p>
             )}

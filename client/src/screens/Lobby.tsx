@@ -91,7 +91,8 @@ export default function Lobby() {
 
           <div className="g-mode-group" role="radiogroup" aria-label={STR.lobby.modeLabel}>
             <span className="g-mode-label">{STR.lobby.modeLabel}</span>
-            <div className="g-mode-options">
+            <div className="g-mode-options" data-mode={mode}>
+              <span className="g-mode-thumb" aria-hidden="true" />
               <button
                 type="button"
                 role="radio"

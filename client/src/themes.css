@@ -5,27 +5,29 @@
 
 /* ── 主题配色：淡烟紫韵 ── */
 html[data-theme='royal-violet'] {
-  --ds-bg: #f1eff9;
-  --ds-bg-deep: #e9e6f4;
+  --ds-bg: #ebe7f6;
+  --ds-bg-deep: #e2dcf0;
   --ds-accent: #6254c8;
+  --ds-accent-rgb: 98, 84, 200;
   --ds-accent-hover: #5043b2;
-  --ds-accent-soft: rgba(98, 84, 200, 0.11);
+  --ds-accent-soft: rgba(98, 84, 200, 0.12);
   --ds-accent-on-soft: #3d3194;
   --ds-indigo: #7c56b8;
+  --ds-indigo-rgb: 124, 86, 184;
   --ds-indigo-dark: #63429a;
-  --ds-indigo-soft: rgba(124, 86, 184, 0.12);
+  --ds-indigo-soft: rgba(124, 86, 184, 0.13);
   --ds-brand-grad-a: #6254c8;
   --ds-brand-grad-b: #7c56b8;
   --ds-brand-grad-c: #a65ab8;
-  --skin-theme-color: #f1eff9;
+  --skin-theme-color: #ebe7f6;
 }
 
 /* ── 局外背景：轻盈极光 ── */
 html[data-backdrop='aurora-soft'] {
   --skin-backdrop-bg:
-    radial-gradient(52% 48% at 14% 8%, rgba(66, 133, 244, 0.18) 0%, transparent 65%),
-    radial-gradient(48% 46% at 88% 12%, rgba(138, 92, 246, 0.16) 0%, transparent 66%),
-    radial-gradient(44% 42% at 82% 88%, rgba(244, 114, 152, 0.10) 0%, transparent 64%),
+    radial-gradient(54% 50% at 14% 8%, rgba(66, 133, 244, 0.25) 0%, transparent 65%),
+    radial-gradient(50% 48% at 88% 12%, rgba(138, 92, 246, 0.22) 0%, transparent 66%),
+    radial-gradient(46% 44% at 82% 88%, rgba(244, 114, 152, 0.15) 0%, transparent 64%),
     var(--ds-bg);
 }
 

@@ -1,5 +1,6 @@
 // 首页「历史战绩与角色统计」入口弹窗：支持全部/仅比赛筛选、角色BP榜、玩家榜、近期战报与 Excel CSV 导出。
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAnimatedOpen } from '../hooks/useAnimatedOpen';
 import { bpFactionLabel, formatBpScore, type StatsModeFilter, type StatsSummaryAck } from '@gdys/shared';
 import { useStore } from '../store';
 import { copyBpRoomSummary, downloadCsvFile, exportBpRoomCsv } from '../utils/bpExport';
@@ -49,6 +50,7 @@ export default function StatsModal({ open, onClose }: Props) {
   const [excludedIds, setExcludedIds] = useState<string[]>(() => loadExcludedIds());
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { mounted, closing } = useAnimatedOpen(open, 220);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -156,7 +158,7 @@ export default function StatsModal({ open, onClose }: Props) {
   const modeTag = (mode: string) => (mode === 'match' ? '比赛模式' : mode === 'bp' ? '纯 BP 模式' : '普通模式');
   const filterTag = (m: StatsModeFilter) => (m === 'match' ? '比赛模式' : m === 'bp' ? '纯BP模式' : '全部模式');
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const exportRoleCsv = () => {
     if (!data) return;
@@ -209,8 +211,8 @@ export default function StatsModal({ open, onClose }: Props) {
   };
 
   return (
-    <div className="sb-modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="sb-modal stats-modal" onClick={(e) => e.stopPropagation()}>
+    <div className={`sb-modal-backdrop overlay-in ${closing ? 'overlay-closing' : ''}`} role="dialog" aria-modal="true" onClick={onClose}>
+      <div className={`sb-modal modal-in stats-modal ${closing ? 'modal-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
         <header className="sb-modal-head stats-modal-head">
           <div className="sb-modal-title-wrap">
             <h2>历史战绩与角色统计</h2>
