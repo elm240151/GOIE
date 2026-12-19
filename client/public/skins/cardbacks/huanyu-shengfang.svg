@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 176" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="hyBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#453f46"/>
+      <stop offset="52%" stop-color="#221e24"/>
+      <stop offset="100%" stop-color="#161418"/>
+    </linearGradient>
+    <radialGradient id="hyGlow" cx="50%" cy="42%" r="54%">
+      <stop offset="0%" stop-color="#eae4e0" stop-opacity="0.24"/>
+      <stop offset="52%" stop-color="#e59bb0" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#161418" stop-opacity="0"/>
+    </radialGradient>
+    <path id="cbSakuraPetal" d="M 0 0 C -5 -5, -6.5 -14, -2.5 -18 L 0 -14 L 2.5 -18 C 6.5 -14, 5 -5, 0 0 Z"/>
+  </defs>
+
+  <rect width="120" height="176" fill="url(#hyBg)"/>
+  <rect width="120" height="176" fill="url(#hyGlow)"/>
+
+  <!-- 宣纸烟白双层细框 -->
+  <rect x="6" y="6" width="108" height="164" rx="8" fill="none" stroke="#eae4e0" stroke-width="1.15" stroke-opacity="0.78"/>
+  <rect x="10" y="10" width="100" height="156" rx="5.5" fill="none" stroke="#e59bb0" stroke-width="0.65" stroke-opacity="0.54"/>
+
+  <!-- 斜出虬曲古樱墨枝 -->
+  <g fill="none" stroke="#eae4e0" stroke-opacity="0.62" stroke-linecap="round">
+    <path d="M 110 26 C 86 44, 68 62, 46 80 C 34 90, 22 96, 12 98" stroke-width="1.9"/>
+    <path d="M 78 52 C 74 40, 66 32, 54 28" stroke-width="1"/>
+  </g>
+
+  <!-- 主夜樱（清晰五瓣 V 形樱缺） -->
+  <g transform="translate(60, 88) scale(1.18)">
+    <use href="#cbSakuraPetal" fill="#e59bb0" fill-opacity="0.92"/>
+    <use href="#cbSakuraPetal" fill="#e59bb0" fill-opacity="0.82" transform="rotate(72)"/>
+    <use href="#cbSakuraPetal" fill="#eae4e0" fill-opacity="0.76" transform="rotate(144)"/>
+    <use href="#cbSakuraPetal" fill="#e59bb0" fill-opacity="0.88" transform="rotate(216)"/>
+    <use href="#cbSakuraPetal" fill="#eae4e0" fill-opacity="0.72" transform="rotate(288)"/>
+    <circle r="2.6" fill="#eae4e0"/>
+  </g>
+
+  <!-- 斜向飘落、带 V 缺口的樱花落瓣与夜星 -->
+  <use href="#cbSakuraPetal" transform="translate(34, 132) scale(0.75) rotate(-36)" fill="#e59bb0" fill-opacity="0.78"/>
+  <use href="#cbSakuraPetal" transform="translate(88, 124) scale(0.68) rotate(32)" fill="#eae4e0" fill-opacity="0.68"/>
+  <g fill="#eae4e0" fill-opacity="0.75">
+    <circle cx="28" cy="36" r="1.4"/>
+    <circle cx="64" cy="146" r="1.5"/>
+    <circle cx="88" cy="148" r="1.2"/>
+  </g>
+</svg>

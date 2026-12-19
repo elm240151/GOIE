@@ -2742,27 +2742,27 @@ body:has(.g-bp) {
 /* ── FMVP 多主题色调：astral（《茕影瑶光》星海神谕） ── */
 .detail-banner.skin-tier-fmvp.is-tone-astral {
   background:
-    radial-gradient(88% 82% at 50% 6%, rgba(139, 126, 255, 0.26) 0%, transparent 64%),
-    radial-gradient(64% 58% at 14% 20%, rgba(124, 224, 232, 0.26) 0%, transparent 62%),
-    radial-gradient(52% 46% at 88% 18%, rgba(244, 208, 120, 0.22) 0%, transparent 60%),
+    radial-gradient(88% 82% at 50% 6%, rgba(139, 126, 255, 0.28) 0%, transparent 64%),
+    radial-gradient(64% 58% at 14% 20%, rgba(124, 224, 232, 0.28) 0%, transparent 62%),
+    radial-gradient(56% 48% at 88% 18%, rgba(226, 248, 255, 0.42) 0%, transparent 60%),
     linear-gradient(180deg, #f3f7ff 0%, #e4e6ff 100%);
-  border-bottom-color: rgba(139, 126, 255, 0.36);
+  border-bottom-color: rgba(124, 224, 232, 0.44);
 }
 .detail-banner.skin-tier-fmvp.is-tone-astral::before {
-  background: radial-gradient(46% 42% at 50% 24%, rgba(124, 224, 232, 0.28) 0%, rgba(139, 126, 255, 0.16) 55%, transparent 74%);
+  background: radial-gradient(46% 42% at 50% 24%, rgba(124, 224, 232, 0.30) 0%, rgba(139, 126, 255, 0.18) 55%, transparent 74%);
 }
 .detail-banner.is-tone-astral .detail-portrait-aura {
-  background: radial-gradient(circle, rgba(124, 224, 232, 0.38) 0%, rgba(139, 126, 255, 0.26) 54%, rgba(244, 208, 120, 0.16) 72%, transparent 82%);
-  box-shadow: 0 0 24px rgba(139, 126, 255, 0.38), 0 0 14px rgba(244, 208, 120, 0.28);
+  background: radial-gradient(circle, rgba(124, 224, 232, 0.42) 0%, rgba(139, 126, 255, 0.28) 56%, rgba(226, 248, 255, 0.14) 74%, transparent 84%);
+  box-shadow: 0 0 24px rgba(139, 126, 255, 0.42), 0 0 14px rgba(124, 224, 232, 0.36);
 }
 .detail-banner.is-tone-astral .detail-portrait-burst {
-  border-color: rgba(244, 208, 120, 0.90);
-  box-shadow: 0 0 14px rgba(124, 224, 232, 0.55);
+  border-color: rgba(124, 224, 232, 0.92);
+  box-shadow: 0 0 14px rgba(139, 126, 255, 0.58);
 }
 .detail-banner.is-tone-astral .detail-skin-heading {
   background: rgba(242, 246, 255, 0.94);
-  border-color: rgba(244, 208, 120, 0.72);
-  box-shadow: 0 2px 12px rgba(11, 14, 29, 0.12), 0 0 10px rgba(124, 224, 232, 0.28);
+  border-color: rgba(124, 224, 232, 0.76);
+  box-shadow: 0 2px 12px rgba(11, 14, 29, 0.12), 0 0 12px rgba(139, 126, 255, 0.26);
 }
 .detail-banner.is-tone-astral .detail-skin-heading-name {
   color: #1e1b4b;
@@ -2770,23 +2770,125 @@ body:has(.g-bp) {
 .skin-tier-badge.is-fmvp.is-tone-astral {
   background: linear-gradient(135deg, #0b0e1d 0%, #3a2e7a 52%, #0b0e1d 100%);
   color: #e2f8ff;
-  border-color: #f4d078;
-  box-shadow: 0 3px 12px rgba(11, 14, 29, 0.45), 0 0 12px rgba(124, 224, 232, 0.38), inset 0 1px 0 rgba(226, 248, 255, 0.35);
+  border-color: #7ce0e8;
+  box-shadow: 0 3px 12px rgba(11, 14, 29, 0.45), 0 0 12px rgba(139, 126, 255, 0.42), inset 0 1px 0 rgba(226, 248, 255, 0.38);
 }
 .skin-tier-badge.is-fmvp.is-tone-astral::after {
-  background: linear-gradient(90deg, transparent 0%, rgba(124, 224, 232, 0.58) 42%, rgba(244, 208, 120, 0.62) 58%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(226, 248, 255, 0.62) 38%, rgba(124, 224, 232, 0.58) 54%, rgba(139, 126, 255, 0.52) 68%, transparent 100%);
 }
 .detail-skin-chip.is-tone-astral:hover {
   border-color: rgba(139, 126, 255, 0.62);
 }
 .detail-skin-chip.is-tone-astral.is-active {
   background: linear-gradient(135deg, #eefaff 0%, #cfeef8 48%, #dedaff 100%);
-  border-color: #f4d078;
+  border-color: #7ce0e8;
   color: #161838;
-  box-shadow: 0 3px 12px rgba(139, 126, 255, 0.30), 0 0 8px rgba(244, 208, 120, 0.36);
+  box-shadow: 0 3px 12px rgba(139, 126, 255, 0.32), 0 0 10px rgba(124, 224, 232, 0.34);
 }
 .detail-skin-chip.is-tone-astral .detail-skin-chip-tier {
   background: linear-gradient(135deg, #0b0e1d 0%, #3a2e7a 100%);
   color: #e2f8ff;
-  border-color: rgba(244, 208, 120, 0.85);
+  border-color: rgba(124, 224, 232, 0.85);
+}
+
+/* ── FMVP 多主题色调：ink-gold（《南溟拓宇》墨染星弈） ── */
+.detail-banner.skin-tier-fmvp.is-tone-ink-gold {
+  background:
+    radial-gradient(88% 82% at 50% 6%, rgba(58, 61, 66, 0.16) 0%, transparent 64%),
+    radial-gradient(62% 56% at 14% 20%, rgba(217, 167, 74, 0.20) 0%, transparent 62%),
+    linear-gradient(180deg, #f7f4ee 0%, #e6e1d6 100%);
+  border-bottom-color: rgba(217, 167, 74, 0.44);
+}
+.detail-banner.skin-tier-fmvp.is-tone-ink-gold::before {
+  background: radial-gradient(46% 42% at 50% 24%, rgba(217, 167, 74, 0.22) 0%, rgba(58, 61, 66, 0.10) 58%, transparent 74%);
+}
+.detail-banner.is-tone-ink-gold .detail-portrait-aura {
+  background: radial-gradient(circle, rgba(217, 167, 74, 0.34) 0%, rgba(58, 61, 66, 0.22) 56%, transparent 78%);
+  box-shadow: 0 0 22px rgba(217, 167, 74, 0.32), 0 0 14px rgba(17, 18, 20, 0.22);
+}
+.detail-banner.is-tone-ink-gold .detail-portrait-burst {
+  border-color: rgba(217, 167, 74, 0.90);
+  box-shadow: 0 0 12px rgba(17, 18, 20, 0.32);
+}
+.detail-banner.is-tone-ink-gold .detail-skin-heading {
+  background: rgba(244, 240, 233, 0.94);
+  border-color: rgba(217, 167, 74, 0.72);
+  box-shadow: 0 2px 10px rgba(17, 18, 20, 0.14);
+}
+.detail-banner.is-tone-ink-gold .detail-skin-heading-name {
+  color: #111214;
+}
+.skin-tier-badge.is-fmvp.is-tone-ink-gold {
+  background: linear-gradient(135deg, #111214 0%, #3a3d42 52%, #111214 100%);
+  color: #e6e1d6;
+  border-color: #d9a74a;
+  box-shadow: 0 3px 12px rgba(17, 18, 20, 0.44), 0 0 10px rgba(217, 167, 74, 0.32), inset 0 1px 0 rgba(230, 225, 214, 0.26);
+}
+.skin-tier-badge.is-fmvp.is-tone-ink-gold::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(217, 167, 74, 0.56) 46%, rgba(230, 225, 214, 0.52) 60%, transparent 100%);
+}
+.detail-skin-chip.is-tone-ink-gold:hover {
+  border-color: rgba(217, 167, 74, 0.68);
+}
+.detail-skin-chip.is-tone-ink-gold.is-active {
+  background: linear-gradient(135deg, #f3efe7 0%, #dfd5c2 56%, #ebd29d 100%);
+  border-color: #d9a74a;
+  color: #111214;
+  box-shadow: 0 3px 12px rgba(17, 18, 20, 0.20), 0 0 8px rgba(217, 167, 74, 0.30);
+}
+.detail-skin-chip.is-tone-ink-gold .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #111214 0%, #3a3d42 100%);
+  color: #e6e1d6;
+  border-color: rgba(217, 167, 74, 0.85);
+}
+
+/* ── FMVP 多主题色调：ink-blossom（《寰宇生芳》夜樱墨韵） ── */
+.detail-banner.skin-tier-fmvp.is-tone-ink-blossom {
+  background:
+    radial-gradient(88% 82% at 50% 6%, rgba(75, 70, 76, 0.14) 0%, transparent 64%),
+    radial-gradient(62% 58% at 14% 20%, rgba(229, 155, 176, 0.26) 0%, transparent 64%),
+    linear-gradient(180deg, #faf6f5 0%, #ede6e4 100%);
+  border-bottom-color: rgba(229, 155, 176, 0.44);
+}
+.detail-banner.skin-tier-fmvp.is-tone-ink-blossom::before {
+  background: radial-gradient(46% 42% at 50% 24%, rgba(229, 155, 176, 0.24) 0%, rgba(75, 70, 76, 0.10) 58%, transparent 74%);
+}
+.detail-banner.is-tone-ink-blossom .detail-portrait-aura {
+  background: radial-gradient(circle, rgba(229, 155, 176, 0.36) 0%, rgba(75, 70, 76, 0.20) 56%, transparent 78%);
+  box-shadow: 0 0 22px rgba(229, 155, 176, 0.34), 0 0 12px rgba(22, 20, 24, 0.20);
+}
+.detail-banner.is-tone-ink-blossom .detail-portrait-burst {
+  border-color: rgba(229, 155, 176, 0.90);
+  box-shadow: 0 0 12px rgba(75, 70, 76, 0.28);
+}
+.detail-banner.is-tone-ink-blossom .detail-skin-heading {
+  background: rgba(246, 242, 240, 0.94);
+  border-color: rgba(229, 155, 176, 0.72);
+  box-shadow: 0 2px 10px rgba(22, 20, 24, 0.12), 0 0 8px rgba(229, 155, 176, 0.20);
+}
+.detail-banner.is-tone-ink-blossom .detail-skin-heading-name {
+  color: #2b252c;
+}
+.skin-tier-badge.is-fmvp.is-tone-ink-blossom {
+  background: linear-gradient(135deg, #161418 0%, #4b464c 52%, #161418 100%);
+  color: #eae4e0;
+  border-color: #e59bb0;
+  box-shadow: 0 3px 12px rgba(22, 20, 24, 0.42), 0 0 10px rgba(229, 155, 176, 0.34), inset 0 1px 0 rgba(234, 228, 224, 0.26);
+}
+.skin-tier-badge.is-fmvp.is-tone-ink-blossom::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(229, 155, 176, 0.56) 46%, rgba(234, 228, 224, 0.50) 60%, transparent 100%);
+}
+.detail-skin-chip.is-tone-ink-blossom:hover {
+  border-color: rgba(229, 155, 176, 0.68);
+}
+.detail-skin-chip.is-tone-ink-blossom.is-active {
+  background: linear-gradient(135deg, #f8f2f0 0%, #eadde0 54%, #e5b7c5 100%);
+  border-color: #e59bb0;
+  color: #1e1a20;
+  box-shadow: 0 3px 12px rgba(229, 155, 176, 0.30), 0 0 8px rgba(75, 70, 76, 0.16);
+}
+.detail-skin-chip.is-tone-ink-blossom .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #161418 0%, #4b464c 100%);
+  color: #eae4e0;
+  border-color: rgba(229, 155, 176, 0.82);
 }

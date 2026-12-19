@@ -120,6 +120,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(55% 52% at 72% 24%, rgba(139, 126, 255, 0.45) 0%, transparent 64%), radial-gradient(48% 44% at 24% 72%, rgba(124, 224, 232, 0.28) 0%, transparent 68%), linear-gradient(160deg, #161b3a 0%, #0b0e1d 60%, #070914 100%)',
   },
+  {
+    id: 'nanming-tuoyu',
+    slot: 'table',
+    name: '南溟拓宇',
+    desc: '玄墨山海云烟桌布，暗金星盘经纬与星弈微尘',
+    preview:
+      'radial-gradient(56% 52% at 50% 42%, rgba(230, 225, 214, 0.20) 0%, rgba(58, 61, 66, 0.45) 48%, transparent 74%), radial-gradient(42% 38% at 80% 22%, rgba(217, 167, 74, 0.34) 0%, transparent 68%), linear-gradient(160deg, #25272b 0%, #111214 68%, #0a0b0c 100%)',
+  },
+  {
+    id: 'huanyu-shengfang',
+    slot: 'table',
+    name: '寰宇生芳',
+    desc: '夜樱焦墨写意桌布，枯枝桃花与淡墨烟气',
+    preview:
+      'radial-gradient(56% 52% at 48% 44%, rgba(234, 228, 224, 0.24) 0%, rgba(75, 70, 76, 0.45) 48%, transparent 74%), radial-gradient(44% 40% at 78% 26%, rgba(229, 155, 176, 0.34) 0%, transparent 68%), linear-gradient(160deg, #2d292f 0%, #161418 70%, #0e0c10 100%)',
+  },
 
   // ── 牌背样式 ──
   {
@@ -162,6 +178,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(52% 48% at 50% 30%, rgba(124, 224, 232, 0.42) 0%, transparent 64%), linear-gradient(155deg, #3a2f78 0%, #171c3d 56%, #0b0e1d 100%)',
   },
+  {
+    id: 'nanming-tuoyu',
+    slot: 'cardBack',
+    name: '南溟拓宇',
+    desc: '玄墨飞白星盘牌背，赤金星轨落子纹饰',
+    preview:
+      'radial-gradient(50% 48% at 50% 32%, rgba(217, 167, 74, 0.42) 0%, transparent 64%), linear-gradient(155deg, #3a3d42 0%, #1a1c20 56%, #111214 100%)',
+  },
+  {
+    id: 'huanyu-shengfang',
+    slot: 'cardBack',
+    name: '寰宇生芳',
+    desc: '焦墨夜樱桃花牌背，宣纸烟白细框与粉墨微光',
+    preview:
+      'radial-gradient(50% 48% at 50% 32%, rgba(229, 155, 176, 0.42) 0%, transparent 64%), linear-gradient(155deg, #4b464c 0%, #242026 56%, #161418 100%)',
+  },
 
   // ── 牌面纸质 ──
   {
@@ -200,6 +232,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     desc: '冰青银白微幻彩牌面，选中切入星轨鎏金锐光',
     preview: 'linear-gradient(145deg, #f8fdff 0%, #e7f6fb 48%, #f0ebff 100%)',
   },
+  {
+    id: 'nanming-tuoyu',
+    slot: 'cardFace',
+    name: '南溟玄墨',
+    desc: '半透明玄墨底面配宣纸飞白细边，选中泛赤金星轨锐光',
+    preview:
+      'radial-gradient(55% 50% at 30% 24%, rgba(230, 225, 214, 0.22) 0%, transparent 66%), radial-gradient(52% 48% at 78% 78%, rgba(217, 167, 74, 0.30) 0%, transparent 68%), linear-gradient(155deg, #303338 0%, #111214 100%)',
+  },
+  {
+    id: 'huanyu-shengfang',
+    slot: 'cardFace',
+    name: '寰宇宣纸',
+    desc: '宣纸底纹半透明浅底配烟灰墨线，选中泛绯粉柔光',
+    preview:
+      'linear-gradient(158deg, #f6f2ef 0%, #e9e2de 58%, #f4dfe5 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -211,7 +259,7 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
   },
 ];
 
-export type SkinTierTone = 'gold' | 'jade' | 'astral';
+export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom';
 
 export interface RoleSkinDef {
   id: string;
@@ -272,6 +320,34 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     table: 'qiongying-yaoguang',
     cardBack: 'qiongying-yaoguang',
     cardFace: 'qiongying-yaoguang',
+  },
+  {
+    id: 'nanming-tuoyu',
+    roleId: 'shadow-envoy',
+    roleName: '弥诺陶洛斯之勇：暗影之使',
+    name: '南溟拓宇',
+    tier: 'FMVP',
+    tierTone: 'ink-gold',
+    desc: '墨染星弈、金线破局。选用暗影之使出战时切换玄墨山海桌布、玄墨飞白牌面与赤金星轨交互。',
+    preview:
+      'radial-gradient(56% 52% at 26% 24%, rgba(230, 225, 214, 0.56) 0%, transparent 56%), radial-gradient(52% 48% at 78% 76%, rgba(217, 167, 74, 0.62) 0%, transparent 64%), linear-gradient(145deg, #3a3d42 0%, #1c1e22 52%, #111214 100%)',
+    table: 'nanming-tuoyu',
+    cardBack: 'nanming-tuoyu',
+    cardFace: 'nanming-tuoyu',
+  },
+  {
+    id: 'huanyu-shengfang',
+    roleId: 'xiao-hua',
+    roleName: '小花',
+    name: '寰宇生芳',
+    tier: 'FMVP',
+    tierTone: 'ink-blossom',
+    desc: '夜樱墨韵、粉墨写意。选用小花出战时切换焦墨夜樱桌布、宣纸墨线牌面与绯粉柔光交互。',
+    preview:
+      'radial-gradient(56% 52% at 26% 24%, rgba(234, 228, 224, 0.62) 0%, transparent 56%), radial-gradient(52% 48% at 78% 76%, rgba(229, 155, 176, 0.62) 0%, transparent 64%), linear-gradient(145deg, #4b464c 0%, #242026 52%, #161418 100%)',
+    table: 'huanyu-shengfang',
+    cardBack: 'huanyu-shengfang',
+    cardFace: 'huanyu-shengfang',
   },
 ];
 

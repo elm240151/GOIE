@@ -24,38 +24,32 @@
   <rect x="6" y="6" width="108" height="164" rx="8" fill="none" stroke="url(#moonGold)" stroke-width="1.2" stroke-opacity="0.82"/>
   <rect x="10" y="10" width="100" height="156" rx="5.5" fill="none" stroke="#58b8b0" stroke-width="0.7" stroke-opacity="0.58"/>
 
-  <!-- 四角玉纹点 -->
-  <g fill="#f9e8c0" fill-opacity="0.72">
-    <circle cx="15" cy="15" r="2"/>
-    <circle cx="105" cy="15" r="2"/>
-    <circle cx="15" cy="161" r="2"/>
-    <circle cx="105" cy="161" r="2"/>
+  <!-- 孤月与水波 -->
+  <g transform="translate(60, 48)">
+    <circle r="20" fill="none" stroke="#58b8b0" stroke-opacity="0.45" stroke-width="0.8"/>
+    <circle r="12.5" fill="url(#moonGold)" fill-opacity="0.88"/>
+    <circle cx="4.5" cy="-2.5" r="9.5" fill="#174649" fill-opacity="0.34"/>
+  </g>
+  <g fill="none" stroke="#58b8b0" stroke-opacity="0.54" stroke-width="0.9">
+    <path d="M 30 78 Q 60 85 90 78"/>
+    <path d="M 40 86 Q 60 91 80 86" stroke-opacity="0.38"/>
   </g>
 
-  <!-- 孤月与水波倒影 -->
-  <g transform="translate(60, 52)">
-    <circle r="22" fill="none" stroke="#58b8b0" stroke-opacity="0.45" stroke-width="0.8"/>
-    <circle r="13.5" fill="url(#moonGold)" fill-opacity="0.88"/>
-    <circle cx="5" cy="-3" r="10.5" fill="#174649" fill-opacity="0.34"/>
+  <!-- 垂丝海棠：细梗下垂 + 圆润团瓣花 + 尖叶 -->
+  <path d="M 32 94 C 50 100, 70 100, 88 94" fill="none" stroke="#f9e8c0" stroke-opacity="0.6" stroke-width="1.1"/>
+  <line x1="60" y1="98" x2="60" y2="118" stroke="#e89db2" stroke-width="1"/>
+  <line x1="76" y1="97" x2="82" y2="116" stroke="#e89db2" stroke-width="0.9"/>
+  <path d="M 48 98 C 40 90, 32 92, 28 98 C 36 102, 44 102, 48 98 Z" fill="#58b8b0" fill-opacity="0.62"/>
+  <g transform="translate(60, 128)">
+    <circle cx="0" cy="-10" r="8.2" fill="#ffb7c5" fill-opacity="0.92"/>
+    <circle cx="9.5" cy="-3" r="8.2" fill="#ffb7c5" fill-opacity="0.86"/>
+    <circle cx="6" cy="8" r="8.2" fill="#ffb7c5" fill-opacity="0.88"/>
+    <circle cx="-6" cy="8" r="8.2" fill="#ffb7c5" fill-opacity="0.84"/>
+    <circle cx="-9.5" cy="-3" r="8.2" fill="#ffb7c5" fill-opacity="0.90"/>
+    <circle r="3.6" fill="#f9e8c0"/>
   </g>
-  <g fill="none" stroke="#58b8b0" stroke-opacity="0.52" stroke-width="0.9">
-    <path d="M 32 84 Q 60 92 88 84"/>
-    <path d="M 40 93 Q 60 99 80 93" stroke-opacity="0.38"/>
-  </g>
-
-  <!-- 绯粉海棠花影 -->
-  <g transform="translate(60, 122)">
-    <ellipse cx="0" cy="-12" rx="6.8" ry="10.5" fill="#ffb7c5" fill-opacity="0.90"/>
-    <ellipse cx="11.5" cy="-3.5" rx="6.8" ry="10.5" transform="rotate(72 11.5 -3.5)" fill="#ffb7c5" fill-opacity="0.84"/>
-    <ellipse cx="7" cy="10" rx="6.8" ry="10.5" transform="rotate(144 7 10)" fill="#ffb7c5" fill-opacity="0.86"/>
-    <ellipse cx="-7" cy="10" rx="6.8" ry="10.5" transform="rotate(-144 -7 10)" fill="#ffb7c5" fill-opacity="0.82"/>
-    <ellipse cx="-11.5" cy="-3.5" rx="6.8" ry="10.5" transform="rotate(-72 -11.5 -3.5)" fill="#ffb7c5" fill-opacity="0.88"/>
-    <circle r="4" fill="#f9e8c0"/>
-  </g>
-
-  <!-- 散落花瓣 -->
-  <g fill="#ffb7c5" fill-opacity="0.65">
-    <ellipse cx="30" cy="138" rx="4" ry="2.2" transform="rotate(-24 30 138)"/>
-    <ellipse cx="91" cy="108" rx="3.8" ry="2" transform="rotate(30 91 108)"/>
-  </g>
+  <!-- 花蕾 -->
+  <ellipse cx="83" cy="121" rx="4" ry="6.5" fill="#e894ab" fill-opacity="0.85"/>
+  <!-- 水面花影 -->
+  <ellipse cx="60" cy="154" rx="22" ry="3.6" fill="#ffb7c5" fill-opacity="0.24"/>
 </svg>

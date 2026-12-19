@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <radialGradient id="jadePool" cx="50%" cy="40%" r="68%">
+    <radialGradient id="jadePool" cx="50%" cy="38%" r="68%">
       <stop offset="0%" stop-color="#1f585c"/>
       <stop offset="38%" stop-color="#133a3d"/>
       <stop offset="72%" stop-color="#0f2b2e"/>
@@ -11,72 +11,107 @@
       <stop offset="48%" stop-color="#f9e8c0" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#58b8b0" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="branchInk" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f9e8c0" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#58b8b0" stop-opacity="0.14"/>
-    </linearGradient>
-    <radialGradient id="petalBlush" cx="40%" cy="35%" r="65%">
-      <stop offset="0%" stop-color="#ffdce5" stop-opacity="0.72"/>
-      <stop offset="65%" stop-color="#ffb7c5" stop-opacity="0.36"/>
-      <stop offset="100%" stop-color="#e88aa0" stop-opacity="0.06"/>
+    <radialGradient id="begoniaPetal" cx="45%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffe6ec" stop-opacity="0.80"/>
+      <stop offset="55%" stop-color="#ffb7c5" stop-opacity="0.54"/>
+      <stop offset="100%" stop-color="#e37d99" stop-opacity="0.16"/>
     </radialGradient>
+    <linearGradient id="begoniaLeaf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58b8b0" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#1f585c" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="begoniaReflect" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffb7c5" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffb7c5" stop-opacity="0"/>
+    </linearGradient>
   </defs>
 
   <rect width="1600" height="900" fill="url(#jadePool)"/>
 
   <!-- 水月孤轮与柔晕 -->
-  <g transform="translate(800, 210)">
+  <g transform="translate(800, 195)">
     <circle r="290" fill="url(#moonGlow)"/>
-    <circle r="102" fill="#f9e8c0" fill-opacity="0.14" stroke="#f9e8c0" stroke-opacity="0.24" stroke-width="1.3"/>
+    <circle r="98" fill="#f9e8c0" fill-opacity="0.14" stroke="#f9e8c0" stroke-opacity="0.24" stroke-width="1.3"/>
     <circle r="142" fill="none" stroke="#58b8b0" stroke-opacity="0.14" stroke-width="1.2"/>
     <circle r="205" fill="none" stroke="#58b8b0" stroke-opacity="0.09" stroke-width="1" stroke-dasharray="8 12"/>
   </g>
 
-  <!-- 极淡同心水波涟漪 -->
+  <!-- 同心青碧水波涟漪 -->
   <g fill="none" stroke="#58b8b0" stroke-linecap="round">
-    <ellipse cx="800" cy="540" rx="220" ry="52" stroke-opacity="0.13" stroke-width="1.4"/>
-    <ellipse cx="800" cy="540" rx="360" ry="86" stroke-opacity="0.10" stroke-width="1.2"/>
-    <ellipse cx="800" cy="540" rx="520" ry="122" stroke-opacity="0.075" stroke-width="1.1"/>
-    <ellipse cx="800" cy="540" rx="690" ry="164" stroke-opacity="0.05" stroke-width="1"/>
+    <ellipse cx="800" cy="560" rx="220" ry="50" stroke-opacity="0.14" stroke-width="1.4"/>
+    <ellipse cx="800" cy="560" rx="370" ry="84" stroke-opacity="0.10" stroke-width="1.2"/>
+    <ellipse cx="800" cy="560" rx="540" ry="120" stroke-opacity="0.075" stroke-width="1.1"/>
+    <ellipse cx="800" cy="560" rx="710" ry="160" stroke-opacity="0.05" stroke-width="1"/>
   </g>
 
-  <!-- 左侧海棠柔枝与绯粉落花 -->
-  <g fill="none" stroke="url(#branchInk)" stroke-linecap="round">
-    <path d="M -20 260 C 120 295, 220 355, 340 390" stroke-width="2.2"/>
-    <path d="M 145 315 C 195 280, 240 245, 290 220" stroke-width="1.4"/>
-    <path d="M 215 352 C 255 395, 285 430, 325 452" stroke-width="1.2"/>
+  <!-- 左侧垂丝海棠：低垂枝条 + 细长垂丝花梗 + 圆润团瓣海棠 + 尖叶 + 花蕾 -->
+  <g fill="none" stroke="#f9e8c0" stroke-opacity="0.26" stroke-linecap="round">
+    <path d="M -20 96 C 110 130, 210 165, 345 148" stroke-width="2.6"/>
+    <!-- 细长下垂花梗（垂丝特征） -->
+    <path d="M 148 134 C 142 195, 134 252, 132 308" stroke="#e39db1" stroke-opacity="0.42" stroke-width="1.2"/>
+    <path d="M 225 148 C 232 208, 224 268, 218 332" stroke="#e39db1" stroke-opacity="0.42" stroke-width="1.2"/>
+    <path d="M 290 152 C 304 198, 306 238, 302 274" stroke="#e39db1" stroke-opacity="0.38" stroke-width="1.1"/>
   </g>
-  <g transform="translate(278, 228)" fill="url(#petalBlush)">
-    <ellipse cx="0" cy="-14" rx="8" ry="13"/>
-    <ellipse cx="13" cy="-4" rx="8" ry="13" transform="rotate(72 13 -4)"/>
-    <ellipse cx="8" cy="12" rx="8" ry="13" transform="rotate(144 8 12)"/>
-    <ellipse cx="-8" cy="12" rx="8" ry="13" transform="rotate(-144 -8 12)"/>
-    <ellipse cx="-13" cy="-4" rx="8" ry="13" transform="rotate(-72 -13 -4)"/>
-    <circle r="4.5" fill="#f9e8c0" fill-opacity="0.58"/>
+  <!-- 椭圆尖叶 -->
+  <g fill="url(#begoniaLeaf)">
+    <path d="M 118 128 C 92 104, 62 110, 44 128 C 68 144, 96 144, 118 128 Z"/>
+    <path d="M 244 148 C 266 122, 296 120, 318 132 C 296 152, 268 158, 244 148 Z"/>
+    <path d="M 188 140 C 194 114, 218 98, 240 102 C 234 126, 212 144, 188 140 Z"/>
   </g>
+  <!-- 圆润饱满团瓣海棠花（无缺口圆瓣，垂首盛开） -->
+  <g transform="translate(132, 318)">
+    <circle cx="0" cy="-14" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle r="5" fill="#f9e8c0" fill-opacity="0.72"/>
+    <g stroke="#f9e8c0" stroke-opacity="0.65" stroke-width="0.9">
+      <line x1="0" y1="5" x2="0" y2="14"/>
+      <line x1="-3" y1="4" x2="-6" y2="12"/>
+      <line x1="3" y1="4" x2="6" y2="12"/>
+    </g>
+  </g>
+  <g transform="translate(218, 344) scale(0.84)">
+    <circle cx="0" cy="-14" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle r="5" fill="#f9e8c0" fill-opacity="0.70"/>
+  </g>
+  <!-- 含苞花蕾 -->
+  <ellipse cx="302" cy="284" rx="7" ry="12" fill="#e894ab" fill-opacity="0.58"/>
+  <ellipse cx="302" cy="280" rx="4" ry="7" fill="#ffd8e2" fill-opacity="0.45"/>
 
-  <!-- 右侧海棠枝影 -->
-  <g fill="none" stroke="url(#branchInk)" stroke-linecap="round">
-    <path d="M 1620 680 C 1480 635, 1380 570, 1265 535" stroke-width="2.2"/>
-    <path d="M 1435 612 C 1390 640, 1345 675, 1300 700" stroke-width="1.3"/>
+  <!-- 右侧垂丝海棠枝影 -->
+  <g fill="none" stroke="#f9e8c0" stroke-opacity="0.22" stroke-linecap="round">
+    <path d="M 1620 120 C 1495 162, 1385 186, 1280 170" stroke-width="2.4"/>
+    <path d="M 1425 170 C 1432 225, 1426 276, 1420 326" stroke="#e39db1" stroke-opacity="0.38" stroke-width="1.2"/>
+    <path d="M 1340 174 C 1330 220, 1326 262, 1328 298" stroke="#e39db1" stroke-opacity="0.34" stroke-width="1.1"/>
   </g>
-  <g transform="translate(1315, 558) scale(0.86)" fill="url(#petalBlush)">
-    <ellipse cx="0" cy="-14" rx="8" ry="13"/>
-    <ellipse cx="13" cy="-4" rx="8" ry="13" transform="rotate(72 13 -4)"/>
-    <ellipse cx="8" cy="12" rx="8" ry="13" transform="rotate(144 8 12)"/>
-    <ellipse cx="-8" cy="12" rx="8" ry="13" transform="rotate(-144 -8 12)"/>
-    <ellipse cx="-13" cy="-4" rx="8" ry="13" transform="rotate(-72 -13 -4)"/>
-    <circle r="4.5" fill="#f9e8c0" fill-opacity="0.52"/>
+  <g fill="url(#begoniaLeaf)">
+    <path d="M 1468 158 C 1494 134, 1524 132, 1546 146 C 1524 166, 1494 170, 1468 158 Z"/>
+    <path d="M 1372 170 C 1352 146, 1324 142, 1304 156 C 1326 174, 1352 178, 1372 170 Z"/>
   </g>
+  <g transform="translate(1420, 338) scale(0.92)">
+    <circle cx="0" cy="-14" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-8" cy="11" r="12" fill="url(#begoniaPetal)"/>
+    <circle cx="-13" cy="-4" r="12" fill="url(#begoniaPetal)"/>
+    <circle r="4.8" fill="#f9e8c0" fill-opacity="0.68"/>
+  </g>
+  <ellipse cx="1328" cy="308" rx="6.5" ry="11" fill="#e894ab" fill-opacity="0.52"/>
 
-  <!-- 飘散的绯粉花瓣 -->
+  <!-- 水中倒映的绯粉模糊花影 -->
+  <ellipse cx="185" cy="645" rx="62" ry="14" fill="url(#begoniaReflect)"/>
+  <ellipse cx="1390" cy="625" rx="54" ry="12" fill="url(#begoniaReflect)"/>
+
+  <!-- 飘散的圆润海棠花瓣 -->
   <g fill="#ffb7c5">
-    <path d="M 410 180 C 424 170, 434 182, 424 196 C 412 194, 404 186, 410 180 Z" fill-opacity="0.22"/>
-    <path d="M 1185 190 C 1200 182, 1208 195, 1196 208 C 1186 206, 1178 197, 1185 190 Z" fill-opacity="0.24"/>
-    <path d="M 1055 685 C 1070 676, 1080 689, 1068 702 C 1056 700, 1048 692, 1055 685 Z" fill-opacity="0.20"/>
-    <path d="M 325 650 C 338 640, 348 652, 336 664 C 325 662, 319 655, 325 650 Z" fill-opacity="0.18"/>
-    <path d="M 1390 295 C 1404 286, 1412 298, 1400 310 C 1390 308, 1384 301, 1390 295 Z" fill-opacity="0.20"/>
-    <path d="M 565 735 C 577 727, 586 738, 575 749 C 566 747, 560 741, 565 735 Z" fill-opacity="0.16"/>
+    <ellipse cx="420" cy="665" rx="7" ry="5.5" transform="rotate(-14 420 665)" fill-opacity="0.22"/>
+    <ellipse cx="1165" cy="692" rx="6.5" ry="5" transform="rotate(18 1165 692)" fill-opacity="0.22"/>
   </g>
 
   <!-- 月华浅金细边框 -->

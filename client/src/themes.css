@@ -665,8 +665,382 @@ html[data-cardface='qiongying-yaoguang'] .card-selected {
   html[data-table='qiongying-yaoguang'] .toast-skill,
   html[data-table='qiongying-yaoguang'] .banner-skill,
   html[data-cardback='qiongying-yaoguang'] .card-back::before,
-  html[data-cardback='qiongying-yaoguang'] .deck-back-top::before {
+  html[data-cardback='qiongying-yaoguang'] .deck-back-top::before,
+  html[data-table='nanming-tuoyu'] .game::before,
+  html[data-table='nanming-tuoyu'] .game::after,
+  html[data-table='nanming-tuoyu'] .toast-skill,
+  html[data-table='nanming-tuoyu'] .banner-skill,
+  html[data-cardback='nanming-tuoyu'] .card-back::before,
+  html[data-cardback='nanming-tuoyu'] .deck-back-top::before,
+  html[data-table='huanyu-shengfang'] .game::before,
+  html[data-table='huanyu-shengfang'] .game::after,
+  html[data-table='huanyu-shengfang'] .toast-skill,
+  html[data-table='huanyu-shengfang'] .banner-skill,
+  html[data-cardback='huanyu-shengfang'] .card-back::before,
+  html[data-cardback='huanyu-shengfang'] .deck-back-top::before {
     animation: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   《南溟拓宇》（弥诺陶洛斯之勇：暗影之使 · FMVP · 墨染星弈系）
+   核心色板：#111214 玄墨 ｜ #E6E1D6 宣纸灰白 ｜ #3A3D42 烟墨 ｜ #D9A74A 赤金星轨
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-table='nanming-tuoyu'] {
+  --skin-table-bg:
+    url('/skins/tables/nanming-tuoyu.svg') center / cover no-repeat,
+    radial-gradient(62% 52% at 50% 42%, #2a2d31 0%, #111214 68%, #090a0b 100%);
+}
+html[data-table='nanming-tuoyu'] .game {
+  position: relative;
+  isolation: isolate;
+}
+html[data-table='nanming-tuoyu'] .game-top,
+html[data-table='nanming-tuoyu'] .game-opponents,
+html[data-table='nanming-tuoyu'] .game-table,
+html[data-table='nanming-tuoyu'] .game-bottom {
+  position: relative;
+  z-index: 1;
+}
+/* 缓慢起伏的南溟沧海浪光与海雾 */
+html[data-table='nanming-tuoyu'] .game::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(64% 26% at 50% 82%, rgba(217, 167, 74, 0.14) 0%, rgba(58, 61, 66, 0.18) 46%, transparent 76%),
+    radial-gradient(48% 18% at 50% 54%, rgba(230, 225, 214, 0.12) 0%, transparent 72%);
+  animation: nanming-tide-swell 7.6s ease-in-out infinite;
+}
+/* 低频闪烁的赤金星尘 */
+html[data-table='nanming-tuoyu'] .game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(3px 3px at 18% 24%, rgba(217, 167, 74, 0.72), transparent),
+    radial-gradient(2.5px 2.5px at 36% 64%, rgba(230, 225, 214, 0.62), transparent),
+    radial-gradient(3.5px 3.5px at 78% 26%, rgba(217, 167, 74, 0.76), transparent),
+    radial-gradient(2.5px 2.5px at 84% 70%, rgba(230, 225, 214, 0.56), transparent),
+    radial-gradient(3px 3px at 56% 78%, rgba(217, 167, 74, 0.64), transparent);
+  animation: qiongying-star-twinkle 6.6s ease-in-out infinite;
+}
+html[data-table='nanming-tuoyu'] .game-top {
+  background: rgba(17, 18, 20, 0.84);
+  border-bottom: 1px solid rgba(217, 167, 74, 0.26);
+  color: #e6e1d6;
+}
+html[data-table='nanming-tuoyu'] .game-top .btn-ghost,
+html[data-table='nanming-tuoyu'] .game-code {
+  color: #e6e1d6;
+}
+html[data-table='nanming-tuoyu'] .game-counts em,
+html[data-table='nanming-tuoyu'] .deck-count {
+  color: #e6e1d6;
+  background: rgba(58, 61, 66, 0.56);
+  border: 1px solid rgba(217, 167, 74, 0.30);
+}
+html[data-table='nanming-tuoyu'] .table-empty {
+  color: rgba(230, 225, 214, 0.62);
+}
+html[data-table='nanming-tuoyu'] .game-bottom {
+  background: rgba(17, 18, 20, 0.86);
+  border-top: 1px solid rgba(217, 167, 74, 0.26);
+  color: #e6e1d6;
+}
+html[data-table='nanming-tuoyu'] .game-bottom-myturn {
+  border-top-color: rgba(217, 167, 74, 0.78);
+  box-shadow: 0 -10px 30px rgba(217, 167, 74, 0.22), 0 -4px 18px rgba(58, 61, 66, 0.36);
+}
+html[data-table='nanming-tuoyu'] .my-bar {
+  color: #e6e1d6;
+}
+html[data-table='nanming-tuoyu'] .toast-skill,
+html[data-table='nanming-tuoyu'] .banner-skill {
+  background: linear-gradient(135deg, rgba(17, 18, 20, 0.96), rgba(58, 61, 66, 0.94));
+  border-color: #d9a74a;
+  color: #e6e1d6;
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.58), 0 0 18px rgba(217, 167, 74, 0.42);
+  animation: nanming-ink-wave 1.5s ease-out;
+}
+html[data-table='nanming-tuoyu'] .skill-actions .btn.skill-ready {
+  border-color: #d9a74a;
+  box-shadow: 0 0 0 1px rgba(230, 225, 214, 0.45), 0 0 16px rgba(217, 167, 74, 0.42);
+}
+
+html[data-cardback='nanming-tuoyu'] {
+  --skin-cardback-a: #34373c;
+  --skin-cardback-b: #0d0e10;
+  --skin-cardback-border: #e6e1d6;
+  --skin-cardback-mark: #d9a74a;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/nanming-tuoyu.svg') center / cover no-repeat,
+    linear-gradient(155deg, #34373c 0%, #191b1e 55%, #0d0e10 100%);
+}
+html[data-cardback='nanming-tuoyu'] .card-back-mark {
+  opacity: 0;
+}
+html[data-cardback='nanming-tuoyu'] .deck-back::after {
+  display: none;
+}
+html[data-cardback='nanming-tuoyu'] .seat-cardback {
+  background: linear-gradient(155deg, #3a3d42 0%, #1a1c20 58%, #111214 100%);
+  border-color: #e6e1d6;
+}
+html[data-cardback='nanming-tuoyu'] .card-back {
+  position: relative;
+  overflow: hidden;
+}
+html[data-cardback='nanming-tuoyu'] .deck-back-top {
+  overflow: hidden;
+}
+html[data-cardback='nanming-tuoyu'] .card-back::before,
+html[data-cardback='nanming-tuoyu'] .deck-back-top::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 46%;
+  background: linear-gradient(90deg, transparent 0%, rgba(230, 225, 214, 0.24) 40%, rgba(217, 167, 74, 0.44) 56%, transparent 100%);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: qiyang-card-sheen 5.6s ease-in-out infinite;
+}
+
+html[data-cardface='nanming-tuoyu'] {
+  --skin-cardface-bg: linear-gradient(160deg, rgba(42, 44, 48, 0.92) 0%, rgba(17, 18, 20, 0.95) 100%);
+  --skin-cardface-border: rgba(230, 225, 214, 0.72);
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #4b4740 0%, #242528 56%, #111214 100%);
+}
+html[data-cardface='nanming-tuoyu'] .card:not(.card-back) {
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(230, 225, 214, 0.22),
+    inset 0 0 0 0.5px rgba(217, 167, 74, 0.28);
+}
+html[data-cardface='nanming-tuoyu'] .card-black {
+  color: #e6e1d6;
+}
+html[data-cardface='nanming-tuoyu'] .card-red {
+  color: #e86b58;
+}
+html[data-cardface='nanming-tuoyu'] .card-joker {
+  border-color: #d9a74a;
+}
+@media (hover: hover) {
+  html[data-cardface='nanming-tuoyu'] .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: #d9a74a;
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.52),
+      0 0 0 1.5px #d9a74a,
+      0 0 20px rgba(217, 167, 74, 0.46);
+  }
+}
+html[data-cardface='nanming-tuoyu'] .card-selected {
+  border-color: #d9a74a;
+  box-shadow:
+    0 0 0 2px #d9a74a,
+    0 0 24px rgba(217, 167, 74, 0.62),
+    0 12px 28px rgba(0, 0, 0, 0.58);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   《寰宇生芳》（小花 · FMVP · 夜樱墨韵系）
+   核心色板：#161418 焦墨夜底 ｜ #EAE4E0 宣纸烟白 ｜ #4B464C 烟灰墨晕 ｜ #E59BB0 绯粉桃花
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-table='huanyu-shengfang'] {
+  --skin-table-bg:
+    url('/skins/tables/huanyu-shengfang.svg') center / cover no-repeat,
+    radial-gradient(62% 52% at 48% 42%, #342f36 0%, #161418 70%, #0e0c10 100%);
+}
+html[data-table='huanyu-shengfang'] .game {
+  position: relative;
+  isolation: isolate;
+}
+html[data-table='huanyu-shengfang'] .game-top,
+html[data-table='huanyu-shengfang'] .game-opponents,
+html[data-table='huanyu-shengfang'] .game-table,
+html[data-table='huanyu-shengfang'] .game-bottom {
+  position: relative;
+  z-index: 1;
+}
+/* 极慢晕开的淡墨烟气 */
+html[data-table='huanyu-shengfang'] .game::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(46% 32% at 46% 42%, rgba(234, 228, 224, 0.14) 0%, transparent 72%),
+    radial-gradient(38% 30% at 78% 24%, rgba(229, 155, 176, 0.14) 0%, transparent 72%);
+  animation: nanming-ink-breathe 9s ease-in-out infinite;
+}
+/* 斜向缓缓飘落的绯粉桃花花瓣粒子 */
+html[data-table='huanyu-shengfang'] .game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(5.5px 3.5px at 20% 20%, rgba(229, 155, 176, 0.46), transparent),
+    radial-gradient(4.5px 3px at 36% 48%, rgba(229, 155, 176, 0.36), transparent),
+    radial-gradient(6px 3.5px at 76% 24%, rgba(229, 155, 176, 0.44), transparent),
+    radial-gradient(4px 2.8px at 86% 62%, rgba(234, 228, 224, 0.42), transparent),
+    radial-gradient(4.5px 3px at 58% 74%, rgba(229, 155, 176, 0.38), transparent);
+  animation: yaobo-petal-drift 12s ease-in-out infinite;
+}
+html[data-table='huanyu-shengfang'] .game-top {
+  background: rgba(22, 20, 24, 0.82);
+  border-bottom: 1px solid rgba(229, 155, 176, 0.24);
+  color: #eae4e0;
+}
+html[data-table='huanyu-shengfang'] .game-top .btn-ghost,
+html[data-table='huanyu-shengfang'] .game-code {
+  color: #eae4e0;
+}
+html[data-table='huanyu-shengfang'] .game-counts em,
+html[data-table='huanyu-shengfang'] .deck-count {
+  color: #eae4e0;
+  background: rgba(75, 70, 76, 0.56);
+  border: 1px solid rgba(229, 155, 176, 0.26);
+}
+html[data-table='huanyu-shengfang'] .table-empty {
+  color: rgba(234, 228, 224, 0.64);
+}
+html[data-table='huanyu-shengfang'] .game-bottom {
+  background: rgba(22, 20, 24, 0.84);
+  border-top: 1px solid rgba(229, 155, 176, 0.24);
+  color: #eae4e0;
+}
+html[data-table='huanyu-shengfang'] .game-bottom-myturn {
+  border-top-color: rgba(229, 155, 176, 0.70);
+  box-shadow: 0 -10px 30px rgba(229, 155, 176, 0.22), 0 -4px 18px rgba(75, 70, 76, 0.30);
+}
+html[data-table='huanyu-shengfang'] .my-bar {
+  color: #eae4e0;
+}
+html[data-table='huanyu-shengfang'] .toast-skill,
+html[data-table='huanyu-shengfang'] .banner-skill {
+  background: linear-gradient(135deg, rgba(22, 20, 24, 0.95), rgba(75, 70, 76, 0.93));
+  border-color: #e59bb0;
+  color: #eae4e0;
+  box-shadow: 0 6px 26px rgba(22, 20, 24, 0.54), 0 0 18px rgba(229, 155, 176, 0.44);
+  animation: huanyu-blossom-wave 1.6s ease-out;
+}
+html[data-table='huanyu-shengfang'] .skill-actions .btn.skill-ready {
+  border-color: #e59bb0;
+  box-shadow: 0 0 0 1px rgba(234, 228, 224, 0.45), 0 0 16px rgba(229, 155, 176, 0.44);
+}
+
+html[data-cardback='huanyu-shengfang'] {
+  --skin-cardback-a: #453f46;
+  --skin-cardback-b: #161418;
+  --skin-cardback-border: #eae4e0;
+  --skin-cardback-mark: #e59bb0;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/huanyu-shengfang.svg') center / cover no-repeat,
+    linear-gradient(155deg, #453f46 0%, #221e24 55%, #161418 100%);
+}
+html[data-cardback='huanyu-shengfang'] .card-back-mark {
+  opacity: 0;
+}
+html[data-cardback='huanyu-shengfang'] .deck-back::after {
+  display: none;
+}
+html[data-cardback='huanyu-shengfang'] .seat-cardback {
+  background: linear-gradient(155deg, #4b464c 0%, #242026 58%, #161418 100%);
+  border-color: #e59bb0;
+}
+html[data-cardback='huanyu-shengfang'] .card-back {
+  position: relative;
+  overflow: hidden;
+}
+html[data-cardback='huanyu-shengfang'] .deck-back-top {
+  overflow: hidden;
+}
+html[data-cardback='huanyu-shengfang'] .card-back::before,
+html[data-cardback='huanyu-shengfang'] .deck-back-top::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 48%;
+  background: linear-gradient(90deg, transparent 0%, rgba(234, 228, 224, 0.28) 42%, rgba(229, 155, 176, 0.36) 58%, transparent 100%);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: qiyang-card-sheen 6.2s ease-in-out infinite;
+}
+
+html[data-cardface='huanyu-shengfang'] {
+  --skin-cardface-bg: linear-gradient(162deg, rgba(246, 242, 239, 0.96) 0%, rgba(234, 228, 224, 0.93) 100%);
+  --skin-cardface-border: #6f6871;
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #fbf8f6 0%, #ece4e6 56%, #e7d5dc 100%);
+}
+html[data-cardface='huanyu-shengfang'] .card:not(.card-back) {
+  box-shadow:
+    0 2px 7px rgba(22, 20, 24, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 0 0 0.5px rgba(75, 70, 76, 0.28);
+}
+@media (hover: hover) {
+  html[data-cardface='huanyu-shengfang'] .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: #e59bb0;
+    box-shadow:
+      0 10px 24px rgba(22, 20, 24, 0.32),
+      0 0 0 1.5px rgba(229, 155, 176, 0.78),
+      0 0 18px rgba(229, 155, 176, 0.46);
+  }
+}
+html[data-cardface='huanyu-shengfang'] .card-selected {
+  border-color: #e59bb0;
+  box-shadow:
+    0 0 0 2px #e59bb0,
+    0 0 22px rgba(229, 155, 176, 0.58),
+    0 12px 26px rgba(22, 20, 24, 0.38);
+}
+
+@keyframes nanming-tide-swell {
+  0%, 100% {
+    opacity: 0.60;
+    transform: translateY(6px) scale(0.99);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+@keyframes nanming-ink-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+@keyframes nanming-ink-wave {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 167, 74, 0.72), 0 0 22px rgba(17, 18, 20, 0.64);
+  }
+  100% {
+    box-shadow: 0 0 0 20px rgba(217, 167, 74, 0), 0 0 18px rgba(217, 167, 74, 0.32);
+  }
+}
+@keyframes huanyu-blossom-wave {
+  0% {
+    box-shadow: 0 0 0 0 rgba(229, 155, 176, 0.68), 0 0 20px rgba(75, 70, 76, 0.52);
+  }
+  100% {
+    box-shadow: 0 0 0 20px rgba(229, 155, 176, 0), 0 0 18px rgba(229, 155, 176, 0.32);
   }
 }
 

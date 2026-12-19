@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 176" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="nmSeaBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#141619"/>
+      <stop offset="48%" stop-color="#2a2d32"/>
+      <stop offset="100%" stop-color="#0b0c0d"/>
+    </linearGradient>
+    <radialGradient id="nmStarGlow" cx="50%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#d9a74a" stop-opacity="0.30"/>
+      <stop offset="56%" stop-color="#e6e1d6" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#111214" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="120" height="176" fill="url(#nmSeaBg)"/>
+  <rect width="120" height="176" fill="url(#nmStarGlow)"/>
+
+  <!-- 宣纸灰白毛笔飞白双框 -->
+  <rect x="6" y="6" width="108" height="164" rx="8" fill="none" stroke="#e6e1d6" stroke-width="1.2" stroke-opacity="0.72"/>
+  <rect x="10" y="10" width="100" height="156" rx="5.5" fill="none" stroke="#d9a74a" stroke-width="0.7" stroke-opacity="0.62" stroke-dasharray="14 3 6 3"/>
+
+  <!-- 上部暗金星盘经纬 -->
+  <g transform="translate(60, 66)" fill="none">
+    <circle r="28" stroke="#d9a74a" stroke-opacity="0.62" stroke-width="0.85"/>
+    <circle r="34" stroke="#e6e1d6" stroke-opacity="0.30" stroke-width="0.65" stroke-dasharray="3 4"/>
+    <ellipse rx="32" ry="10" stroke="#d9a74a" stroke-opacity="0.50" stroke-width="0.75" transform="rotate(-18)"/>
+    <line x1="-24" y1="0" x2="24" y2="0" stroke="#e6e1d6" stroke-opacity="0.28" stroke-width="0.6"/>
+    <circle r="6" fill="#111214" stroke="#d9a74a" stroke-width="1.1"/>
+    <circle r="2.2" fill="#d9a74a"/>
+  </g>
+
+  <!-- 海天一线倒影 -->
+  <line x1="12" y1="106" x2="108" y2="106" stroke="#d9a74a" stroke-opacity="0.32" stroke-width="0.7"/>
+
+  <!-- 下部水墨南溟翻涌浪涛 -->
+  <g>
+    <path d="M 10 124 C 28 110, 44 128, 66 118 C 84 110, 96 122, 110 116 L 110 166 L 10 166 Z" fill="#1d2024"/>
+    <path d="M 10 124 C 28 110, 44 128, 66 118 C 84 110, 96 122, 110 116" fill="none" stroke="#e6e1d6" stroke-opacity="0.56" stroke-width="1.1" stroke-linecap="round"/>
+
+    <path d="M 10 138 C 26 122, 46 116, 56 126 C 48 124, 42 128, 43 134 C 58 128, 82 142, 110 132 L 110 166 L 10 166 Z" fill="#111214"/>
+    <path d="M 10 138 C 26 122, 46 116, 56 126 C 48 124, 42 128, 43 134" fill="none" stroke="#d9a74a" stroke-opacity="0.82" stroke-width="1.2" stroke-linecap="round"/>
+
+    <path d="M 10 152 C 34 140, 62 158, 86 146 C 98 140, 105 144, 110 148 L 110 166 L 10 166 Z" fill="#090a0b"/>
+    <path d="M 10 152 C 34 140, 62 158, 86 146 C 98 140, 105 144, 110 148" fill="none" stroke="#e6e1d6" stroke-opacity="0.62" stroke-width="1.1" stroke-linecap="round"/>
+  </g>
+
+  <!-- 浪花与星屑 -->
+  <g fill="#e6e1d6" fill-opacity="0.72">
+    <circle cx="56" cy="116" r="1.2"/>
+    <circle cx="30" cy="30" r="1.4"/>
+    <circle cx="90" cy="32" r="1.2" fill="#d9a74a"/>
+  </g>
+</svg>
