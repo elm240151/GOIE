@@ -41,12 +41,12 @@ html[data-table='pearl-clean'] {
   --skin-table-bg: linear-gradient(180deg, #fcfdff 0%, #f1f4f9 100%);
 }
 
-/* ── 牌桌桌布：启阳晞露（晨曦暖金 · 旭日飞莺） ── */
+/* ── 牌桌桌布：启阳晞露（破晓朝露系：#1F1815 深褐 ｜ #F5B952 初阳暖金 ｜ #DFF6F0 朝露白 ｜ #FF7E47 晨曦绯橙） ── */
 html[data-table='qiyang-xilu'] {
   --skin-table-bg:
     url('/skins/tables/qiyang-xilu.svg') center / cover no-repeat,
-    radial-gradient(60% 48% at 50% 24%, rgba(255, 248, 220, 0.85) 0%, transparent 70%),
-    linear-gradient(180deg, #fbf1cf 0%, #f0d791 58%, #dfba63 100%);
+    radial-gradient(62% 48% at 50% 18%, rgba(245, 185, 82, 0.34) 0%, rgba(255, 126, 71, 0.14) 44%, transparent 72%),
+    linear-gradient(180deg, #3a2417 0%, #241b17 58%, #1f1815 100%);
 }
 html[data-table='qiyang-xilu'] .game {
   position: relative;
@@ -65,7 +65,7 @@ html[data-table='qiyang-xilu'] .game::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(48% 36% at 50% 14%, rgba(255, 248, 206, 0.56) 0%, rgba(255, 224, 130, 0.16) 52%, transparent 76%);
+  background: radial-gradient(50% 38% at 50% 14%, rgba(245, 185, 82, 0.30) 0%, rgba(255, 126, 71, 0.14) 48%, transparent 76%);
   animation: qiyang-sun-breathe 6.5s ease-in-out infinite;
 }
 html[data-table='qiyang-xilu'] .game::after {
@@ -75,20 +75,54 @@ html[data-table='qiyang-xilu'] .game::after {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(4px 4px at 14% 26%, rgba(255, 252, 232, 0.72), transparent),
-    radial-gradient(3px 3px at 28% 68%, rgba(255, 246, 200, 0.60), transparent),
-    radial-gradient(5px 5px at 78% 22%, rgba(255, 252, 232, 0.70), transparent),
-    radial-gradient(3.5px 3.5px at 86% 64%, rgba(255, 244, 194, 0.62), transparent),
-    radial-gradient(4px 4px at 64% 78%, rgba(255, 250, 224, 0.56), transparent);
+    radial-gradient(3.5px 3.5px at 14% 26%, rgba(223, 246, 240, 0.78), transparent),
+    radial-gradient(3px 3px at 28% 68%, rgba(245, 185, 82, 0.68), transparent),
+    radial-gradient(4px 4px at 78% 22%, rgba(223, 246, 240, 0.76), transparent),
+    radial-gradient(3px 3px at 86% 64%, rgba(255, 126, 71, 0.62), transparent),
+    radial-gradient(3.5px 3.5px at 64% 78%, rgba(245, 185, 82, 0.66), transparent);
   animation: qiyang-dew-float 9.5s ease-in-out infinite;
 }
 html[data-table='qiyang-xilu'] .game-top {
-  background: rgba(255, 250, 234, 0.74);
-  border-bottom-color: rgba(180, 134, 46, 0.25);
+  background: rgba(31, 24, 21, 0.82);
+  border-bottom: 1px solid rgba(245, 185, 82, 0.28);
+  color: #fff4e4;
+}
+html[data-table='qiyang-xilu'] .game-top .btn-ghost,
+html[data-table='qiyang-xilu'] .game-code {
+  color: #f5b952;
+}
+html[data-table='qiyang-xilu'] .game-counts em,
+html[data-table='qiyang-xilu'] .deck-count {
+  color: #dff6f0;
+  background: rgba(245, 185, 82, 0.16);
+  border: 1px solid rgba(245, 185, 82, 0.28);
+}
+html[data-table='qiyang-xilu'] .table-empty {
+  color: rgba(223, 246, 240, 0.66);
 }
 html[data-table='qiyang-xilu'] .game-bottom {
-  background: rgba(255, 248, 226, 0.80);
-  border-top-color: rgba(180, 134, 46, 0.28);
+  background: rgba(31, 24, 21, 0.84);
+  border-top: 1px solid rgba(245, 185, 82, 0.28);
+  color: #fff4e4;
+}
+html[data-table='qiyang-xilu'] .game-bottom-myturn {
+  border-top-color: rgba(255, 126, 71, 0.72);
+  box-shadow: 0 -10px 30px rgba(255, 126, 71, 0.22), 0 -4px 18px rgba(223, 246, 240, 0.18);
+}
+html[data-table='qiyang-xilu'] .my-bar {
+  color: #fff4e4;
+}
+html[data-table='qiyang-xilu'] .toast-skill,
+html[data-table='qiyang-xilu'] .banner-skill {
+  background: linear-gradient(135deg, rgba(31, 24, 21, 0.95), rgba(92, 53, 24, 0.93));
+  border-color: #f5b952;
+  color: #fff6e5;
+  box-shadow: 0 6px 26px rgba(31, 24, 21, 0.56), 0 0 18px rgba(245, 185, 82, 0.44), 0 0 12px rgba(223, 246, 240, 0.34);
+  animation: qiyang-dawn-wave 1.6s ease-out;
+}
+html[data-table='qiyang-xilu'] .skill-actions .btn.skill-ready {
+  border-color: #f5b952;
+  box-shadow: 0 0 0 1px rgba(223, 246, 240, 0.52), 0 0 18px rgba(255, 126, 71, 0.42);
 }
 
 /* ── 牌背样式：墨蓝星纹 ── */
@@ -103,15 +137,15 @@ html[data-cardback='obsidian-star'] {
     linear-gradient(155deg, var(--skin-cardback-a) 0%, #1e273d 55%, var(--skin-cardback-b) 100%);
 }
 
-/* ── 牌背样式：启阳晞露（鎏金旭日飞莺） ── */
+/* ── 牌背样式：启阳晞露（破晓暖金飞莺） ── */
 html[data-cardback='qiyang-xilu'] {
-  --skin-cardback-a: #d8a541;
-  --skin-cardback-b: #825511;
-  --skin-cardback-border: #f5dc93;
-  --skin-cardback-mark: #fff4cf;
+  --skin-cardback-a: #603b1e;
+  --skin-cardback-b: #1f1815;
+  --skin-cardback-border: #f5b952;
+  --skin-cardback-mark: #dff6f0;
   --skin-cardback-bg:
     url('/skins/cardbacks/qiyang-xilu.svg') center / cover no-repeat,
-    linear-gradient(155deg, #dfae4c 0%, #b67f20 55%, #7e5210 100%);
+    linear-gradient(155deg, #603b1e 0%, #2f2018 55%, #1f1815 100%);
 }
 html[data-cardback='qiyang-xilu'] .card-back-mark {
   opacity: 0;
@@ -120,8 +154,8 @@ html[data-cardback='qiyang-xilu'] .deck-back::after {
   display: none;
 }
 html[data-cardback='qiyang-xilu'] .seat-cardback {
-  background: linear-gradient(155deg, #e7be62 0%, #b67f20 58%, #825511 100%);
-  border-color: #f5dc93;
+  background: linear-gradient(155deg, #8a5628 0%, #3a2417 58%, #1f1815 100%);
+  border-color: #f5b952;
 }
 html[data-cardback='qiyang-xilu'] .card-back {
   position: relative;
@@ -138,10 +172,59 @@ html[data-cardback='qiyang-xilu'] .deck-back-top::before {
   bottom: -25%;
   left: -80%;
   width: 48%;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 248, 208, 0.42) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(223, 246, 240, 0.34) 36%, rgba(245, 185, 82, 0.38) 56%, rgba(255, 126, 71, 0.32) 74%, transparent 100%);
   transform: skewX(-22deg);
   pointer-events: none;
   animation: qiyang-card-sheen 5.2s ease-in-out infinite;
+}
+
+/* ── 牌面与交互：启阳朝露（深色半透明暖调 + 初阳暖金细边 + 朝露白/晨曦橙折射光晕） ── */
+html[data-cardface='qiyang-xilu'] {
+  --skin-cardface-bg: linear-gradient(162deg, rgba(48, 35, 29, 0.92) 0%, rgba(31, 24, 21, 0.95) 100%);
+  --skin-cardface-border: #f5b952;
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #5e381c 0%, #2c1e18 58%, #1f1815 100%);
+}
+html[data-cardface='qiyang-xilu'] .card:not(.card-back) {
+  box-shadow:
+    0 3px 8px rgba(15, 10, 8, 0.42),
+    inset 0 1px 0 rgba(223, 246, 240, 0.24),
+    inset 0 0 0 0.5px rgba(245, 185, 82, 0.38);
+}
+html[data-cardface='qiyang-xilu'] .card-black {
+  color: #dff6f0;
+}
+html[data-cardface='qiyang-xilu'] .card-red {
+  color: #ff825c;
+}
+html[data-cardface='qiyang-xilu'] .card-joker {
+  border-color: #f5b952;
+}
+@media (hover: hover) {
+  html[data-cardface='qiyang-xilu'] .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: #dff6f0;
+    box-shadow:
+      0 10px 26px rgba(15, 10, 8, 0.48),
+      0 0 0 1.5px rgba(223, 246, 240, 0.85),
+      0 0 20px rgba(255, 126, 71, 0.48),
+      0 0 30px rgba(245, 185, 82, 0.28);
+  }
+}
+html[data-cardface='qiyang-xilu'] .card-selected {
+  border-color: #dff6f0;
+  box-shadow:
+    0 0 0 2px #dff6f0,
+    0 0 22px rgba(255, 126, 71, 0.62),
+    0 0 34px rgba(245, 185, 82, 0.38),
+    0 12px 26px rgba(15, 10, 8, 0.52);
+}
+
+@keyframes qiyang-dawn-wave {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 185, 82, 0.72), 0 0 24px rgba(223, 246, 240, 0.65);
+  }
+  100% {
+    box-shadow: 0 0 0 20px rgba(245, 185, 82, 0), 0 0 18px rgba(255, 126, 71, 0.32);
+  }
 }
 
 @keyframes qiyang-sun-breathe {
@@ -180,6 +263,8 @@ html[data-cardback='qiyang-xilu'] .deck-back-top::before {
 @media (prefers-reduced-motion: reduce) {
   html[data-table='qiyang-xilu'] .game::before,
   html[data-table='qiyang-xilu'] .game::after,
+  html[data-table='qiyang-xilu'] .toast-skill,
+  html[data-table='qiyang-xilu'] .banner-skill,
   html[data-cardback='qiyang-xilu'] .card-back::before,
   html[data-cardback='qiyang-xilu'] .deck-back-top::before {
     animation: none;
@@ -191,6 +276,398 @@ html[data-cardface='ivory-linen'] {
   --skin-cardface-bg: linear-gradient(165deg, #fffdf9 0%, #f7f2e8 100%);
   --skin-cardface-border: #dcd4c4;
   --skin-joker-bg: radial-gradient(circle at 50% 30%, #fffdf9 0%, #f7f2e7 58%, #efe8d8 100%);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   《瑶波映棠》（海棠 · FMVP · 水月花影系）
+   核心色板：#0F2B2E 深青碧 ｜ #58B8B0 瑶波青 ｜ #FFB7C5 绯粉 ｜ #F9E8C0 月华浅金
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-table='yaobo-yingtang'] {
+  --skin-table-bg:
+    url('/skins/tables/yaobo-yingtang.svg') center / cover no-repeat,
+    radial-gradient(64% 52% at 50% 38%, #1d5357 0%, #0f2b2e 68%, #08191b 100%);
+}
+html[data-table='yaobo-yingtang'] .game {
+  position: relative;
+  isolation: isolate;
+}
+html[data-table='yaobo-yingtang'] .game-top,
+html[data-table='yaobo-yingtang'] .game-opponents,
+html[data-table='yaobo-yingtang'] .game-table,
+html[data-table='yaobo-yingtang'] .game-bottom {
+  position: relative;
+  z-index: 1;
+}
+/* 缓慢荡开的瑶波青水波涟漪光晕 */
+html[data-table='yaobo-yingtang'] .game::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 24% at 50% 48%, rgba(88, 184, 176, 0.22) 0%, transparent 70%),
+    radial-gradient(32% 28% at 50% 18%, rgba(249, 232, 192, 0.16) 0%, transparent 72%);
+  animation: yaobo-ripple-breathe 7.2s ease-in-out infinite;
+}
+/* 缓慢飘落的绯粉海棠花瓣微粒 */
+html[data-table='yaobo-yingtang'] .game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(6px 4px at 18% 18%, rgba(255, 183, 197, 0.42), transparent),
+    radial-gradient(5px 3.5px at 34% 42%, rgba(255, 183, 197, 0.32), transparent),
+    radial-gradient(6px 4px at 74% 24%, rgba(255, 183, 197, 0.40), transparent),
+    radial-gradient(4.5px 3px at 84% 58%, rgba(255, 183, 197, 0.34), transparent),
+    radial-gradient(4px 4px at 58% 72%, rgba(249, 232, 192, 0.38), transparent);
+  animation: yaobo-petal-drift 11s ease-in-out infinite;
+}
+html[data-table='yaobo-yingtang'] .game-top {
+  background: rgba(15, 43, 46, 0.78);
+  border-bottom: 1px solid rgba(249, 232, 192, 0.24);
+  color: #f3f7f6;
+}
+html[data-table='yaobo-yingtang'] .game-top .btn-ghost,
+html[data-table='yaobo-yingtang'] .game-code {
+  color: #f9e8c0;
+}
+html[data-table='yaobo-yingtang'] .game-counts em,
+html[data-table='yaobo-yingtang'] .deck-count {
+  color: #d7f2ee;
+  background: rgba(88, 184, 176, 0.20);
+  border: 1px solid rgba(249, 232, 192, 0.22);
+}
+html[data-table='yaobo-yingtang'] .table-empty {
+  color: rgba(249, 232, 192, 0.68);
+}
+html[data-table='yaobo-yingtang'] .game-bottom {
+  background: rgba(15, 43, 46, 0.80);
+  border-top: 1px solid rgba(249, 232, 192, 0.24);
+  color: #f1f8f7;
+}
+html[data-table='yaobo-yingtang'] .game-bottom-myturn {
+  border-top-color: rgba(255, 183, 197, 0.62);
+  box-shadow: 0 -10px 30px rgba(255, 183, 197, 0.24), 0 -4px 18px rgba(88, 184, 176, 0.22);
+}
+html[data-table='yaobo-yingtang'] .my-bar {
+  color: #eef9f7;
+}
+html[data-table='yaobo-yingtang'] .toast-skill,
+html[data-table='yaobo-yingtang'] .banner-skill {
+  background: linear-gradient(135deg, rgba(15, 43, 46, 0.94), rgba(31, 96, 94, 0.92));
+  border-color: #f9e8c0;
+  color: #fff6e6;
+  box-shadow: 0 6px 26px rgba(15, 43, 46, 0.45), 0 0 18px rgba(88, 184, 176, 0.45), 0 0 10px rgba(255, 183, 197, 0.32);
+  animation: yaobo-skill-wave 1.8s ease-out;
+}
+html[data-table='yaobo-yingtang'] .skill-actions .btn.skill-ready {
+  border-color: #ffb7c5;
+  box-shadow: 0 0 0 1px rgba(249, 232, 192, 0.55), 0 0 16px rgba(88, 184, 176, 0.45);
+}
+
+html[data-cardback='yaobo-yingtang'] {
+  --skin-cardback-a: #2c7675;
+  --skin-cardback-b: #0b2225;
+  --skin-cardback-border: #f9e8c0;
+  --skin-cardback-mark: #fff4dd;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/yaobo-yingtang.svg') center / cover no-repeat,
+    linear-gradient(155deg, #2c7675 0%, #133d40 55%, #0b2225 100%);
+}
+html[data-cardback='yaobo-yingtang'] .card-back-mark {
+  opacity: 0;
+}
+html[data-cardback='yaobo-yingtang'] .deck-back::after {
+  display: none;
+}
+html[data-cardback='yaobo-yingtang'] .seat-cardback {
+  background: linear-gradient(155deg, #3c8c88 0%, #133d40 58%, #0b2225 100%);
+  border-color: #f9e8c0;
+}
+html[data-cardback='yaobo-yingtang'] .card-back {
+  position: relative;
+  overflow: hidden;
+}
+html[data-cardback='yaobo-yingtang'] .deck-back-top {
+  overflow: hidden;
+}
+html[data-cardback='yaobo-yingtang'] .card-back::before,
+html[data-cardback='yaobo-yingtang'] .deck-back-top::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 48%;
+  background: linear-gradient(90deg, transparent 0%, rgba(249, 232, 192, 0.34) 46%, rgba(255, 183, 197, 0.26) 62%, transparent 100%);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: qiyang-card-sheen 6s ease-in-out infinite;
+}
+
+html[data-cardface='yaobo-yingtang'] {
+  --skin-cardface-bg: linear-gradient(165deg, rgba(247, 253, 252, 0.96) 0%, rgba(226, 245, 242, 0.94) 100%);
+  --skin-cardface-border: #ead5a8;
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #fffdf8 0%, #e7f6f4 56%, #f9e8ee 100%);
+}
+html[data-cardface='yaobo-yingtang'] .card:not(.card-back) {
+  box-shadow:
+    0 2px 6px rgba(15, 43, 46, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 0.5px rgba(249, 232, 192, 0.55);
+}
+@media (hover: hover) {
+  html[data-cardface='yaobo-yingtang'] .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: #ffb7c5;
+    box-shadow:
+      0 10px 24px rgba(15, 43, 46, 0.28),
+      0 0 0 1.5px rgba(255, 183, 197, 0.72),
+      0 0 18px rgba(255, 183, 197, 0.48);
+  }
+}
+html[data-cardface='yaobo-yingtang'] .card-selected {
+  border-color: #ffb7c5;
+  box-shadow:
+    0 0 0 2px #ffb7c5,
+    0 0 22px rgba(255, 183, 197, 0.62),
+    0 12px 26px rgba(15, 43, 46, 0.34);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   《茕影瑶光》（茕莜 · FMVP · 星海神谕系）
+   核心色板：#0B0E1D 深空靛 ｜ #7CE0E8/#E2F8FF 冰青银白 ｜ #8B7EFF 极光紫 ｜ #F4D078 星轨鎏金
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-table='qiongying-yaoguang'] {
+  --skin-table-bg:
+    url('/skins/tables/qiongying-yaoguang.svg') center / cover no-repeat,
+    radial-gradient(64% 52% at 50% 34%, #251e5a 0%, #0b0e1d 68%, #060812 100%);
+}
+html[data-table='qiongying-yaoguang'] .game {
+  position: relative;
+  isolation: isolate;
+}
+html[data-table='qiongying-yaoguang'] .game-top,
+html[data-table='qiongying-yaoguang'] .game-opponents,
+html[data-table='qiongying-yaoguang'] .game-table,
+html[data-table='qiongying-yaoguang'] .game-bottom {
+  position: relative;
+  z-index: 1;
+}
+/* 极淡几何星环缓慢旋动 */
+html[data-table='qiongying-yaoguang'] .game::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(76vw, 620px);
+  height: min(76vw, 620px);
+  margin-left: calc(min(76vw, 620px) / -2);
+  margin-top: calc(min(76vw, 620px) / -2);
+  border-radius: 50%;
+  border: 1px dashed rgba(124, 224, 232, 0.16);
+  box-shadow: 0 0 60px rgba(139, 126, 255, 0.14), inset 0 0 40px rgba(124, 224, 232, 0.08);
+  z-index: 0;
+  pointer-events: none;
+  animation: qiongying-ring-spin 42s linear infinite;
+}
+/* 低频闪烁的星尘微粒 */
+html[data-table='qiongying-yaoguang'] .game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(3px 3px at 15% 22%, rgba(226, 248, 255, 0.80), transparent),
+    radial-gradient(2.5px 2.5px at 31% 66%, rgba(124, 224, 232, 0.72), transparent),
+    radial-gradient(3.5px 3.5px at 79% 28%, rgba(244, 208, 120, 0.78), transparent),
+    radial-gradient(2.5px 2.5px at 88% 62%, rgba(226, 248, 255, 0.70), transparent),
+    radial-gradient(3px 3px at 62% 82%, rgba(139, 126, 255, 0.74), transparent);
+  animation: qiongying-star-twinkle 5.8s ease-in-out infinite;
+}
+html[data-table='qiongying-yaoguang'] .game-top {
+  background: rgba(11, 14, 29, 0.82);
+  border-bottom: 1px solid rgba(124, 224, 232, 0.28);
+  color: #e2f8ff;
+}
+html[data-table='qiongying-yaoguang'] .game-top .btn-ghost,
+html[data-table='qiongying-yaoguang'] .game-code {
+  color: #e2f8ff;
+}
+html[data-table='qiongying-yaoguang'] .game-counts em,
+html[data-table='qiongying-yaoguang'] .deck-count {
+  color: #e2f8ff;
+  background: rgba(139, 126, 255, 0.22);
+  border: 1px solid rgba(124, 224, 232, 0.30);
+}
+html[data-table='qiongying-yaoguang'] .table-empty {
+  color: rgba(226, 248, 255, 0.68);
+}
+html[data-table='qiongying-yaoguang'] .game-bottom {
+  background: rgba(11, 14, 29, 0.84);
+  border-top: 1px solid rgba(124, 224, 232, 0.26);
+  color: #e2f8ff;
+}
+html[data-table='qiongying-yaoguang'] .game-bottom-myturn {
+  border-top-color: rgba(244, 208, 120, 0.78);
+  box-shadow: 0 -10px 30px rgba(244, 208, 120, 0.24), 0 -4px 18px rgba(139, 126, 255, 0.28);
+}
+html[data-table='qiongying-yaoguang'] .my-bar {
+  color: #e2f8ff;
+}
+html[data-table='qiongying-yaoguang'] .toast-skill,
+html[data-table='qiongying-yaoguang'] .banner-skill {
+  background: linear-gradient(135deg, rgba(11, 14, 29, 0.95), rgba(52, 42, 112, 0.94));
+  border-color: #f4d078;
+  color: #e2f8ff;
+  box-shadow: 0 6px 26px rgba(11, 14, 29, 0.56), 0 0 20px rgba(124, 224, 232, 0.44), 0 0 10px rgba(244, 208, 120, 0.46);
+  animation: qiongying-star-flash 1.4s ease-out;
+}
+html[data-table='qiongying-yaoguang'] .skill-actions .btn.skill-ready {
+  border-color: #f4d078;
+  box-shadow: 0 0 0 1px rgba(124, 224, 232, 0.65), 0 0 18px rgba(244, 208, 120, 0.42);
+}
+
+html[data-cardback='qiongying-yaoguang'] {
+  --skin-cardback-a: #2c2466;
+  --skin-cardback-b: #0b0e1d;
+  --skin-cardback-border: #7ce0e8;
+  --skin-cardback-mark: #e2f8ff;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/qiongying-yaoguang.svg') center / cover no-repeat,
+    linear-gradient(155deg, #2c2466 0%, #141838 55%, #0b0e1d 100%);
+}
+html[data-cardback='qiongying-yaoguang'] .card-back-mark {
+  opacity: 0;
+}
+html[data-cardback='qiongying-yaoguang'] .deck-back::after {
+  display: none;
+}
+html[data-cardback='qiongying-yaoguang'] .seat-cardback {
+  background: linear-gradient(155deg, #3a2f78 0%, #171c3d 58%, #0b0e1d 100%);
+  border-color: #7ce0e8;
+}
+html[data-cardback='qiongying-yaoguang'] .card-back {
+  position: relative;
+  overflow: hidden;
+}
+html[data-cardback='qiongying-yaoguang'] .deck-back-top {
+  overflow: hidden;
+}
+html[data-cardback='qiongying-yaoguang'] .card-back::before,
+html[data-cardback='qiongying-yaoguang'] .deck-back-top::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 48%;
+  background: linear-gradient(90deg, transparent 0%, rgba(124, 224, 232, 0.36) 38%, rgba(139, 126, 255, 0.30) 56%, rgba(244, 208, 120, 0.34) 72%, transparent 100%);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: qiyang-card-sheen 5s ease-in-out infinite;
+}
+
+html[data-cardface='qiongying-yaoguang'] {
+  --skin-cardface-bg: linear-gradient(148deg, #f9fdff 0%, #e7f6fc 48%, #f1ecff 100%);
+  --skin-cardface-border: #8fdce6;
+  --skin-joker-bg: radial-gradient(circle at 50% 26%, #ffffff 0%, #e4f7fc 50%, #e9e2ff 100%);
+}
+html[data-cardface='qiongying-yaoguang'] .card:not(.card-back) {
+  box-shadow:
+    0 2px 7px rgba(11, 14, 29, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 0.5px rgba(124, 224, 232, 0.65);
+}
+@media (hover: hover) {
+  html[data-cardface='qiongying-yaoguang'] .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: #f4d078;
+    box-shadow:
+      0 10px 26px rgba(11, 14, 29, 0.42),
+      0 0 0 1.5px #f4d078,
+      0 0 18px rgba(244, 208, 120, 0.50),
+      0 0 28px rgba(139, 126, 255, 0.36);
+  }
+}
+html[data-cardface='qiongying-yaoguang'] .card-selected {
+  border-color: #f4d078;
+  box-shadow:
+    0 0 0 2px #f4d078,
+    0 0 20px rgba(244, 208, 120, 0.65),
+    0 0 32px rgba(124, 224, 232, 0.38),
+    0 12px 26px rgba(11, 14, 29, 0.48);
+}
+
+@keyframes yaobo-ripple-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes yaobo-petal-drift {
+  0%, 100% {
+    opacity: 0.55;
+    transform: translate(0, -6px);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translate(10px, 10px);
+  }
+}
+@keyframes yaobo-skill-wave {
+  0% {
+    box-shadow: 0 0 0 0 rgba(88, 184, 176, 0.62), 0 0 12px rgba(255, 183, 197, 0.36);
+  }
+  100% {
+    box-shadow: 0 0 0 20px rgba(88, 184, 176, 0), 0 0 18px rgba(255, 183, 197, 0.32);
+  }
+}
+@keyframes qiongying-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes qiongying-star-twinkle {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+@keyframes qiongying-star-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(244, 208, 120, 0.72), 0 0 24px rgba(124, 224, 232, 0.68);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(244, 208, 120, 0), 0 0 18px rgba(124, 224, 232, 0.40);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-table='yaobo-yingtang'] .game::before,
+  html[data-table='yaobo-yingtang'] .game::after,
+  html[data-table='yaobo-yingtang'] .toast-skill,
+  html[data-table='yaobo-yingtang'] .banner-skill,
+  html[data-cardback='yaobo-yingtang'] .card-back::before,
+  html[data-cardback='yaobo-yingtang'] .deck-back-top::before,
+  html[data-table='qiongying-yaoguang'] .game::before,
+  html[data-table='qiongying-yaoguang'] .game::after,
+  html[data-table='qiongying-yaoguang'] .toast-skill,
+  html[data-table='qiongying-yaoguang'] .banner-skill,
+  html[data-cardback='qiongying-yaoguang'] .card-back::before,
+  html[data-cardback='qiongying-yaoguang'] .deck-back-top::before {
+    animation: none;
+  }
 }
 
 /* ── 头像框预留（默认柔边；未来可扩展金色/流光框） ── */

@@ -1118,10 +1118,11 @@ body:has(.g-bp) {
 }
 .detail-banner.skin-tier-fmvp {
   background:
-    radial-gradient(88% 82% at 50% 6%, rgba(255, 224, 130, 0.42) 0%, transparent 66%),
-    radial-gradient(64% 64% at 12% 20%, rgba(240, 185, 66, 0.22) 0%, transparent 64%),
-    linear-gradient(180deg, #fffaf0 0%, #fdf1cf 100%);
-  border-bottom-color: rgba(198, 143, 44, 0.34);
+    radial-gradient(88% 82% at 50% 6%, rgba(245, 185, 82, 0.34) 0%, transparent 64%),
+    radial-gradient(64% 60% at 14% 20%, rgba(255, 126, 71, 0.20) 0%, transparent 62%),
+    radial-gradient(54% 48% at 88% 16%, rgba(223, 246, 240, 0.44) 0%, transparent 60%),
+    linear-gradient(180deg, #fffaf2 0%, #fcebd0 100%);
+  border-bottom-color: rgba(245, 185, 82, 0.44);
 }
 .detail-banner.skin-tier-fmvp::before {
   content: '';
@@ -2487,10 +2488,10 @@ body:has(.g-bp) {
   border: 1px solid rgba(148, 163, 184, 0.45);
 }
 .skin-tier-badge.is-fmvp {
-  background: linear-gradient(135deg, #2a1a05 0%, #633d0a 52%, #2a1a05 100%);
-  color: #fff0b8;
-  border: 1.2px solid #f7d97e;
-  box-shadow: 0 3px 10px rgba(143, 95, 20, 0.34), inset 0 1px 0 rgba(255, 244, 198, 0.35);
+  background: linear-gradient(135deg, #1f1815 0%, #5c3518 52%, #1f1815 100%);
+  color: #fff6e5;
+  border: 1.2px solid #f5b952;
+  box-shadow: 0 3px 12px rgba(31, 24, 21, 0.36), 0 0 10px rgba(255, 126, 71, 0.30), inset 0 1px 0 rgba(223, 246, 240, 0.32);
 }
 .skin-tier-badge.is-fmvp::after {
   content: '';
@@ -2499,7 +2500,7 @@ body:has(.g-bp) {
   bottom: -30%;
   left: -70%;
   width: 45%;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 250, 224, 0.55) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(223, 246, 240, 0.56) 44%, rgba(245, 185, 82, 0.56) 60%, transparent 100%);
   transform: skewX(-24deg);
   pointer-events: none;
   animation: fmvp-sheen 3.6s ease-in-out infinite;
@@ -2563,11 +2564,11 @@ body:has(.g-bp) {
   transform: scale(0.95);
 }
 .detail-skin-chip.is-active {
-  background: linear-gradient(135deg, #fff5cc 0%, #f6d57a 58%, #e5b340 100%);
-  border-color: #d49b24;
-  color: #5c3504;
+  background: linear-gradient(135deg, #fff6e0 0%, #f5b952 60%, #ff9d5c 100%);
+  border-color: #f5b952;
+  color: #1f1815;
   font-weight: 700;
-  box-shadow: 0 3px 10px rgba(198, 143, 44, 0.28);
+  box-shadow: 0 3px 12px rgba(255, 126, 71, 0.26), inset 0 1px 0 rgba(223, 246, 240, 0.65);
 }
 .detail-skin-chip.is-fmvp.is-active::after {
   content: '';
@@ -2588,9 +2589,9 @@ body:has(.g-bp) {
   letter-spacing: 0.06em;
   padding: 1px 5px;
   border-radius: var(--ds-r-pill);
-  background: linear-gradient(135deg, #3b2608 0%, #6b430b 100%);
-  color: #ffe89e;
-  border: 1px solid rgba(246, 213, 122, 0.72);
+  background: linear-gradient(135deg, #1f1815 0%, #5c3518 100%);
+  color: #fff6e5;
+  border: 1px solid rgba(245, 185, 82, 0.80);
   line-height: 1.3;
 }
 .detail-skin-dot {
@@ -2684,4 +2685,108 @@ body:has(.g-bp) {
   .detail-skin-chip.is-fmvp.is-active::after {
     animation: none;
   }
+}
+
+/* ── FMVP 多主题色调：jade（《瑶波映棠》水月花影） ── */
+.detail-banner.skin-tier-fmvp.is-tone-jade {
+  background:
+    radial-gradient(88% 82% at 50% 8%, rgba(88, 184, 176, 0.28) 0%, transparent 64%),
+    radial-gradient(62% 58% at 14% 22%, rgba(255, 183, 197, 0.24) 0%, transparent 64%),
+    radial-gradient(55% 50% at 88% 16%, rgba(249, 232, 192, 0.30) 0%, transparent 62%),
+    linear-gradient(180deg, #f2fcfb 0%, #ddf4f1 100%);
+  border-bottom-color: rgba(88, 184, 176, 0.38);
+}
+.detail-banner.skin-tier-fmvp.is-tone-jade::before {
+  background: radial-gradient(46% 42% at 50% 24%, rgba(88, 184, 176, 0.30) 0%, rgba(255, 183, 197, 0.14) 55%, transparent 74%);
+}
+.detail-banner.is-tone-jade .detail-portrait-aura {
+  background: radial-gradient(circle, rgba(88, 184, 176, 0.38) 0%, rgba(255, 183, 197, 0.20) 58%, transparent 76%);
+  box-shadow: 0 0 24px rgba(88, 184, 176, 0.36), 0 0 14px rgba(255, 183, 197, 0.24);
+}
+.detail-banner.is-tone-jade .detail-portrait-burst {
+  border-color: rgba(88, 184, 176, 0.85);
+  box-shadow: 0 0 12px rgba(255, 183, 197, 0.45);
+}
+.detail-banner.is-tone-jade .detail-skin-heading {
+  background: rgba(240, 252, 250, 0.94);
+  border-color: rgba(88, 184, 176, 0.56);
+  box-shadow: 0 2px 12px rgba(15, 43, 46, 0.10), 0 0 10px rgba(255, 183, 197, 0.24);
+}
+.detail-banner.is-tone-jade .detail-skin-heading-name {
+  color: #0f4c4c;
+}
+.skin-tier-badge.is-fmvp.is-tone-jade {
+  background: linear-gradient(135deg, #0f2b2e 0%, #1e6261 52%, #0f2b2e 100%);
+  color: #f9e8c0;
+  border-color: #f9e8c0;
+  box-shadow: 0 3px 12px rgba(15, 43, 46, 0.36), 0 0 10px rgba(255, 183, 197, 0.34), inset 0 1px 0 rgba(255, 244, 214, 0.3);
+}
+.skin-tier-badge.is-fmvp.is-tone-jade::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 183, 197, 0.52) 48%, rgba(249, 232, 192, 0.55) 60%, transparent 100%);
+}
+.detail-skin-chip.is-tone-jade:hover {
+  border-color: rgba(88, 184, 176, 0.65);
+}
+.detail-skin-chip.is-tone-jade.is-active {
+  background: linear-gradient(135deg, #ebfbf9 0%, #b9ebe5 56%, #f9e3e9 100%);
+  border-color: #58b8b0;
+  color: #0f3d40;
+  box-shadow: 0 3px 12px rgba(88, 184, 176, 0.28), 0 0 8px rgba(255, 183, 197, 0.28);
+}
+.detail-skin-chip.is-tone-jade .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #0f2b2e 0%, #246866 100%);
+  color: #f9e8c0;
+  border-color: rgba(249, 232, 192, 0.78);
+}
+
+/* ── FMVP 多主题色调：astral（《茕影瑶光》星海神谕） ── */
+.detail-banner.skin-tier-fmvp.is-tone-astral {
+  background:
+    radial-gradient(88% 82% at 50% 6%, rgba(139, 126, 255, 0.26) 0%, transparent 64%),
+    radial-gradient(64% 58% at 14% 20%, rgba(124, 224, 232, 0.26) 0%, transparent 62%),
+    radial-gradient(52% 46% at 88% 18%, rgba(244, 208, 120, 0.22) 0%, transparent 60%),
+    linear-gradient(180deg, #f3f7ff 0%, #e4e6ff 100%);
+  border-bottom-color: rgba(139, 126, 255, 0.36);
+}
+.detail-banner.skin-tier-fmvp.is-tone-astral::before {
+  background: radial-gradient(46% 42% at 50% 24%, rgba(124, 224, 232, 0.28) 0%, rgba(139, 126, 255, 0.16) 55%, transparent 74%);
+}
+.detail-banner.is-tone-astral .detail-portrait-aura {
+  background: radial-gradient(circle, rgba(124, 224, 232, 0.38) 0%, rgba(139, 126, 255, 0.26) 54%, rgba(244, 208, 120, 0.16) 72%, transparent 82%);
+  box-shadow: 0 0 24px rgba(139, 126, 255, 0.38), 0 0 14px rgba(244, 208, 120, 0.28);
+}
+.detail-banner.is-tone-astral .detail-portrait-burst {
+  border-color: rgba(244, 208, 120, 0.90);
+  box-shadow: 0 0 14px rgba(124, 224, 232, 0.55);
+}
+.detail-banner.is-tone-astral .detail-skin-heading {
+  background: rgba(242, 246, 255, 0.94);
+  border-color: rgba(244, 208, 120, 0.72);
+  box-shadow: 0 2px 12px rgba(11, 14, 29, 0.12), 0 0 10px rgba(124, 224, 232, 0.28);
+}
+.detail-banner.is-tone-astral .detail-skin-heading-name {
+  color: #1e1b4b;
+}
+.skin-tier-badge.is-fmvp.is-tone-astral {
+  background: linear-gradient(135deg, #0b0e1d 0%, #3a2e7a 52%, #0b0e1d 100%);
+  color: #e2f8ff;
+  border-color: #f4d078;
+  box-shadow: 0 3px 12px rgba(11, 14, 29, 0.45), 0 0 12px rgba(124, 224, 232, 0.38), inset 0 1px 0 rgba(226, 248, 255, 0.35);
+}
+.skin-tier-badge.is-fmvp.is-tone-astral::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(124, 224, 232, 0.58) 42%, rgba(244, 208, 120, 0.62) 58%, transparent 100%);
+}
+.detail-skin-chip.is-tone-astral:hover {
+  border-color: rgba(139, 126, 255, 0.62);
+}
+.detail-skin-chip.is-tone-astral.is-active {
+  background: linear-gradient(135deg, #eefaff 0%, #cfeef8 48%, #dedaff 100%);
+  border-color: #f4d078;
+  color: #161838;
+  box-shadow: 0 3px 12px rgba(139, 126, 255, 0.30), 0 0 8px rgba(244, 208, 120, 0.36);
+}
+.detail-skin-chip.is-tone-astral .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #0b0e1d 0%, #3a2e7a 100%);
+  color: #e2f8ff;
+  border-color: rgba(244, 208, 120, 0.85);
 }

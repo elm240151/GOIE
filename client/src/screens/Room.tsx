@@ -720,6 +720,7 @@ export default function Room() {
                       const activeSkin = getRoleSkinId(form.id, skins) ?? 'default';
                       const activeSkinDef = getRoleSkinDef(form.id, activeSkin);
                       const isFmvp = activeSkinDef?.tier === 'FMVP';
+                      const skinTone = activeSkinDef?.tierTone ?? 'gold';
                       const dist = Math.abs(idx - visualProgress);
                       const slideOpacity = Math.max(0.45, 1 - dist * 0.42);
                       const slideScale = Math.max(0.95, 1 - dist * 0.04);
@@ -735,7 +736,7 @@ export default function Room() {
                           }
                         >
                           <div
-                            className={`detail-banner${activeSkinDef ? ' has-skin' : ''}${isFmvp ? ' skin-tier-fmvp' : ''}`}
+                            className={`detail-banner${activeSkinDef ? ' has-skin' : ''}${isFmvp ? ` skin-tier-fmvp is-tone-${skinTone}` : ''}`}
                             data-role-skin={activeSkin}
                           >
                             <div className="detail-banner-meta">
@@ -763,7 +764,7 @@ export default function Room() {
                                 )}
                                 <RoleAvatar role={form} size="lg" />
                                 {activeSkinDef?.tier && (
-                                  <span className={`skin-tier-badge detail-portrait-tier${isFmvp ? ' is-fmvp' : ''}`}>
+                                  <span className={`skin-tier-badge detail-portrait-tier${isFmvp ? ` is-fmvp is-tone-${skinTone}` : ''}`}>
                                     ✦ {activeSkinDef.tier}
                                   </span>
                                 )}
@@ -773,7 +774,7 @@ export default function Room() {
                                 {activeSkinDef && (
                                   <div className="detail-skin-heading">
                                     {activeSkinDef.tier && (
-                                      <span className={`skin-tier-badge is-compact${isFmvp ? ' is-fmvp' : ''}`}>
+                                      <span className={`skin-tier-badge is-compact${isFmvp ? ` is-fmvp is-tone-${skinTone}` : ''}`}>
                                         {activeSkinDef.tier}
                                       </span>
                                     )}
@@ -796,11 +797,12 @@ export default function Room() {
                                 {roleSkins.map((sk) => {
                                   const active = activeSkin === sk.id;
                                   const chipFmvp = sk.tier === 'FMVP';
+                                  const chipTone = sk.tierTone ?? 'gold';
                                   return (
                                     <button
                                       key={sk.id}
                                       type="button"
-                                      className={`detail-skin-chip${active ? ' is-active' : ''}${chipFmvp ? ' is-fmvp' : ''}`}
+                                      className={`detail-skin-chip is-tone-${chipTone}${active ? ' is-active' : ''}${chipFmvp ? ' is-fmvp' : ''}`}
                                       aria-pressed={active}
                                       title={sk.desc}
                                       onClick={() => setRoleSkin(form.id, sk.id)}

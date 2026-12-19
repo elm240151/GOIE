@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 176" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="jadeCardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c7675"/>
+      <stop offset="48%" stop-color="#133d40"/>
+      <stop offset="100%" stop-color="#0b2225"/>
+    </linearGradient>
+    <radialGradient id="jadeMoonGlow" cx="50%" cy="30%" r="46%">
+      <stop offset="0%" stop-color="#f9e8c0" stop-opacity="0.46"/>
+      <stop offset="56%" stop-color="#58b8b0" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f2b2e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moonGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff6dd"/>
+      <stop offset="55%" stop-color="#f9e8c0"/>
+      <stop offset="100%" stop-color="#d8be86"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="120" height="176" fill="url(#jadeCardBg)"/>
+  <rect width="120" height="176" fill="url(#jadeMoonGlow)"/>
+
+  <!-- 月华浅金双层细框 -->
+  <rect x="6" y="6" width="108" height="164" rx="8" fill="none" stroke="url(#moonGold)" stroke-width="1.2" stroke-opacity="0.82"/>
+  <rect x="10" y="10" width="100" height="156" rx="5.5" fill="none" stroke="#58b8b0" stroke-width="0.7" stroke-opacity="0.58"/>
+
+  <!-- 四角玉纹点 -->
+  <g fill="#f9e8c0" fill-opacity="0.72">
+    <circle cx="15" cy="15" r="2"/>
+    <circle cx="105" cy="15" r="2"/>
+    <circle cx="15" cy="161" r="2"/>
+    <circle cx="105" cy="161" r="2"/>
+  </g>
+
+  <!-- 孤月与水波倒影 -->
+  <g transform="translate(60, 52)">
+    <circle r="22" fill="none" stroke="#58b8b0" stroke-opacity="0.45" stroke-width="0.8"/>
+    <circle r="13.5" fill="url(#moonGold)" fill-opacity="0.88"/>
+    <circle cx="5" cy="-3" r="10.5" fill="#174649" fill-opacity="0.34"/>
+  </g>
+  <g fill="none" stroke="#58b8b0" stroke-opacity="0.52" stroke-width="0.9">
+    <path d="M 32 84 Q 60 92 88 84"/>
+    <path d="M 40 93 Q 60 99 80 93" stroke-opacity="0.38"/>
+  </g>
+
+  <!-- 绯粉海棠花影 -->
+  <g transform="translate(60, 122)">
+    <ellipse cx="0" cy="-12" rx="6.8" ry="10.5" fill="#ffb7c5" fill-opacity="0.90"/>
+    <ellipse cx="11.5" cy="-3.5" rx="6.8" ry="10.5" transform="rotate(72 11.5 -3.5)" fill="#ffb7c5" fill-opacity="0.84"/>
+    <ellipse cx="7" cy="10" rx="6.8" ry="10.5" transform="rotate(144 7 10)" fill="#ffb7c5" fill-opacity="0.86"/>
+    <ellipse cx="-7" cy="10" rx="6.8" ry="10.5" transform="rotate(-144 -7 10)" fill="#ffb7c5" fill-opacity="0.82"/>
+    <ellipse cx="-11.5" cy="-3.5" rx="6.8" ry="10.5" transform="rotate(-72 -11.5 -3.5)" fill="#ffb7c5" fill-opacity="0.88"/>
+    <circle r="4" fill="#f9e8c0"/>
+  </g>
+
+  <!-- 散落花瓣 -->
+  <g fill="#ffb7c5" fill-opacity="0.65">
+    <ellipse cx="30" cy="138" rx="4" ry="2.2" transform="rotate(-24 30 138)"/>
+    <ellipse cx="91" cy="108" rx="3.8" ry="2" transform="rotate(30 91 108)"/>
+  </g>
+</svg>

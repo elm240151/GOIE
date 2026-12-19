@@ -1,3 +1,5 @@
+- [x] 【皮肤】海棠《瑶波映棠》与茕莜《茕影瑶光》两套 FMVP 皮肤（2026-12-19）：注册 `yaobo-yingtang`（水月花影系）与 `qiongying-yaoguang`（星海神谕系），扩展 `cardFace` 对局覆写与多色调 `FMVP` 徽章，完成 4 张 SVG 美术与桌布/牌背/牌面/技能动效
+- [ ] 【美术】放入海棠《瑶波映棠》`client/public/avatars/skins/fishy/yaobo-yingtang.png` 与茕莜《茕影瑶光》`client/public/avatars/skins/qiong/qiongying-yaoguang.png`（2026-12-19）
 - [x] 【角色/皮肤】莺酱实战占位格 + 「启阳晞露」金色桌布与牌背（2026-12-19）：新增 `ying-jiang.ts` 占位格、`meta.ts` 归入教谕院、`roles.test.ts` 更新为 61 角色；`skins.ts`/`Room.tsx`/`SkinModal.tsx`/`GameTable.tsx` 补齐角色皮肤切换与对局临时覆写；新增 `qiyang-xilu.svg` 金色桌布与牌背（太阳+飞莺+朝露元素）
 - [ ] 【角色/美术】莺酱技能实装（【信徒】【感化】）& 放入 `client/public/avatars/ying-jiang.png` 与 `client/public/avatars/skins/ying-jiang/qiyang-xilu.png`（2026-12-19）
 - [x] 【UI】全站视觉统一（王者万象棋简洁质感 + 苹果玻璃/微动效）& 皮肤槽位预留（2026-12-18）：新增 `tokens.css`/`skins.ts`/`themes.css`/`SkinModal.tsx`，桥接 `styles.css` 与 `editorial.css`，统一 6 处牌背与飞牌、`RoleAvatar` 三级回落、`flyCard.ts` 与 `.screen-stage` 阻尼动效；纯客户端零规则改动

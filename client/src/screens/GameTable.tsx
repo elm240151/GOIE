@@ -140,8 +140,8 @@ export default function GameTable() {
   useEffect(() => {
     const skinId = myRoleId ? getRoleSkinId(myRoleId, skins) : undefined;
     const def = myRoleId ? getRoleSkinDef(myRoleId, skinId) : undefined;
-    if (def && (def.table || def.cardBack)) {
-      setSkinOverrides({ table: def.table, cardBack: def.cardBack });
+    if (def && (def.table || def.cardBack || def.cardFace)) {
+      setSkinOverrides({ table: def.table, cardBack: def.cardBack, cardFace: def.cardFace });
     } else {
       setSkinOverrides(null);
     }

@@ -100,9 +100,25 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     id: 'qiyang-xilu',
     slot: 'table',
     name: '启阳晞露',
-    desc: '晨曦暖金桌布，缀以旭日与飞莺暗纹',
+    desc: '破晓深褐暖金桌布，缀以晨曦光线、飞莺与朝露微光',
     preview:
-      'radial-gradient(58% 58% at 50% 28%, rgba(255, 245, 200, 0.9) 0%, transparent 68%), linear-gradient(160deg, #f7e1a0 0%, #dfba64 55%, #c59535 100%)',
+      'radial-gradient(58% 54% at 50% 20%, rgba(245, 185, 82, 0.72) 0%, rgba(255, 126, 71, 0.30) 48%, transparent 72%), radial-gradient(40% 36% at 80% 76%, rgba(223, 246, 240, 0.22) 0%, transparent 66%), linear-gradient(165deg, #4f311d 0%, #2a1d17 56%, #1f1815 100%)',
+  },
+  {
+    id: 'yaobo-yingtang',
+    slot: 'table',
+    name: '瑶波映棠',
+    desc: '深青碧水月桌布，缀以涟漪月影与绯粉海棠',
+    preview:
+      'radial-gradient(58% 55% at 50% 26%, rgba(249, 232, 192, 0.36) 0%, transparent 62%), radial-gradient(46% 42% at 22% 76%, rgba(255, 183, 197, 0.28) 0%, transparent 68%), linear-gradient(160deg, #1b4f54 0%, #0f2b2e 58%, #091d1f 100%)',
+  },
+  {
+    id: 'qiongying-yaoguang',
+    slot: 'table',
+    name: '茕影瑶光',
+    desc: '深空靛紫星海桌布，缀以几何星盘与北斗星轨',
+    preview:
+      'radial-gradient(55% 52% at 72% 24%, rgba(139, 126, 255, 0.45) 0%, transparent 64%), radial-gradient(48% 44% at 24% 72%, rgba(124, 224, 232, 0.28) 0%, transparent 68%), linear-gradient(160deg, #161b3a 0%, #0b0e1d 60%, #070914 100%)',
   },
 
   // ── 牌背样式 ──
@@ -126,9 +142,25 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     id: 'qiyang-xilu',
     slot: 'cardBack',
     name: '启阳晞露',
-    desc: '鎏金旭日飞莺牌背，典雅温润',
+    desc: '破晓暖金飞莺牌背，初阳金边与朝露折射微光',
     preview:
-      'radial-gradient(55% 55% at 50% 30%, rgba(255, 241, 184, 0.55) 0%, transparent 66%), linear-gradient(155deg, #dfae4c 0%, #b67f20 55%, #7e5210 100%)',
+      'radial-gradient(54% 48% at 50% 26%, rgba(245, 185, 82, 0.62) 0%, rgba(255, 126, 71, 0.24) 55%, transparent 72%), linear-gradient(155deg, #643c1e 0%, #33221a 56%, #1f1815 100%)',
+  },
+  {
+    id: 'yaobo-yingtang',
+    slot: 'cardBack',
+    name: '瑶波映棠',
+    desc: '青碧水月海棠牌背，月华浅金细边',
+    preview:
+      'radial-gradient(50% 45% at 50% 26%, rgba(249, 232, 192, 0.44) 0%, transparent 65%), linear-gradient(155deg, #3c8c88 0%, #144043 56%, #0b2427 100%)',
+  },
+  {
+    id: 'qiongying-yaoguang',
+    slot: 'cardBack',
+    name: '茕影瑶光',
+    desc: '星海神谕几何星盘牌背，微幻彩星芒',
+    preview:
+      'radial-gradient(52% 48% at 50% 30%, rgba(124, 224, 232, 0.42) 0%, transparent 64%), linear-gradient(155deg, #3a2f78 0%, #171c3d 56%, #0b0e1d 100%)',
   },
 
   // ── 牌面纸质 ──
@@ -146,6 +178,28 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     desc: '微微柔暖象牙质感，久看柔和',
     preview: 'linear-gradient(165deg, #fffdf9 0%, #f7f3ea 100%)',
   },
+  {
+    id: 'qiyang-xilu',
+    slot: 'cardFace',
+    name: '启阳朝露',
+    desc: '深色暖调半透明牌面配初阳金边，选中泛朝露白与晨曦橙折射光晕',
+    preview:
+      'radial-gradient(56% 52% at 24% 20%, rgba(223, 246, 240, 0.28) 0%, transparent 62%), radial-gradient(50% 48% at 80% 82%, rgba(255, 126, 71, 0.26) 0%, transparent 66%), linear-gradient(160deg, #3c2a20 0%, #241b17 100%)',
+  },
+  {
+    id: 'yaobo-yingtang',
+    slot: 'cardFace',
+    name: '瑶波青玉',
+    desc: '半透明青玉牌面配月华金边，选中泛绯粉柔光',
+    preview: 'linear-gradient(160deg, #f6fdfc 0%, #e4f5f2 55%, #f9edf1 100%)',
+  },
+  {
+    id: 'qiongying-yaoguang',
+    slot: 'cardFace',
+    name: '瑶光星晶',
+    desc: '冰青银白微幻彩牌面，选中切入星轨鎏金锐光',
+    preview: 'linear-gradient(145deg, #f8fdff 0%, #e7f6fb 48%, #f0ebff 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -157,6 +211,8 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
   },
 ];
 
+export type SkinTierTone = 'gold' | 'jade' | 'astral';
+
 export interface RoleSkinDef {
   id: string;
   roleId: string;
@@ -166,9 +222,12 @@ export interface RoleSkinDef {
   preview: string;
   /** 皮肤品质标识（如 'FMVP'） */
   tier?: string;
-  /** 装备该皮肤且本人使用该角色进入对局时，临时覆写的牌桌与牌背 */
+  /** 品质徽章与主题色调 */
+  tierTone?: SkinTierTone;
+  /** 装备该皮肤且本人使用该角色进入对局时，临时覆写的牌桌/牌背/牌面 */
   table?: string;
   cardBack?: string;
+  cardFace?: string;
 }
 
 export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
@@ -178,11 +237,41 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     roleName: '莺酱',
     name: '启阳晞露',
     tier: 'FMVP',
-    desc: '晨曦破晓、朝露鎏金。选用莺酱出战时自动切换金色桌布与牌背。',
+    tierTone: 'gold',
+    desc: '破晓朝露、晨光折射。选用莺酱出战时切换破晓深褐暖金桌布、暖调牌面与朝露绯橙光晕交互。',
     preview:
-      'radial-gradient(60% 60% at 28% 24%, #fff3c4 0%, rgba(255, 224, 130, 0.35) 55%, transparent 72%), linear-gradient(145deg, #e7be62 0%, #c68f2c 55%, #8f5f14 100%)',
+      'radial-gradient(54% 52% at 28% 22%, rgba(223, 246, 240, 0.72) 0%, transparent 56%), radial-gradient(52% 48% at 76% 76%, rgba(255, 126, 71, 0.52) 0%, transparent 64%), linear-gradient(145deg, #f5b952 0%, #6e4120 54%, #1f1815 100%)',
     table: 'qiyang-xilu',
     cardBack: 'qiyang-xilu',
+    cardFace: 'qiyang-xilu',
+  },
+  {
+    id: 'yaobo-yingtang',
+    roleId: 'fishy',
+    roleName: '海棠',
+    name: '瑶波映棠',
+    tier: 'FMVP',
+    tierTone: 'jade',
+    desc: '水月花影、玉润绯霞。选用海棠出战时切换深青碧水月桌布、青玉牌面与绯粉柔光交互。',
+    preview:
+      'radial-gradient(56% 56% at 28% 24%, rgba(249, 232, 192, 0.85) 0%, transparent 62%), radial-gradient(48% 48% at 78% 76%, rgba(255, 183, 197, 0.62) 0%, transparent 68%), linear-gradient(145deg, #58b8b0 0%, #1d5c5c 52%, #0f2b2e 100%)',
+    table: 'yaobo-yingtang',
+    cardBack: 'yaobo-yingtang',
+    cardFace: 'yaobo-yingtang',
+  },
+  {
+    id: 'qiongying-yaoguang',
+    roleId: 'qiong',
+    roleName: '茕莜',
+    name: '茕影瑶光',
+    tier: 'FMVP',
+    tierTone: 'astral',
+    desc: '星海神谕、星轨鎏金。选用茕莜出战时切换深空星海桌布、冰晶牌面与鎏金星芒交互。',
+    preview:
+      'radial-gradient(56% 56% at 26% 24%, rgba(226, 248, 255, 0.82) 0%, transparent 56%), radial-gradient(52% 52% at 76% 74%, rgba(244, 208, 120, 0.52) 0%, transparent 66%), linear-gradient(145deg, #8b7eff 0%, #27225e 52%, #0b0e1d 100%)',
+    table: 'qiongying-yaoguang',
+    cardBack: 'qiongying-yaoguang',
+    cardFace: 'qiongying-yaoguang',
   },
 ];
 
@@ -198,6 +287,7 @@ export function getRoleSkinDef(roleId: string, skinId: string | undefined): Role
 export interface SkinOverrides {
   table?: string;
   cardBack?: string;
+  cardFace?: string;
 }
 
 let activeOverrides: SkinOverrides | null = null;
@@ -267,7 +357,10 @@ export function applySkins(loadout?: SkinLoadout): SkinLoadout {
       activeOverrides?.cardBack && isValidSkinId('cardBack', activeOverrides.cardBack)
         ? activeOverrides.cardBack
         : active.cardBack;
-    root.dataset.cardface = active.cardFace;
+    root.dataset.cardface =
+      activeOverrides?.cardFace && isValidSkinId('cardFace', activeOverrides.cardFace)
+        ? activeOverrides.cardFace
+        : active.cardFace;
     root.dataset.avatarFrame = active.avatarFrame;
 
     const themeDef = SKIN_REGISTRY.find((s) => s.slot === 'theme' && s.id === active.theme);

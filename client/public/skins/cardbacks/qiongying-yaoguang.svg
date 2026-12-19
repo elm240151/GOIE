@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 176" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="astralCardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c2466"/>
+      <stop offset="48%" stop-color="#141838"/>
+      <stop offset="100%" stop-color="#0b0e1d"/>
+    </linearGradient>
+    <radialGradient id="astralGlow" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#7ce0e8" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#8b7eff" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0b0e1d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="astralEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2f8ff"/>
+      <stop offset="50%" stop-color="#7ce0e8"/>
+      <stop offset="100%" stop-color="#f4d078"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="120" height="176" fill="url(#astralCardBg)"/>
+  <rect width="120" height="176" fill="url(#astralGlow)"/>
+
+  <!-- 锐利几何双框 -->
+  <rect x="6" y="6" width="108" height="164" rx="8" fill="none" stroke="url(#astralEdge)" stroke-width="1.2" stroke-opacity="0.88"/>
+  <rect x="10" y="10" width="100" height="156" rx="5.5" fill="none" stroke="#f4d078" stroke-width="0.65" stroke-opacity="0.58"/>
+
+  <!-- 四角棱形星标 -->
+  <g fill="#e2f8ff" fill-opacity="0.8">
+    <polygon points="15,12 17.5,15 15,18 12.5,15"/>
+    <polygon points="105,12 107.5,15 105,18 102.5,15"/>
+    <polygon points="15,158 17.5,161 15,164 12.5,161"/>
+    <polygon points="105,158 107.5,161 105,164 102.5,161"/>
+  </g>
+
+  <!-- 中央星盘与八芒星徽章 -->
+  <g transform="translate(60, 88)" fill="none">
+    <circle r="34" stroke="#7ce0e8" stroke-opacity="0.52" stroke-width="0.85"/>
+    <circle r="41" stroke="#f4d078" stroke-opacity="0.45" stroke-width="0.7" stroke-dasharray="3 4"/>
+    <polygon points="0,-28 24,14 -24,14" stroke="#e2f8ff" stroke-opacity="0.44" stroke-width="0.7"/>
+    <polygon points="0,28 24,-14 -24,-14" stroke="#f4d078" stroke-opacity="0.42" stroke-width="0.7"/>
+    <!-- 锐利十字星芒 -->
+    <path d="M 0 -22 L 4 -4 L 22 0 L 4 4 L 0 22 L -4 4 L -22 0 L -4 -4 Z" fill="url(#astralEdge)" fill-opacity="0.92"/>
+    <circle r="3.5" fill="#0b0e1d"/>
+    <circle r="1.8" fill="#f4d078"/>
+  </g>
+
+  <!-- 上下星轨小点 -->
+  <g fill="#e2f8ff" fill-opacity="0.75">
+    <circle cx="60" cy="28" r="1.8"/>
+    <circle cx="42" cy="34" r="1.2" fill="#f4d078"/>
+    <circle cx="78" cy="34" r="1.2" fill="#7ce0e8"/>
+    <circle cx="60" cy="148" r="1.8"/>
+    <circle cx="42" cy="142" r="1.2" fill="#7ce0e8"/>
+    <circle cx="78" cy="142" r="1.2" fill="#f4d078"/>
+  </g>
+</svg>
