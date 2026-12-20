@@ -374,6 +374,7 @@ function loadIdentity(): RejoinIdentity | null {
 }
 
 let lastRoundEndedAt = 0;
+const believerNameCache = new Map<string, string>();
 
 export const useStore = create<AppStore>((set, get) => ({
   screen: readUrlBpRoomCode() ? 'bp' : 'lobby',
@@ -1184,6 +1185,11 @@ export const useStore = create<AppStore>((set, get) => ({
       }
     }
 
+    // 同步信徒名称缓存（防止 cards:drawn 等事件早于快照到达时露出原始 believer:id）
+    for (const p of snap.players) {
+      if (p.believer) believerNameCache.set(p.id, p.name);
+    }
+
     // 询问已了结，或挂起的询问不再定向我（如隐匿答完→阿色抽你、观股依次自选轮到别人）
     // → 关闭我的弹窗；仍定向我时保留——服务端先发快照、后发定向 game:skill-ask，
     // 多阶段询问的下一步弹窗靠随后的事件更新（过早清空会闪关闪开）
@@ -1217,7 +1223,8 @@ export const useStore = create<AppStore>((set, get) => ({
     const playerNameOf = (id: string): string =>
       get().snap?.players.find((p) => p.id === id)?.name ??
       room?.players.find((p) => p.id === id)?.name ??
-      id;
+      believerNameCache.get(id) ??
+      (id.startsWith('believer:') ? '信徒' : id);
     const playerObjOf = (id: string): { id: string; name: string; roleId?: string } | undefined => {
       const sp = get().snap?.players.find((p) => p.id === id);
       if (sp) return sp;
@@ -1514,7 +1521,9 @@ export const useStore = create<AppStore>((set, get) => ({
         break;
       }
       case 'believer:summoned': {
+        const bId = e.believerId as string | undefined;
         const bName = (e.name as string | undefined) ?? '信徒';
+        if (bId) believerNameCache.set(bId, bName);
         toast('info', `【${e.kind === 'native' ? '信徒' : '感化'}】召唤了 ${bName}！`);
         if (e.ownerId === get().myId) {
           set({
@@ -1605,12 +1614,12 @@ export const useStore = create<AppStore>((set, get) => ({
           });
         }
         if (isMeDraw) break;
-        const drawnName = drawnPlayer?.name ?? drawPlayerId;
         cancelDrawnToast();
         pendingDrawnToast = {
           playerId: e.playerId as string,
           timer: setTimeout(() => {
             pendingDrawnToast = null;
+            const drawnName = playerNameOf(drawPlayerId);
             get().toast(
               'info',
               isMystic

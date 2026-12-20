@@ -340,11 +340,17 @@ export default function GameTable() {
       const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
       if (!started) {
         if (mode === 'table') {
-          if (startY - e.clientY > (isTouch ? 18 : 14) && Math.abs(e.clientX - startX) < 36) {
-            begin(e.clientX, e.clientY);
-          } else if (isTouch && dist > 10) {
+          const dx = Math.abs(e.clientX - startX);
+          const dy = Math.abs(e.clientY - startY);
+          const up = startY - e.clientY;
+          // 明显横向滑动 → 让出给手牌批量拖选
+          if (dx >= 14 && dx > dy * 1.35) {
             cleanup();
             return;
+          }
+          // 向上或斜向上拖动 → 丝滑启动单/多张拖出
+          if (up > (isTouch ? 16 : 12) && up >= dx * 0.9) {
+            begin(e.clientX, e.clientY);
           }
         } else if (dist > (isTouch ? 10 : 16)) {
           if (isTouch) {
@@ -383,7 +389,7 @@ export default function GameTable() {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
-    if (isTouch) {
+    if (isTouch && mode === 'seat') {
       holdTimer = setTimeout(() => {
         holdTimer = null;
         if (!started) begin(startX, startY);

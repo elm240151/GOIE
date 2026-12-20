@@ -3286,3 +3286,27 @@ body:has(.g-bp) {
   color: #fff2f6;
   box-shadow: 0 0 26px rgba(229, 155, 176, 0.46);
 }
+
+/* ── 手牌长按 / 水平滑动多选（全局禁止拖动选中牌面数字花色） ── */
+.game-bottom,
+.game-bottom *,
+.hand,
+.hand *,
+.card,
+.card * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hand {
+  touch-action: pan-y;
+}
+
+.hand .card {
+  touch-action: none;
+}
+
+.hand.hand-swiping {
+  filter: drop-shadow(0 0 8px rgba(245, 185, 82, 0.35));
+}

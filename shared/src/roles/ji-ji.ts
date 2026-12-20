@@ -9,7 +9,7 @@ const jiJi: RoleDef = {
     {
       id: 'wu-ren',
       name: '误认',
-      timing: SKILL_TIMING.ROUND_END,
+      timing: SKILL_TIMING.TURN_END,
       description: '【暂未实装】回合结束时，你可以令一名本回合内既未发动技能又未出牌者获得牌权。以此法获得牌权者，出牌后不得继续响应他人的牌。',
     },
     {
