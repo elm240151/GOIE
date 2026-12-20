@@ -15,6 +15,7 @@ import Hand from '../components/Hand';
 import PlayerSeat from '../components/PlayerSeat';
 import RevealPanel from '../components/RevealPanel';
 import RoundHistory from '../components/RoundHistory';
+import SkinVfxOverlay from '../components/SkinVfxOverlay';
 import StatusBadges from '../components/StatusBadges';
 import AskPanel, { isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
@@ -132,8 +133,37 @@ export default function GameTable() {
     myIdx >= 0
       ? [...players.slice(myIdx + 1), ...players.slice(0, myIdx)]
       : players.filter((p) => p.id !== myId);
-  const myTurn = snap?.phase === 'playing' && snap?.turnPlayerId === myId;
-  const myHand: readonly CardT[] = me?.hand ?? [];
+  const believerAutoPass = useStore((s) => s.believerAutoPass);
+  const toggleBelieverAutoPass = useStore((s) => s.toggleBelieverAutoPass);
+  const rawControlledBeliever = useMemo(
+    () => players.find((p) => p.id === snap?.turnPlayerId && p.believer?.ownerId === myId),
+    [players, snap?.turnPlayerId, myId],
+  );
+  const believerCantBeat = useMemo(() => {
+    if (!rawControlledBeliever || !snap?.table || snap.phase !== 'playing') return false;
+    return listPlayable(rawControlledBeliever.hand ?? [], snap.table, defaultRules, snap.orderReversed).length === 0;
+  }, [rawControlledBeliever, snap?.table, snap?.phase, snap?.orderReversed]);
+  const suppressBelieverView = believerAutoPass && believerCantBeat && room?.phase !== 'finished' && !skillAsk;
+  const controlledBeliever = suppressBelieverView ? undefined : rawControlledBeliever;
+  useEffect(() => {
+    if (!suppressBelieverView || !rawControlledBeliever) return;
+    const timer = setTimeout(() => {
+      void pass();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [suppressBelieverView, rawControlledBeliever?.id, pass]);
+  const activeSeat = controlledBeliever ?? me;
+  const activeSeatId = activeSeat?.id ?? '';
+  useEffect(() => {
+    clearSelection();
+  }, [activeSeatId, clearSelection]);
+  const proxyAskedBeliever = useMemo(() => {
+    const pid = snap?.pendingAsk?.playerId;
+    if (!pid || pid === myId) return undefined;
+    return players.find((p) => p.id === pid && p.believer?.ownerId === myId);
+  }, [players, snap?.pendingAsk?.playerId, myId]);
+  const myTurn = snap?.phase === 'playing' && !!activeSeat && snap?.turnPlayerId === activeSeat.id;
+  const myHand: readonly CardT[] = activeSeat?.hand ?? [];
   const myRoleId = me?.roleId ?? '';
   const myRole = getRole(myRoleId);
   const skins = useSkins();
@@ -150,13 +180,14 @@ export default function GameTable() {
     };
   }, [myRoleId, skins]);
   const effRoles = useMemo(() => {
+    if (controlledBeliever) return [];
     const list = myRole ? [myRole] : [];
     for (const cr of snap?.copiedRoles ?? []) {
       const def = getRole(cr.roleId);
       if (def) list.push(def);
     }
     return list;
-  }, [myRole, snap?.copiedRoles]);
+  }, [controlledBeliever, myRole, snap?.copiedRoles]);
   const effSoloJoker = effRoles.some((r) => !!r.soloJoker);
   const effWildRanks = useMemo(() => {
     const set = new Set<Rank>();
@@ -963,6 +994,7 @@ export default function GameTable() {
   return (
     <div className={`screen game${skillAsk ? ' game-asking' : ''}`}>
       <Banner />
+      <SkinVfxOverlay />
 
       <header className="game-top">
         <button className="btn btn-ghost" onClick={leaveRoom}>
@@ -1341,24 +1373,44 @@ export default function GameTable() {
             (snap?.globalSkillsDisabledRounds ?? 0) > 0);
         return (
           <div
-            className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}${myPetrified ? ' my-petrified' : ''}${myPetrifyAnim?.phase === 'enter' ? ' vfx-petrify-enter' : ''}${myPetrifyAnim?.phase === 'shatter' ? ' vfx-petrify-shatter' : ''}`}
+            className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}${controlledBeliever ? ` game-bottom-believer ${controlledBeliever.believer?.kind === 'native' ? 'is-native' : 'is-parasitic'}` : ''}${myPetrified ? ' my-petrified' : ''}${myPetrifyAnim?.phase === 'enter' ? ' vfx-petrify-enter' : ''}${myPetrifyAnim?.phase === 'shatter' ? ' vfx-petrify-shatter' : ''}`}
             data-hand-anchor="1"
           >
             <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
-              <span className="my-name">
-                {me?.name}
-                <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
-              </span>
-              <span className="my-handcount">
-                ×{me?.handCount ?? 0}/{handLimitOf(me?.roleId ?? '')}
-              </span>
-              {(me?.pancakeCount ?? 0) > 0 && (
-                <span className="my-pancake" title={STR.game.pancakeTitle}>
-                  {STR.game.pancakeBadge.replace('{n}', String(me?.pancakeCount ?? 0))}
-                </span>
-              )}
-              {me && snap && (
-                <StatusBadges player={me} snap={snap} curseActiveIds={curseActiveIds} isSelfBar />
+              {controlledBeliever ? (
+                <>
+                  <span className="my-name">
+                    <em className="my-believer-pill">代操中</em>
+                    {controlledBeliever.name}
+                    <em className="tag">
+                      {controlledBeliever.believer?.kind === 'native'
+                        ? `原生信徒 · 下限${controlledBeliever.believer.minHand ?? 3}`
+                        : '寄生信徒 · 互透'}
+                    </em>
+                  </span>
+                  <span className="my-handcount">×{controlledBeliever.handCount}/20</span>
+                  <span className="my-self-summary">
+                    本体：{me?.name}（×{me?.handCount ?? 0}）
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="my-name">
+                    {me?.name}
+                    <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
+                  </span>
+                  <span className="my-handcount">
+                    ×{me?.handCount ?? 0}/{handLimitOf(me?.roleId ?? '')}
+                  </span>
+                  {(me?.pancakeCount ?? 0) > 0 && (
+                    <span className="my-pancake" title={STR.game.pancakeTitle}>
+                      {STR.game.pancakeBadge.replace('{n}', String(me?.pancakeCount ?? 0))}
+                    </span>
+                  )}
+                  {me && snap && (
+                    <StatusBadges player={me} snap={snap} curseActiveIds={curseActiveIds} isSelfBar />
+                  )}
+                </>
               )}
               {myTurn && deadline > 0 && <MyTurnCountdown deadline={deadline} />}
               {roomMe?.isDev && (
@@ -1458,6 +1510,17 @@ export default function GameTable() {
             {autoPass ? '⚡' : '💤'}
             {STR.game.autoPass}
           </button>
+          {(me?.roleId === 'ying-jiang' || players.some((p) => p.believer?.ownerId === myId)) && (
+            <button
+              type="button"
+              className={`btn btn-ghost btn-small ${believerAutoPass ? 'organize-on' : ''}`}
+              title="开启后，信徒接不上桌面牌时自动过牌且不切换视角；关闭后仍切到信徒视角手动过牌"
+              aria-pressed={believerAutoPass}
+              onClick={toggleBelieverAutoPass}
+            >
+              {believerAutoPass ? '🕊️信徒自动过' : '🕊️手动过信徒'}
+            </button>
+          )}
           {jingState && (
             <button
               type="button"
@@ -1605,6 +1668,36 @@ export default function GameTable() {
           </div>
         )}
 
+        {controlledBeliever && (
+          <>
+            <div
+              key={controlledBeliever.id}
+              className={`believer-control-banner ${controlledBeliever.believer?.kind === 'native' ? 'is-native' : 'is-parasitic'}`}
+            >
+              {controlledBeliever.believer?.kind === 'native'
+                ? `正在代操【原生信徒】· 手牌下限 ${controlledBeliever.believer.minHand ?? 3}，莺酱接它的牌时全体信徒摸 1`
+                : `正在代操【${controlledBeliever.name}】· 0 手牌或被宿主接牌时寄生消失`}
+            </div>
+            {me?.hand && me.hand.length > 0 && (
+              <div className="believer-self-hand-strip" title="本体（莺酱）当前手牌预览，方便配合接牌">
+                <span className="believer-self-label">本体手牌：</span>
+                {me.hand.map((c) => (
+                  <span
+                    key={c.id}
+                    className={`believer-self-chip ${c.suit === 1 || c.suit === 3 ? 'is-red' : ''}`}
+                  >
+                    {cardLabel(c)}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {proxyAskedBeliever && activeAsk && (
+          <div className="believer-proxy-ask-tag">代【{proxyAskedBeliever.name}】作答</div>
+        )}
+
         <AskPanel
           shown={askShown}
           onDraftPointerDown={exchangeAsk ? onDraftPointerDown : undefined}
@@ -1614,7 +1707,7 @@ export default function GameTable() {
 
         <Hand
           cards={myHand}
-          order={handOrder}
+          order={controlledBeliever ? null : handOrder}
           selectedIds={handSelectedIds}
           onToggle={handInteractive ? onHandToggle : undefined}
           onCardPointerDown={
@@ -1648,7 +1741,7 @@ export default function GameTable() {
             disabled={!myTurn || finished || !preview.combo || !!skillAsk}
             onClick={() => void play()}
           >
-            {STR.game.play}
+            {controlledBeliever ? '信徒出牌' : STR.game.play}
           </button>
           <button
             className={`btn btn-big ${passArmed ? 'btn-warn' : 'btn-secondary'}`}
@@ -1660,10 +1753,16 @@ export default function GameTable() {
               : snap?.directorMustPlay || snap?.mustPlay
                 ? '有牌必接'
                 : isLeader
-                  ? STR.game.cannotPassLeader
+                  ? controlledBeliever
+                    ? '信徒须起牌'
+                    : STR.game.cannotPassLeader
                   : passArmed
-                    ? STR.game.passConfirm
-                    : STR.game.pass}
+                    ? controlledBeliever
+                      ? '确认信徒过牌'
+                      : STR.game.passConfirm
+                    : controlledBeliever
+                      ? '信徒过牌'
+                      : STR.game.pass}
           </button>
           {(effDeclaration || (snap?.grantedSkills?.includes('zan-xin') ?? false)) &&
             myTurn &&

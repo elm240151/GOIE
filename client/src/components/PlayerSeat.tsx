@@ -178,9 +178,10 @@ export default function PlayerSeat({
     onView?.();
   };
 
+  const isBelieverControlling = isTurn && player.believer?.ownerId === myId;
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -204,8 +205,30 @@ export default function PlayerSeat({
           Zzz
         </span>
       )}
-      <div className="seat-avatar">
-        {player.eliminated ? '✕' : player.name.slice(0, 1)}
+      <div className={`seat-avatar${player.believer ? ` seat-avatar-oriole is-${player.believer.kind}` : ''}`}>
+        {player.eliminated ? (
+          '✕'
+        ) : player.believer ? (
+          <svg viewBox="0 0 36 36" className="oriole-avatar-svg" aria-hidden="true">
+            <circle cx="18" cy="18" r="16" className="oriole-halo" />
+            <path
+              className="oriole-wing-back"
+              d="M17 17 C12 10, 6 9, 3 12 C7 14, 11 17, 15 20 Z"
+            />
+            <path
+              className="oriole-body"
+              d="M10 24 C14 23, 18 19, 22 15 C24 13, 27 12, 30 13 C28 15, 26 16, 25 18 C23 22, 18 25, 11 26 C9 26, 8 25, 10 24 Z"
+            />
+            <path
+              className="oriole-wing-front"
+              d="M17 18 C14 11, 9 7, 5 7 C9 11, 13 15, 18 19 Z"
+            />
+            <path className="oriole-beak" d="M29.5 13 L33 13.8 L29.2 15 Z" />
+            <circle cx="26.5" cy="13.8" r="1" fill="#1f1815" />
+          </svg>
+        ) : (
+          player.name.slice(0, 1)
+        )}
         {isTurn && (turnDeadline > 0 || (turnLeft !== null && turnLeft !== undefined)) && (
           <SeatCountdown deadline={turnDeadline} fallback={turnLeft ?? null} />
         )}
@@ -218,11 +241,18 @@ export default function PlayerSeat({
         {seatRel === 'next' && <em className="seat-rel seat-rel-next">下家</em>}
       </div>
       <div className="seat-meta">
-        <span className="seat-role">{role?.name ?? (isBot ? STR.room.bot : STR.game.seatRoleUnknown)}</span>
+        {player.believer ? (
+          <span className={`seat-believer-tag ${player.believer.kind === 'native' ? 'is-native' : 'is-parasitic'}`}>
+            {player.believer.kind === 'native' ? `原生信徒 · 下限${player.believer.minHand ?? 3}` : '寄生信徒 · 互透'}
+          </span>
+        ) : (
+          <span className="seat-role">{role?.name ?? (isBot ? STR.room.bot : STR.game.seatRoleUnknown)}</span>
+        )}
         <span className={`seat-handcount ${drawnPop ? 'seat-handcount-pop' : ''}`}>
           {player.handCount >= 0 ? `×${player.handCount}/${handLimitOf(player.roleId)}` : `×${STR.game.handUnknown}`}
         </span>
         {isLeader && <span className="seat-leader">{STR.game.seatLeader}</span>}
+        {isBelieverControlling && <span className="seat-controlling-pill">操控中</span>}
         {isAsked && <span className="seat-asking">{STR.game.seatAsking}</span>}
         {snap && (
           <StatusBadges
@@ -275,6 +305,12 @@ export default function PlayerSeat({
                 .replace('{name}', player.name)
                 .replace('{n}', String(player.hand.length)))}
         >
+          {snap?.phase === 'playing' &&
+            (player.believer?.ownerId === myId ||
+              player.believer?.hostId === myId ||
+              snap.players.some((b) => b.believer?.kind === 'parasitic' && b.believer.ownerId === myId && b.believer.hostId === player.id)) && (
+              <span className="seat-vision-tag">互透</span>
+            )}
           {player.hand.map((c) => (
             <span key={c.id} className={`seat-hand-chip ${c.suit === 1 || c.suit === 3 ? 'is-red' : ''}`}>
               {cardLabel(c)}

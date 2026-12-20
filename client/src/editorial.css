@@ -2892,3 +2892,397 @@ body:has(.g-bp) {
   color: #eae4e0;
   border-color: rgba(229, 155, 176, 0.82);
 }
+
+/* ── 莺酱信徒座位与操控条 ── */
+@keyframes believerBannerIn {
+  0% {
+    opacity: 0.4;
+    transform: translateY(-4px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes believerPillPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 185, 82, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(245, 185, 82, 0);
+  }
+}
+
+.game-bottom.game-bottom-believer {
+  border-top: 3px solid #e09f2d;
+  background: linear-gradient(180deg, rgba(245, 185, 82, 0.14), rgba(255, 250, 240, 0.94));
+  box-shadow: 0 -6px 24px rgba(224, 159, 45, 0.22);
+}
+
+.game-bottom.game-bottom-believer.is-parasitic {
+  border-top-color: #ea6c3c;
+  background: linear-gradient(180deg, rgba(255, 126, 71, 0.14), rgba(255, 247, 242, 0.94));
+  box-shadow: 0 -6px 24px rgba(234, 108, 60, 0.22);
+}
+
+.my-believer-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f5b952, #ff7e47);
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  animation: believerPillPulse 1.8s ease-in-out infinite;
+}
+
+.my-self-summary {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(31, 24, 21, 0.08);
+  border: 1px solid rgba(31, 24, 21, 0.14);
+  color: #4d3a24;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.believer-control-banner {
+  margin: 0 auto 5px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(245, 185, 82, 0.28), rgba(255, 126, 71, 0.18));
+  border: 1px solid rgba(224, 159, 45, 0.65);
+  color: #5c3a12;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  width: fit-content;
+  max-width: 96%;
+  animation: believerBannerIn 0.26s ease-out;
+}
+
+.believer-control-banner.is-parasitic {
+  background: linear-gradient(90deg, rgba(255, 126, 71, 0.25), rgba(245, 185, 82, 0.18));
+  border-color: rgba(234, 108, 60, 0.6);
+  color: #7c2810;
+}
+
+.believer-self-hand-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0 auto 6px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px dashed rgba(124, 74, 13, 0.28);
+  max-width: 96%;
+}
+
+.believer-self-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b4e2b;
+  margin-right: 2px;
+}
+
+.believer-self-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #fff;
+  border: 1px solid rgba(31, 24, 21, 0.16);
+  color: #222;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.believer-self-chip.is-red {
+  color: #c9302c;
+}
+
+.seat.seat-believer-controlling {
+  border-color: #e09f2d !important;
+  box-shadow: 0 0 0 2px rgba(245, 185, 82, 0.55), 0 0 18px rgba(245, 185, 82, 0.45) !important;
+}
+
+.seat-controlling-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f5b952, #ff7e47);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  animation: believerPillPulse 1.8s ease-in-out infinite;
+}
+
+.believer-proxy-ask-tag {
+  margin: 0 auto 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(245, 185, 82, 0.2);
+  border: 1px solid rgba(245, 185, 82, 0.5);
+  color: #7c4a0d;
+  font-size: 11px;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.seat-believer-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.seat-believer-tag.is-native {
+  background: rgba(245, 185, 82, 0.2);
+  border: 1px solid rgba(245, 185, 82, 0.55);
+  color: #7c4a0d;
+}
+
+.seat-believer-tag.is-parasitic {
+  background: rgba(255, 126, 71, 0.18);
+  border: 1px solid rgba(255, 126, 71, 0.5);
+  color: #8c2f16;
+}
+
+.seat-vision-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  margin-right: 3px;
+  border-radius: 999px;
+  background: rgba(88, 184, 176, 0.22);
+  border: 1px solid rgba(88, 184, 176, 0.55);
+  color: #0f4c48;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ── 飞莺信徒头像 ── */
+@keyframes orioleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+.seat-avatar.seat-avatar-oriole {
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.oriole-avatar-svg {
+  width: 100%;
+  height: 100%;
+  animation: orioleFloat 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 2px 6px rgba(245, 185, 82, 0.5));
+}
+
+.seat-avatar-oriole.is-native .oriole-halo {
+  fill: rgba(245, 185, 82, 0.2);
+  stroke: #f5b952;
+  stroke-width: 1.8;
+}
+
+.seat-avatar-oriole.is-native .oriole-body { fill: #f5b952; }
+.seat-avatar-oriole.is-native .oriole-wing-front { fill: #fff1cf; }
+.seat-avatar-oriole.is-native .oriole-wing-back { fill: #ff7e47; opacity: 0.86; }
+.seat-avatar-oriole.is-native .oriole-beak { fill: #dff6f0; }
+
+.seat-avatar-oriole.is-parasitic .oriole-halo {
+  fill: rgba(255, 126, 71, 0.22);
+  stroke: #ff7e47;
+  stroke-width: 1.8;
+}
+
+.seat-avatar-oriole.is-parasitic .oriole-body { fill: #ff7e47; }
+.seat-avatar-oriole.is-parasitic .oriole-wing-front { fill: #ffd5c2; }
+.seat-avatar-oriole.is-parasitic .oriole-wing-back { fill: #f5b952; opacity: 0.88; }
+.seat-avatar-oriole.is-parasitic .oriole-beak { fill: #fff5e0; }
+
+/* ── FMVP 皮肤局内大牌 / 技能 / 召唤特效层 ── */
+@keyframes skinVfxFade {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  76% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes skinVfxCrestPop {
+  0% { opacity: 0; transform: scale(0.72) translateY(8px); }
+  22% { opacity: 1; transform: scale(1.06) translateY(0); }
+  72% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(1.08) translateY(-10px); }
+}
+
+@keyframes skinVfxRingExpand {
+  0% { transform: scale(0.5); opacity: 0.95; stroke-width: 4; }
+  100% { transform: scale(3.4); opacity: 0; stroke-width: 0.5; }
+}
+
+@keyframes skinVfxSpinSlow {
+  0% { transform: translate(210px, 110px) rotate(0deg) scale(0.78); opacity: 0; }
+  20% { opacity: 0.95; }
+  100% { transform: translate(210px, 110px) rotate(68deg) scale(1.22); opacity: 0; }
+}
+
+@keyframes skinVfxOrioleLeft {
+  0% { transform: translate(-28px, 18px) scale(0.8); opacity: 0; }
+  28% { opacity: 1; }
+  100% { transform: translate(56px, -36px) scale(1.15); opacity: 0; }
+}
+
+@keyframes skinVfxOrioleRight {
+  0% { transform: translate(28px, -18px) scale(0.8); opacity: 0; }
+  28% { opacity: 1; }
+  100% { transform: translate(-56px, 36px) scale(1.15); opacity: 0; }
+}
+
+@keyframes skinVfxPetalDrift {
+  0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+  25% { opacity: 0.95; }
+  100% { transform: translateY(28px) rotate(42deg); opacity: 0; }
+}
+
+@keyframes skinVfxFlare {
+  0% { transform: scale(0.35) rotate(-18deg); opacity: 0; }
+  24% { transform: scale(1.08) rotate(0deg); opacity: 0.95; }
+  100% { transform: scale(1.26) rotate(12deg); opacity: 0; }
+}
+
+.skin-vfx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: skinVfxFade 1.35s ease-out forwards;
+}
+
+.skin-vfx-svg {
+  position: absolute;
+  width: min(560px, 94vw);
+  height: auto;
+  overflow: visible;
+}
+
+.skin-vfx-overlay .vfx-ring {
+  fill: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: skinVfxRingExpand 1.15s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+}
+
+.skin-vfx-overlay .vfx-ring-gold { stroke: #f5b952; }
+.skin-vfx-overlay .vfx-ring-dew { stroke: #dff6f0; animation-delay: 0.14s; }
+.skin-vfx-overlay .vfx-ring-jade { stroke: #58b8b0; }
+.skin-vfx-overlay .vfx-ring-moon { stroke: #f9e8c0; animation-delay: 0.16s; }
+.skin-vfx-overlay .vfx-ring-astral { stroke: #7ce0e8; }
+.skin-vfx-overlay .vfx-ring-inkgold { stroke: #d9a74a; }
+.skin-vfx-overlay .vfx-ring-blossom { stroke: #e59bb0; }
+
+.skin-vfx-overlay .vfx-dawn-rays polygon {
+  fill: rgba(245, 185, 82, 0.22);
+}
+
+.skin-vfx-overlay .vfx-oriole-sweep-left {
+  animation: skinVfxOrioleLeft 1.2s ease-out forwards;
+}
+
+.skin-vfx-overlay .vfx-oriole-sweep-right {
+  animation: skinVfxOrioleRight 1.2s ease-out forwards;
+}
+
+.skin-vfx-overlay .vfx-petals {
+  animation: skinVfxPetalDrift 1.25s ease-out forwards;
+}
+
+.skin-vfx-overlay .vfx-astrolabe {
+  animation: skinVfxSpinSlow 1.25s ease-out forwards;
+}
+
+.skin-vfx-overlay .vfx-star-flare {
+  fill: rgba(226, 248, 255, 0.46);
+  stroke: #f4d078;
+  stroke-width: 1.4;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: skinVfxFlare 1.15s ease-out forwards;
+}
+
+.skin-vfx-crest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  animation: skinVfxCrestPop 1.3s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+
+.skin-vfx-label {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.skin-vfx-sub {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.9;
+}
+
+.skin-vfx-overlay.is-qiyang-xilu .skin-vfx-crest {
+  background: linear-gradient(135deg, rgba(31, 24, 21, 0.88), rgba(92, 52, 22, 0.86));
+  border: 1.5px solid #f5b952;
+  color: #fff6e5;
+  box-shadow: 0 0 28px rgba(245, 185, 82, 0.52), 0 0 14px rgba(223, 246, 240, 0.36);
+}
+
+.skin-vfx-overlay.is-yaobo-yingtang .skin-vfx-crest {
+  background: linear-gradient(135deg, rgba(15, 43, 46, 0.88), rgba(32, 82, 86, 0.86));
+  border: 1.5px solid #f9e8c0;
+  color: #f4fffe;
+  box-shadow: 0 0 28px rgba(88, 184, 176, 0.5), 0 0 16px rgba(255, 183, 197, 0.42);
+}
+
+.skin-vfx-overlay.is-qiongying-yaoguang .skin-vfx-crest {
+  background: linear-gradient(135deg, rgba(11, 14, 29, 0.9), rgba(45, 36, 98, 0.86));
+  border: 1.5px solid #7ce0e8;
+  color: #eef9ff;
+  box-shadow: 0 0 28px rgba(124, 224, 232, 0.5), 0 0 18px rgba(139, 126, 255, 0.45);
+}
+
+.skin-vfx-overlay.is-nanming-tuoyu .skin-vfx-crest {
+  background: linear-gradient(135deg, rgba(17, 18, 20, 0.9), rgba(58, 61, 66, 0.86));
+  border: 1.5px solid #d9a74a;
+  color: #f4efe4;
+  box-shadow: 0 0 26px rgba(217, 167, 74, 0.46);
+}
+
+.skin-vfx-overlay.is-huanyu-shengfang .skin-vfx-crest {
+  background: linear-gradient(135deg, rgba(22, 20, 24, 0.9), rgba(75, 70, 76, 0.86));
+  border: 1.5px solid #e59bb0;
+  color: #fff2f6;
+  box-shadow: 0 0 26px rgba(229, 155, 176, 0.46);
+}

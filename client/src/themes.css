@@ -1059,3 +1059,141 @@ html[data-cardface='huanyu-shengfang'] .card-selected {
  *   --skin-cardback-bg: url('/skins/cardbacks/custom-crest.webp') center / cover no-repeat;
  * }
  */
+
+/* ── 深色 FMVP 桌布底部操作台高对比可读性修复 ── */
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom {
+  color: #f6f2eb;
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom :is(.my-name, .my-handcount, .preview-empty, .organize-hint, .my-skill-desc) {
+  color: #f6f2eb;
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .my-handcount {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .organize-bar .btn-ghost {
+  color: #f6f2eb;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .organize-bar .btn-ghost.organize-on {
+  background: rgba(245, 185, 82, 0.28);
+  border-color: rgba(245, 185, 82, 0.72);
+  color: #fff6e5;
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .my-skill-chip {
+  color: #fff5e8;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .my-self-summary {
+  color: #fff3dd;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .believer-self-hand-strip {
+  background: rgba(20, 16, 14, 0.72);
+  border-color: rgba(245, 185, 82, 0.45);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .believer-self-label {
+  color: #f9d89c;
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .believer-control-banner {
+  color: #fff6e5;
+  background: linear-gradient(90deg, rgba(245, 185, 82, 0.34), rgba(255, 126, 71, 0.24));
+  border-color: rgba(245, 185, 82, 0.78);
+}
+
+html:is(
+  [data-table='qiyang-xilu'],
+  [data-table='yaobo-yingtang'],
+  [data-table='qiongying-yaoguang'],
+  [data-table='nanming-tuoyu'],
+  [data-table='huanyu-shengfang']
+) .game-bottom .believer-proxy-ask-tag {
+  color: #fff6e5;
+  background: rgba(245, 185, 82, 0.32);
+  border-color: rgba(245, 185, 82, 0.7);
+}
+
+html[data-table='qiyang-xilu'] .game-bottom.game-bottom-believer {
+  background: linear-gradient(180deg, rgba(64, 38, 20, 0.94), rgba(34, 24, 18, 0.96));
+  border-top: 3px solid #f5b952;
+  color: #fff5e0;
+  box-shadow: 0 -8px 28px rgba(245, 185, 82, 0.32), 0 -2px 14px rgba(223, 246, 240, 0.2);
+}
+
+html[data-table='qiyang-xilu'] .game-bottom.game-bottom-believer.is-parasitic {
+  background: linear-gradient(180deg, rgba(72, 32, 22, 0.94), rgba(34, 20, 18, 0.96));
+  border-top-color: #ff7e47;
+  box-shadow: 0 -8px 28px rgba(255, 126, 71, 0.34), 0 -2px 14px rgba(245, 185, 82, 0.22);
+}

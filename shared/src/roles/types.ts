@@ -468,6 +468,16 @@ export interface EngineFacade {
   discardZhuoMarks(count: number): Card[];
   /** 灼痕（裸阳）：查询某玩家的「灼」标记牌 */
   zhuoMarksOf(playerId: string): readonly Card[];
+  /** 信徒（莺酱）：在宿主上家召唤一个信徒座位（不计入真实人数/记分，永不获胜） */
+  summonBeliever(opts: { hostId: string; kind: 'native' | 'parasitic'; initialCards: number; minHand?: number }): string | null;
+  /** 信徒（莺酱）：判断指定座位是否为信徒 */
+  isBeliever(playerId: string): boolean;
+  /** 信徒（莺酱）：返回信徒所属的莺酱 playerId；非信徒返回 null */
+  believerOwnerOf(playerId: string): string | null;
+  /** 信徒（莺酱）：返回指定莺酱当前在场的全部信徒 id（原生 + 寄生） */
+  believersOf(ownerId: string): string[];
+  /** 信徒（莺酱）：判断某宿主当前是否已有寄生信徒 */
+  hasParasiticBeliever(hostId: string): boolean;
   /** 炽白（裸阳）：永久授予 8 选 1 技能之一 */
   grantSkill(skillKey: GrantedSkillKey): boolean;
   /** 炽白（裸阳）：查询某玩家已获得的授予技能 key 列表 */

@@ -28,6 +28,8 @@ export type GameEventData =
   | { type: 'cards:heldGiven'; playerId: string; toPlayerId: string; count: number }
   | { type: 'deck:recycled'; count: number }
   | { type: 'player:eliminated'; playerId: string; reason: string }
+  | { type: 'believer:summoned'; believerId: string; ownerId: string; hostId: string; kind: 'native' | 'parasitic'; name: string }
+  | { type: 'believer:removed'; believerId: string; ownerId: string; hostId: string; kind: 'native' | 'parasitic'; reason: string }
   | { type: 'player:petrified'; playerId: string; rounds: number; sourceSkillName?: string }
   | { type: 'cards:sleepHouse'; playerId: string; cards: Card[] }
   | { type: 'cards:starPivot'; playerId: string; count: number }

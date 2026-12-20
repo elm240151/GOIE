@@ -13,6 +13,14 @@ export interface PlayerStatusMeta {
   pending?: boolean;
 }
 
+/** 快照中的信徒（莺酱）元信息 */
+export interface BelieverMeta {
+  ownerId: string;
+  hostId: string;
+  kind: 'native' | 'parasitic';
+  minHand?: number;
+}
+
 export interface SnapshotPlayer {
   id: string;
   name: string;
@@ -35,6 +43,8 @@ export interface SnapshotPlayer {
   held: HeldGroup[] | null;
   /** 尖叫（苗条）：扣置组公开信息（每组类型 + 张数，所有人可见——别人点扣置堆看是尖叫鸡还是范文） */
   heldGroups: { kind: 'fanwen' | 'jianjiaoji' | 'zhuohen'; count: number }[];
+  /** 信徒（莺酱）：若该座位为召唤出的信徒，标明所属莺酱、宿主与类型 */
+  believer?: BelieverMeta;
 }
 
 /** 快照中的询问元信息（完整载荷经 game:skill-ask 定向发给被问者） */

@@ -11,7 +11,7 @@ import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySpl
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
-import { type GameSnapshot } from './snapshot';
+import { type BelieverMeta, type GameSnapshot } from './snapshot';
 import { SkillUsageTracker } from './usageTracker';
 import { ASK_TIMEOUT } from '../roles/skillTiming';
 import {
@@ -38,6 +38,8 @@ export interface EnginePlayer {
   id: string;
   name: string;
   roleId: string;
+  /** 信徒（莺酱）：召唤出的信徒座位元信息 */
+  believer?: BelieverMeta;
 }
 
 export interface EngineOptions {
@@ -103,6 +105,9 @@ interface PendingAsk {
 export class GameEngine {
   private readonly cfg: RuleConfig;
   private readonly players: EnginePlayer[];
+  /** 开局真实玩家人数（排除动态召唤的信徒，用于记分/阿摩发牌/技能次数） */
+  private readonly realPlayerCount: number;
+  private believerSeq = 0;
   private readonly roles: RoleRegistry;
   private readonly rng: Rng;
   private readonly startPlayerId: string;
@@ -320,7 +325,8 @@ export class GameEngine {
     if (!players.some((p) => p.id === opts.startPlayerId)) throw new Error('先手玩家不在房间内');
     this.cfg = cfg;
     this.players = players;
-    this.usage = new SkillUsageTracker(players.length);
+    this.realPlayerCount = players.length;
+    this.usage = new SkillUsageTracker(this.realPlayerCount);
     this.roles = opts.roles;
     this.rng = opts.rng;
     this.startPlayerId = opts.startPlayerId;
@@ -358,10 +364,10 @@ export class GameEngine {
       for (const p of this.players) {
         // 神秘（辛歼）：初始手牌数自选（先手 5-7、其他 4-6），挂起询问后再发
         if (p.id === this.mysticPlayerId) continue;
-        // 贪婪（阿摩）：初始手牌 = 2×全场人数张；固定张数（古董 8 张）：不分先后手
+        // 贪婪（阿摩）：初始手牌 = 2×全场真实人数张；固定张数（古董 8 张）：不分先后手
         const roleDef = this.roles.get(p.roleId);
         const n = roleDef?.greedy
-          ? this.players.length * 2
+          ? this.realPlayerCount * 2
           : roleDef?.initialHandCount !== undefined
             ? roleDef.initialHandCount
             : p.id === this.startPlayerId
@@ -913,6 +919,168 @@ export class GameEngine {
     return this.pendingAsk?.playerId ?? null;
   }
 
+  /** 当前轮到行动的玩家 id（供服务端代操路由使用） */
+  currentTurnPlayerId(): string | null {
+    return this.turnPlayerId;
+  }
+
+  /** 操作控制者：信徒返回所属莺酱 id，真实玩家返回自己 */
+  controllerOf(playerId: string): string {
+    const p = this.players.find((x) => x.id === playerId);
+    return p?.believer?.ownerId ?? playerId;
+  }
+
+  /** 是否为信徒座位 */
+  private isBeliever(playerId: string): boolean {
+    return !!this.players.find((x) => x.id === playerId)?.believer;
+  }
+
+  /** 查看者能否看到目标手牌（含信徒与宿主互透） */
+  private canSeeHand(viewerId: string, target: EnginePlayer, revealAll: boolean, isFinished: boolean): boolean {
+    if (target.id === viewerId || revealAll || isFinished || this.publicHandFor(target.id)) return true;
+    if (target.believer?.ownerId === viewerId) return true;
+    if (target.believer?.hostId === viewerId) return true;
+    return this.players.some(
+      (b) => b.believer?.kind === 'parasitic' && b.believer.ownerId === viewerId && b.believer.hostId === target.id
+    );
+  }
+
+  /** 在宿主上家召唤一个信徒座位（不计入真实人数/记分，永不获胜） */
+  private summonBeliever(
+    ownerId: string,
+    opts: { hostId: string; kind: 'native' | 'parasitic'; initialCards: number; minHand?: number }
+  ): string | null {
+    const hostIdx = this.players.findIndex((p) => p.id === opts.hostId);
+    if (hostIdx < 0) return null;
+    const host = this.players[hostIdx]!;
+    if (this.eliminated.has(host.id)) return null;
+    if (opts.kind === 'parasitic') {
+      if (host.believer) return null;
+      if (this.hasParasiticBeliever(host.id)) return null;
+    }
+    const id = `believer:${ownerId}:${++this.believerSeq}`;
+    const name = opts.kind === 'native' ? '原生信徒' : `寄生信徒·${host.name}`;
+    const believer: BelieverMeta = {
+      ownerId,
+      hostId: host.id,
+      kind: opts.kind,
+      ...(opts.minHand !== undefined ? { minHand: opts.minHand } : {}),
+    };
+    const player: EnginePlayer = { id, name, roleId: '', believer };
+    // 插入在宿主下标处，确保 nextSeat(believerId) === hostId（位于宿主上家）
+    this.players.splice(hostIdx, 0, player);
+    this.hands.set(id, []);
+    const drawn = this.rawDraw(id, opts.initialCards);
+    this.lastHandCounts.set(id, drawn);
+    if (this.phase === 'playing' && drawn > 0) {
+      this.emit({ type: 'cards:drawn', playerId: id, count: drawn });
+    }
+    this.emit({
+      type: 'believer:summoned',
+      believerId: id,
+      ownerId,
+      hostId: host.id,
+      kind: opts.kind,
+      name,
+    });
+    return id;
+  }
+
+  /** 移除信徒座位：剩余手牌/标记牌直进弃牌堆，清理引用，修正 passCount */
+  private removeBeliever(believerId: string, reason: string): void {
+    const idx = this.players.findIndex((p) => p.id === believerId);
+    if (idx < 0) return;
+    const p = this.players[idx]!;
+    if (!p.believer) return;
+    const nextAfter = this.nextSeat(believerId);
+    const meta = p.believer;
+    if (this.roundLeaderId === believerId) this.roundLeaderId = nextAfter;
+    if (this.roundLastPlayerId === believerId) this.roundLastPlayerId = nextAfter;
+    if (this.forcedLeaderId === believerId) this.forcedLeaderId = null;
+    if (this.provisionalLeadId === believerId) this.provisionalLeadId = null;
+    if (this.pendingRoundLeaderId === believerId) this.pendingRoundLeaderId = nextAfter;
+    if (this.tableOwnerId === believerId) this.tableResponderRestrict = null;
+    if (this.turnPlayerId === believerId) {
+      this.turnPlayerId = nextAfter !== believerId ? nextAfter : null;
+    }
+    const hand = this.hands.get(believerId) ?? [];
+    this.hands.delete(believerId);
+    const heldCards = (this.held.get(believerId) ?? []).flatMap((g) => g.cards);
+    this.held.delete(believerId);
+    const smokeCards = this.smokeMarks.get(believerId) ?? [];
+    this.smokeMarks.delete(believerId);
+    const zhuoCards = this.zhuoMarks.get(believerId) ?? [];
+    this.zhuoMarks.delete(believerId);
+    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0 || zhuoCards.length > 0) {
+      this.discardCards([...hand, ...heldCards, ...smokeCards, ...zhuoCards]);
+    }
+    this.directorStudents.delete(believerId);
+    this.babies.delete(believerId);
+    if (this.shuYao.targetId === believerId) {
+      this.shuYao = { targetId: null, masterId: null, permanent: false };
+    }
+    this.eliminated.delete(believerId);
+    this.lastHandCounts.delete(believerId);
+    this.pendingMods.delete(believerId);
+    this.forcedPass.delete(believerId);
+    this.activeBan.delete(believerId);
+    this.activeBanMeta.delete(believerId);
+    this.pendingBan.delete(believerId);
+    this.pendingBanMeta.delete(believerId);
+    this.roundBanned.delete(believerId);
+    this.roundBannedMeta.delete(believerId);
+    this.roundPlayOnlyBan.delete(believerId);
+    this.roundPlayOnlyBanMeta.delete(believerId);
+    this.roundSkillsDisabled.delete(believerId);
+    this.roundSkillsDisabledMeta.delete(believerId);
+    this.petrifiedMeta.delete(believerId);
+    this.handLimitExempt.delete(believerId);
+    this.handLimitExemptPrev.delete(believerId);
+    this.players.splice(idx, 1);
+    this.passCount = Math.min(this.passCount, Math.max(0, this.activeCount() - 1));
+    this.emit({
+      type: 'believer:removed',
+      believerId,
+      ownerId: meta.ownerId,
+      hostId: meta.hostId,
+      kind: meta.kind,
+      reason,
+    });
+  }
+
+  private hasParasiticBeliever(hostId: string): boolean {
+    return this.players.some((p) => p.believer?.kind === 'parasitic' && p.believer.hostId === hostId);
+  }
+
+  /** 确保带下限的信徒（原生信徒）手牌补足至 minHand */
+  private ensureBelieverMinHands(): void {
+    if (this.phase !== 'playing') return;
+    for (const p of [...this.players]) {
+      const minHand = p.believer?.minHand;
+      if (minHand === undefined || this.eliminated.has(p.id)) continue;
+      const hand = this.hands.get(p.id);
+      if (!hand || hand.length >= minHand) continue;
+      const drawn = this.rawDraw(p.id, minHand - hand.length);
+      if (drawn > 0) this.emit({ type: 'cards:drawn', playerId: p.id, count: drawn });
+    }
+  }
+
+  /** 手牌归零的寄生信徒直接消失（不判胜） */
+  private cleanupZeroHandParasiticBelievers(): void {
+    if (this.phase !== 'playing') return;
+    for (const p of [...this.players]) {
+      if (p.believer?.kind !== 'parasitic') continue;
+      if (this.handHeldTotal(p.id) === 0) {
+        this.removeBeliever(p.id, '手牌归零，寄生消失');
+      }
+    }
+  }
+
+  /** 真实存活玩家数（排除信徒） */
+  private realActiveCount(): number {
+    return this.players.filter((p) => !p.believer && !this.eliminated.has(p.id)).length;
+  }
+
   /** 按查看者过滤的完整快照（其他人只发手牌数）。
    *  revealAll：开发者账号（Elm / 挂哥）测试用，把所有人的手牌与真实手牌数一并下发。 */
   snapshotFor(viewerId: string, opts: { revealAll?: boolean } = {}): GameSnapshot {
@@ -920,43 +1088,44 @@ export class GameEngine {
     const isFinished = this.phase === 'finished';
     return {
       phase: this.phase === 'playing' ? 'playing' : 'finished',
-      players: this.players.map((p) => ({
-        id: p.id,
-        name: p.name,
-        roleId: p.roleId,
-        // 神秘（辛歼）：手牌数不可探查——对其他玩家发 -1（客户端显示 ??）；终局摊牌公开全部真实手牌
-        handCount:
-          !revealAll && !isFinished && p.id !== viewerId && p.id === this.mysticPlayerId
-            ? -1
-            : this.hands.get(p.id)?.length ?? 0,
-        hand:
-          p.id === viewerId || revealAll || isFinished || this.publicHandFor(p.id)
-            ? [...(this.hands.get(p.id) ?? [])]
-            : null,
-        connected: true,
-        eliminated: this.eliminated.has(p.id),
-        roleState: this.roleStates.get(p.id),
-        skillRemaining: (() => {
-          const role = this.roles.get(p.roleId);
-          if (!role) return undefined;
-          const map: Record<string, number | null> = {};
-          let any = false;
-          for (const s of role.skills) {
-            if (s.limit) {
-              map[s.id] = this.usage.remaining(p.id, s.id, s.limit);
-              any = true;
+      players: this.players.map((p) => {
+        const canSee = this.canSeeHand(viewerId, p, revealAll, isFinished);
+        return {
+          id: p.id,
+          name: p.name,
+          roleId: p.roleId,
+          // 神秘（辛歼）：手牌数不可探查——对其他玩家发 -1（客户端显示 ??）；被互透或终局摊牌时公开真实张数
+          handCount:
+            !canSee && p.id === this.mysticPlayerId
+              ? -1
+              : this.hands.get(p.id)?.length ?? 0,
+          hand: canSee ? [...(this.hands.get(p.id) ?? [])] : null,
+          connected: true,
+          eliminated: this.eliminated.has(p.id),
+          roleState: this.roleStates.get(p.id),
+          skillRemaining: (() => {
+            const role = this.roles.get(p.roleId);
+            if (!role) return undefined;
+            const map: Record<string, number | null> = {};
+            let any = false;
+            for (const s of role.skills) {
+              if (s.limit) {
+                map[s.id] = this.usage.remaining(p.id, s.id, s.limit);
+                any = true;
+              }
             }
-          }
-          return any ? map : undefined;
-        })(),
-        /** 吐饼（R.F）：倒置成饼的张数（公开张数、牌面对所有人不可见） */
-        pancakeCount: this.pancakes.get(p.id)?.length ?? 0,
-        /** 尖叫（苗条）：扣置张数（公开张数；牌面只对苗条自己可见） */
-        heldCount: (this.held.get(p.id) ?? []).reduce((s, g) => s + g.cards.length, 0),
-        held: p.id === viewerId ? (this.held.get(p.id) ?? []).map((g) => ({ kind: g.kind, cards: [...g.cards] })) : null,
-        /** 尖叫（苗条）：扣置组公开信息（类型 + 张数所有人可见；牌面只对苗条自己可见） */
-        heldGroups: (this.held.get(p.id) ?? []).map((g) => ({ kind: g.kind, count: g.cards.length })),
-      })),
+            return any ? map : undefined;
+          })(),
+          /** 吐饼（R.F）：倒置成饼的张数（公开张数、牌面对所有人不可见） */
+          pancakeCount: this.pancakes.get(p.id)?.length ?? 0,
+          /** 尖叫（苗条）：扣置张数（公开张数；牌面只对苗条自己可见） */
+          heldCount: (this.held.get(p.id) ?? []).reduce((s, g) => s + g.cards.length, 0),
+          held: p.id === viewerId ? (this.held.get(p.id) ?? []).map((g) => ({ kind: g.kind, cards: [...g.cards] })) : null,
+          /** 尖叫（苗条）：扣置组公开信息（类型 + 张数所有人可见；牌面只对苗条自己可见） */
+          heldGroups: (this.held.get(p.id) ?? []).map((g) => ({ kind: g.kind, count: g.cards.length })),
+          ...(p.believer ? { believer: { ...p.believer } } : {}),
+        };
+      }),
       /** 温柔（组长）：本回合被标为「宝贝」的玩家（不得响应组长的出牌；界面展示标记） */
       babyIds: [...this.babies],
       /** 标宝贝者（组长本人）；宝贝响应桌面牌时与 tableOwnerId 同值即被拒（客户端预览门控用） */
@@ -2003,12 +2172,20 @@ export class GameEngine {
         return this.ok();
       }
     }
-    // 出完即胜（被淘汰者不算）：谁打完谁赢——归属改写（再问）不改胜利判定，按物理出牌者判；
+    // 原生信徒下限补牌 + 寄生信徒 0 手消失（均早于胜负判定，信徒永不获胜）
+    // 必须先缓存 wasBeliever：寄生信徒打光最后一手被 cleanup 移除后，isBeliever(playerId) 会查不到而误判为真实玩家获胜
+    const wasBeliever = this.isBeliever(playerId);
+    this.ensureBelieverMinHands();
+    this.cleanupZeroHandParasiticBelievers();
+    if (wasBeliever) {
+      // 寄生信徒刚因 0 手牌被移除时不判胜，仍继续走吐饼/空手等全局结算
+    }
+    // 出完即胜（被淘汰者与信徒不算）：谁打完谁赢——归属改写（再问）不改胜利判定，按物理出牌者判；
     // 留 X 禁止收尾已在出牌校验层拦截（单 2/对 2 打完手牌不可出），走到这里即为正常出完。
     // 别人打光手牌先于吃饼询问（R费拦不住）
     // 空手口径 = 手牌 + 扣置全空（扣置牌也算手牌——尖叫苗条：实体打光但扣置仍在时不算打完，
     // 苗条技照常摸牌，2026-10-06 用户修正）
-    if (!this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0) {
+    if (!wasBeliever && !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0) {
       this.finishGame(playerId);
       return this.ok();
     }
@@ -2019,6 +2196,13 @@ export class GameEngine {
     // 空手获胜：手牌+扣置全空 → 不看来因立即判胜（法音弃置/给别人牌等路径；2026-10-06 用户定稿）。
     // 亡语已先结算（尖叫收回扣置后手牌非空则不满足）。
     if (this.checkEmptyHandWin()) return this.ok();
+    // 寄生信徒（莺酱）：直接被宿主接牌时寄生消失（余牌直进弃牌堆）
+    if (this.prevTableOwnerId) {
+      const prevOwner = this.players.find((x) => x.id === this.prevTableOwnerId);
+      if (prevOwner?.believer?.kind === 'parasitic' && prevOwner.believer.hostId === playerId) {
+        this.removeBeliever(prevOwner.id, '直接被宿主接牌，寄生消失');
+      }
+    }
     // 亡语把他救回来了（打光手牌 → 亡语给牌 → 没判胜）：这一手已经是「打完牌」的收尾，
     // 本轮直接结束、进下一轮摸牌，不再给别人压牌/过牌机会（2026-12-08 用户定稿）
     if (this.finishingThisPlay) {
@@ -2929,7 +3113,8 @@ export class GameEngine {
     }
     const deltas: Record<string, number> = {};
     for (const p of this.players) {
-      const base = p.id === winnerId ? this.players.length - 1 : this.cfg.scoring.loser;
+      if (p.believer) continue; // 信徒不参与记分
+      const base = p.id === winnerId ? this.realPlayerCount - 1 : this.cfg.scoring.loser;
       const mod = this.pendingMods.get(p.id)?.scoreDelta ?? 0;
       deltas[p.id] = base + mod;
       this.scores[p.id] = (this.scores[p.id] ?? 0) + base + mod;
@@ -3094,9 +3279,15 @@ export class GameEngine {
     else this.pendingMods.set(playerId, cur);
   }
 
-  /** 淘汰：手牌进弃牌堆、记 −1、座位保留但跳过；仅剩一人时其直接获胜 */
+  /** 淘汰：手牌进弃牌堆、记 −1、座位保留但跳过；仅剩一名真实玩家时其直接获胜 */
   private eliminate(playerId: string, reason: string): void {
-    if (this.eliminated.has(playerId) || this.phase === 'finished') return;
+    if (this.phase === 'finished') return;
+    // 信徒淘汰：直接消失并回收手牌，不计入真实玩家淘汰与胜负
+    if (this.isBeliever(playerId)) {
+      this.removeBeliever(playerId, reason);
+      return;
+    }
+    if (this.eliminated.has(playerId)) return;
     // 不合时宜（修普诺斯）：淘汰前给本人一次自救机会——{ok:false} = 阻止本次淘汰（2026-12-08 口径：
     // 任何形式的淘汰都能救，每局一次）。只跑被淘汰者自己的钩子。
     for (const entry of this.orderedHooks('onEliminate')) {
@@ -3153,9 +3344,18 @@ export class GameEngine {
     this.roundSkillsDisabledMeta.delete(playerId);
     this.petrifiedMeta.delete(playerId);
     this.emit({ type: 'player:eliminated', playerId, reason });
+    // 信徒（莺酱）：莺酱淘汰时名下所有信徒一起消失；宿主淘汰时寄生在其上的信徒也消失
+    for (const b of [...this.players]) {
+      if (!b.believer) continue;
+      if (b.believer.ownerId === playerId) {
+        this.removeBeliever(b.id, '莺酱已淘汰，信徒随之消失');
+      } else if (b.believer.kind === 'parasitic' && b.believer.hostId === playerId) {
+        this.removeBeliever(b.id, '宿主已淘汰，寄生消失');
+      }
+    }
     this.passCount = Math.min(this.passCount, Math.max(0, this.activeCount() - 1));
-    if (this.activeCount() === 1) {
-      const only = this.players.find((p) => !this.eliminated.has(p.id))!;
+    if (this.realActiveCount() === 1) {
+      const only = this.players.find((p) => !p.believer && !this.eliminated.has(p.id))!;
       this.finishGame(only.id);
     }
   }
@@ -3255,6 +3455,7 @@ export class GameEngine {
   private emptyHandWinCandidate(): EnginePlayer | null {
     for (const p of this.players) {
       if (this.eliminated.has(p.id)) continue;
+      if (p.believer) continue; // 信徒永不获胜
       if (this.handHeldTotal(p.id) === 0) return p;
     }
     return null;
@@ -3264,6 +3465,8 @@ export class GameEngine {
    *  收尾 / finishPancake / finishSkillAction / runTurnStartHooks / runRoundEndHooks / pass）。 */
   private checkEmptyHandWin(): boolean {
     if (this.phase !== 'playing') return false;
+    this.ensureBelieverMinHands();
+    this.cleanupZeroHandParasiticBelievers();
     const p = this.emptyHandWinCandidate();
     if (!p) return false;
     this.finishGame(p.id);
@@ -3492,6 +3695,7 @@ export class GameEngine {
         const hand = engine.hands.get(id) ?? [];
         const ids = new Set(cardIds);
         engine.hands.set(id, hand.filter((c) => !ids.has(c.id)));
+        engine.ensureBelieverMinHands();
       },
       giveTo: (id, cards) => {
         const hand = engine.hands.get(id);
@@ -3626,6 +3830,12 @@ export class GameEngine {
       isBaby: (id) => engine.babies.has(id),
       tableOwnerId: () => (engine.tableOwnerId === '' ? null : engine.tableOwnerId),
       lastPlayPhysicalId: () => engine.lastPlayPhysicalId,
+      summonBeliever: (sopts) => engine.summonBeliever(playerId, sopts),
+      isBeliever: (id) => engine.isBeliever(id),
+      believerOwnerOf: (id) => engine.players.find((x) => x.id === id)?.believer?.ownerId ?? null,
+      believersOf: (ownerId) =>
+        engine.players.filter((x) => x.believer?.ownerId === ownerId && !engine.eliminated.has(x.id)).map((x) => x.id),
+      hasParasiticBeliever: (hostId) => engine.hasParasiticBeliever(hostId),
       holdCards: (kind, cardIds) => engine.holdCards(playerId, kind, cardIds),
       takeHeldBack: (cardIds) => engine.takeHeldBack(playerId, cardIds),
       heldGroups: () => engine.held.get(playerId) ?? [],
@@ -4420,6 +4630,7 @@ export class GameEngine {
     this.hands.set(playerId, hand.filter((c) => !ids.has(c.id)));
     this.trackHandCount(playerId);
     this.stagedDiscards.push({ playerId, cards: taken });
+    this.ensureBelieverMinHands();
   }
 
   /** 窃笑（轴承）/ 保密（房导）：私密查看一名玩家的手牌——查看者与目标各收一条私有事件（服务端按人路由，不广播） */
@@ -5011,6 +5222,7 @@ export class GameEngine {
       this.roundPlayedOwnerByCard.set(card!.id, playerId);
     }
     this.emit({ type: 'table:side', playerId, card: card! });
+    this.ensureBelieverMinHands();
   }
 
   private roundOthersPlayedCards(excludePlayerId: string): Card[] {

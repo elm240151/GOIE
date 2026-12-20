@@ -150,6 +150,8 @@ interface AppStore {
   organize: boolean;
   /** 自动过牌：轮到我且手里管不上时，延迟 1-2 秒自动过（持久化 localStorage `gdys.autoPass`） */
   autoPass: boolean;
+  /** 信徒自动过牌：默认开启，开启时信徒接不上桌面牌直接自动过且不切换视角 */
+  believerAutoPass: boolean;
   /** 新摸入我手牌的牌 id（入场动画标记；只增不删，跨局清空——每局牌 id 重新编号） */
   enteredCardIds: number[];
   /** 刚摸进我手牌、还没打出去的牌 id（手牌高亮：新版摸牌太快看不清哪些是新加的，2026-12-07 用户反馈） */
@@ -164,6 +166,8 @@ interface AppStore {
   curseBaselineLeader: string;
   /** 顶部大事件横幅（终局/淘汰，2.6s 自消） */
   banner: { kind: 'win' | 'draw' | 'eliminated' | 'skill'; text: string } | null;
+  /** FMVP 皮肤大牌/技能全屏微特效 */
+  skinVfx: { id: number; kind: 'bigPlay' | 'skill' | 'summon'; label: string; sub?: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
   /** 石化入场/碎裂动画状态（playerId -> { phase, at }） */
@@ -188,6 +192,7 @@ interface AppStore {
   toast(kind: ToastItem['kind'], text: string): void;
   dismissToast(id: number): void;
   dismissBanner(): void;
+  clearSkinVfx(): void;
   setScreen(screen: Screen): void;
 
   // 大厅/房间
@@ -257,6 +262,7 @@ interface AppStore {
   toggleOrganize(): void;
   /** 自动过牌开关（写 localStorage，跨局保持） */
   toggleAutoPass(): void;
+  toggleBelieverAutoPass(): void;
   sortHand(mode: HandSortMode): void;
   swapHand(aId: number, bId: number): void;
 
@@ -398,6 +404,7 @@ export const useStore = create<AppStore>((set, get) => ({
   handOrderFor: '',
   organize: false,
   autoPass: localStorage.getItem('gdys.autoPass') === '1',
+  believerAutoPass: localStorage.getItem('gdys.believerAutoPass') !== '0',
   enteredCardIds: [],
   freshCardIds: [],
   turnSeq: 0,
@@ -405,6 +412,7 @@ export const useStore = create<AppStore>((set, get) => ({
   curseActiveIds: [],
   curseBaselineLeader: '',
   banner: null,
+  skinVfx: null,
   eliminatedAt: {},
   petrifyAnim: {},
   skillsLostAt: {},
@@ -523,6 +531,9 @@ export const useStore = create<AppStore>((set, get) => ({
   },
   dismissBanner() {
     set({ banner: null });
+  },
+  clearSkinVfx() {
+    set({ skinVfx: null });
   },
   setScreen(screen) {
     set({ screen });
@@ -1020,6 +1031,18 @@ export const useStore = create<AppStore>((set, get) => ({
     });
   },
 
+  toggleBelieverAutoPass() {
+    set((s) => {
+      const next = !s.believerAutoPass;
+      try {
+        localStorage.setItem('gdys.believerAutoPass', next ? '1' : '0');
+      } catch {
+        // 隐私模式/禁用存储：只在本次会话生效
+      }
+      return { believerAutoPass: next };
+    });
+  },
+
   sortHand(mode) {
     const { snap, myId } = get();
     const hand = snap?.players.find((p) => p.id === myId)?.hand ?? [];
@@ -1067,6 +1090,7 @@ export const useStore = create<AppStore>((set, get) => ({
         curseActiveIds: [],
         curseBaselineLeader: '',
         banner: null,
+  skinVfx: null,
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1093,6 +1117,7 @@ export const useStore = create<AppStore>((set, get) => ({
         curseActiveIds: [],
         curseBaselineLeader: '',
         banner: null,
+  skinVfx: null,
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1189,10 +1214,35 @@ export const useStore = create<AppStore>((set, get) => ({
 
   applyEvent(e) {
     const { room, toast } = get();
+    const playerNameOf = (id: string): string =>
+      get().snap?.players.find((p) => p.id === id)?.name ??
+      room?.players.find((p) => p.id === id)?.name ??
+      id;
+    const playerObjOf = (id: string): { id: string; name: string; roleId?: string } | undefined => {
+      const sp = get().snap?.players.find((p) => p.id === id);
+      if (sp) return sp;
+      const rp = room?.players.find((p) => p.id === id);
+      return rp;
+    };
+    const isSelfOrBeliever = (id: string): boolean => {
+      const myId = get().myId;
+      if (id === myId) return true;
+      return get().snap?.players.find((p) => p.id === id)?.believer?.ownerId === myId;
+    };
     switch (e.type) {
       case 'cards:played': {
         const wasRuChiPending = ruChiClearTimer !== null;
         cancelRuChiClear();
+        const combo = e.combo as Combo;
+        const rev = get().snap?.orderReversed ?? false;
+        const isBigPlay =
+          isSelfOrBeliever(e.playerId as string) &&
+          (combo.type === 'bomb' ||
+            combo.type === 'straight' ||
+            combo.type === 'consecutivePairs' ||
+            combo.type === 'singleJoker' ||
+            combo.type === 'jokerPair' ||
+            ((combo.type === 'single' || combo.type === 'pair') && (combo.rank === 15 || (rev && combo.rank === 3))));
         set((s) => {
           // 只撤销出牌者自己的「过」气泡；其他人的气泡按各自 2.6s 计时自然消失
           // （此前整体清空 passedAt 会让真正过牌的人闪一下就没，2026-12-06 用户反馈）
@@ -1205,7 +1255,17 @@ export const useStore = create<AppStore>((set, get) => ({
             tableSideCards: [],
             ...(wasRuChiPending ? { judgedCards: [] } : {}),
             lastPlayAt: Date.now(),
-            roundPlayLog: [...baseLog, { playerId: e.playerId as string, combo: e.combo as Combo }],
+            roundPlayLog: [...baseLog, { playerId: e.playerId as string, combo }],
+            ...(isBigPlay
+              ? {
+                  skinVfx: {
+                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    kind: 'bigPlay' as const,
+                    label: combo.label,
+                    sub: playerNameOf(e.playerId as string),
+                  },
+                }
+              : {}),
           };
         });
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
@@ -1272,11 +1332,11 @@ export const useStore = create<AppStore>((set, get) => ({
         if (keepReveal && curRev) {
           scheduleRevealClear(curRev.cards.length);
         }
-        const last = room?.players.find((p) => p.id === e.lastPlayerId);
+        const last = playerObjOf(e.lastPlayerId as string);
         if (e.byDeferred) {
           // 楼兰（公主）诅咒：她接上最后一手就直接收轮——不是「无人能管」，别播那句播报
         } else if (e.ledBy && e.ledBy !== e.lastPlayerId) {
-          const banner = room?.players.find((p) => p.id === e.ledBy);
+          const banner = playerObjOf(e.ledBy as string);
           if (banner) {
             const kind = e.takeoverKind as 'curse' | 'forceLeader' | 'eliminated' | undefined;
             const sName = e.takeoverSkillName as string | undefined;
@@ -1339,14 +1399,39 @@ export const useStore = create<AppStore>((set, get) => ({
           toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
           bannerBody = `【${skillName}】${text}`;
         }
+        const triggerSkillVfx = isSelfOrBeliever(e.playerId as string);
         if (e.skillId === 'tao-zhan' && e.banner) {
           setTimeout(() => {
             toast('skill', toastText);
-            set({ banner: { kind: 'skill', text: bannerBody } });
+            set({
+              banner: { kind: 'skill', text: bannerBody },
+              ...(triggerSkillVfx
+                ? {
+                    skinVfx: {
+                      id: Date.now() + Math.floor(Math.random() * 1000),
+                      kind: 'skill' as const,
+                      label: skillName,
+                      sub: playerNameOf(e.playerId as string),
+                    },
+                  }
+                : {}),
+            });
           }, 1300);
         } else {
           toast('skill', toastText);
-          if (e.banner) set({ banner: { kind: 'skill', text: bannerBody } });
+          set({
+            ...(e.banner ? { banner: { kind: 'skill', text: bannerBody } } : {}),
+            ...(triggerSkillVfx
+              ? {
+                  skinVfx: {
+                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    kind: 'skill' as const,
+                    label: skillName,
+                    sub: playerNameOf(e.playerId as string),
+                  },
+                }
+              : {}),
+          });
         }
         break;
       }
@@ -1371,7 +1456,7 @@ export const useStore = create<AppStore>((set, get) => ({
         const pid = e.playerId as string;
         const rounds = (e.rounds as number) ?? 0;
         const sName = (e.sourceSkillName as string | undefined) ?? '石化';
-        const name = room?.players.find((p) => p.id === pid)?.name ?? pid;
+        const name = playerNameOf(pid);
         const at = Date.now();
         if (rounds > 0) {
           set((s) => ({ petrifyAnim: { ...s.petrifyAnim, [pid]: { phase: 'enter', at } } }));
@@ -1406,7 +1491,7 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       case 'player:skillsLost': {
         const pid = e.playerId as string;
-        const name = (e.name as string | undefined) ?? room?.players.find((p) => p.id === pid)?.name ?? pid;
+        const name = (e.name as string | undefined) ?? playerNameOf(pid);
         const sName = (e.sourceSkillName as string | undefined) ?? '失技';
         set((s) => ({ skillsLostAt: { ...s.skillsLostAt, [pid]: Date.now() } }));
         toast('info', STR.game.skillsLostToast.replace('{skill}', sName).replace('{name}', name));
@@ -1414,18 +1499,39 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       case 'skill:peeked': {
         // 窃笑（轴承）：被查看者收到的定向提示（其余人不知道）
-        const viewer = room?.players.find((p) => p.id === e.viewerId)?.name ?? (e.viewerId as string);
+        const viewer = playerNameOf(e.viewerId as string);
         toast('info', STR.game.peekedToast.replace('{name}', viewer));
         break;
       }
       case 'player:eliminated': {
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
-        const name = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
+        const name = playerNameOf(e.playerId as string);
         toast('info', STR.game.eliminatedToast.replace('{name}', name).replace('{reason}', String(e.reason)));
         set((s) => ({
           banner: { kind: 'eliminated', text: STR.game.eliminatedBanner.replace('{name}', name) },
           eliminatedAt: { ...s.eliminatedAt, [e.playerId as string]: Date.now() },
         }));
+        break;
+      }
+      case 'believer:summoned': {
+        const bName = (e.name as string | undefined) ?? '信徒';
+        toast('info', `【${e.kind === 'native' ? '信徒' : '感化'}】召唤了 ${bName}！`);
+        if (e.ownerId === get().myId) {
+          set({
+            skinVfx: {
+              id: Date.now() + Math.floor(Math.random() * 1000),
+              kind: 'summon',
+              label: e.kind === 'native' ? '飞莺降临' : '感化 · 飞莺寄生',
+              sub: bName,
+            },
+          });
+        }
+        break;
+      }
+      case 'believer:removed': {
+        const bReason = (e.reason as string | undefined) ?? '离开牌桌';
+        const bLabel = e.kind === 'native' ? '原生信徒' : '寄生信徒';
+        toast('info', `${bLabel}已消失（${bReason}）`);
         break;
       }
       case 'cards:revealed': {
@@ -1437,7 +1543,7 @@ export const useStore = create<AppStore>((set, get) => ({
           let toastedInJudge = false;
           if (purpose.includes('判定') && !purpose.includes('黑脸')) {
             set((s) => ({ judgedCards: [...s.judgedCards, ...cards] }));
-            const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
+            const revealer = playerNameOf(e.playerId as string);
             toast(
               'info',
               STR.game.revealedToast
@@ -1460,7 +1566,7 @@ export const useStore = create<AppStore>((set, get) => ({
             scheduleRevealClear(fresh.length);
             // 新流开始才播报一次（同一用途的流式翻牌不刷屏；已在判定分支播报过则跳过）
             if (isNewStream && !toastedInJudge) {
-              const revealer = room?.players.find((p) => p.id === e.playerId)?.name ?? (e.playerId as string);
+              const revealer = playerNameOf(e.playerId as string);
               toast(
                 'info',
                 STR.game.revealedToast
@@ -1486,7 +1592,7 @@ export const useStore = create<AppStore>((set, get) => ({
         const drawPlayerId = e.playerId as string;
         const drawCount = Math.max(1, Number(e.count ?? 1));
         const isMeDraw = drawPlayerId === get().myId;
-        const drawnPlayer = room?.players.find((p) => p.id === drawPlayerId);
+        const drawnPlayer = playerObjOf(drawPlayerId);
         const isMystic = drawnPlayer?.roleId === 'xin-jian' && !isMeDraw;
         const afterRoundEnd = Date.now() - lastRoundEndedAt < 200;
         const drawInitialDelay = afterRoundEnd ? 120 : 0;
@@ -1520,7 +1626,7 @@ export const useStore = create<AppStore>((set, get) => ({
         const curRev = get().revealed;
         if (!curRev) cancelRevealClear();
         // 胜负走顶部横幅 + 终局弹窗，不再发重复 info toast
-        const winner = room?.players.find((p) => p.id === e.winnerId);
+        const winner = playerObjOf(e.winnerId as string);
         set({
           // 终局保留最后一手出牌记录与未播完的判定/展示牌，弹窗延迟出现让玩家看清
           judgedCards: [],

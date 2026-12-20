@@ -523,9 +523,11 @@ export class Room {
 
   play(playerId: string, cardIds: number[], flippedCardId?: number, declared?: { cardId: number; rank: number }): void {
     const engine = this.requireEngine(); // 大厅/终局动作照常抛「游戏不在进行中」
+    const turnId = engine.currentTurnPlayerId();
+    const actingId = turnId && engine.controllerOf(turnId) === playerId ? turnId : playerId;
     let r: ActionResult;
     try {
-      r = engine.playCards(playerId, cardIds, flippedCardId, declared);
+      r = engine.playCards(actingId, cardIds, flippedCardId, declared);
     } catch (e) {
       this.abortGame(e);
       return;
@@ -540,9 +542,11 @@ export class Room {
 
   pass(playerId: string): void {
     const engine = this.requireEngine();
+    const turnId = engine.currentTurnPlayerId();
+    const actingId = turnId && engine.controllerOf(turnId) === playerId ? turnId : playerId;
     let r: ActionResult;
     try {
-      r = engine.pass(playerId);
+      r = engine.pass(actingId);
     } catch (e) {
       this.abortGame(e);
       return;
@@ -555,17 +559,28 @@ export class Room {
     this.afterAction(r);
   }
 
-  /** 主动技（无 askId）或回答技能询问（有 askId） */
+  /** 主动技（无 askId）或回答技能询问（有 askId，支持代操信徒作答） */
   useSkill(playerId: string, req: SkillUsePayload): void {
     const engine = this.requireEngine();
     let r: ActionResult;
     try {
-      r = req.askId
-        ? engine.resolveAsk(playerId, toAskAnswer(req))
-        : engine.useSkillAction(playerId, {
-            skillId: req.skillId ?? '',
-            ...(req.cardIds?.length ? { cardIds: req.cardIds } : {}),
-          });
+      if (req.askId) {
+        let actingId = playerId;
+        const voters = engine.pendingBallotVoters;
+        if (voters && voters.length > 0) {
+          const controlled = voters.find((v) => v === playerId || engine.controllerOf(v) === playerId);
+          if (controlled) actingId = controlled;
+        } else {
+          const askedId = engine.pendingAskPlayerId;
+          if (askedId && engine.controllerOf(askedId) === playerId) actingId = askedId;
+        }
+        r = engine.resolveAsk(actingId, toAskAnswer(req));
+      } else {
+        r = engine.useSkillAction(playerId, {
+          skillId: req.skillId ?? '',
+          ...(req.cardIds?.length ? { cardIds: req.cardIds } : {}),
+        });
+      }
     } catch (e) {
       this.abortGame(e);
       return;
@@ -629,10 +644,10 @@ export class Room {
     seat.socketId = null;
     seat.connected = false;
     this.sockets.delete(seat.id);
-    // 轮到掉线者 → 超时自动过（起牌者自动出最小牌）
+    // 轮到掉线者或其操控的信徒 → 超时自动过（起牌者自动出最小牌）
     if (this.phase === 'playing' && this.engine) {
-      const turnId = this.engine.snapshotFor(this.seats[0]!.id).turnPlayerId;
-      if (turnId === seat.id) this.scheduleAutoPass(seat.id);
+      const turnId = this.engine.currentTurnPlayerId();
+      if (turnId && this.engine.controllerOf(turnId) === seat.id) this.scheduleAutoPass(turnId);
     }
     this.broadcastState();
   }
@@ -703,14 +718,14 @@ export class Room {
     this.cancelAskTimer();
     const engine = this.engine;
     if (!engine || this.phase !== 'playing') return;
-    // 同步投票（巨渊【暂信】）：同一份询问发给每个还没投票的人（互不可见）；超时按「暂信」处理
+    // 同步投票（巨渊【暂信】）：同一份询问发给每个还没投票的人（信徒转发给所属莺酱）；超时按「暂信」处理
     const voters = engine.pendingBallotVoters;
     if (voters && voters.length > 0) {
       const ask = engine.currentAsk(voters[0]!);
       if (!ask) return;
-      for (const id of voters) this.sendTo(id, SERVER_EVENTS.skillAsk, ask);
-      // 人机投票：先让「还没投票的人机」按策略投一票（否则要干等 15 秒超时）
-      const botVoter = voters.find((id) => this.seats.find((s) => s.id === id)?.isBot);
+      for (const id of voters) this.sendTo(engine.controllerOf(id), SERVER_EVENTS.skillAsk, ask);
+      // 人机投票：先让「还没投票的人机（或其操控的信徒）」按策略投一票（否则要干等 15 秒超时）
+      const botVoter = voters.find((id) => this.seats.find((s) => s.id === engine.controllerOf(id))?.isBot);
       const waitMs = botVoter ? this.botAskMs : ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
       this.askTimer = setTimeout(() => {
         this.askTimer = null;
@@ -743,9 +758,10 @@ export class Room {
     if (!askedId) return;
     const ask = engine.currentAsk(askedId);
     if (!ask) return;
-    this.sendTo(askedId, SERVER_EVENTS.skillAsk, ask);
-    // 被问者是人机：智能作答（超连续上限或失败时安全回退 decline，防止死循环）
-    const askedSeat = this.seats.find((s) => s.id === askedId);
+    const controllerId = engine.controllerOf(askedId);
+    this.sendTo(controllerId, SERVER_EVENTS.skillAsk, ask);
+    // 被问者或其操控者是人机：智能作答（超连续上限或失败时安全回退 decline，防止死循环）
+    const askedSeat = this.seats.find((s) => s.id === controllerId);
     if (askedSeat?.isBot) {
       this.askTimer = setTimeout(() => {
         this.askTimer = null;
@@ -883,9 +899,11 @@ export class Room {
     const timer = setTimeout(() => {
       this.autoPassTimers.delete(playerId);
       try {
-        const seat = this.seats.find((s) => s.id === playerId);
-        if (!seat || seat.connected || !this.engine) return;
-        const turnId = this.engine.snapshotFor(this.seats[0]!.id).turnPlayerId;
+        if (!this.engine) return;
+        const controllerId = this.engine.controllerOf(playerId);
+        const seat = this.seats.find((s) => s.id === controllerId);
+        if (!seat || seat.connected) return;
+        const turnId = this.engine.currentTurnPlayerId();
         if (turnId !== playerId) return;
         // 有技能询问挂起：动作全部被拦，等询问了结后重排定时器
         if (this.engine.pendingAskPlayerId) {
@@ -911,13 +929,13 @@ export class Room {
 
   // ---------- 人机 ----------
 
-  /** 每次动作结算后：轮到人机则排定时器自动行动 */
+  /** 每次动作结算后：轮到人机（或其操控的信徒）则排定时器自动行动 */
   private scheduleBotTurn(extraDelayMs = 0): void {
     this.cancelBotTurn();
     if (!this.engine || this.phase !== 'playing') return;
-    const turnId = this.engine.snapshotFor(this.seats[0]!.id).turnPlayerId;
+    const turnId = this.engine.currentTurnPlayerId();
     if (!turnId) return;
-    const seat = this.seats.find((s) => s.id === turnId);
+    const seat = this.seats.find((s) => s.id === this.engine!.controllerOf(turnId));
     if (!seat?.isBot) return;
     this.botTimer = setTimeout(() => {
       this.botTimer = null;
@@ -1000,23 +1018,27 @@ export class Room {
     let curTable = pubSnap?.table ?? null;
     const curRev = pubSnap?.orderReversed ?? false;
     for (const e of events) {
-      // 窃笑（轴承）：查看手牌是私密动作——skill:peek 只发查看者，skill:peeked 只发被查看者
+      // 窃笑（轴承）：查看手牌是私密动作——skill:peek 只发查看者，skill:peeked 只发被查看者（信徒转发给所属莺酱）
       if (e.type === 'skill:peek') {
-        this.sendTo(e.viewerId, SERVER_EVENTS.event, e);
+        const to = this.engine ? this.engine.controllerOf(e.viewerId) : e.viewerId;
+        this.sendTo(to, SERVER_EVENTS.event, e);
         continue;
       }
       if (e.type === 'skill:peeked') {
-        this.sendTo(e.targetId, SERVER_EVENTS.event, e);
+        const to = this.engine ? this.engine.controllerOf(e.targetId) : e.targetId;
+        this.sendTo(to, SERVER_EVENTS.event, e);
         continue;
       }
       // 私密技能播报（开发者自定义摸牌换牌：只发给本人，不广播）
       if (e.type === 'skill:triggered' && e.privateTo) {
-        this.sendTo(e.privateTo, SERVER_EVENTS.event, e);
+        const to = this.engine ? this.engine.controllerOf(e.privateTo) : e.privateTo;
+        this.sendTo(to, SERVER_EVENTS.event, e);
         continue;
       }
       // 引擎的定向拒绝（狂吠选牌不合法、插队被否决等）：只发给当事人（客户端走 error toast），不广播
       if (e.type === 'game:error') {
-        this.sendTo(e.playerId, SERVER_EVENTS.error, e.reason);
+        const to = this.engine ? this.engine.controllerOf(e.playerId) : e.playerId;
+        this.sendTo(to, SERVER_EVENTS.error, e.reason);
         continue;
       }
       // 仅观察公开广播事件更新人机公牌记忆

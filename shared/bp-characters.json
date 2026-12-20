@@ -1384,14 +1384,15 @@
       "engine": true
     },
     {
-      "id": "bp:莺酱",
+      "id": "ying-jiang",
       "name": "莺酱",
+      "engineName": "莺酱",
       "faction": "teachers",
       "gender": "女",
       "seriesId": "series:莺酱",
       "seriesName": "莺酱",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "bp:军事战略部门",

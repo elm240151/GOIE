@@ -44,6 +44,11 @@ export const ROLE_META: Record<string, RoleMeta> = {
   qiong: { faction: 'teachers', gender: 'female' },
   yuxin: { faction: 'teachers', gender: 'female' },
   'ying-jiang': { faction: 'teachers', gender: 'female' },
+  'zhong-ge': { faction: 'teachers', gender: 'male' },
+  'ji-ji': { faction: 'teachers', gender: 'male' },
+  'da-zu': { faction: 'teachers', gender: 'male' },
+  'xiao-zu': { faction: 'teachers', gender: 'male' },
+  xiao: { faction: 'teachers', gender: 'female' },
 
   // ── 群星署（14） ──
   starjolt: { faction: 'stars', gender: 'male' },
@@ -62,6 +67,7 @@ export const ROLE_META: Record<string, RoleMeta> = {
   dreamer: { faction: 'stars', gender: 'male' },
   'qm-hou': { faction: 'stars', gender: 'male' },
   'xiao-hua': { faction: 'stars', gender: 'male' },
+  'jiu-jiu': { faction: 'stars', gender: 'female' },
 
   // ── 衍生形态（16，继承同源本体阵营与性别） ──
   'false-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
@@ -82,6 +88,7 @@ export const ROLE_META: Record<string, RoleMeta> = {
   'jing-zai': { faction: 'teachers', gender: 'female', originRoleId: 'princess' },
   conquer: { faction: 'teachers', gender: 'male', originRoleId: 'leshan' },
   man: { faction: 'stars', gender: 'male', originRoleId: 'rf' },
+  'gang-dan': { faction: 'stars', gender: 'male', originRoleId: 'rf' },
 };
 
 /** 查询角色所属的同源本体 id（衍生物返回其 originRoleId，本体返回自身 id） */
