@@ -7,10 +7,17 @@ const xiao: RoleDef = {
   name: '晓',
   skills: [
     {
-      id: 'coming-soon',
-      name: '待实装',
-      timing: SKILL_TIMING.ANYTIME,
-      description: '【暂未实装】技能设计中，敬请期待。',
+      id: 'zhi-hui',
+      name: '指挥',
+      timing: SKILL_TIMING.PLAY_PHASE,
+      description: '【暂未实装】你可以让每个人将自己的手牌交给自己右边的人，并额外摸一张牌，你无需额外摸牌。（每局游戏限 X 次，X 为游戏人数）',
+    },
+    {
+      id: 'ju-shang',
+      name: '惧上',
+      timing: SKILL_TIMING.DRAW_PHASE,
+      description:
+        '【暂未实装】若你发动【指挥】，你的下一次摸牌改为判定，直到判定到判定牌比前一张判定牌大为止，然后你拿走本次所有判定牌。若祥瑞在场，此技能更改为：你的摸牌阶段改为摸与祥瑞手牌数等量的手牌。',
     },
   ],
 };

@@ -7,10 +7,16 @@ const jiJi: RoleDef = {
   name: '吉吉',
   skills: [
     {
-      id: 'coming-soon',
-      name: '待实装',
+      id: 'wu-ren',
+      name: '误认',
+      timing: SKILL_TIMING.ROUND_END,
+      description: '【暂未实装】回合结束时，你可以令一名本回合内既未发动技能又未出牌者获得牌权。以此法获得牌权者，出牌后不得继续响应他人的牌。',
+    },
+    {
+      id: 'liao-jie',
+      name: '了解',
       timing: SKILL_TIMING.ANYTIME,
-      description: '【暂未实装】技能设计中，敬请期待。',
+      description: '【暂未实装】每局限 X 次，你可以令一名手牌数大于等于 3 的人重铸其所有手牌。',
     },
   ],
 };

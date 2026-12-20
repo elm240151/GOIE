@@ -7,10 +7,16 @@ const zhongGe: RoleDef = {
   name: '中哥',
   skills: [
     {
-      id: 'coming-soon',
-      name: '待实装',
-      timing: SKILL_TIMING.ANYTIME,
-      description: '【暂未实装】技能设计中，敬请期待。',
+      id: 'qiao-qiang',
+      name: '敲墙',
+      timing: SKILL_TIMING.DRAW_PHASE,
+      description: '【暂未实装】你摸牌的数量始终为游戏人数且你没有手牌上限。',
+    },
+    {
+      id: 'kou-fen',
+      name: '扣分',
+      timing: SKILL_TIMING.PLAY_PHASE,
+      description: '【暂未实装】每当你打出一张牌时，你弃置两张牌；当你的牌被别人压时，你弃置一张牌。你手牌数小于游戏人数时不得以此法弃置手牌。',
     },
   ],
 };
