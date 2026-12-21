@@ -9,9 +9,9 @@ interface Props {
   revealed: { cards: CardT[]; purpose: string } | null;
 }
 
-export const REVEAL_INITIAL_DELAY_MS = 320;
-export const REVEAL_STEP_MS = 750;
-export const REVEAL_HOLD_MS = 2400;
+export const REVEAL_INITIAL_DELAY_MS = 450;
+export const REVEAL_STEP_MS = 850;
+export const REVEAL_HOLD_MS = 2800;
 
 export default function RevealPanel({ revealed }: Props) {
   // last：退场期间继续渲染的内容；closing：淡出中

@@ -136,6 +136,8 @@ export interface GameSnapshot {
   sealedSkillIds?: string[];
   /** 灼痕（裸阳）：各玩家的「灼」标记实体牌（明置，不算手牌） */
   zhuoMarks?: { playerId: string; cards: Card[] }[];
+  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】等，明置公开、不计手牌、淘汰时归回弃牌堆） */
+  boardCards?: { playerId: string; cards: Card[] }[];
   /** 炽白（裸阳）：查看者通过【炽白】永久获得的技能 key 列表 */
   grantedSkills?: string[];
   /** 脚滑男【务国】：当前拥有「国务卿」标记的玩家 id（无则 null） */

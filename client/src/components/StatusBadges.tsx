@@ -1,6 +1,6 @@
 // 统一状态徽章组件：对手座位（PlayerSeat）与底部自己状态栏（my-bar）共用，
 // 严格按快照来源元数据区分不同技能（不共用同一 CSS 类、不硬编码其他技能名）。
-import { cardColor, type GameSnapshot, type SnapshotPlayer } from '@gdys/shared';
+import { cardColor, cardLabel, type GameSnapshot, type SnapshotPlayer } from '@gdys/shared';
 import { STR } from '../strings';
 
 interface Props {
@@ -45,8 +45,9 @@ export default function StatusBadges({
   const skillsLostDetail = snap.skillsLostDetails?.find((d) => d.playerId === player.id);
   const isSkillsLost = !!skillsLostDetail || (snap.skillsLostIds?.includes(player.id) ?? false);
 
-  // 6. 灼 / 烟雾 / 学员 / 古董警告 / 楼兰 / 抽你限制
+  // 6. 灼 / 角色牌上的牌（大祖/小祖） / 烟雾 / 学员 / 古董警告 / 楼兰 / 抽你限制
   const zhuoCount = snap.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
+  const boardCards = snap.boardCards?.find((b) => b.playerId === player.id)?.cards ?? [];
   const smokeCards = snap.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
   const student = snap.directorStudents?.find((s) => s.playerId === player.id);
   const loulanCursed =
@@ -201,6 +202,25 @@ export default function StatusBadges({
       {zhuoCount > 0 && (
         <span className="status-badge status-zhuo" title={STR.game.zhuoTitle}>
           {STR.game.zhuoBadge.replace('{n}', String(zhuoCount))}
+        </span>
+      )}
+
+      {boardCards.length > 0 && (
+        <span
+          className="status-badge status-board-cards"
+          title={`角色牌上的牌（${boardCards.length} 张）：${boardCards.map((c) => cardLabel(c)).join(' ')}`}
+        >
+          <span className="board-cards-prefix">🧱 {boardCards.length}</span>
+          <span className="board-cards-list">
+            {boardCards.map((c) => (
+              <span
+                key={c.id}
+                className={`board-card-chip ${cardColor(c) === 'red' ? 'is-red' : ''}`}
+              >
+                {cardLabel(c)}
+              </span>
+            ))}
+          </span>
         </span>
       )}
 

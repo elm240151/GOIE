@@ -73,10 +73,7 @@ describe('吉吉（误认 + 了解）', () => {
     expect(engine.pass('p3').ok).toBe(true);
     expect(engine.pass('p0').ok).toBe(true);
 
-    const confirmAsk = engine.currentAsk('p0')!;
-    expect(confirmAsk.kind).toBe('confirm');
-    expect(engine.resolveAsk('p0', { askId: confirmAsk.askId!, choice: 'yes' }).ok).toBe(true);
-
+    // 直接弹【误认】pickTarget（省去多余确认步）
     const targetAsk = engine.currentAsk('p0')!;
     expect(targetAsk.kind).toBe('pickTarget');
     // p1 出过牌被排除、p2 发动过技能被排除；p0 与 p3 都在候选中
@@ -110,9 +107,9 @@ describe('吉吉（误认 + 了解）', () => {
     expect(engine.pass('p3').ok).toBe(true);
     expect(engine.pass('p0').ok).toBe(true);
 
-    // 轮末（p0 本轮未出牌未发动技能）弹【误认】，放弃进入第 3 轮，p3 限制自动解除
+    // 轮末（p0 本轮未出牌未发动技能）直接弹【误认】pickTarget，放弃进入第 3 轮，p3 限制自动解除
     const ask2 = engine.currentAsk('p0')!;
-    expect(ask2.kind).toBe('confirm');
+    expect(ask2.kind).toBe('pickTarget');
     expect(engine.resolveAsk('p0', { askId: ask2.askId!, choice: 'decline' }).ok).toBe(true);
     expect(engine.snapshotFor('p0').roundLeaderId).toBe('p1');
   });
@@ -138,8 +135,6 @@ describe('吉吉（误认 + 了解）', () => {
     expect(engine.pass('p2').ok).toBe(true);
     expect(engine.pass('p0').ok).toBe(true);
 
-    const cAsk = engine.currentAsk('p0')!;
-    expect(engine.resolveAsk('p0', { askId: cAsk.askId!, choice: 'yes' }).ok).toBe(true);
     const tAsk = engine.currentAsk('p0')!;
     expect(tAsk.kind).toBe('pickTarget');
     // p2 因血压保护被排除，候选只有 p0

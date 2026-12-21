@@ -272,6 +272,20 @@ export interface EngineFacade {
   markNoResponseAfterPlayNextRound(playerId: string, origin?: SkillOriginMeta): void;
   /** 指挥（晓）：按给定座位序将每人的手牌原子交给其上家（不吃血压/障目，自动检查手牌上限与耀武） */
   rotateHandsToPrev(playerIds: string[]): void;
+  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】）：查询某玩家角色牌上明置的牌 */
+  boardCardsOf(playerId: string): readonly Card[];
+  /** 角色牌上的牌：把刚打出在桌面上的指定牌实体移到目标角色牌上（保留原桌面牌型与压牌判定，保持 162 牌守恒） */
+  placePlayedCardOnBoard(cardId: number, targetId: string): Card | null;
+  /** 角色牌上的牌：取出并清空某玩家角色牌上的所有牌（供判定/给回/弃置，调用方负责去向守恒） */
+  takeAllBoardCards(playerId: string): Card[];
+  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张牌直接放到目标角色牌上（走弃牌洗回，保持 162 牌守恒） */
+  drawToBoard(targetId: string): Card | null;
+  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌上移除指定牌并返回（调用方负责弃置/去向守恒） */
+  removeBoardCards(playerId: string, cardIds: number[]): Card[];
+  /** 角色牌上的牌（小祖【阻止】）：将自己手牌中的 1 张与自己角色牌上的 1 张原子互换 */
+  swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number): boolean;
+  /** 将已从角色牌等区域取出的游离牌送进弃牌堆（自动按 id 分流含辛歼独立牌堆） */
+  discardDetachedCards(cards: Card[]): void;
   /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
    *  传 null 解除（诅咒被摸两张解掉、他出局时） */
   setDeferredResponder(playerId: string | null): void;
@@ -644,6 +658,8 @@ export interface RoleDef {
   initialHandCount?: number;
   /** 初始手牌张数偏移（钢蛋【射术】固定 X + 2 张，X 为初始游戏人数，不分先后手） */
   initialHandPlus?: number;
+  /** 初始手牌张数倍率（大祖【阻滞】/小祖【阻止】固定 2X 张，X 为初始游戏人数，不分先后手，上限仍按默认 20） */
+  initialHandMult?: number;
   /** 射术（钢蛋，锁定技）：响应时只能打出与桌面牌型、张数、点数完全一致的手牌（不要求花色，王可补缺） */
   exactMatchResponse?: boolean;
   /** 无问（德育·常侍）：顺子视作均数大小（精确小数，按牌序 3..14）且同张数的炸弹 */

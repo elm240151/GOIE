@@ -4,7 +4,6 @@ import type { HookContext, HookResult, RoleDef, SkillOriginMeta } from './types'
 
 interface JiJiState {
   liaoJieUsed: number;
-  wuRenStage: 'idle' | 'target';
   wuRenGate: string | null;
   liaoJieGate: string | null;
 }
@@ -103,7 +102,6 @@ const jiJi: RoleDef = {
   setup(): JiJiState {
     return {
       liaoJieUsed: 0,
-      wuRenStage: 'idle',
       wuRenGate: null,
       liaoJieGate: null,
     };
@@ -117,78 +115,49 @@ const jiJi: RoleDef = {
         const targetId = st.wuRenGate;
         const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'wu-ren', () => {
           st.wuRenGate = null;
-          st.wuRenStage = 'idle';
           return applyWuRen(ctx, targetId);
         });
         if (g) {
-          if (st.wuRenGate && !('ask' in g)) {
-            st.wuRenGate = null;
-            st.wuRenStage = 'idle';
-          }
+          if (st.wuRenGate && !('ask' in g)) st.wuRenGate = null;
           return g;
         }
         st.wuRenGate = null;
-        st.wuRenStage = 'idle';
         return applyWuRen(ctx, targetId);
       }
 
       const candidates = wuRenCandidates(ctx);
-      if (candidates.length === 0) {
-        st.wuRenStage = 'idle';
-        return;
-      }
+      if (candidates.length === 0) return;
 
       const a = ctx.answer;
       if (!a) {
-        st.wuRenStage = 'idle';
-        return {
-          ok: true,
-          ask: {
-            kind: 'confirm',
-            prompt: '是否发动【误认】？令一名本回合未出牌且未发动技能的角色获得下轮牌权',
-          },
-        };
-      }
-
-      if (a.choice === 'decline') {
-        st.wuRenStage = 'idle';
-        return { ok: true };
-      }
-
-      if (st.wuRenStage === 'idle' && a.choice === 'yes') {
-        st.wuRenStage = 'target';
         return {
           ok: true,
           ask: {
             kind: 'pickTarget',
-            prompt: '【误认】选择一名本回合未出牌且未发动技能的角色获得下轮牌权',
+            prompt: '【误认】选择一名本回合未出牌且未发动技能的角色获得下轮牌权（可放弃）',
             targetCandidates: candidates,
             declineAllowed: true,
           },
         };
       }
 
-      if (st.wuRenStage === 'target') {
-        const targetId = a.targetPlayerId ?? a.choice;
-        if (!targetId || !candidates.includes(targetId)) {
-          st.wuRenStage = 'idle';
-          return { ok: true };
-        }
-        st.wuRenStage = 'idle';
-        if (targetId !== ctx.self.id) {
-          st.wuRenGate = targetId;
-          const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'wu-ren', () => {
-            st.wuRenGate = null;
-            return applyWuRen(ctx, targetId);
-          });
-          if (g) {
-            if (st.wuRenGate && !('ask' in g)) st.wuRenGate = null;
-            return g;
-          }
+      if (a.choice === 'decline') return { ok: true };
+
+      const targetId = a.targetPlayerId ?? a.choice;
+      if (!targetId || !candidates.includes(targetId)) return { ok: true };
+      if (targetId !== ctx.self.id) {
+        st.wuRenGate = targetId;
+        const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'wu-ren', () => {
           st.wuRenGate = null;
+          return applyWuRen(ctx, targetId);
+        });
+        if (g) {
+          if (st.wuRenGate && !('ask' in g)) st.wuRenGate = null;
+          return g;
         }
-        return applyWuRen(ctx, targetId);
+        st.wuRenGate = null;
       }
+      return applyWuRen(ctx, targetId);
     },
 
     onSkillAction(ctx, req) {

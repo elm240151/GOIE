@@ -273,10 +273,15 @@ export default function GameTable() {
     if (!activeAsk) dragCleanup.current?.();
   }, [activeAsk]);
 
-  const seatAt = (x: number, y: number): string | null => {
+  const seatAt = (x: number, y: number, allowAnySeat = false): string | null => {
     const el = document.elementFromPoint(x, y) as Element | null;
-    const seat = el?.closest('[data-give-seat]') as HTMLElement | null;
-    return seat?.dataset.giveSeat ?? null;
+    const giveSeat = el?.closest('[data-give-seat]') as HTMLElement | null;
+    if (giveSeat?.dataset.giveSeat) return giveSeat.dataset.giveSeat;
+    if (allowAnySeat) {
+      const seat = el?.closest('[data-seat-id]') as HTMLElement | null;
+      return seat?.dataset.seatId ?? null;
+    }
+    return null;
   };
 
   const isOverTableDrop = (x: number, y: number, startY: number): boolean => {
@@ -309,8 +314,9 @@ export default function GameTable() {
       started = true;
       dragActive.current = true;
       dragPosRef.current = { x, y };
-      lastOverSeat = mode === 'seat' ? seatAt(x, y) : null;
-      lastOverTable = mode === 'table' ? isOverTableDrop(x, y, startY) : false;
+      const allowAnySeat = mode === 'table' && !!onDropSeat;
+      lastOverSeat = mode === 'seat' || allowAnySeat ? seatAt(x, y, allowAnySeat) : null;
+      lastOverTable = mode === 'table' && !lastOverSeat ? isOverTableDrop(x, y, startY) : false;
       setDrag({
         mode,
         card,
@@ -365,8 +371,9 @@ export default function GameTable() {
       if (dragGhostRef.current) {
         dragGhostRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
       }
-      const nextOverSeat = mode === 'seat' ? seatAt(e.clientX, e.clientY) : null;
-      const nextOverTable = mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
+      const allowAnySeat = mode === 'table' && !!onDropSeat;
+      const nextOverSeat = mode === 'seat' || allowAnySeat ? seatAt(e.clientX, e.clientY, allowAnySeat) : null;
+      const nextOverTable = mode === 'table' && !nextOverSeat ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
       if (nextOverSeat !== lastOverSeat || nextOverTable !== lastOverTable) {
         lastOverSeat = nextOverSeat;
         lastOverTable = nextOverTable;
@@ -376,8 +383,9 @@ export default function GameTable() {
 
     const onUp = (e: PointerEvent) => {
       const didStart = started;
-      const targetSeat = didStart && mode === 'seat' ? seatAt(e.clientX, e.clientY) : null;
-      const hitTable = didStart && mode === 'table' ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
+      const allowAnySeat = mode === 'table' && !!onDropSeat;
+      const targetSeat = didStart && (mode === 'seat' || allowAnySeat) ? seatAt(e.clientX, e.clientY, allowAnySeat) : null;
+      const hitTable = didStart && mode === 'table' && !targetSeat ? isOverTableDrop(e.clientX, e.clientY, startY) : false;
       cleanup();
       if (didStart) suppressClickUntil.current = Date.now() + 320;
       if (targetSeat) onDropSeat?.(targetSeat);
@@ -437,32 +445,48 @@ export default function GameTable() {
       );
       return;
     }
-    // 正常轮到自己出牌：按住已选牌组（或单张）向上拖到牌桌即可丝滑打出
+    // 正常轮到自己出牌：按住已选牌组（或单张）向上拖到牌桌即可丝滑打出；
+    // 大祖【阻滞】：直接拖到任意玩家头像松手即可一步完成「出牌 + 将按住的牌放到该角色牌上」
     if (myTurn && !finished && !skillAsk && !organize) {
       const inSelection = selectedCardIds.includes(cardId);
       const bundle = inSelection ? selectedCardIds : [cardId];
+      const submitDraggedPlay = () => {
+        const orderRev = snap?.orderReversed ?? false;
+        if (inSelection) {
+          const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
+          if (parseComboWithWild(myHand, pickedCards, orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds)) {
+            void play();
+            return true;
+          }
+          return false;
+        }
+        const singleCombo = parseComboWithWild(myHand, [card], orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
+        if (singleCombo) {
+          useStore.setState({ selectedCardIds: [cardId] });
+          void play();
+          return true;
+        }
+        return false;
+      };
+      const isBoardDropRole = myRole?.id === 'da-zu' || myRole?.id === 'xiao-zu';
+      const daZuDropSeat = isBoardDropRole
+        ? (seatId: string) => {
+            if (submitDraggedPlay()) {
+              pendingDaZuDropRef.current = { seatId, cardId, at: Date.now() };
+            }
+          }
+        : undefined;
       startCardDrag(
         card,
         'table',
         ev,
-        undefined,
+        daZuDropSeat,
         () => {
-          const orderRev = snap?.orderReversed ?? false;
-          if (inSelection) {
-            const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-            if (parseComboWithWild(myHand, pickedCards, orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds)) {
-              void play();
-            }
-          } else {
-            const singleCombo = parseComboWithWild(myHand, [card], orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
-            if (singleCombo) {
-              useStore.setState({ selectedCardIds: [cardId] });
-              void play();
-            }
-          }
+          pendingDaZuDropRef.current = null;
+          submitDraggedPlay();
         },
         Math.max(0, bundle.length - 1),
-        STR.game.playTableDropZone,
+        isBoardDropRole ? '拖到牌桌出牌 · 或直接拖到头像贴牌' : STR.game.playTableDropZone,
       );
     }
   };
@@ -842,6 +866,21 @@ export default function GameTable() {
     );
   }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds]);
   const autoPassing = useRef(false);
+  /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
+  const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
+  useEffect(() => {
+    const pending = pendingDaZuDropRef.current;
+    if (!pending || !skillAsk?.askId) return;
+    if (Date.now() - pending.at > 4000) {
+      pendingDaZuDropRef.current = null;
+      return;
+    }
+    if (!skillAsk.prompt.includes('阻滞') && !skillAsk.prompt.includes('阻止')) return;
+    if (skillAsk.kind === 'pickTarget' && skillAsk.targetCandidates?.includes(pending.seatId)) {
+      pendingDaZuDropRef.current = null;
+      void answerSkill({ askId: skillAsk.askId, targetPlayerId: pending.seatId });
+    }
+  }, [skillAsk, answerSkill]);
   useEffect(() => {
     if (!noResponse || selectedCardIds.length > 0) return;
     const wait = 1200 + Math.random() * 800;

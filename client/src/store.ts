@@ -313,12 +313,12 @@ let lastRevealTotal = 0;
 
 function revealFlipDurationMs(totalCards: number): number {
   const n = Math.min(Math.max(1, totalCards), 12);
-  return 320 + (n - 1) * 750 + 550;
+  return 450 + (n - 1) * 850 + 580;
 }
 
 function scheduleRevealClear(totalCards: number) {
   if (totalCards <= 0 || revealClearTimer !== null) return;
-  const totalWait = revealFlipDurationMs(totalCards) + 2400;
+  const totalWait = revealFlipDurationMs(totalCards) + 2800;
   revealClearTimer = setTimeout(() => {
     revealClearTimer = null;
     if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
@@ -1546,11 +1546,19 @@ export const useStore = create<AppStore>((set, get) => ({
       case 'player:eliminated': {
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         const name = playerNameOf(e.playerId as string);
-        toast('info', STR.game.eliminatedToast.replace('{name}', name).replace('{reason}', String(e.reason)));
-        set((s) => ({
-          banner: { kind: 'eliminated', text: STR.game.eliminatedBanner.replace('{name}', name) },
-          eliminatedAt: { ...s.eliminatedAt, [e.playerId as string]: Date.now() },
-        }));
+        const elimDelay =
+          Date.now() - lastRevealAt < 300 && lastRevealTotal > 0
+            ? Math.min(7500, revealFlipDurationMs(lastRevealTotal) + 200)
+            : 0;
+        const showElim = () => {
+          toast('info', STR.game.eliminatedToast.replace('{name}', name).replace('{reason}', String(e.reason)));
+          set((s) => ({
+            banner: { kind: 'eliminated', text: STR.game.eliminatedBanner.replace('{name}', name) },
+            eliminatedAt: { ...s.eliminatedAt, [e.playerId as string]: Date.now() },
+          }));
+        };
+        if (elimDelay > 0) setTimeout(showElim, elimDelay);
+        else showElim();
         break;
       }
       case 'believer:summoned': {

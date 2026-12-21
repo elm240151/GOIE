@@ -7429,3 +7429,40 @@ body.is-card-dragging {
   82% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+.status-board-cards {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 2px 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.65);
+  font-weight: 700;
+}
+.board-cards-prefix {
+  font-size: 11px;
+  color: #e2e8f0;
+  margin-right: 2px;
+}
+.board-cards-list {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.board-card-chip {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 800;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.board-card-chip.is-red {
+  color: #dc2626;
+}

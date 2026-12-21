@@ -318,6 +318,8 @@ export class GameEngine {
   private yuxinBiShengRounds = new Map<string, number>();
   /** 灼痕（裸阳）：各玩家身上的「灼」标记实体牌（明置、不算手牌，弃置/淘汰归回弃牌堆） */
   private zhuoMarks = new Map<string, Card[]>();
+  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】）：明置公开、不计手牌、淘汰时归回弃牌堆 */
+  private boardCards = new Map<string, Card[]>();
   /** 炽白（裸阳）：各玩家永久获得的 8 选 1 技能集合 */
   private grantedSkills = new Map<string, Set<GrantedSkillKey>>();
   /** 炽白（裸阳）：授予技能的独立私有状态（key = `${playerId}:${skillKey}`） */
@@ -380,13 +382,15 @@ export class GameEngine {
         const roleDef = this.roles.get(p.roleId);
         const n = roleDef?.greedy
           ? this.realPlayerCount * 2
-          : roleDef?.initialHandCount !== undefined
-            ? roleDef.initialHandCount
-            : roleDef?.initialHandPlus !== undefined
-              ? this.realPlayerCount + roleDef.initialHandPlus
-              : p.id === this.startPlayerId
-                ? this.cfg.deal.leaderCards
-                : this.cfg.deal.others;
+          : roleDef?.initialHandMult !== undefined
+            ? this.realPlayerCount * roleDef.initialHandMult
+            : roleDef?.initialHandCount !== undefined
+              ? roleDef.initialHandCount
+              : roleDef?.initialHandPlus !== undefined
+                ? this.realPlayerCount + roleDef.initialHandPlus
+                : p.id === this.startPlayerId
+                  ? this.cfg.deal.leaderCards
+                  : this.cfg.deal.others;
         this.rawDraw(p.id, n); // 两倍（玊）：发牌 ×2（先手 6×2=12、其余 5×2=10）在 rawDraw 内统一处理
       }
     }
@@ -1218,6 +1222,9 @@ export class GameEngine {
       biShengRounds: this.yuxinBiShengRounds.get(viewerId),
       sealedSkillIds: [...this.sealedSkills.keys()],
       zhuoMarks: [...this.zhuoMarks.entries()]
+        .filter(([, cards]) => cards.length > 0)
+        .map(([playerId, cards]) => ({ playerId, cards: [...cards] })),
+      boardCards: [...this.boardCards.entries()]
         .filter(([, cards]) => cards.length > 0)
         .map(([playerId, cards]) => ({ playerId, cards: [...cards] })),
       grantedSkills: [...(this.grantedSkills.get(viewerId) ?? [])],
@@ -3375,8 +3382,11 @@ export class GameEngine {
     // 灼痕（裸阳）：灼标记实体牌一并进弃牌堆（牌守恒）
     const zhuoCards = this.zhuoMarks.get(playerId) ?? [];
     this.zhuoMarks.delete(playerId);
-    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0 || zhuoCards.length > 0) {
-      this.discardCards([...hand, ...heldCards, ...smokeCards, ...zhuoCards]);
+    // 角色牌上的牌（大祖/小祖）：淘汰时一并进弃牌堆（牌守恒）
+    const placedCards = this.boardCards.get(playerId) ?? [];
+    this.boardCards.delete(playerId);
+    if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0 || zhuoCards.length > 0 || placedCards.length > 0) {
+      this.discardCards([...hand, ...heldCards, ...smokeCards, ...zhuoCards, ...placedCards]);
     }
     // 诱瑶（茕莜）：淑瑶或茕莜淘汰时解除淑瑶身份
     if (this.shuYao.targetId === playerId || this.shuYao.masterId === playerId) {
@@ -3840,6 +3850,13 @@ export class GameEngine {
         }
       },
       rotateHandsToPrev: (playerIds) => engine.rotateHandsToPrev(playerIds),
+      boardCardsOf: (id) => engine.boardCards.get(id) ?? [],
+      placePlayedCardOnBoard: (cardId, targetId) => engine.placePlayedCardOnBoard(cardId, targetId),
+      takeAllBoardCards: (id) => engine.takeAllBoardCards(id),
+      drawToBoard: (targetId) => engine.drawToBoard(targetId),
+      removeBoardCards: (id, cardIds) => engine.removeBoardCards(id, cardIds),
+      swapHandWithBoard: (id, handCardId, boardCardId) => engine.swapHandWithBoard(id, handCardId, boardCardId),
+      discardDetachedCards: (cards) => engine.discardCards(cards),
       setDeferredResponder: (id) => engine.setDeferredResponder(id),
       peekHand: (targetId, origin) => engine.peekHand(playerId, targetId, origin),
       banPlayThisRound: (targetId, origin) => {
@@ -5586,6 +5603,70 @@ export class GameEngine {
     list.push(card);
     this.zhuoMarks.set(playerId, list);
     return card;
+  }
+
+  /** 角色牌上的牌（大祖/小祖）：把刚打出在桌面上的指定牌实体移到目标角色牌上（保留桌面牌型判定，确保 162 牌守恒） */
+  private placePlayedCardOnBoard(cardId: number, targetId: string): Card | null {
+    if (!this.tableCombo || this.eliminated.has(targetId)) return null;
+    const idx = this.tableCombo.cards.findIndex((c) => c.id === cardId);
+    if (idx < 0) return null;
+    const card = this.tableCombo.cards[idx]!;
+    this.tableCombo = {
+      ...this.tableCombo,
+      cards: this.tableCombo.cards.filter((_, i) => i !== idx),
+      resolved: this.tableCombo.resolved.filter((r) => r.cardId !== cardId),
+    };
+    this.roundPlayedOwnerByCard.delete(cardId);
+    const list = this.boardCards.get(targetId) ?? [];
+    list.push(card);
+    this.boardCards.set(targetId, list);
+    return card;
+  }
+
+  /** 角色牌上的牌：取出并清空某玩家角色牌上的所有牌 */
+  private takeAllBoardCards(playerId: string): Card[] {
+    const list = this.boardCards.get(playerId) ?? [];
+    this.boardCards.delete(playerId);
+    return list;
+  }
+
+  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张放到目标角色牌上（含弃牌堆洗回，162 牌守恒） */
+  private drawToBoard(targetId: string): Card | null {
+    if (this.eliminated.has(targetId)) return null;
+    this.recycleDiscard();
+    if (this.deck.length === 0) return null;
+    const card = this.deck.pop()!;
+    const list = this.boardCards.get(targetId) ?? [];
+    list.push(card);
+    this.boardCards.set(targetId, list);
+    return card;
+  }
+
+  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌上移除指定牌并返回 */
+  private removeBoardCards(playerId: string, cardIds: number[]): Card[] {
+    const list = this.boardCards.get(playerId);
+    if (!list || cardIds.length === 0) return [];
+    const set = new Set(cardIds);
+    const removed = list.filter((c) => set.has(c.id));
+    const rest = list.filter((c) => !set.has(c.id));
+    if (rest.length === 0) this.boardCards.delete(playerId);
+    else this.boardCards.set(playerId, rest);
+    return removed;
+  }
+
+  /** 角色牌上的牌（小祖【阻止】）：将自己手牌 1 张与自己角色牌 1 张原子互换 */
+  private swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number): boolean {
+    const hand = this.hands.get(playerId);
+    const board = this.boardCards.get(playerId);
+    if (!hand || !board) return false;
+    const hIdx = hand.findIndex((c) => c.id === handCardId);
+    const bIdx = board.findIndex((c) => c.id === boardCardId);
+    if (hIdx < 0 || bIdx < 0) return false;
+    const hCard = hand[hIdx]!;
+    const bCard = board[bIdx]!;
+    hand[hIdx] = bCard;
+    board[bIdx] = hCard;
+    return true;
   }
 
   private discardZhuoMarks(playerId: string, count: number): Card[] {
