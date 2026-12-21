@@ -1,8 +1,8 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
-import { handLimitOf, useStore } from '../store';
+import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { handLimitLabel, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, setSkinOverrides, useSkins } from '../skins';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
@@ -752,6 +752,13 @@ export default function GameTable() {
     }
     const finish = finishHint(combo, myHand.length, rev);
     const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
+    // 射术（钢蛋）：响应时只能打出牌型、张数、点数完全一致的手牌（不要求花色）
+    if (myRole?.exactMatchResponse && snap?.table && !finish) {
+      if (isExactSameCombo(combo, snap.table)) {
+        return { selected, combo, hint: '【射术】完全一致响应', ouYa: true };
+      }
+      return { selected, combo, hint: '【射术】响应时只能打出与桌面牌型、张数、点数完全一致的手牌' };
+    }
     // 呕哑（玊）：接牌时包含桌面全部实际点数的任意合法牌型——无视管牌规则，「压不过」不再是警告
     if (warn && !finish && myRole?.ouYa && snap?.table && ouYaCovers(combo, snap.table)) {
       return { selected, combo, hint: STR.game.ouYaHint, ouYa: true };
@@ -829,7 +836,8 @@ export default function GameTable() {
         effWildRanks,
         effStraightAsBomb,
         effElmySplit,
-        snap?.wildCardIds
+        snap?.wildCardIds,
+        myRole?.exactMatchResponse
       ).length === 0
     );
   }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds]);
@@ -997,10 +1005,40 @@ export default function GameTable() {
     void pass();
   };
 
+  const footballCardVfx = useStore((s) => s.footballCardVfx);
+
   return (
     <div className={`screen game${skillAsk ? ' game-asking' : ''}`}>
       <Banner />
       <SkinVfxOverlay />
+      {footballCardVfx && (
+        <div
+          key={footballCardVfx.id}
+          className={`football-card-vfx is-${footballCardVfx.kind}`}
+          aria-live="polite"
+        >
+          <div className="football-card-stage">
+            {footballCardVfx.kind === 'red' ? (
+              <div className="football-card-pair">
+                <div className="football-card-rect card-yellow-ghost" />
+                <div className="football-card-rect card-red-main">RED</div>
+              </div>
+            ) : footballCardVfx.kind === 'yellow' ? (
+              <div className="football-card-rect card-yellow-main">YELLOW</div>
+            ) : (
+              <div className="football-card-rect card-clear-main">✓</div>
+            )}
+            <div className="football-card-title">
+              {footballCardVfx.kind === 'red'
+                ? '两黄变一红 · 红牌罚下！'
+                : footballCardVfx.kind === 'yellow'
+                  ? '黄牌警告！'
+                  : '黄牌撤销'}
+            </div>
+            <div className="football-card-sub">{footballCardVfx.text}</div>
+          </div>
+        </div>
+      )}
 
       <header className="game-top">
         <button className="btn btn-ghost" onClick={leaveRoom}>
@@ -1406,7 +1444,7 @@ export default function GameTable() {
                     <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
                   </span>
                   <span className="my-handcount">
-                    ×{me?.handCount ?? 0}/{handLimitOf(me?.roleId ?? '')}
+                    ×{me?.handCount ?? 0}/{handLimitLabel(me?.roleId ?? '')}
                   </span>
                   {(me?.pancakeCount ?? 0) > 0 && (
                     <span className="my-pancake" title={STR.game.pancakeTitle}>

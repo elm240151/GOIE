@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, isInOrderResponse, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, isExactSameCombo, isInOrderResponse, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -296,6 +296,18 @@ export class GameEngine {
   private roundPrevCards: Card[] = [];
   /** 范文（兰登伯爵）：本回合已打出且未直接进弃牌堆的牌 id → 实际打出者 id */
   private roundPlayedOwnerByCard = new Map<number, string>();
+  /** 误认（吉吉）：本回合内出过牌的物理出牌者 id（每轮清空） */
+  private roundPlayedIds = new Set<string>();
+  /** 误认（吉吉）：本回合内发动过技能的玩家 id（每轮清空） */
+  private roundSkillUsedIds = new Set<string>();
+  /** 误认（吉吉）：下一轮生效的「出牌后本轮不得再响应他人」目标集合 */
+  private pendingNoResponseAfterPlay = new Set<string>();
+  private pendingNoResponseMeta = new Map<string, SkillOriginMeta>();
+  /** 误认（吉吉）：本轮处于「出牌后即禁响应」监控中的玩家 */
+  private roundNoResponsePendingPlay = new Set<string>();
+  /** 误认（吉吉）：本轮已出过牌、禁响应已激活的玩家 */
+  private roundNoResponseActive = new Set<string>();
+  private roundNoResponseMeta = new Map<string, SkillOriginMeta>();
   /** 进步（兰登伯爵）：各玩家手牌中被技能标记为「视作王」的牌 id */
   private playerWildCardIds = new Map<string, Set<number>>();
   /** 两面（屿昕）：玩家 → 叠加复制的老师技能列表（共享原老师 roleState） */
@@ -370,9 +382,11 @@ export class GameEngine {
           ? this.realPlayerCount * 2
           : roleDef?.initialHandCount !== undefined
             ? roleDef.initialHandCount
-            : p.id === this.startPlayerId
-              ? this.cfg.deal.leaderCards
-              : this.cfg.deal.others;
+            : roleDef?.initialHandPlus !== undefined
+              ? this.realPlayerCount + roleDef.initialHandPlus
+              : p.id === this.startPlayerId
+                ? this.cfg.deal.leaderCards
+                : this.cfg.deal.others;
         this.rawDraw(p.id, n); // 两倍（玊）：发牌 ×2（先手 6×2=12、其余 5×2=10）在 rawDraw 内统一处理
       }
     }
@@ -467,7 +481,14 @@ export class GameEngine {
     if (!combo) return fail('这不是合法牌型（王不能单独打出）');
     const fogReason = this.fogBlockedReason(cards, combo.resolved);
     if (fogReason) return fail(fogReason);
-    const baseLegal = canBeat(combo, this.tableCombo, this.cfg, rev);
+    const exactMatch = this.exactMatchResponseFor(playerId);
+    if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
+      return fail('【射术】响应时只能打出与桌面牌型、张数、点数完全一致的手牌');
+    }
+    const baseLegal =
+      exactMatch && this.tableCombo
+        ? isExactSameCombo(combo, this.tableCombo)
+        : canBeat(combo, this.tableCombo, this.cfg, rev);
     // 呕哑（玊）：接牌时可打出包含桌面全部实际点数的任意合法牌型，无视管牌规则（单王/对王桌面不可发动）
     const role = this.players.find((p) => p.id === playerId);
     const ouYaLegal = !!role && !!this.roles.get(role.roleId)?.ouYa && ouYaCovers(combo, this.tableCombo);
@@ -1417,8 +1438,25 @@ export class GameEngine {
     const solo = this.soloJokerAllowed(playerId);
     const asBomb = this.straightAsBombFor(playerId);
     const hand = this.hands.get(playerId)!;
-    const base = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt);
     const wild = this.wildIdsOf(playerId);
+    if (table && this.exactMatchResponseFor(playerId)) {
+      const leadBase = listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt);
+      const leadAlt = wild.size > 0 ? listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt, wild) : [];
+      const seenExact = new Set<string>();
+      let exactOut: Combo[] = [];
+      for (const c of [...leadBase, ...leadAlt]) {
+        if (!isExactSameCombo(c, table)) continue;
+        const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+        if (seenExact.has(key)) continue;
+        seenExact.add(key);
+        exactOut.push(c);
+      }
+      if (this.roundFogCard) {
+        exactOut = exactOut.filter((c) => !this.fogBlockedReason(c.cards, c.resolved));
+      }
+      return exactOut;
+    }
+    const base = listPlayable(hand, table, this.cfg, rev, solo, liu2Exempt);
     let out = [...base];
     const seen = new Set(out.map((c) => `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`));
     if (wild.size > 0) {
@@ -1469,6 +1507,24 @@ export class GameEngine {
   private doubleSupplyFor(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     return !!p && !!this.roles.get(p.roleId)?.doubleSupply;
+  }
+
+  /** 敲墙（中哥）：没有手牌上限（受封技/失技影响） */
+  private noHandLimitFor(playerId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.noHandLimit;
+  }
+
+  /** 敲墙（中哥）：对局进行中从牌堆摸牌数量始终为当前存活人数（受封技/失技影响） */
+  private fixedDrawToPlayerCountFor(playerId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.fixedDrawToPlayerCount;
+  }
+
+  /** 射术（钢蛋）：响应时只能打出与桌面牌型、张数、点数完全一致的手牌（受封技/失技影响） */
+  private exactMatchResponseFor(playerId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.exactMatchResponse;
   }
 
   /** 起新一手：过牌计数清零，同时复位「最后的接牌者」是否已轮过 */
@@ -1568,6 +1624,7 @@ export class GameEngine {
         this.roundSkillsDisabledMeta.clear();
         this.freeCutInUsedRound.clear();
         this.freeCutInSkippedRound.clear();
+        this.resetRoundActivityForNewRound();
       }
       this.declareUsedRound.clear(); // 暂信（巨渊）：每轮限一次
       this.babies.clear(); // 温柔（组长）：宝贝只持续本回合，新一轮开始解除
@@ -1893,6 +1950,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：实际打出者（归属改写前）
+    this.recordRoundPlay(playerId);
     const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
     if (!physRole?.playedCardsEnterDiscard) {
       for (const c of combo.cards) this.roundPlayedOwnerByCard.set(c.id, playerId);
@@ -1959,6 +2017,7 @@ export class GameEngine {
     }
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：翻面接也是打出，实际打出者同样记录
+    this.recordRoundPlay(playerId);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -2736,6 +2795,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：狂吠连压每一手都是打出，实际打出者同样记录
+    this.recordRoundPlay(playerId);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -2902,6 +2962,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：插队也是打出，实际打出者同样记录
+    this.recordRoundPlay(playerId);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -3006,6 +3067,7 @@ export class GameEngine {
     if (this.globalSkillsDisabledRounds > 0) this.globalSkillsDisabledRounds--;
     this.freeCutInUsedRound.clear();
     this.freeCutInSkippedRound.clear();
+    this.resetRoundActivityForNewRound();
     // 引擎级无条件重置：绝不因石化/封技跳过 onRoundEnd 而导致每轮次数误锁
     this.usage.resetRoundForAll();
     this.pendingRoundLeaderId = drawId;
@@ -3184,7 +3246,11 @@ export class GameEngine {
     // 神秘（辛歼）：一切从牌堆摸的牌都从独立牌堆摸（摸空时独立弃牌堆洗回；两堆都空则摸不到）
     if (playerId === this.mysticPlayerId) return this.privateDraw(playerId, n);
     this.recycleDiscard(); // 牌堆耗尽洗回（2026-10-05 用户确认）：牌堆空时弃牌堆洗回当新牌堆
-    const total = n * (this.doubleSupplyFor(playerId) ? 2 : 1);
+    const baseTotal =
+      this.phase === 'playing' && this.fixedDrawToPlayerCountFor(playerId)
+        ? this.activeCount()
+        : n;
+    const total = baseTotal * (this.doubleSupplyFor(playerId) ? 2 : 1);
     const actual = Math.min(total, this.deck.length);
     const drawn = this.deck.splice(this.deck.length - actual, actual);
     const hand = this.hands.get(playerId);
@@ -3366,6 +3432,7 @@ export class GameEngine {
     if (this.eliminated.has(playerId)) return;
     const hand = this.hands.get(playerId);
     if (!hand) return;
+    if (this.noHandLimitFor(playerId)) return; // 敲墙（中哥）：无手牌上限
     const exempt = (this.handLimitExempt.get(playerId) ?? 0) + (this.handLimitExemptPrev.get(playerId) ?? 0);
     // 尖叫（苗条）：扣置牌也算手牌（手牌 + 扣置 > 上限即淘汰；收回只是挪回手里，总数不变）
     const heldCount = (this.held.get(playerId) ?? []).reduce((s, g) => s + g.cards.length, 0);
@@ -3764,6 +3831,15 @@ export class GameEngine {
       retagTable: (rank) => engine.retagTable(rank),
       curseNextRound: (targetId, origin) => engine.curseNextRound(playerId, targetId, origin),
       forceNextLeader: (targetId, origin) => engine.forceNextLeader(targetId, origin),
+      playedThisRound: (id) => engine.roundPlayedIds.has(id),
+      usedSkillThisRound: (id) => engine.roundSkillUsedIds.has(id),
+      markNoResponseAfterPlayNextRound: (targetId, origin) => {
+        if (!engine.eliminated.has(targetId)) {
+          engine.pendingNoResponseAfterPlay.add(targetId);
+          if (origin) engine.pendingNoResponseMeta.set(targetId, origin);
+        }
+      },
+      rotateHandsToPrev: (playerIds) => engine.rotateHandsToPrev(playerIds),
       setDeferredResponder: (id) => engine.setDeferredResponder(id),
       peekHand: (targetId, origin) => engine.peekHand(playerId, targetId, origin),
       banPlayThisRound: (targetId, origin) => {
@@ -4172,6 +4248,26 @@ export class GameEngine {
       this.checkEmptyHandWin();
     }
     return moved;
+  }
+
+  /** 指挥（晓）：将 playerIds 中每人的手牌原子交给上家（前一位），保持牌守恒并统一检查上限与耀武 */
+  private rotateHandsToPrev(playerIds: string[]): void {
+    const valid = playerIds.filter((id) => !this.eliminated.has(id) && !this.isPetrified(id) && this.hands.has(id));
+    const n = valid.length;
+    if (n < 2) return;
+    const snapshots = valid.map((id) => [...(this.hands.get(id) ?? [])]);
+    for (let i = 0; i < n; i++) {
+      // valid[i] 接收下家 valid[(i + 1) % n] 的手牌（等价于每人把手牌交给上家）
+      const fromIdx = (i + 1) % n;
+      this.hands.set(valid[i]!, snapshots[fromIdx]!);
+    }
+    for (const id of valid) {
+      this.trackHandCount(id);
+      this.checkHandLimit(id);
+    }
+    if (this.phase === 'playing') {
+      this.checkYaoWu();
+    }
   }
 
   /** 脚滑男【务国】：设置/清除国务卿 */
@@ -5784,6 +5880,15 @@ export class GameEngine {
     if (this.tableCombo && this.babies.has(playerId) && this.tableOwnerId === this.babyOwnerId) {
       return '【温柔】宝贝本回合不得响应组长的出牌';
     }
+    if (
+      this.tableCombo &&
+      this.tableOwnerId !== playerId &&
+      this.roundNoResponseActive.has(playerId) &&
+      !this.bpProtected(playerId)
+    ) {
+      const meta = this.roundNoResponseMeta.get(playerId);
+      return meta?.blockReason ?? `【${meta?.skillName ?? '误认'}】本回合出牌后不得继续响应他人的牌`;
+    }
     return null;
   }
 
@@ -5811,6 +5916,15 @@ export class GameEngine {
     if (this.playBanned(playerId)) return [];
     // 温柔（组长）：宝贝对组长的桌面视为无牌可管（允许过）
     if (this.babies.has(playerId) && this.tableOwnerId === this.babyOwnerId) return [];
+    // 误认（吉吉）：以此法获得牌权者，出牌后不得继续响应他人的牌（血压保护豁免）
+    if (
+      this.tableCombo &&
+      this.tableOwnerId !== playerId &&
+      this.roundNoResponseActive.has(playerId) &&
+      !this.bpProtected(playerId)
+    ) {
+      return [];
+    }
     // 响应限制（抽你）：非指定玩家视为无牌可管（允许过）
     if (this.tableResponderRestrict && playerId !== this.tableResponderRestrict) return [];
     let combos = this.playableOf(playerId, this.tableCombo, this.liu2ExemptFor(playerId));
@@ -5837,7 +5951,29 @@ export class GameEngine {
     });
   }
 
+  /** 误认（吉吉）：记录本轮物理出牌，并激活「出牌后禁响应他人」 */
+  private recordRoundPlay(playerId: string): void {
+    this.roundPlayedIds.add(playerId);
+    if (this.roundNoResponsePendingPlay.has(playerId)) {
+      this.roundNoResponseActive.add(playerId);
+    }
+  }
+
+  /** 新一轮开始前（onRoundStart 之前）重置本轮行为追踪，并将【误认】挂起状态激活到本轮 */
+  private resetRoundActivityForNewRound(): void {
+    this.roundPlayedIds.clear();
+    this.roundSkillUsedIds.clear();
+    this.roundNoResponsePendingPlay = new Set(this.pendingNoResponseAfterPlay);
+    this.roundNoResponseMeta = new Map(this.pendingNoResponseMeta);
+    this.roundNoResponseActive.clear();
+    this.pendingNoResponseAfterPlay.clear();
+    this.pendingNoResponseMeta.clear();
+  }
+
   private emit(e: GameEventData): void {
+    if (e.type === 'skill:triggered' && 'playerId' in e && typeof e.playerId === 'string') {
+      this.roundSkillUsedIds.add(e.playerId);
+    }
     this.pendingEvents.push({ seq: this.seq++, ...e });
   }
 

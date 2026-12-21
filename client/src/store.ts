@@ -168,6 +168,8 @@ interface AppStore {
   banner: { kind: 'win' | 'draw' | 'eliminated' | 'skill'; text: string } | null;
   /** FMVP 皮肤大牌/技能全屏微特效 */
   skinVfx: { id: number; kind: 'bigPlay' | 'skill' | 'summon'; label: string; sub?: string } | null;
+  /** 钢蛋【染红】足球黄牌 / 两黄变一红裁判举牌特效 */
+  footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
   /** 石化入场/碎裂动画状态（playerId -> { phase, at }） */
@@ -288,25 +290,41 @@ function stopGiveTimer(): void {
   }
 }
 
-/** 手牌上限（与引擎 checkHandLimit 同口径：贪婪 30 → 两倍 40 → 默认 20） */
+/** 手牌上限（与引擎 checkHandLimit 同口径：无上限 ∞ → 贪婪 30 → 两倍 40 → 默认 20） */
 export function handLimitOf(roleId: string): number {
   const role = getRole(roleId);
+  if (role?.noHandLimit) return Number.POSITIVE_INFINITY;
   if (role?.greedy) return 30;
   if (role?.doubleSupply) return defaultRules.hand.limit * 2;
   return defaultRules.hand.limit;
 }
 
-/** 公开翻牌展示区的延迟清除定时器（留出逐张亮出的动画时间） */
-let revealClearTimer: ReturnType<typeof setTimeout> | null = null;
+/** 手牌上限展示文本（无上限显示 ∞） */
+export function handLimitLabel(roleId: string): string {
+  const limit = handLimitOf(roleId);
+  return Number.isFinite(limit) ? String(limit) : '∞';
+}
 
-function scheduleRevealClear(n: number) {
-  if (n <= 0 || revealClearTimer !== null) return;
+/** 公开翻牌展示区的延迟清除定时器（留出逐张 3D 翻开 + 2.4s 完整阅读时间） */
+let revealClearTimer: ReturnType<typeof setTimeout> | null = null;
+/** 最近一次翻牌事件的时间戳与累计张数（用于让紧随其后的判定结果播报/特效在翻牌亮面后再弹出，不剧透） */
+let lastRevealAt = 0;
+let lastRevealTotal = 0;
+
+function revealFlipDurationMs(totalCards: number): number {
+  const n = Math.min(Math.max(1, totalCards), 12);
+  return 320 + (n - 1) * 750 + 550;
+}
+
+function scheduleRevealClear(totalCards: number) {
+  if (totalCards <= 0 || revealClearTimer !== null) return;
+  const totalWait = revealFlipDurationMs(totalCards) + 2400;
   revealClearTimer = setTimeout(() => {
     revealClearTimer = null;
     if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
       useStore.setState({ revealed: null });
     }
-  }, 2200 + Math.min(n, 8) * 450);
+  }, totalWait);
 }
 
 function cancelRevealClear() {
@@ -414,6 +432,7 @@ export const useStore = create<AppStore>((set, get) => ({
   curseBaselineLeader: '',
   banner: null,
   skinVfx: null,
+  footballCardVfx: null,
   eliminatedAt: {},
   petrifyAnim: {},
   skillsLostAt: {},
@@ -1407,27 +1426,35 @@ export const useStore = create<AppStore>((set, get) => ({
           bannerBody = `【${skillName}】${text}`;
         }
         const triggerSkillVfx = isSelfOrBeliever(e.playerId as string);
-        if (e.skillId === 'tao-zhan' && e.banner) {
-          setTimeout(() => {
-            toast('skill', toastText);
-            set({
-              banner: { kind: 'skill', text: bannerBody },
-              ...(triggerSkillVfx
-                ? {
-                    skinVfx: {
-                      id: Date.now() + Math.floor(Math.random() * 1000),
-                      kind: 'skill' as const,
-                      label: skillName,
-                      sub: playerNameOf(e.playerId as string),
-                    },
-                  }
-                : {}),
-            });
-          }, 1300);
-        } else {
+        const justRevealed = Date.now() - lastRevealAt < 300 && lastRevealTotal > 0;
+        const resultDelayMs =
+          e.skillId === 'tao-zhan' && e.banner
+            ? Math.max(1300, justRevealed ? revealFlipDurationMs(lastRevealTotal) + 150 : 1300)
+            : justRevealed
+              ? Math.min(7000, revealFlipDurationMs(lastRevealTotal) + 150)
+              : 0;
+
+        const emitSkillFeedback = () => {
           toast('skill', toastText);
+          let footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | undefined;
+          if (e.skillId === 'ran-hong') {
+            if (text.includes('红牌罚下')) {
+              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'red', text };
+            } else if (text.includes('一张黄牌警告')) {
+              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'yellow', text };
+            } else if (text.includes('撤销自身 1 张黄牌')) {
+              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'clear', text };
+            }
+            if (footballCardVfx) {
+              const vfxId = footballCardVfx.id;
+              setTimeout(() => {
+                if (get().footballCardVfx?.id === vfxId) set({ footballCardVfx: null });
+              }, 2400);
+            }
+          }
           set({
             ...(e.banner ? { banner: { kind: 'skill', text: bannerBody } } : {}),
+            ...(footballCardVfx ? { footballCardVfx } : {}),
             ...(triggerSkillVfx
               ? {
                   skinVfx: {
@@ -1439,6 +1466,12 @@ export const useStore = create<AppStore>((set, get) => ({
                 }
               : {}),
           });
+        };
+
+        if (resultDelayMs > 0) {
+          setTimeout(emitSkillFeedback, resultDelayMs);
+        } else {
+          emitSkillFeedback();
         }
         break;
       }
@@ -1566,13 +1599,17 @@ export const useStore = create<AppStore>((set, get) => ({
           // 不同用途的翻牌流不混合：新流开始先清空旧的
           cancelRevealClear(); // 新翻牌流开始，作废上一次的延迟清除
           const prev = get().revealed;
-          const isNewStream = !prev || prev.purpose !== purpose || purpose.includes('茄汤');
+          const isNewStream =
+            !prev || prev.purpose !== purpose || purpose.includes('茄汤') || Date.now() - lastRevealAt > 300;
           const base = isNewStream ? [] : (prev?.cards ?? []);
           const seen = new Set(base.map((c) => c.id));
           const fresh = cards.filter((c) => !seen.has(c.id));
           if (fresh.length > 0) {
-            set({ revealed: { cards: [...base, ...fresh], purpose } });
-            scheduleRevealClear(fresh.length);
+            const nextCards = [...base, ...fresh];
+            lastRevealAt = Date.now();
+            lastRevealTotal = nextCards.length;
+            set({ revealed: { cards: nextCards, purpose } });
+            scheduleRevealClear(nextCards.length);
             // 新流开始才播报一次（同一用途的流式翻牌不刷屏；已在判定分支播报过则跳过）
             if (isNewStream && !toastedInJudge) {
               const revealer = playerNameOf(e.playerId as string);

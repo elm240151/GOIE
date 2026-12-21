@@ -705,9 +705,9 @@ export class Room {
     const revealPauseCount = allEvents
       .filter((e) => e.type === 'cards:revealed')
       .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
-    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出阅读缓冲；高速单测跳过
+    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出逐张翻开 + 阅读缓冲；高速单测跳过
     const revealPauseMs =
-      this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(4000, 1800 + revealPauseCount * 450) : 0;
+      this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(9500, 2400 + revealPauseCount * 750) : 0;
     this.scheduleBotTurn(Math.max(ruChiPauseMs, revealPauseMs));
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();

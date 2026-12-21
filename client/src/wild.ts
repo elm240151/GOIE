@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, isExactSameCombo, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -63,11 +63,26 @@ export function playableWithWild(
   wildRanks: readonly Rank[] | undefined,
   straightAsBomb?: boolean,
   elmySplitResponse?: boolean,
-  extraWildIds?: readonly number[]
+  extraWildIds?: readonly number[],
+  exactMatchResponse?: boolean
 ): Combo[] {
-  const base = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt);
   const wild = wildIdsOf(hand, wildRanks, extraWildIds);
   const key = (c: Combo) => `${c.type}:${c.rank}:${c.length}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+  if (exactMatchResponse && table) {
+    const leadBase = listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt);
+    const leadAlt = wild.size > 0 ? listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt, wild) : [];
+    const seenExact = new Set<string>();
+    const exactOut: Combo[] = [];
+    for (const c of [...leadBase, ...leadAlt]) {
+      if (!isExactSameCombo(c, table)) continue;
+      const k = key(c);
+      if (seenExact.has(k)) continue;
+      seenExact.add(k);
+      exactOut.push(c);
+    }
+    return exactOut;
+  }
+  const base = listPlayable(hand, table, defaultRules, rev, soloJoker, liu2Exempt);
   let out = [...base];
   const seen = new Set(out.map(key));
   if (wild.size > 0) {

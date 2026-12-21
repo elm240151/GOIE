@@ -262,8 +262,16 @@ export interface EngineFacade {
   retagTable(rank: number): void;
   /** 地坛（橐驼）：诅咒目标玩家下一轮不得出牌；若其本回合轮末获得牌权，由技能所有者取而代之 */
   curseNextRound(targetPlayerId: string, origin?: SkillOriginMeta): void;
-  /** 强权（祥瑞）：把下一轮起牌权强制改到指定玩家（可指定自己、含原起牌者）；轮末结算时消费一次 */
+  /** 强权（祥瑞）/ 黑肘（幻·乐山）/ 误认（吉吉）：把下一轮起牌权强制改到指定玩家（可指定自己、含原起牌者）；轮末结算时消费一次 */
   forceNextLeader(targetPlayerId: string, origin?: SkillOriginMeta): void;
+  /** 本回合内是否出过牌（按物理出牌者记，每轮重置；吉吉【误认】判定用） */
+  playedThisRound(playerId: string): boolean;
+  /** 本回合内是否发动过技能（主动技/技能播报/触发事件，每轮重置；吉吉【误认】判定用） */
+  usedSkillThisRound(playerId: string): boolean;
+  /** 误认（吉吉）：标记某玩家在下一轮出牌后，本轮剩余时间内不得再响应他人的牌 */
+  markNoResponseAfterPlayNextRound(playerId: string, origin?: SkillOriginMeta): void;
+  /** 指挥（晓）：按给定座位序将每人的手牌原子交给其上家（不吃血压/障目，自动检查手牌上限与耀武） */
+  rotateHandsToPrev(playerIds: string[]): void;
   /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
    *  传 null 解除（诅咒被摸两张解掉、他出局时） */
   setDeferredResponder(playerId: string | null): void;
@@ -634,6 +642,10 @@ export interface RoleDef {
   canFreeCutIn?: boolean;
   /** 固定初始手牌张数（古董【滚出去】固定 8 张，不分先后手） */
   initialHandCount?: number;
+  /** 初始手牌张数偏移（钢蛋【射术】固定 X + 2 张，X 为初始游戏人数，不分先后手） */
+  initialHandPlus?: number;
+  /** 射术（钢蛋，锁定技）：响应时只能打出与桌面牌型、张数、点数完全一致的手牌（不要求花色，王可补缺） */
+  exactMatchResponse?: boolean;
   /** 无问（德育·常侍）：顺子视作均数大小（精确小数，按牌序 3..14）且同张数的炸弹 */
   straightAsBomb?: boolean;
   /** 出牌后可立刻压自己打出的牌，可连压到放弃/压不了（修勾狂吠）——引擎提供机制，角色只挂标志 */
@@ -768,6 +780,14 @@ export interface RoleDef {
    * 持恒技（裸阳【灼痕】）：免疫个人失技/滚出去/两面封技（但不免疫纳什零世【记念】全局封技）。
    */
   persistentHooks?: (keyof RoleHooks)[];
+  /**
+   * 敲墙（中哥，锁定技）：没有手牌上限（checkHandLimit 直接豁免，客户端上限显示 ∞）。
+   */
+  noHandLimit?: boolean;
+  /**
+   * 敲墙（中哥，锁定技）：对局进行中（不含开局发牌）每次从牌堆摸牌的数量始终为当前存活人数（activeCount）。
+   */
+  fixedDrawToPlayerCount?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

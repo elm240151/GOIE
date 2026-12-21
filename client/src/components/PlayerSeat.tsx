@@ -3,7 +3,7 @@
 // 可点击（onView）弹角色技能查看（「别人的技能也能看到」）。
 import { useEffect, useMemo, useState } from 'react';
 import { cardColor, cardLabel, getRole, type GameSnapshot } from '@gdys/shared';
-import { handLimitOf, useStore } from '../store';
+import { handLimitLabel, useStore } from '../store';
 import { STR } from '../strings';
 import StatusBadges from './StatusBadges';
 
@@ -249,7 +249,7 @@ export default function PlayerSeat({
           <span className="seat-role">{role?.name ?? (isBot ? STR.room.bot : STR.game.seatRoleUnknown)}</span>
         )}
         <span className={`seat-handcount ${drawnPop ? 'seat-handcount-pop' : ''}`}>
-          {player.handCount >= 0 ? `×${player.handCount}/${handLimitOf(player.roleId)}` : `×${STR.game.handUnknown}`}
+          {player.handCount >= 0 ? `×${player.handCount}/${handLimitLabel(player.roleId)}` : `×${STR.game.handUnknown}`}
         </span>
         {isLeader && <span className="seat-leader">{STR.game.seatLeader}</span>}
         {isBelieverControlling && <span className="seat-controlling-pill">操控中</span>}

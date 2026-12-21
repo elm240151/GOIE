@@ -350,6 +350,13 @@ function tryConsecutivePairs(sorted: Card[], info: HandInfo, cfg: RuleConfig, re
  * rev = 倒序：整条牌序反转——恰好小一级可压；3 最大压一切（3 压不了 3、对 3 只有炸压）；
  * 2 最小谁也压不了（A 响应 2）；顺子/连对起点 = 最高点数；炸弹同张数比点反转（3 炸最强）。
  */
+/** 射术（钢蛋）：响应时牌型、张数、点数必须与桌面完全一致（不要求花色，王可补缺；gap/单王/对王不可直接匹配普通牌） */
+export function isExactSameCombo(combo: Combo, table: Combo | null): boolean {
+  if (!table) return true;
+  if (table.type === 'gap' || combo.type === 'gap') return false;
+  return combo.type === table.type && combo.length === table.length && combo.rank === table.rank;
+}
+
 export function canBeat(combo: Combo, table: Combo | null, cfg: RuleConfig, rev = false): boolean {
   if (table === null) return true;
   // 翻面接（轴承端庄）接出的非法牌型桌面：只有炸弹能压（其余响应经技能豁免，如斜视的 allowAnyway 不作用于 gap）

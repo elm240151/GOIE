@@ -1419,18 +1419,71 @@ body {
   right: 4px;
   bottom: 3px;
 }
-.reveal-slot {
-  perspective: 400px;
-  animation: reveal-in 0.45s ease-out backwards;
+.reveal-progress {
+  font-style: normal;
+  font-weight: 600;
+  color: rgba(254, 240, 138, 0.92);
+  margin-left: 2px;
 }
-@keyframes reveal-in {
-  from {
-    transform: rotateY(90deg) scale(0.5);
-    opacity: 0;
+
+.reveal-slot {
+  perspective: 700px;
+}
+
+.reveal-card-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotateY(180deg) scale(0.92);
+}
+
+.reveal-slot.is-open .reveal-card-3d {
+  transform: rotateY(0deg) scale(1);
+}
+
+.reveal-slot.is-latest .reveal-card-front {
+  animation: reveal-glow-flash 0.72s ease-out;
+}
+
+.reveal-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.reveal-card-front {
+  position: relative;
+  border-radius: 10px;
+}
+
+.reveal-card-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #1e293b 0%, #0f172a 60%, #1e1b4b 100%);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.16), 0 6px 14px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reveal-back-mark {
+  font-size: 20px;
+  font-weight: 800;
+  color: rgba(253, 224, 71, 0.85);
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
+}
+
+@keyframes reveal-glow-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.85);
   }
-  to {
-    transform: rotateY(0deg) scale(1);
-    opacity: 1;
+  45% {
+    box-shadow: 0 0 22px 6px rgba(250, 204, 21, 0.78);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0);
   }
 }
 
@@ -7233,4 +7286,146 @@ body.is-card-dragging {
   .sleep-zzz {
     animation: none !important;
   }
+}
+
+/* ---------- 钢蛋【染红】座位黄牌徽章 + 足球黄牌/红牌举牌特效 ---------- */
+.status-yellow-card {
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  color: #422006;
+  border: 1px solid rgba(250, 204, 21, 0.85);
+  font-weight: 700;
+}
+.status-yellow-card.status-red-card {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  color: #fff;
+  border-color: rgba(248, 113, 113, 0.9);
+}
+
+.football-card-vfx {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: football-vfx-fade 2.4s ease forwards;
+}
+
+.football-card-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 28px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.football-card-pair {
+  position: relative;
+  width: 96px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.football-card-rect {
+  width: 72px;
+  height: 104px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 1px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.card-yellow-main {
+  background: linear-gradient(155deg, #fef08a 0%, #facc15 55%, #eab308 100%);
+  color: #713f12;
+  border: 2px solid #fef9c3;
+  animation: football-raise-yellow 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.card-yellow-ghost {
+  position: absolute;
+  left: 2px;
+  background: linear-gradient(155deg, #fef08a, #eab308);
+  border: 2px solid #fef9c3;
+  transform: rotate(-14deg) scale(0.9);
+  opacity: 0.85;
+  animation: football-yellow-fade 0.9s ease forwards;
+}
+
+.card-red-main {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(155deg, #fca5a5 0%, #ef4444 45%, #b91c1c 100%);
+  color: #fff;
+  border: 2px solid #fee2e2;
+  box-shadow: 0 0 32px rgba(239, 68, 68, 0.7), 0 12px 28px rgba(0, 0, 0, 0.5);
+  animation: football-raise-red 0.72s cubic-bezier(0.18, 1.25, 0.32, 1) forwards;
+}
+
+.card-clear-main {
+  background: linear-gradient(155deg, #86efac, #16a34a);
+  color: #fff;
+  font-size: 30px;
+  border: 2px solid #dcfce7;
+  animation: football-raise-yellow 0.45s ease forwards;
+}
+
+.football-card-title {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #f8fafc;
+}
+.football-card-vfx.is-yellow .football-card-title {
+  color: #fde047;
+}
+.football-card-vfx.is-red .football-card-title {
+  color: #f87171;
+}
+.football-card-vfx.is-clear .football-card-title {
+  color: #86efac;
+}
+
+.football-card-sub {
+  max-width: 320px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(241, 245, 249, 0.88);
+}
+
+@keyframes football-raise-yellow {
+  0% { transform: translateY(44px) scale(0.55) rotate(-14deg); opacity: 0; }
+  65% { transform: translateY(-6px) scale(1.08) rotate(4deg); opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotate(-3deg); opacity: 1; }
+}
+
+@keyframes football-raise-red {
+  0% { transform: translateY(50px) scale(0.45) rotateY(90deg); opacity: 0; }
+  55% { transform: translateY(-8px) scale(1.16) rotate(6deg); opacity: 1; }
+  75% { transform: translateY(0) scale(1.02) rotate(-4deg); }
+  100% { transform: translateY(0) scale(1.05) rotate(3deg); opacity: 1; }
+}
+
+@keyframes football-yellow-fade {
+  0% { transform: translateX(10px) rotate(-6deg) scale(1); opacity: 0.95; }
+  100% { transform: translateX(-14px) rotate(-20deg) scale(0.84); opacity: 0.45; }
+}
+
+@keyframes football-vfx-fade {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
 }

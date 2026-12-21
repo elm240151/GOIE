@@ -53,10 +53,15 @@ export default function StatusBadges({
     player.roleId === 'princess' && ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
 
   let warnCount = 0;
+  let yellowCardCount = 0;
   for (const p of snap.players) {
     if (p.roleId === 'antique') {
       const w = (p.roleState as { warnings?: Record<string, number> } | undefined)?.warnings?.[player.id] ?? 0;
       if (w > warnCount) warnCount = w;
+    }
+    if (p.roleId === 'gang-dan') {
+      const y = (p.roleState as { yellowCards?: Record<string, number> } | undefined)?.yellowCards?.[player.id] ?? 0;
+      if (y > yellowCardCount) yellowCardCount = y;
     }
   }
 
@@ -214,6 +219,15 @@ export default function StatusBadges({
           title={STR.game.warnTitle}
         >
           {STR.game.warnBadge.replace('{n}', String(warnCount))}
+        </span>
+      )}
+
+      {yellowCardCount > 0 && (
+        <span
+          className={`status-badge status-yellow-card${yellowCardCount >= 2 ? ' status-red-card' : ''}`}
+          title="【染红】黄牌警告：累积两张黄牌即红牌罚下（踢出游戏）"
+        >
+          {yellowCardCount >= 2 ? '🟥 红牌' : `🟨 黄牌×${yellowCardCount}`}
         </span>
       )}
 
