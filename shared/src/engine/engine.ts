@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, isExactFollow, isExactSameCombo, isInOrderResponse, listPlayable, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -126,6 +126,8 @@ export class GameEngine {
   private tableSideHidden: number[] = [];
   /** 弃牌暂存区（2026-10-06 用户规则）：本回合（轮）内公开弃置的牌，全场可见；轮末随桌面牌一起进弃牌堆 */
   private stagedDiscards: { playerId: string; cards: Card[] }[] = [];
+  /** 本回合已离开桌面/暂存区的实体牌 id → 去向提示（客户端隐藏实体牌面，仅保留原牌文字提示） */
+  private tableRemovedCards = new Map<number, string>();
   /** 响应限制（抽你）：当前桌面一手牌只能由该玩家响应；null = 无限制 */
   private tableResponderRestrict: string | null = null;
   /** 上一手被压的玩家（无名普通响应加牌的对象；新一轮起牌时重置） */
@@ -271,6 +273,26 @@ export class GameEngine {
   /** 纳什零世【朽绩】：防止重摸时递归触发 */
   private inXiuJi = false;
   private pendingHandOverSeven = new Set<string>();
+  /** 小花【辩才】：动作收尾待触发的手牌数变化通知队列 */
+  private pendingHandCountChanged: { playerId: string; prevCount: number; curCount: number }[] = [];
+  /** 小花【博识】：本回合场上出现的牌的牌面点数（A=1..K=13，王按所当点数；澜 playedCardsEnterDiscard 排除） */
+  private roundVisiblePoints: number[] = [];
+  /** 小花【鬼才】：当前开启一次性逐张约数/倍数响应的玩家 id（打出或过牌/收轮自动清除） */
+  private guiCaiArmedId: string | null = null;
+  /** 神阿毛【AH！NO】单 J：全局出牌方向（1 = 顺时针，-1 = 逆时针，跨轮保持） */
+  private turnDirectionVal: 1 | -1 = 1;
+  /** 神阿毛【AH！NO】单 Q：跳过下一次响应机会并禁用技能的玩家集合 */
+  private skipNextResponseIds = new Map<string, SkillOriginMeta>();
+  /** 神阿毛【AH！NO】单王：当前桌面单王指定的花色（0=♠,1=♥,2=♣,3=♦；有新牌打出或收轮清除） */
+  private tableUnoSuit: number | null = null;
+  /** 神阿毛【AH！NO】：当前回合是否已通过过牌摸过 1 张（摸完仍可继续出牌，再点过牌才真正结束回合） */
+  private unoDrawnThisTurn = false;
+  /** 神阿毛【AH！NO】：当前桌面牌是否为起牌翻出的起始单牌且尚未询问过其他玩家 */
+  private unoStarterAwaitingOthers = false;
+  /** 神阿毛【勇者】：已觉醒【乱战】（手牌曾 >15）的玩家集合 */
+  private unoAwakenedIds = new Set<string>();
+  /** 神阿毛【AH！NO】：当前处于 3.5s 报单限时喊牌窗口中的玩家集合 */
+  private unoCallPending = new Set<string>();
   /** 私看牌堆顶（嘟嘟可【织命】(1)）：玩家 → 已取下、只给他看的牌（挑完剩下的放回牌堆顶） */
   private peekPools = new Map<string, Card[]>();
   /** 障目（辛歼）门控状态：key = 'casterId:skillId'。pending = 猜牌/摸牌阶段中；passed = 本回合已猜中通过；
@@ -318,7 +340,7 @@ export class GameEngine {
   private yuxinBiShengRounds = new Map<string, number>();
   /** 灼痕（裸阳）：各玩家身上的「灼」标记实体牌（明置、不算手牌，弃置/淘汰归回弃牌堆） */
   private zhuoMarks = new Map<string, Card[]>();
-  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】）：明置公开、不计手牌、淘汰时归回弃牌堆 */
+  /** 角色牌上的牌（按 `${zone}:${playerId}` 物理隔离，如 'da-zu' 与 'xiao-zu' 独立互不干扰；明置公开、不计手牌、淘汰归回弃牌堆） */
   private boardCards = new Map<string, Card[]>();
   /** 炽白（裸阳）：各玩家永久获得的 8 选 1 技能集合 */
   private grantedSkills = new Map<string, Set<GrantedSkillKey>>();
@@ -485,17 +507,65 @@ export class GameEngine {
     if (!combo) return fail('这不是合法牌型（王不能单独打出）');
     const fogReason = this.fogBlockedReason(cards, combo.resolved);
     if (fogReason) return fail(fogReason);
+    const unoActive = this.unoActiveFor(playerId);
+    const unoHand20 = unoActive && hand.length === 20;
+    const unoAwakened = unoActive && this.unoAwakenedIds.has(playerId);
+    // 神阿毛单王指定花色校验（非神阿毛玩家响应桌面单王时，打出的牌须含指定花色；神阿毛自己走 isUnoSingleBeat）
+    if (this.tableUnoSuit !== null && !unoActive && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
+      return fail(`【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+    }
     const exactMatch = this.exactMatchResponseFor(playerId);
     if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
       return fail('【射术】响应时只能打出与桌面牌型、张数、点数完全一致的手牌');
     }
+    const unoOwnMulti = this.unoOwnMultiTable(playerId);
+    if (unoActive && hand.length === 1 && cards.length === 1 && isJoker(cards[0]!)) {
+      return fail('【AH！NO】最后一张不能留王，不能以单王收尾');
+    }
+    const unoSingleLegal =
+      unoActive &&
+      cards.length === 1 &&
+      isUnoSingleBeat(cards[0]!, this.tableCombo, this.tableUnoSuit, unoOwnMulti);
+    if (unoActive && !unoHand20) {
+      if (cards.length === 1) {
+        if (!unoSingleLegal) {
+          return fail(
+            unoOwnMulti
+              ? '【AH！NO】衔接自己的三张及以上手牌时，须打出含其中任意花色的单牌或王'
+              : this.tableUnoSuit !== null
+                ? `【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，只能打出该花色单牌或王`
+                : '【AH！NO】只能用同花色、同点数或王响应桌面单牌'
+          );
+        }
+      } else if (unoAwakened && cards.length >= 3) {
+        if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
+          return fail(`【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+        }
+        if (!canBeat(combo, this.tableCombo, this.cfg, rev)) {
+          return fail('【乱战】三张及以上牌型须按正常管牌规则压过桌面');
+        }
+      } else {
+        return fail(unoAwakened ? '【AH！NO / 乱战】仅可打出单牌或三张及以上合法牌型' : '【AH！NO】未觉醒时只能打出单牌');
+      }
+    } else if (unoHand20 && !unoSingleLegal && this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
+      return fail(`【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+    }
     const baseLegal =
-      exactMatch && this.tableCombo
-        ? isExactSameCombo(combo, this.tableCombo)
-        : canBeat(combo, this.tableCombo, this.cfg, rev);
+      unoActive && !unoHand20
+        ? unoSingleLegal || (unoAwakened && cards.length >= 3 && canBeat(combo, this.tableCombo, this.cfg, rev))
+        : unoHand20
+          ? unoSingleLegal || canBeat(combo, this.tableCombo, this.cfg, rev)
+          : exactMatch && this.tableCombo
+            ? isExactSameCombo(combo, this.tableCombo)
+            : canBeat(combo, this.tableCombo, this.cfg, rev);
     // 呕哑（玊）：接牌时可打出包含桌面全部实际点数的任意合法牌型，无视管牌规则（单王/对王桌面不可发动）
     const role = this.players.find((p) => p.id === playerId);
     const ouYaLegal = !!role && !!this.roles.get(role.roleId)?.ouYa && ouYaCovers(combo, this.tableCombo);
+    // 鬼才（小花）：开启限定技后当手允许逐张约数/倍数响应（无视普通管牌规则）
+    const guiCaiLegal =
+      this.guiCaiArmedId === playerId &&
+      !!this.tableCombo &&
+      !!matchGuiCaiDivisorMultiple(cards, this.tableCombo);
     // 留 X 禁止收尾：以单 2/对 2（倒序：单 3/对 3）打完手牌 → 拒绝（技能优先：钩子可 allowAnyway 放行；
     // 辛歼【神秘】豁免）
     const finishSpecial =
@@ -519,7 +589,7 @@ export class GameEngine {
         rev ? '【吐饼】无牌权时只能打出 3 或炸弹（其余恰好接上的牌请用吃饼）' : '【吐饼】无牌权时只能打出 2 或炸弹（其余恰好接上的牌请用吃饼）'
       );
     }
-    return this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal) && !finishSpecial, 0, false, finishSpecial);
+    return this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal || guiCaiLegal) && !finishSpecial, 0, false, finishSpecial);
   }
 
   /** 暂信（巨渊）：盖下一张牌并声明点数，其余人同时选择「质疑 / 暂信」 */
@@ -657,8 +727,54 @@ export class GameEngine {
       return fail('【苗条】有能接的牌时必须打出，不能跳过');
     }
     this.forcedPass.delete(playerId);
+    if (this.guiCaiArmedId === playerId) this.guiCaiArmedId = null;
     if (!this.cfg.follow.voluntaryPassAllowed && this.legalResponses(playerId).length > 0) {
       return fail('有牌能管，必须出牌');
+    }
+    // 神阿毛【AH！NO】UNO 过牌机制：
+    // - 桌面为非单牌（对子/顺子/炸弹等）：网开一面不摸牌，直接过牌；
+    // - 桌面为单牌：
+    //   ① 自己打出的单牌全员过后回到自己（tableOwnerId === playerId && !unoStarterAwaitingOthers）：
+    //      每次点过摸 1 张且回合留在神阿毛手里，摸完能出就出，不能出继续摸直至接上（或淘汰/牌堆空）；
+    //   ② 响应他人单牌 或 起牌翻出起始单牌尚未问他人：
+    //      第 1 次点过摸 1 张且回合留在自己手里（摸起来的牌可以直接出！）；
+    //      若摸完仍不出、再点一次过牌，则不重复摸牌并真正结束本回合把机会交给下家
+    //      （起牌起始牌此时不计 passCount，让其余所有人都先有机会接牌，若全员接不上再交回神阿毛无限续摸）。
+    let starterPassToOthers = false;
+    if (this.unoActiveFor(playerId) && this.tableCombo) {
+      const isTableSingle = this.tableCombo.type === 'single' || this.tableCombo.type === 'singleJoker';
+      const isOwnMulti = this.tableOwnerId === playerId && this.tableCombo.length >= 3;
+      if (isTableSingle || isOwnMulti) {
+        const isInfiniteLoop = this.tableOwnerId === playerId && !this.unoStarterAwaitingOthers;
+        if (isInfiniteLoop) {
+          const drew = this.rawDraw(playerId, 1);
+          if (drew > 0) this.emit({ type: 'cards:drawn', playerId, count: drew });
+          if (this.phase !== 'playing') return this.ok();
+          if (!this.eliminated.has(playerId)) {
+            if (drew > 0) {
+              this.emit({ type: 'turn:started', playerId });
+              return this.ok();
+            }
+            this.endRound();
+            return this.ok();
+          }
+        } else if (!this.unoDrawnThisTurn) {
+          const drew = this.rawDraw(playerId, 1);
+          if (drew > 0) this.emit({ type: 'cards:drawn', playerId, count: drew });
+          if (this.phase !== 'playing') return this.ok();
+          if (!this.eliminated.has(playerId) && drew > 0) {
+            this.unoDrawnThisTurn = true;
+            this.emit({ type: 'turn:started', playerId });
+            return this.ok();
+          }
+        } else {
+          this.unoDrawnThisTurn = false;
+          if (this.tableOwnerId === playerId && this.unoStarterAwaitingOthers) {
+            this.unoStarterAwaitingOthers = false;
+            starterPassToOthers = true;
+          }
+        }
+      }
     }
     for (const entry of this.orderedHooks('onPass', playerId)) {
       const r = this.runHook(entry, []);
@@ -673,6 +789,11 @@ export class GameEngine {
     // 空手获胜：手牌+扣置全空 → 立即判胜（同上口径，2026-10-06 用户定稿）
     if (this.checkEmptyHandWin()) return this.ok();
     this.emit({ type: 'passed', playerId });
+    if (starterPassToOthers) {
+      // 起牌起始单牌：神阿毛首次过牌后不累计 passCount，保证其余所有存活玩家都先获得一次接牌机会
+      this.advanceTurn();
+      return this.ok();
+    }
     this.passCount++;
     // 楼兰（公主）诅咒：别人都过完了，先把回合交给她「最后接一次」——她也不过，这一轮才结束
     const defer = this.deferredResponderId;
@@ -689,20 +810,26 @@ export class GameEngine {
       this.beginTurn();
       return this.ok();
     }
-    if (this.passCount >= this.activeCount() - 1) this.endRound();
-    else this.advanceTurn();
+    if (this.passCount >= this.activeCount() - 1) {
+      this.finishPassCycle();
+    } else this.advanceTurn();
     return this.ok();
   }
 
   /** 主动技动作（game:useSkill → onSkillAction） */
   useSkillAction(playerId: string, req: SkillActionRequest): ActionResult {
     if (this.phase !== 'playing') return fail('游戏已结束');
-    if (this.pendingAsk) return fail('等待技能响应');
+    const isAhNoBtn = req.skillId === 'ah-no' && this.unoActiveFor(playerId);
+    if (this.pendingAsk && !isAhNoBtn) return fail('等待技能响应');
     if (this.eliminated.has(playerId)) return fail('已淘汰，无法发动技能');
     // 石化（幻·乐山）：被石化的人无法使用技能
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
-    // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技
-    if (this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
+    // 神阿毛单 Q：跳过下一次响应机会期间不得使用技能
+    if (this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) {
+      return fail('【AH！NO】单 Q 效果生效中，本次跳过期间不得使用技能');
+    }
+    // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技（神阿毛【AH！NO】免永久失技，仅受临时封技影响）
+    if (!isAhNoBtn && this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
     let role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     let action = role?.skillActions?.find((a) => a.skillId === req.skillId);
     let stateOwnerId: string | undefined;
@@ -755,6 +882,7 @@ export class GameEngine {
       this.applyMods(playerId, r.result.modify);
       if (this.phase !== 'playing') return this.ok();
     }
+    if (isAhNoBtn && this.pendingAsk) return this.ok();
     this.finishSkillAction(playerId);
     return this.ok();
   }
@@ -1188,6 +1316,8 @@ export class GameEngine {
       tableSideHidden: [...this.tableSideHidden],
       /** 弃牌暂存区：本回合公开弃置的牌（轮末进弃牌堆） */
       stagedDiscards: this.stagedDiscards.map((e) => ({ playerId: e.playerId, cards: [...e.cards] })),
+      tableRemovedCards:
+        this.tableRemovedCards.size > 0 ? Object.fromEntries(this.tableRemovedCards.entries()) : undefined,
       /** 迷雾（德育·常侍）：本回合迷雾展示区公开的禁令牌（全场可见；轮末进弃牌堆） */
       fogCard: this.roundFogCard ? { ...this.roundFogCard } : null,
       /** 石巨（烟·雪灾）：各玩家身上的烟雾标记牌 */
@@ -1226,7 +1356,20 @@ export class GameEngine {
         .map(([playerId, cards]) => ({ playerId, cards: [...cards] })),
       boardCards: [...this.boardCards.entries()]
         .filter(([, cards]) => cards.length > 0)
-        .map(([playerId, cards]) => ({ playerId, cards: [...cards] })),
+        .map(([key, cards]) => {
+          const sep = key.indexOf(':');
+          return {
+            zone: sep >= 0 ? key.slice(0, sep) : 'default',
+            playerId: sep >= 0 ? key.slice(sep + 1) : key,
+            cards: [...cards],
+          };
+        }),
+      guiCaiArmedId: this.guiCaiArmedId,
+      turnDirection: this.turnDirectionVal,
+      tableUnoSuit: this.tableUnoSuit,
+      unoDrawnThisTurn: this.unoDrawnThisTurn && viewerId === this.turnPlayerId,
+      unoStarterAwaitingOthers: this.unoStarterAwaitingOthers,
+      unoAwakenedIds: [...this.unoAwakenedIds],
       grantedSkills: [...(this.grantedSkills.get(viewerId) ?? [])],
       secretaryId: this.secretaryIdVal,
       pivotHidden: this.pivotHidden
@@ -1419,7 +1562,7 @@ export class GameEngine {
    */
   private parseForPlayer(playerId: string, cards: Card[]): Combo | null {
     const rev = this.orderReversed();
-    const solo = this.soloJokerAllowed(playerId);
+    const solo = this.soloJokerAllowed(playerId) || this.unoActiveFor(playerId);
     const asBomb = this.straightAsBombFor(playerId);
     const wrap = (c: Combo | null): Combo | null => (c && asBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
     const plain = wrap(parseCombo(cards, this.cfg, rev, solo));
@@ -1436,16 +1579,54 @@ export class GameEngine {
     if (!best && this.elmySplitFor(playerId) && this.tableCombo && this.tableCombo.length >= 2 && cards.length === this.tableCombo.length) {
       best = elmySplitResponseCombo(cards, this.tableCombo, this.cfg, rev, solo);
     }
+    if (!best && this.guiCaiArmedId === playerId && this.tableCombo && cards.length === this.tableCombo.length) {
+      best = guiCaiResponseCombo(cards, this.tableCombo, this.cfg, rev, solo);
+    }
     return best;
   }
 
   /** 可出牌组合（含【闪击】双解释 + 【无问】顺子视作均数炸弹 + 【迷雾】封禁过滤） */
   private playableOf(playerId: string, table: Combo | null, liu2Exempt: boolean): Combo[] {
     const rev = this.orderReversed();
-    const solo = this.soloJokerAllowed(playerId);
+    const solo = this.soloJokerAllowed(playerId) || this.unoActiveFor(playerId);
     const asBomb = this.straightAsBombFor(playerId);
     const hand = this.hands.get(playerId)!;
     const wild = this.wildIdsOf(playerId);
+    if (this.unoActiveFor(playerId)) {
+      const unoHand20 = hand.length === 20;
+      const unoAwakened = this.unoAwakenedIds.has(playerId);
+      const tableSuit = this.tableUnoSuit;
+      const unoOwnMulti = this.unoOwnMultiTable(playerId, table);
+      const seenUno = new Set<string>();
+      let unoOut: Combo[] = [];
+      for (const c of hand) {
+        if (hand.length === 1 && isJoker(c)) continue;
+        if (!isUnoSingleBeat(c, table, tableSuit, unoOwnMulti)) continue;
+        const parsed = parseCombo([c], this.cfg, rev, true);
+        if (!parsed) continue;
+        const key = `${comboKey(parsed)}|${c.id}`;
+        if (!seenUno.has(key)) {
+          seenUno.add(key);
+          unoOut.push(parsed);
+        }
+      }
+      if (unoHand20 || unoAwakened) {
+        const normal = listPlayable(hand, table, this.cfg, rev, true, liu2Exempt);
+        for (const c of normal) {
+          if (!unoHand20 && c.length < 3) continue;
+          if (tableSuit !== null && !cardMatchesUnoForcedSuit(c.cards, tableSuit)) continue;
+          const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+          if (!seenUno.has(key)) {
+            seenUno.add(key);
+            unoOut.push(c);
+          }
+        }
+      }
+      if (this.roundFogCard) {
+        unoOut = unoOut.filter((c) => !this.fogBlockedReason(c.cards, c.resolved));
+      }
+      return unoOut;
+    }
     if (table && this.exactMatchResponseFor(playerId)) {
       const leadBase = listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt);
       const leadAlt = wild.size > 0 ? listPlayable(hand, null, this.cfg, rev, solo, liu2Exempt, wild) : [];
@@ -1504,8 +1685,22 @@ export class GameEngine {
         }
       }
     }
+    if (this.guiCaiArmedId === playerId && table) {
+      const gc = findOneGuiCaiCombo(hand, table, this.cfg, rev, solo);
+      if (gc) {
+        const key = `${comboKey(gc)}|${gc.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(gc);
+        }
+      }
+    }
     if (this.roundFogCard) {
       out = out.filter((c) => !this.fogBlockedReason(c.cards, c.resolved));
+    }
+    if (this.tableUnoSuit !== null) {
+      const fs = this.tableUnoSuit;
+      out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
     }
     return out;
   }
@@ -1532,6 +1727,69 @@ export class GameEngine {
   private exactMatchResponseFor(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.exactMatchResponse;
+  }
+
+  /** 神阿毛【AH！NO】：免疫永久失技（skillsLost），但受临时封技（滚出去/纳什零世记念/屿昕两面）影响 */
+  private unoActiveFor(playerId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    if (!p || !this.roles.get(p.roleId)?.unoRules) return false;
+    const tempDisabled =
+      this.roundSkillsDisabled.has(playerId) ||
+      this.globalSkillsDisabledRounds > 0 ||
+      (this.sealedSkills.get(playerId)?.roundsLeft ?? 0) > 0;
+    return !tempDisabled;
+  }
+
+  /** 神阿毛【AH！NO】：当前桌面是否为神阿毛自己打出的三张及以上手牌（可用同花色单牌衔接） */
+  private unoOwnMultiTable(playerId: string, table: Combo | null = this.tableCombo): boolean {
+    return !!table && table.length >= 3 && this.tableOwnerId === playerId && this.unoActiveFor(playerId);
+  }
+
+  /** 神阿毛起牌：从牌堆顶翻出 1 张牌作为桌面起始单牌让他接（162 牌守恒） */
+  private flipUnoStarterCard(playerId: string): void {
+    this.recycleDiscard();
+    if (this.deck.length === 0) return;
+    const card = this.deck.pop()!;
+    const starter = parseCombo([card], this.cfg, this.orderReversed(), true);
+    if (!starter) {
+      this.discardCards([card]);
+      return;
+    }
+    this.tableCombo = starter;
+    this.tableOwnerId = playerId;
+    this.roundLastPlayerId = playerId;
+    this.prevTableOwnerId = null;
+    this.prevTableCombo = null;
+    this.tableUnoSuit = null;
+    this.unoStarterAwaitingOthers = true;
+    this.unoDrawnThisTurn = false;
+    this.emit({ type: 'cards:revealed', playerId, cards: [card], purpose: 'AH！NO 起始牌' });
+    this.emit({
+      type: 'skill:triggered',
+      playerId,
+      roleId: 'shadow-envoy',
+      skillId: 'ah-no',
+      text: `起牌从牌堆顶翻出 ${starter.label} 作为起始牌`,
+    });
+  }
+
+  /** 神阿毛【AH！NO】报单 3.5s 定时窗口超时：未及时点击常驻 AH！NO！按钮 → 罚摸 2 张 */
+  expireUnoCall(playerId: string): ActionResult {
+    if (this.phase !== 'playing' || !this.unoCallPending.has(playerId)) return this.ok();
+    this.unoCallPending.delete(playerId);
+    if (this.eliminated.has(playerId) || (this.hands.get(playerId)?.length ?? 0) !== 1) return this.ok();
+    const drew = this.rawDraw(playerId, 2);
+    if (drew > 0) this.emit({ type: 'cards:drawn', playerId, count: drew });
+    const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
+    this.emit({
+      type: 'skill:triggered',
+      playerId,
+      roleId: 'shadow-envoy',
+      skillId: 'ah-no',
+      text: `${name} 未在限时内点击【AH！NO！】，罚摸 ${drew} 张牌！`,
+      banner: true,
+    });
+    return this.ok();
   }
 
   /** 起新一手：过牌计数清零，同时复位「最后的接牌者」是否已轮过 */
@@ -1592,6 +1850,7 @@ export class GameEngine {
       // 弃牌暂存区（2026-10-06 用户规则）：轮末与桌面牌一起进弃牌堆
       for (const e of this.stagedDiscards) this.discardCards(e.cards);
       this.stagedDiscards = [];
+      this.tableRemovedCards.clear();
       // 迷雾（德育·常侍）：迷雾展示区的禁令牌轮末进弃牌堆
       if (this.roundFogCard) {
         this.discardCards([this.roundFogCard]);
@@ -1653,7 +1912,8 @@ export class GameEngine {
       // 先设 turnPlayerId：死锁守卫干跑 beforePlay 时技能能识别"自己起牌"
       this.turnPlayerId = leaderId;
       // 死锁守卫：起牌者无任何可出牌型（含被技能否决，如纯王手牌/末张 Q）→ 自动过，下家起牌
-      if (this.legalLeadCombos(leaderId).length === 0) {
+      // 神阿毛起牌会从牌堆顶翻 1 张作为起始牌，不走起牌死锁
+      if (!this.unoActiveFor(leaderId) && this.legalLeadCombos(leaderId).length === 0) {
         this.emit({ type: 'passed', playerId: leaderId });
         this.passCount = this.activeCount() - 1;
         const next = this.nextSeat(leaderId);
@@ -1734,7 +1994,29 @@ export class GameEngine {
     done();
   }
 
+  /** 全员均已过牌后的收尾：若桌面是神阿毛的单牌或三张及以上手牌且未禁出/石化/睡眠，则不收轮交回神阿毛续摸；否则正常收轮 */
+  private finishPassCycle(): void {
+    if (
+      this.tableOwnerId &&
+      !this.eliminated.has(this.tableOwnerId) &&
+      !this.isPetrified(this.tableOwnerId) &&
+      !this.isAsleep(this.tableOwnerId) &&
+      !this.playBanned(this.tableOwnerId) &&
+      this.unoActiveFor(this.tableOwnerId) &&
+      this.tableCombo &&
+      (this.tableCombo.type === 'single' || this.tableCombo.type === 'singleJoker' || this.tableCombo.length >= 3)
+    ) {
+      this.passCount = 0;
+      this.unoStarterAwaitingOthers = false;
+      this.turnPlayerId = this.tableOwnerId;
+      this.beginTurn();
+      return;
+    }
+    this.endRound();
+  }
+
   private beginTurn(): void {
+    this.unoDrawnThisTurn = false;
     if (this.eliminated.has(this.turnPlayerId!)) {
       this.advanceTurn();
       return;
@@ -1749,7 +2031,7 @@ export class GameEngine {
         // 石化者的「过」也算一圈：凑够人数就直接收轮，不能让上家多拿一次过牌机会
         // （2026-12-08 用户反馈：有人石化时自己能多过一次牌）
         if (this.passCount >= this.activeCount() - 1) {
-          this.endRound();
+          this.finishPassCycle();
           return;
         }
       }
@@ -1759,6 +2041,24 @@ export class GameEngine {
     if (this.isPetrified(id)) {
       this.endRound();
       return;
+    }
+    // 神阿毛单 Q：跳过下一次响应机会（仅当桌面有牌且未受血压保护时生效，消费一次即清除）
+    if (this.tableCombo && this.skipNextResponseIds.has(id)) {
+      this.skipNextResponseIds.delete(id);
+      if (!this.bpProtected(id)) {
+        this.emit({ type: 'passed', playerId: id });
+        this.passCount++;
+        if (this.passCount >= this.activeCount() - 1) {
+          this.finishPassCycle();
+        } else {
+          this.advanceTurn();
+        }
+        return;
+      }
+    }
+    // 神阿毛起牌：桌面为空时自动从牌堆顶翻出 1 张牌作为起始单牌让他接
+    if (this.tableCombo === null && this.unoActiveFor(id)) {
+      this.flipUnoStarterCard(id);
     }
     this.usage.resetTurn(id);
     this.emit({ type: 'turn:started', playerId: id });
@@ -1812,7 +2112,7 @@ export class GameEngine {
       }
       this.emit({ type: 'passed', playerId: id });
       this.passCount++;
-      if (this.passCount >= this.activeCount() - 1) this.endRound();
+      if (this.passCount >= this.activeCount() - 1) this.finishPassCycle();
       else this.advanceTurn();
     }
   }
@@ -1957,7 +2257,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：实际打出者（归属改写前）
-    this.recordRoundPlay(playerId);
+    this.recordRoundPlay(playerId, combo);
     const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
     if (!physRole?.playedCardsEnterDiscard) {
       for (const c of combo.cards) this.roundPlayedOwnerByCard.set(c.id, playerId);
@@ -2024,7 +2324,7 @@ export class GameEngine {
     }
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：翻面接也是打出，实际打出者同样记录
-    this.recordRoundPlay(playerId);
+    this.recordRoundPlay(playerId, combo);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -2431,12 +2731,17 @@ export class GameEngine {
     return this.offerCutIn();
   }
 
-  /** 当前最后出牌者是否满足【狂吠】条件 */
+  /** 当前最后出牌者是否满足【狂吠】/【乱战】（仅三张及以上）条件 */
   private canSelfFollowNow(): boolean {
     const selfId = this.roundLastPlayerId;
     if (!selfId || !this.tableCombo) return false;
-    const role = this.roles.get(this.players.find((p) => p.id === selfId)!.roleId);
-    const hasSkill = !this.hasSkillsDisabled(selfId) && (this.hasRoleFlag(selfId, 'canSelfFollow') || this.hasGrantedSkill(selfId, 'kuang-fei'));
+    const hasBaseSelfFollow =
+      !this.hasSkillsDisabled(selfId) &&
+      (this.hasRoleFlag(selfId, 'canSelfFollow') || this.hasGrantedSkill(selfId, 'kuang-fei'));
+    // 神阿毛【乱战】：仅在自己打出三张及以上手牌时才询问自接，避免每打单牌都弹窗打扰
+    const hasUnoMultiSelfFollow =
+      this.unoActiveFor(selfId) && this.unoAwakenedIds.has(selfId) && this.tableCombo.length >= 3;
+    const hasSkill = hasBaseSelfFollow || hasUnoMultiSelfFollow;
     return (
       !this.eliminated.has(selfId) &&
       !this.playBanned(selfId) &&
@@ -2445,14 +2750,17 @@ export class GameEngine {
     );
   }
 
-  /** 询问修勾【狂吠】（若不满足则正常轮到下家） */
+  /** 询问修勾【狂吠】/ 神阿毛【乱战】（若不满足则正常轮到下家） */
   private offerSelfFollowOrAdvance(): ActionResult {
     if (this.phase !== 'playing') return this.ok();
     if (this.canSelfFollowNow()) {
       const selfId = this.roundLastPlayerId!;
+      const prompt = this.unoActiveFor(selfId)
+        ? '【乱战】要响应自己打出的三张及以上手牌吗？（可接含相同花色的单牌、王或压过桌面的三张及以上牌型；放弃则轮到下家）'
+        : '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）';
       this.suspend(selfId, null, null, [], () => {}, {
         kind: 'selfFollow',
-        prompt: '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）',
+        prompt,
         timeoutMs: ASK_TIMEOUT.FLASH,
       });
       return this.suspendedOk();
@@ -2746,7 +3054,29 @@ export class GameEngine {
     if (!combo) return this.reaskSelfFollow(playerId, '这不是合法牌型');
     const fogReason = this.fogBlockedReason(cards, combo.resolved);
     if (fogReason) return this.reaskSelfFollow(playerId, fogReason);
-    if (!canBeat(combo, this.tableCombo, this.cfg, rev)) return this.reaskSelfFollow(playerId, '压不过自己的牌');
+    if (this.unoActiveFor(playerId)) {
+      if (hand.length === 1 && cards.length === 1 && isJoker(cards[0]!)) {
+        return this.reaskSelfFollow(playerId, '【AH！NO】最后一张不能留王，不能以单王收尾');
+      }
+      const unoHand20 = hand.length === 20;
+      const tableSuit = this.tableUnoSuit;
+      const unoOwnMulti = this.unoOwnMultiTable(playerId);
+      const singleOk = cards.length === 1 && isUnoSingleBeat(cards[0]!, this.tableCombo, tableSuit, unoOwnMulti);
+      const normalBeat = canBeat(combo, this.tableCombo, this.cfg, rev);
+      const suitOk = tableSuit === null || cardMatchesUnoForcedSuit(cards, tableSuit);
+      const luanZhanOk = this.unoAwakenedIds.has(playerId) && cards.length >= 3 && normalBeat && suitOk;
+      if (!singleOk && !(unoHand20 && normalBeat && suitOk) && !luanZhanOk) {
+        return this.reaskSelfFollow(playerId, '【乱战】仅可打出含相同花色的单牌、王或压过桌面的三张及以上牌型');
+      }
+    } else {
+      if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
+        const sym = ['♠', '♥', '♣', '♦'][this.tableUnoSuit] ?? '';
+        return this.reaskSelfFollow(playerId, `【AH！NO】单王已指定花色 ${sym}，打出的牌须包含该花色`);
+      }
+      if (!canBeat(combo, this.tableCombo, this.cfg, rev)) {
+        return this.reaskSelfFollow(playerId, '压不过自己的牌');
+      }
+    }
     // 留 X 禁止收尾：狂吠同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
     if (
       !this.liu2ExemptFor(playerId) &&
@@ -2766,9 +3096,12 @@ export class GameEngine {
   /** 非法选牌：播报原因并重新询问（服务端经 afterAction 把新询问发给玩家） */
   private reaskSelfFollow(playerId: string, reason: string): ActionResult {
     this.emit({ type: 'game:error', playerId, reason });
+    const prompt = this.unoActiveFor(playerId)
+      ? '【乱战】要响应自己打出的三张及以上手牌吗？（可接含相同花色的单牌、王或压过桌面的三张及以上牌型；放弃则轮到下家）'
+      : '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）';
     this.suspend(playerId, null, null, [], () => {}, {
       kind: 'selfFollow',
-      prompt: '【狂吠】要压自己打出的牌吗？（按正常管牌规则，可连压；选牌提交，放弃则轮到下家）',
+      prompt,
       timeoutMs: ASK_TIMEOUT.FLASH,
     });
     return this.ok();
@@ -2802,7 +3135,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：狂吠连压每一手都是打出，实际打出者同样记录
-    this.recordRoundPlay(playerId);
+    this.recordRoundPlay(playerId, combo);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -2969,7 +3302,7 @@ export class GameEngine {
     this.prevTableCombo = this.prevTableOwnerId == null ? null : prevCombo;
     this.tableOwnerId = playerId;
     this.lastPlayPhysicalId = playerId; // 尖叫（苗条）：插队也是打出，实际打出者同样记录
-    this.recordRoundPlay(playerId);
+    this.recordRoundPlay(playerId, combo);
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.resetPassCount();
@@ -3382,9 +3715,14 @@ export class GameEngine {
     // 灼痕（裸阳）：灼标记实体牌一并进弃牌堆（牌守恒）
     const zhuoCards = this.zhuoMarks.get(playerId) ?? [];
     this.zhuoMarks.delete(playerId);
-    // 角色牌上的牌（大祖/小祖）：淘汰时一并进弃牌堆（牌守恒）
-    const placedCards = this.boardCards.get(playerId) ?? [];
-    this.boardCards.delete(playerId);
+    // 角色牌上的牌（大祖/小祖等所有分区）：淘汰时一并进弃牌堆（牌守恒）
+    const placedCards: Card[] = [];
+    for (const [key, cards] of [...this.boardCards.entries()]) {
+      if (key.endsWith(`:${playerId}`)) {
+        placedCards.push(...cards);
+        this.boardCards.delete(key);
+      }
+    }
     if (hand.length > 0 || heldCards.length > 0 || smokeCards.length > 0 || zhuoCards.length > 0 || placedCards.length > 0) {
       this.discardCards([...hand, ...heldCards, ...smokeCards, ...zhuoCards, ...placedCards]);
     }
@@ -3612,7 +3950,8 @@ export class GameEngine {
     if (this.isPetrified(entry.playerId)) return false;
     const bypass = name === 'onRoundStart' && entry.role.bypassSkillDisableOnRoundStart === true;
     const isPersistent = !!entry.role.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
-    if (!bypass && !isPersistent && this.hasSkillsDisabled(entry.playerId)) return false;
+    const isUnoAfterPlay = name === 'afterPlay' && !!entry.role.unoRules && this.unoActiveFor(entry.playerId);
+    if (!bypass && !isPersistent && !isUnoAfterPlay && this.hasSkillsDisabled(entry.playerId)) return false;
     return true;
   }
 
@@ -3625,7 +3964,8 @@ export class GameEngine {
       const bypass = name === 'onRoundStart' && role?.bypassSkillDisableOnRoundStart === true;
       // 持恒技（裸阳【灼痕】）：免疫个人失技/封技，但不免疫纳什零世【记念】全局封技
       const isPersistent = !!role?.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
-      if (!bypass && !isPersistent && this.hasSkillsDisabled(p.id)) continue; // 星枢/滚出去/两面封技/记念
+      const isUnoAfterPlay = name === 'afterPlay' && !!role?.unoRules && this.unoActiveFor(p.id);
+      if (!bypass && !isPersistent && !isUnoAfterPlay && this.hasSkillsDisabled(p.id)) continue; // 星枢/滚出去/两面封技/记念
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
       if (!this.hasSkillsDisabled(p.id)) {
@@ -3850,13 +4190,39 @@ export class GameEngine {
         }
       },
       rotateHandsToPrev: (playerIds) => engine.rotateHandsToPrev(playerIds),
-      boardCardsOf: (id) => engine.boardCards.get(id) ?? [],
-      placePlayedCardOnBoard: (cardId, targetId) => engine.placePlayedCardOnBoard(cardId, targetId),
-      takeAllBoardCards: (id) => engine.takeAllBoardCards(id),
-      drawToBoard: (targetId) => engine.drawToBoard(targetId),
-      removeBoardCards: (id, cardIds) => engine.removeBoardCards(id, cardIds),
-      swapHandWithBoard: (id, handCardId, boardCardId) => engine.swapHandWithBoard(id, handCardId, boardCardId),
+      boardCardsOf: (id, zone) => engine.boardCards.get(`${zone}:${id}`) ?? [],
+      placePlayedCardOnBoard: (cardId, targetId, zone) => engine.placePlayedCardOnBoard(cardId, targetId, zone),
+      takeAllBoardCards: (id, zone) => engine.takeAllBoardCards(id, zone),
+      drawToBoard: (targetId, zone) => engine.drawToBoard(targetId, zone),
+      removeBoardCards: (id, cardIds, zone) => engine.removeBoardCards(id, cardIds, zone),
+      swapHandWithBoard: (id, handCardId, boardCardId, zone) =>
+        engine.swapHandWithBoard(id, handCardId, boardCardId, zone),
       discardDetachedCards: (cards) => engine.discardCards(cards),
+      roundVisiblePoints: () => engine.roundVisiblePoints,
+      setGuiCaiArmed: (id, armed) => {
+        engine.guiCaiArmedId = armed ? id : engine.guiCaiArmedId === id ? null : engine.guiCaiArmedId;
+      },
+      isGuiCaiArmed: (id) => engine.guiCaiArmedId === id,
+      reverseTurnDirection: () => {
+        engine.turnDirectionVal = engine.turnDirectionVal === 1 ? -1 : 1;
+        return engine.turnDirectionVal;
+      },
+      turnDirection: () => engine.turnDirectionVal,
+      skipNextResponse: (targetId, origin) => {
+        if (!engine.eliminated.has(targetId) && !engine.bpProtected(targetId)) {
+          engine.skipNextResponseIds.set(targetId, origin ?? { skillName: 'AH！NO' });
+        }
+      },
+      setTableUnoSuit: (suit) => {
+        engine.tableUnoSuit = suit;
+      },
+      isUnoAwakened: (id) => engine.unoAwakenedIds.has(id),
+      isUnoCallPending: (id) => engine.unoCallPending.has(id),
+      ackUnoCall: (id) => {
+        if (!engine.unoCallPending.has(id)) return false;
+        engine.unoCallPending.delete(id);
+        return true;
+      },
       setDeferredResponder: (id) => engine.setDeferredResponder(id),
       peekHand: (targetId, origin) => engine.peekHand(playerId, targetId, origin),
       banPlayThisRound: (targetId, origin) => {
@@ -4359,12 +4725,36 @@ export class GameEngine {
     }
   }
 
-  /** 谋·儒艮【黑脸】：记录手牌数并检测从 ≤10 跨过 >10 的事件 */
+  /** 谋·儒艮【黑脸】/ 纳什零世【朽绩】/ 小花【辩才】/ 神阿毛【勇者/AH！NO】：记录手牌数变化 */
   private trackHandCount(playerId: string): void {
     const cur = this.hands.get(playerId)?.length ?? 0;
     const prev = this.lastHandCounts.get(playerId) ?? cur;
     this.lastHandCounts.set(playerId, cur);
-    if (this.phase !== 'playing' || this.eliminated.has(playerId) || this.hasSkillsDisabled(playerId)) return;
+    if (this.phase !== 'playing' || this.eliminated.has(playerId)) return;
+    // 神阿毛【AH！NO】报单 3.5s 喊牌窗口（免永久失技，受临时封技影响）
+    const pUno = this.players.find((x) => x.id === playerId);
+    if (pUno && this.roles.get(pUno.roleId)?.unoRules) {
+      if (cur === 1 && prev !== 1 && this.unoActiveFor(playerId)) {
+        this.unoCallPending.add(playerId);
+        this.emit({ type: 'uno:window-started', playerId, timeoutMs: 3500 });
+      } else if (cur !== 1) {
+        this.unoCallPending.delete(playerId);
+      }
+    }
+    if (this.hasSkillsDisabled(playerId)) return;
+    if (pUno && this.roles.get(pUno.roleId)?.unoRules) {
+      if (cur > 15 && !this.unoAwakenedIds.has(playerId)) {
+        this.unoAwakenedIds.add(playerId);
+        this.emit({
+          type: 'skill:triggered',
+          playerId,
+          roleId: pUno.roleId,
+          skillId: 'yong-zhe',
+          text: `${pUno.name} 手牌超过 15 张，觉醒技能【乱战】！`,
+          banner: true,
+        });
+      }
+    }
     if (prev <= 10 && cur > 10) {
       const p = this.players.find((x) => x.id === playerId);
       const role = p ? this.roles.get(p.roleId) : undefined;
@@ -4377,6 +4767,15 @@ export class GameEngine {
       const role = p ? this.roles.get(p.roleId) : undefined;
       if (role?.hooks?.onHandOverSeven) {
         this.pendingHandOverSeven.add(playerId);
+      }
+    }
+    if (cur !== prev && cur > 0) {
+      const p = this.players.find((x) => x.id === playerId);
+      const role = p ? this.roles.get(p.roleId) : undefined;
+      if (role?.hooks?.onHandCountChanged) {
+        const existing = this.pendingHandCountChanged.find((x) => x.playerId === playerId);
+        if (existing) existing.curCount = cur;
+        else this.pendingHandCountChanged.push({ playerId, prevCount: prev, curCount: cur });
       }
     }
   }
@@ -4470,6 +4869,36 @@ export class GameEngine {
           this.finishResumed(this.ok(), entry.playerId);
         };
         this.suspend(entry.playerId, entry, 'onHandCrossTen', [info], resume, r.result.ask);
+        return;
+      }
+      if (!r.vetoed && r.result?.modify) {
+        this.applyMods(entry.playerId, r.result.modify);
+      }
+    }
+  }
+
+  /** 小花【辩才】：动作收尾通知手牌数变化（支持挂起询问） */
+  private flushHandCountChanged(): void {
+    while (this.phase === 'playing' && !this.pendingAsk && this.pendingHandCountChanged.length > 0) {
+      const item = this.pendingHandCountChanged.shift()!;
+      if (this.eliminated.has(item.playerId) || this.hasSkillsDisabled(item.playerId)) continue;
+      const curNow = this.hands.get(item.playerId)?.length ?? 0;
+      if (curNow <= 0) continue;
+      const entry = this.orderedHooks('onHandCountChanged').find((e) => e.playerId === item.playerId);
+      if (!entry) continue;
+      const info = { prevCount: item.prevCount, curCount: curNow };
+      const r = this.runHook(entry, [info]);
+      if (!r.vetoed && r.result?.ask) {
+        const resume = (outcome: HookOutcome): void => {
+          if (outcome.vetoed) return;
+          if (outcome.result?.ask) {
+            this.suspend(entry.playerId, entry, 'onHandCountChanged', [info], resume, outcome.result.ask);
+            return;
+          }
+          this.applyOutcome(entry, outcome);
+          this.finishResumed(this.ok(), entry.playerId);
+        };
+        this.suspend(entry.playerId, entry, 'onHandCountChanged', [info], resume, r.result.ask);
         return;
       }
       if (!r.vetoed && r.result?.modify) {
@@ -4578,6 +5007,7 @@ export class GameEngine {
           resolved: this.tableCombo.resolved.filter((r) => r.cardId !== replaced.id),
         };
         hand.splice(hIdx, 1);
+        this.tableRemovedCards.set(replaced.id, '已替换弃置');
         this.stagedDiscards.push({ playerId, cards: [handCard, replaced] });
         return { replaced, clearedFog: false };
       }
@@ -4587,6 +5017,7 @@ export class GameEngine {
     if (sIdx >= 0) {
       const [replaced] = this.tableSide.splice(sIdx, 1);
       hand.splice(hIdx, 1);
+      this.tableRemovedCards.set(replaced!.id, '已替换弃置');
       this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
       return { replaced: replaced!, clearedFog: false };
     }
@@ -4598,6 +5029,7 @@ export class GameEngine {
       this.discarded = this.discarded.filter((c) => c.id !== replaced!.id);
       this.privateDiscard = this.privateDiscard.filter((c) => c.id !== replaced!.id);
       hand.splice(hIdx, 1);
+      this.tableRemovedCards.set(replaced!.id, '已替换弃置');
       this.stagedDiscards.push({ playerId, cards: [handCard, replaced!] });
       return { replaced: replaced!, clearedFog: false };
     }
@@ -4629,6 +5061,7 @@ export class GameEngine {
     if (taken.length === 0) return [];
     const takenIds = new Set(taken.map((c) => c.id));
     this.roundPrevCards = this.roundPrevCards.filter((c) => !takenIds.has(c.id));
+    for (const c of taken) this.tableRemovedCards.set(c.id, '已交出');
     targetHand.push(...taken);
     this.checkHandLimit(targetId);
     if (this.phase === 'playing') this.checkYaoWu();
@@ -4651,6 +5084,7 @@ export class GameEngine {
     const taken = [...this.tableCombo.cards];
     const givenIds = new Set(handCardIds);
     this.hands.set(playerId, [...hand.filter((c) => !givenIds.has(c.id)), ...taken]);
+    for (const c of taken) this.tableRemovedCards.set(c.id, '已换走');
     // 交出的牌放到牌桌弃牌暂存区（全场桌面立即可见，轮末随弃牌暂存区进入弃牌堆，严格守恒）
     this.stagedDiscards.push({ playerId, cards: given });
     // 保留桌面原有判定牌型（type/rank/length/label 不变），实体牌已转入凌星静夜手牌故清空避免重复弃置
@@ -5403,6 +5837,7 @@ export class GameEngine {
 
     const [handCard] = hand.splice(hIdx, 1);
     hand.push(taken);
+    this.tableRemovedCards.set(taken.id, '已换走');
     this.stagedDiscards.push({ playerId, cards: [handCard!] });
     this.roundPlayedOwnerByCard.delete(targetCardId);
     this.trackHandCount(playerId);
@@ -5468,9 +5903,10 @@ export class GameEngine {
   private nextSeat(id: string, skip = 0): string {
     const idx = this.players.findIndex((p) => p.id === id);
     let cur = idx;
+    const step = this.turnDirectionVal;
     for (let s = 0; s <= skip; s++) {
       do {
-        cur = (cur + 1) % this.players.length;
+        cur = (cur + step + this.players.length) % this.players.length;
       } while (this.eliminated.has(this.players[cur]!.id));
     }
     return this.players[cur]!.id;
@@ -5599,14 +6035,15 @@ export class GameEngine {
       resolved: this.tableCombo.resolved.filter((r) => r.cardId !== cardId),
     };
     this.roundPlayedOwnerByCard.delete(cardId);
+    this.tableRemovedCards.set(card.id, '已入灼区');
     const list = this.zhuoMarks.get(playerId) ?? [];
     list.push(card);
     this.zhuoMarks.set(playerId, list);
     return card;
   }
 
-  /** 角色牌上的牌（大祖/小祖）：把刚打出在桌面上的指定牌实体移到目标角色牌上（保留桌面牌型判定，确保 162 牌守恒） */
-  private placePlayedCardOnBoard(cardId: number, targetId: string): Card | null {
+  /** 角色牌上的牌（大祖/小祖等按 zone 独立隔离）：把刚打出在桌面上的指定牌实体移到目标角色牌上（保留桌面牌型判定，确保 162 牌守恒） */
+  private placePlayedCardOnBoard(cardId: number, targetId: string, zone: string): Card | null {
     if (!this.tableCombo || this.eliminated.has(targetId)) return null;
     const idx = this.tableCombo.cards.findIndex((c) => c.id === cardId);
     if (idx < 0) return null;
@@ -5617,47 +6054,52 @@ export class GameEngine {
       resolved: this.tableCombo.resolved.filter((r) => r.cardId !== cardId),
     };
     this.roundPlayedOwnerByCard.delete(cardId);
-    const list = this.boardCards.get(targetId) ?? [];
+    this.tableRemovedCards.set(card.id, zone === 'da-zu' ? '已置阻滞' : '已置阻止');
+    const key = `${zone}:${targetId}`;
+    const list = this.boardCards.get(key) ?? [];
     list.push(card);
-    this.boardCards.set(targetId, list);
+    this.boardCards.set(key, list);
     return card;
   }
 
-  /** 角色牌上的牌：取出并清空某玩家角色牌上的所有牌 */
-  private takeAllBoardCards(playerId: string): Card[] {
-    const list = this.boardCards.get(playerId) ?? [];
-    this.boardCards.delete(playerId);
+  /** 角色牌上的牌：取出并清空某玩家指定分区的所有牌 */
+  private takeAllBoardCards(playerId: string, zone: string): Card[] {
+    const key = `${zone}:${playerId}`;
+    const list = this.boardCards.get(key) ?? [];
+    this.boardCards.delete(key);
     return list;
   }
 
-  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张放到目标角色牌上（含弃牌堆洗回，162 牌守恒） */
-  private drawToBoard(targetId: string): Card | null {
+  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张放到目标角色牌指定分区（含弃牌堆洗回，162 牌守恒） */
+  private drawToBoard(targetId: string, zone: string): Card | null {
     if (this.eliminated.has(targetId)) return null;
     this.recycleDiscard();
     if (this.deck.length === 0) return null;
     const card = this.deck.pop()!;
-    const list = this.boardCards.get(targetId) ?? [];
+    const key = `${zone}:${targetId}`;
+    const list = this.boardCards.get(key) ?? [];
     list.push(card);
-    this.boardCards.set(targetId, list);
+    this.boardCards.set(key, list);
     return card;
   }
 
-  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌上移除指定牌并返回 */
-  private removeBoardCards(playerId: string, cardIds: number[]): Card[] {
-    const list = this.boardCards.get(playerId);
+  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌指定分区移除指定牌并返回 */
+  private removeBoardCards(playerId: string, cardIds: number[], zone: string): Card[] {
+    const key = `${zone}:${playerId}`;
+    const list = this.boardCards.get(key);
     if (!list || cardIds.length === 0) return [];
     const set = new Set(cardIds);
     const removed = list.filter((c) => set.has(c.id));
     const rest = list.filter((c) => !set.has(c.id));
-    if (rest.length === 0) this.boardCards.delete(playerId);
-    else this.boardCards.set(playerId, rest);
+    if (rest.length === 0) this.boardCards.delete(key);
+    else this.boardCards.set(key, rest);
     return removed;
   }
 
-  /** 角色牌上的牌（小祖【阻止】）：将自己手牌 1 张与自己角色牌 1 张原子互换 */
-  private swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number): boolean {
+  /** 角色牌上的牌（小祖【阻止】）：将自己手牌 1 张与自己角色牌指定分区的 1 张原子互换 */
+  private swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number, zone: string): boolean {
     const hand = this.hands.get(playerId);
-    const board = this.boardCards.get(playerId);
+    const board = this.boardCards.get(`${zone}:${playerId}`);
     if (!hand || !board) return false;
     const hIdx = hand.findIndex((c) => c.id === handCardId);
     const bIdx = board.findIndex((c) => c.id === boardCardId);
@@ -6032,11 +6474,25 @@ export class GameEngine {
     });
   }
 
-  /** 误认（吉吉）：记录本轮物理出牌，并激活「出牌后禁响应他人」 */
-  private recordRoundPlay(playerId: string): void {
+  /** 误认（吉吉）+ 博识（小花）+ 神阿毛 UNO：记录本轮物理出牌、激活禁响应、清除桌面单王花色与起牌/摸牌临时标记 */
+  private recordRoundPlay(playerId: string, combo?: Combo): void {
+    this.tableUnoSuit = null;
+    this.unoStarterAwaitingOthers = false;
+    this.unoDrawnThisTurn = false;
     this.roundPlayedIds.add(playerId);
     if (this.roundNoResponsePendingPlay.has(playerId)) {
       this.roundNoResponseActive.add(playerId);
+    }
+    if (combo) {
+      const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
+      // 澜（playedCardsEnterDiscard）打出的牌直接进弃牌堆：实体牌不留桌面，也不计入场上出现过的牌（克制小花【博识】）
+      if (physRole?.playedCardsEnterDiscard) {
+        for (const c of combo.cards) this.tableRemovedCards.set(c.id, '直入弃牌堆');
+      } else if (combo.type !== 'singleJoker' && combo.type !== 'jokerPair') {
+        for (const r of combo.resolved) {
+          this.roundVisiblePoints.push(pointValue(r.rank));
+        }
+      }
     }
   }
 
@@ -6044,6 +6500,13 @@ export class GameEngine {
   private resetRoundActivityForNewRound(): void {
     this.roundPlayedIds.clear();
     this.roundSkillUsedIds.clear();
+    this.roundVisiblePoints = [];
+    this.tableRemovedCards.clear();
+    this.guiCaiArmedId = null;
+    this.tableUnoSuit = null;
+    this.unoStarterAwaitingOthers = false;
+    this.unoDrawnThisTurn = false;
+    this.skipNextResponseIds.clear();
     this.roundNoResponsePendingPlay = new Set(this.pendingNoResponseAfterPlay);
     this.roundNoResponseMeta = new Map(this.pendingNoResponseMeta);
     this.roundNoResponseActive.clear();
@@ -6066,6 +6529,8 @@ export class GameEngine {
     this.flushHandOverSeven();
     // 谋·儒艮【黑脸】：手牌跨过 10 阈值触发红牌判定询问
     if (this.phase === 'playing' && !this.pendingAsk) this.flushHandCrossTen();
+    // 小花【辩才】：手牌数变为 3/7 的倍数触发询问
+    if (this.phase === 'playing' && !this.pendingAsk) this.flushHandCountChanged();
     // 自定义摸牌（Elm）：动作收尾挂起换牌询问（挂起时事件照常排空广播，逐张答完自动收尾）
     this.startDevSwapAsk(() => {});
     const events = this.pendingEvents;

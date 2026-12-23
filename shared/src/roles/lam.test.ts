@@ -80,6 +80,7 @@ describe('角色：澜（猜想 + 景仰）', () => {
     expect(midSnap.tableOwnerId).toBe('a');
     expect(midSnap.turnPlayerId).toBe('b');
     expect(midSnap.stagedDiscards).toEqual([{ playerId: 'l', cards: [l5, a5] }]);
+    expect(midSnap.tableRemovedCards?.[a5.id]).toBe('已替换弃置');
     expect(cardTotal(midSnap)).toBe(initTotal);
 
     // 乙和澜都过 → 轮末询问是否发动【猜想】限定技夺权

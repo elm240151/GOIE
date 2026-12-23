@@ -272,20 +272,37 @@ export interface EngineFacade {
   markNoResponseAfterPlayNextRound(playerId: string, origin?: SkillOriginMeta): void;
   /** 指挥（晓）：按给定座位序将每人的手牌原子交给其上家（不吃血压/障目，自动检查手牌上限与耀武） */
   rotateHandsToPrev(playerIds: string[]): void;
-  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】）：查询某玩家角色牌上明置的牌 */
-  boardCardsOf(playerId: string): readonly Card[];
-  /** 角色牌上的牌：把刚打出在桌面上的指定牌实体移到目标角色牌上（保留原桌面牌型与压牌判定，保持 162 牌守恒） */
-  placePlayedCardOnBoard(cardId: number, targetId: string): Card | null;
-  /** 角色牌上的牌：取出并清空某玩家角色牌上的所有牌（供判定/给回/弃置，调用方负责去向守恒） */
-  takeAllBoardCards(playerId: string): Card[];
-  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张牌直接放到目标角色牌上（走弃牌洗回，保持 162 牌守恒） */
-  drawToBoard(targetId: string): Card | null;
-  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌上移除指定牌并返回（调用方负责弃置/去向守恒） */
-  removeBoardCards(playerId: string, cardIds: number[]): Card[];
-  /** 角色牌上的牌（小祖【阻止】）：将自己手牌中的 1 张与自己角色牌上的 1 张原子互换 */
-  swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number): boolean;
+  /** 角色牌上的牌（按 zone 物理隔离，如 'da-zu' / 'xiao-zu'）：查询某玩家指定分区明置的牌 */
+  boardCardsOf(playerId: string, zone: string): readonly Card[];
+  /** 角色牌上的牌：把刚打出在桌面上的指定牌实体移到目标角色牌的指定分区（保留原桌面牌型与压牌判定，保持 162 牌守恒） */
+  placePlayedCardOnBoard(cardId: number, targetId: string, zone: string): Card | null;
+  /** 角色牌上的牌：取出并清空某玩家指定分区的所有牌（供判定/给回/弃置，调用方负责去向守恒） */
+  takeAllBoardCards(playerId: string, zone: string): Card[];
+  /** 角色牌上的牌（小祖【阻止】）：从牌堆顶摸 1 张牌直接放到目标角色牌的指定分区（走弃牌洗回，保持 162 牌守恒） */
+  drawToBoard(targetId: string, zone: string): Card | null;
+  /** 角色牌上的牌（小祖【阻止】）：从目标角色牌指定分区移除指定牌并返回（调用方负责弃置/去向守恒） */
+  removeBoardCards(playerId: string, cardIds: number[], zone: string): Card[];
+  /** 角色牌上的牌（小祖【阻止】）：将自己手牌中的 1 张与自己角色牌指定分区的 1 张原子互换 */
+  swapHandWithBoard(playerId: string, handCardId: number, boardCardId: number, zone: string): boolean;
   /** 将已从角色牌等区域取出的游离牌送进弃牌堆（自动按 id 分流含辛歼独立牌堆） */
   discardDetachedCards(cards: Card[]): void;
+  /** 小花【博识】：查询本回合场上出现过的牌的牌面点数（A=1..K=13，王按所当点数；澜打出的牌已自动排除） */
+  roundVisiblePoints(): readonly number[];
+  /** 小花【鬼才】：开启/查询本手一次性逐张约数/倍数响应状态 */
+  setGuiCaiArmed(playerId: string, armed: boolean): void;
+  isGuiCaiArmed(playerId: string): boolean;
+  /** 神阿毛【AH！NO】单 J：反转全局出牌方向（跨轮保持） */
+  reverseTurnDirection(): 1 | -1;
+  turnDirection(): 1 | -1;
+  /** 神阿毛【AH！NO】单 Q：令指定玩家跳过下一次响应机会且期间不得发动技能 */
+  skipNextResponse(targetId: string, origin?: SkillOriginMeta): void;
+  /** 神阿毛【AH！NO】单王：指定当前桌面单王的花色（0=♠,1=♥,2=♣,3=♦） */
+  setTableUnoSuit(suit: number | null): void;
+  /** 神阿毛【勇者】：查询是否已觉醒【乱战】 */
+  isUnoAwakened(playerId: string): boolean;
+  /** 神阿毛【AH！NO】：查询/确认当前是否处于报单 3.5s 喊牌窗口 */
+  isUnoCallPending(playerId: string): boolean;
+  ackUnoCall(playerId: string): boolean;
   /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
    *  传 null 解除（诅咒被摸两张解掉、他出局时） */
   setDeferredResponder(playerId: string | null): void;
@@ -587,6 +604,8 @@ export interface RoleHooks {
   onHandCrossTen?(ctx: HookContext, info: { prevCount: number; curCount: number }): HookResult | void;
   /** 纳什零世【朽绩】：手牌张数超过 7 张（≥8）时自动触发 */
   onHandOverSeven?(ctx: HookContext): HookResult | void;
+  /** 小花【辩才】：手牌数发生变化时触发（动作收尾挂起，支持返回 ask） */
+  onHandCountChanged?(ctx: HookContext, info: { prevCount: number; curCount: number }): HookResult | void;
 }
 
 export const HOOK_NAMES = [
@@ -607,6 +626,7 @@ export const HOOK_NAMES = [
   'onAnyDraw',
   'onHandCrossTen',
   'onHandOverSeven',
+  'onHandCountChanged',
 ] as const;
 
 /** 单个技能（一名角色可有 1-4 个；陈正为四技能角色） */
@@ -804,6 +824,12 @@ export interface RoleDef {
    * 敲墙（中哥，锁定技）：对局进行中（不含开局发牌）每次从牌堆摸牌的数量始终为当前存活人数（activeCount）。
    */
   fixedDrawToPlayerCount?: boolean;
+  /**
+   * AH！NO（弥诺陶洛斯之勇：暗影之使 / 神阿毛，锁定技，免疫永久失技但可被临时封技）：
+   * 失去正常游戏规则，采用 UNO 单牌规则、起牌翻起始牌、单牌过牌摸 1 / 非单牌免摸、
+   * 自己打出的牌全员过回到自己时持续无限续摸、手牌 >15 觉醒【乱战】、恰好 20 张获普通接牌规则。
+   */
+  unoRules?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

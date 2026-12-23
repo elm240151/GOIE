@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, isExactSameCombo, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, cardMatchesUnoForcedSuit, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, findOneGuiCaiCombo, guiCaiResponseCombo, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -33,7 +33,8 @@ export function parseComboWithWild(
   table: Combo | null,
   straightAsBomb?: boolean,
   elmySplitResponse?: boolean,
-  extraWildIds?: readonly number[]
+  extraWildIds?: readonly number[],
+  guiCaiArmed?: boolean
 ): Combo | null {
   const wrap = (c: Combo | null): Combo | null => (c && straightAsBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
   const plain = wrap(parseCombo(cards, defaultRules, rev, soloJoker));
@@ -50,6 +51,9 @@ export function parseComboWithWild(
   if (!best && elmySplitResponse && table && table.length >= 2 && cards.length === table.length) {
     best = elmySplitResponseCombo(cards, table, defaultRules, rev, soloJoker);
   }
+  if (!best && guiCaiArmed && table && cards.length === table.length) {
+    best = guiCaiResponseCombo(cards, table, defaultRules, rev, soloJoker);
+  }
   return best;
 }
 
@@ -64,10 +68,40 @@ export function playableWithWild(
   straightAsBomb?: boolean,
   elmySplitResponse?: boolean,
   extraWildIds?: readonly number[],
-  exactMatchResponse?: boolean
+  exactMatchResponse?: boolean,
+  guiCaiArmed?: boolean,
+  unoState?: { active: boolean; awakened: boolean; tableUnoSuit: number | null; allowMultiSuitMatch?: boolean }
 ): Combo[] {
   const wild = wildIdsOf(hand, wildRanks, extraWildIds);
   const key = (c: Combo) => `${c.type}:${c.rank}:${c.length}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+  if (unoState?.active) {
+    const unoHand20 = hand.length === 20;
+    const seenUno = new Set<string>();
+    const unoOut: Combo[] = [];
+    for (const c of hand) {
+      if (hand.length === 1 && isJoker(c)) continue;
+      if (!isUnoSingleBeat(c, table, unoState.tableUnoSuit, !!unoState.allowMultiSuitMatch)) continue;
+      const parsed = parseCombo([c], defaultRules, rev, true);
+      if (!parsed) continue;
+      const k = `${parsed.type}:${parsed.rank}:1|${c.id}`;
+      if (!seenUno.has(k)) {
+        seenUno.add(k);
+        unoOut.push(parsed);
+      }
+    }
+    if (unoHand20 || unoState.awakened) {
+      for (const c of listPlayable(hand, table, defaultRules, rev, true, liu2Exempt)) {
+        if (!unoHand20 && c.length < 3) continue;
+        if (unoState.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(c.cards, unoState.tableUnoSuit)) continue;
+        const k = key(c);
+        if (!seenUno.has(k)) {
+          seenUno.add(k);
+          unoOut.push(c);
+        }
+      }
+    }
+    return unoOut;
+  }
   if (exactMatchResponse && table) {
     const leadBase = listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt);
     const leadAlt = wild.size > 0 ? listPlayable(hand, null, defaultRules, rev, soloJoker, liu2Exempt, wild) : [];
@@ -115,6 +149,14 @@ export function playableWithWild(
   if (elmySplitResponse && table && table.length >= 2) {
     const split = findOneElmySplitCombo(hand, table, defaultRules, rev, soloJoker);
     if (split && !seen.has(key(split))) out.push(split);
+  }
+  if (guiCaiArmed && table) {
+    const gc = findOneGuiCaiCombo(hand, table, defaultRules, rev, soloJoker);
+    if (gc && !seen.has(key(gc))) out.push(gc);
+  }
+  if (unoState?.tableUnoSuit != null) {
+    const fs = unoState.tableUnoSuit;
+    out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
   }
   return out;
 }

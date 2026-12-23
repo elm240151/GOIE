@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { cardColor, cardLabel, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, listPlayable, matchElementwiseDiff1, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, setSkinOverrides, useSkins } from '../skins';
 import { STR, TURN_SECONDS } from '../strings';
@@ -452,15 +452,21 @@ export default function GameTable() {
       const bundle = inSelection ? selectedCardIds : [cardId];
       const submitDraggedPlay = () => {
         const orderRev = snap?.orderReversed ?? false;
+        const dragUnoActive =
+          !!myRole?.unoRules &&
+          !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+          (snap?.globalSkillsDisabledRounds ?? 0) === 0;
+        const dragSoloJoker = effSoloJoker || dragUnoActive;
+        const dragGuiCai = snap?.guiCaiArmedId === myId;
         if (inSelection) {
           const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-          if (parseComboWithWild(myHand, pickedCards, orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds)) {
+          if (parseComboWithWild(myHand, pickedCards, orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai)) {
             void play();
             return true;
           }
           return false;
         }
-        const singleCombo = parseComboWithWild(myHand, [card], orderRev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
+        const singleCombo = parseComboWithWild(myHand, [card], orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai);
         if (singleCombo) {
           useStore.setState({ selectedCardIds: [cardId] });
           void play();
@@ -631,13 +637,13 @@ export default function GameTable() {
       if (!entryData || !entryEl) continue;
       const originRect = getOriginRect(entryData.playerId);
       if (!originRect) continue;
-      const cards = Array.from(entryEl.querySelectorAll<HTMLElement>('.card')).slice(0, 10);
+      const cards = Array.from(entryEl.querySelectorAll<HTMLElement>('.staged-card-tag')).slice(0, 10);
       cards.forEach((cardEl, idx) => {
         flyElementFrom(cardEl, originRect, {
-          delay: idx * 32,
-          duration: 320,
-          startScale: 0.8,
-          rotate: -7,
+          delay: idx * 28,
+          duration: 280,
+          startScale: 0.78,
+          rotate: -5,
         });
       });
     }
@@ -755,8 +761,12 @@ export default function GameTable() {
       return { selected, combo: res.combo, hint: null };
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
-    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】：分别响应每一张牌
-    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds);
+    const myGuiCaiArmed = snap?.guiCaiArmedId === myId;
+    const myUnoActive = !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0;
+    const myUnoAwakened = myUnoActive && (snap?.unoAwakenedIds?.includes(myId) ?? false);
+    const tableUnoSuit = snap?.tableUnoSuit ?? null;
+    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】/小花【鬼才】：分别响应每一张牌
+    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -776,6 +786,53 @@ export default function GameTable() {
     }
     const finish = finishHint(combo, myHand.length, rev);
     const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
+    // 神阿毛【AH！NO】单王指定花色限制（对非神阿毛玩家生效；神阿毛走下方 UNO 校验）
+    if (!myUnoActive && tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit)) {
+      return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
+    }
+    // 神阿毛【AH！NO】UNO 规则预览
+    if (myUnoActive && !finish) {
+      if (myHand.length === 1 && selected.length === 1 && isJoker(selected[0]!)) {
+        return { selected, combo, hint: '【AH！NO】最后一张不能留王，不能以单王收尾' };
+      }
+      const unoHand20 = myHand.length === 20;
+      const unoOwnMulti = snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3;
+      const singleOk = selected.length === 1 && isUnoSingleBeat(selected[0]!, snap?.table ?? null, tableUnoSuit, unoOwnMulti);
+      if (singleOk) {
+        return { selected, combo, hint: unoOwnMulti ? '【AH！NO】同花色单牌衔接' : '【AH！NO】UNO 单牌响应', wuWen: true };
+      }
+      if (!unoHand20) {
+        if (selected.length === 1) {
+          return {
+            selected,
+            combo,
+            hint: unoOwnMulti
+              ? '【AH！NO】衔接自己的三张及以上手牌时，须打出含其中任意花色的单牌或王'
+              : tableUnoSuit !== null
+                ? `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，只能打出该花色单牌或王`
+                : '【AH！NO】只能用同花色、同点数或王响应桌面单牌',
+          };
+        }
+        const suitOk = tableUnoSuit === null || cardMatchesUnoForcedSuit(selected, tableUnoSuit);
+        if (!(myUnoAwakened && selected.length >= 3 && !warn && suitOk)) {
+          return {
+            selected,
+            combo,
+            hint: !suitOk
+              ? `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit!] ?? ''}，打出的牌须包含该花色`
+              : myUnoAwakened
+                ? '【乱战】仅可打出 UNO 单牌或压过桌面的三张及以上牌型'
+                : '【AH！NO】未觉醒时只能打出单牌',
+          };
+        }
+      } else if (tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit)) {
+        return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
+      }
+    }
+    // 鬼才（小花）：开启本手限定技后，逐张约数/倍数响应——「压不过」不再是警告
+    if (myGuiCaiArmed && snap?.table && !finish && matchGuiCaiDivisorMultiple(selected, snap.table)) {
+      return { selected, combo, hint: '【鬼才】约数/倍数逐张响应', wuWen: true };
+    }
     // 射术（钢蛋）：响应时只能打出牌型、张数、点数完全一致的手牌（不要求花色）
     if (myRole?.exactMatchResponse && snap?.table && !finish) {
       if (isExactSameCombo(combo, snap.table)) {
@@ -832,7 +889,7 @@ export default function GameTable() {
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -861,10 +918,17 @@ export default function GameTable() {
         effStraightAsBomb,
         effElmySplit,
         snap?.wildCardIds,
-        myRole?.exactMatchResponse
+        myRole?.exactMatchResponse,
+        snap?.guiCaiArmedId === myId,
+        {
+          active: !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0,
+          awakened: snap?.unoAwakenedIds?.includes(myId) ?? false,
+          tableUnoSuit: snap?.tableUnoSuit ?? null,
+          allowMultiSuitMatch: snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3,
+        }
       ).length === 0
     );
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds, myId]);
   const autoPassing = useRef(false);
   /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
   const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
@@ -892,7 +956,7 @@ export default function GameTable() {
       });
     }, wait);
     return () => clearTimeout(timer);
-  }, [noResponse, selectedCardIds.length, snap?.turnPlayerId, snap?.table?.label, pass]);
+  }, [noResponse, selectedCardIds.length, snap?.turnPlayerId, snap?.table?.label, myHand.length, snap?.unoDrawnThisTurn, pass]);
 
   // 主动技按钮（角色声明 skillActions + 屿昕【两面】复制老师的主动技，通用渲染）
   const skillActions = useMemo(() => {
@@ -913,7 +977,7 @@ export default function GameTable() {
         if (a.hidden) continue;
         if (a.visible && !a.visible(state, players.length)) continue;
         if (a.anyTime) {
-          if (skillAsk) continue;
+          if (skillAsk && a.skillId !== 'ah-no') continue;
         } else {
           if (a.onlyWhenLeader && snap?.roundLeaderId !== me.id) continue;
           if (a.when === 'leading' && !(myTurn && snap?.table === null)) continue;
@@ -1283,20 +1347,52 @@ export default function GameTable() {
                       }
                     >
                       <div className="table-pile-cards">
-                        {comboFaces(entry.combo).map((f, ci) => (
-                          <span
-                            key={f.card.id}
-                            className={latest ? 'table-card-deal' : undefined}
-                            style={latest ? { animationDelay: `${Math.min(ci, 7) * 38}ms` } : undefined}
-                          >
-                            <Card
-                              card={f.card}
-                              asRank={f.asRank}
-                              onClick={latest && canFlip ? () => toggleFlipSelect(f.card.id) : undefined}
-                              faceDown={latest && flippedCardId === f.card.id}
-                            />
-                          </span>
-                        ))}
+                        {(() => {
+                          const faces = comboFaces(entry.combo);
+                          if (faces.length === 0) {
+                            return (
+                              <span className="table-card-ghost" title="实体牌已离桌，保留原牌型用于接牌判定">
+                                <em className="table-card-ghost-face">{entry.combo.label}</em>
+                                <em className="table-card-ghost-note">已离桌</em>
+                              </span>
+                            );
+                          }
+                          return faces.map((f, ci) => {
+                            const removedNote = snap?.tableRemovedCards?.[f.card.id];
+                            if (removedNote) {
+                              const isRed =
+                                (isJoker(f.card) && f.card.rank === 17) ||
+                                (!isJoker(f.card) && (f.card.suit === 1 || f.card.suit === 3));
+                              return (
+                                <span
+                                  key={f.card.id}
+                                  className={`table-card-ghost${isRed ? ' is-red' : ''}`}
+                                  title={`原牌 ${cardLabel(f.card)}${f.asRank ? `（当 ${rankLabel(f.asRank)}）` : ''} · ${removedNote}`}
+                                >
+                                  <em className="table-card-ghost-face">
+                                    {cardLabel(f.card)}
+                                    {f.asRank ? `→${rankLabel(f.asRank)}` : ''}
+                                  </em>
+                                  <em className="table-card-ghost-note">{removedNote}</em>
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                key={f.card.id}
+                                className={latest ? 'table-card-deal' : undefined}
+                                style={latest ? { animationDelay: `${Math.min(ci, 7) * 38}ms` } : undefined}
+                              >
+                                <Card
+                                  card={f.card}
+                                  asRank={f.asRank}
+                                  onClick={latest && canFlip ? () => toggleFlipSelect(f.card.id) : undefined}
+                                  faceDown={latest && flippedCardId === f.card.id}
+                                />
+                              </span>
+                            );
+                          });
+                        })()}
                         {latest && tableSideCards.length > 0 && (
                           <span className="table-side">
                             {tableSideCards.map((c) => (
@@ -1356,7 +1452,7 @@ export default function GameTable() {
         ) : (
           <div className="table-empty">{finished ? '' : STR.game.tableEmpty}</div>
         )}
-        {/* 公开弃置的牌（澜猜想替换的两牌、凌星静夜密贱、兰登伯爵范文、重铸等）横向紧凑条展示，不挤压桌面 */}
+        {/* 公开弃牌记录条：实体牌已进入弃牌堆，仅以轻量文字提示展示「刚刚弃了什么牌」 */}
         {!finished && stagedDiscards.length > 0 && (
           <div className="table-staged-strip" ref={stagedStripRef} title={STR.game.discardStageTitle}>
             <span className="table-pile-name">{STR.game.discardStageLabel}</span>
@@ -1365,10 +1461,16 @@ export default function GameTable() {
                 <span className="table-pile-discard-owner">
                   {snap?.players.find((p) => p.id === e.playerId)?.name ?? ''}
                 </span>
-                <div className="table-pile-cards">
-                  {e.cards.map((c) => (
-                    <Card key={c.id} card={c} />
-                  ))}
+                <div className="table-staged-tags">
+                  {e.cards.map((c) => {
+                    const isRed =
+                      (isJoker(c) && c.rank === 17) || (!isJoker(c) && (c.suit === 1 || c.suit === 3));
+                    return (
+                      <span key={c.id} className={`staged-card-tag${isRed ? ' is-red' : ''}`}>
+                        {cardLabel(c)}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -1408,7 +1510,7 @@ export default function GameTable() {
             </div>
           </div>
         )}
-        {!finished && (((snap?.globalSkillsDisabledRounds ?? 0) > 0) || rev) && (
+        {!finished && (((snap?.globalSkillsDisabledRounds ?? 0) > 0) || rev || snap?.turnDirection === -1 || snap?.tableUnoSuit != null) && (
           <div className="table-global-badges">
             {(snap?.globalSkillsDisabledRounds ?? 0) > 0 && (
               <div className="global-seal-badge" title={STR.game.globalSealTitle}>
@@ -1418,6 +1520,16 @@ export default function GameTable() {
             {rev && (
               <div className="order-badge" title={STR.game.orderBadgeTitle}>
                 {STR.game.orderReversed}
+              </div>
+            )}
+            {snap?.turnDirection === -1 && (
+              <div className="order-badge" title="【AH！NO】单 J 回转出牌顺序（逆时针，跨轮持续至再次打出单 J）">
+                ↺ 逆向出牌
+              </div>
+            )}
+            {snap?.tableUnoSuit != null && (
+              <div className="global-seal-badge" title="【AH！NO】单王指定花色：接此单王须按该花色响应">
+                🎯 单王花色 {SUITS[snap.tableUnoSuit] ?? ''}
               </div>
             )}
           </div>
@@ -1491,7 +1603,18 @@ export default function GameTable() {
                     </span>
                   )}
                   {me && snap && (
-                    <StatusBadges player={me} snap={snap} curseActiveIds={curseActiveIds} isSelfBar />
+                    <StatusBadges
+                      player={me}
+                      snap={snap}
+                      curseActiveIds={curseActiveIds}
+                      isSelfBar
+                      onBoardZoneClick={(zone) => {
+                        if (finished || skillAsk) return;
+                        if ((zone === 'xiao-zu' && me.roleId === 'xiao-zu') || (zone === 'da-zu' && me.roleId === 'da-zu')) {
+                          void useSkillAction('zu-zhi');
+                        }
+                      }}
+                    />
                   )}
                 </>
               )}
@@ -1561,7 +1684,13 @@ export default function GameTable() {
           ) : preview.hint ? (
             <span className="preview-error">{preview.hint}</span>
           ) : (
-            <span className="preview-empty">{myTurn ? STR.game.handPickHint : ''}</span>
+            <span className="preview-empty">
+              {myTurn
+                ? snap?.unoDrawnThisTurn
+                  ? '【AH！NO】已摸 1 张：能出请直接出牌，否则再点「过」结束回合'
+                  : STR.game.handPickHint
+                : ''}
+            </span>
           )}
           {selectedCardIds.length > 0 && !organize && !skillAsk && (
             <button type="button" className="btn btn-ghost btn-small preview-clear" onClick={clearSelection}>
@@ -1831,21 +1960,32 @@ export default function GameTable() {
             disabled={!myTurn || finished || isLeader || noPass || !!skillAsk}
             onClick={onPassClick}
           >
-            {snap?.pancakeNoPass
-              ? STR.game.rfNoPass.replace('{rank}', rev ? '3' : '2')
-              : snap?.directorMustPlay || snap?.mustPlay
-                ? '有牌必接'
-                : isLeader
-                  ? controlledBeliever
-                    ? '信徒须起牌'
-                    : STR.game.cannotPassLeader
-                  : passArmed
-                    ? controlledBeliever
-                      ? '确认信徒过牌'
-                      : STR.game.passConfirm
-                    : controlledBeliever
-                      ? '信徒过牌'
-                      : STR.game.pass}
+            {(() => {
+              const myUnoActiveNow =
+                myTurn &&
+                !controlledBeliever &&
+                !!myRole?.unoRules &&
+                !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+                (snap?.globalSkillsDisabledRounds ?? 0) === 0;
+              const myUnoSingleTurn =
+                myUnoActiveNow && (snap?.table?.type === 'single' || snap?.table?.type === 'singleJoker');
+              const myUnoOwnMultiLoop =
+                myUnoActiveNow &&
+                snap?.tableOwnerId === myId &&
+                !snap?.unoStarterAwaitingOthers &&
+                (snap?.table?.length ?? 0) >= 3;
+              const isUnoDrawAction =
+                myUnoOwnMultiLoop ||
+                (myUnoSingleTurn &&
+                  ((snap?.tableOwnerId === myId && !snap?.unoStarterAwaitingOthers) || !snap?.unoDrawnThisTurn));
+              if (snap?.pancakeNoPass) return STR.game.rfNoPass.replace('{rank}', rev ? '3' : '2');
+              if (snap?.directorMustPlay || snap?.mustPlay) return '有牌必接';
+              if (isLeader) return controlledBeliever ? '信徒须起牌' : STR.game.cannotPassLeader;
+              if (isUnoDrawAction) return passArmed ? '确认摸 1 张' : '摸 1 张';
+              if (myUnoSingleTurn && snap?.unoDrawnThisTurn) return passArmed ? STR.game.passConfirm : '过（已摸1）';
+              if (passArmed) return controlledBeliever ? '确认信徒过牌' : STR.game.passConfirm;
+              return controlledBeliever ? '信徒过牌' : STR.game.pass;
+            })()}
           </button>
           {(effDeclaration || (snap?.grantedSkills?.includes('zan-xin') ?? false)) &&
             myTurn &&

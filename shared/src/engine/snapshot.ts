@@ -81,6 +81,8 @@ export interface GameSnapshot {
   /** 弃牌暂存区（2026-10-06 用户规则）：本回合（轮）内公开弃置的牌（谁弃的、弃了什么全场可见——博弈信息），
    *  轮末随桌面牌一起进弃牌堆 */
   stagedDiscards: { playerId: string; cards: Card[] }[];
+  /** 本回合已离开桌面的实体牌 id → 去向提示（澜直入弃牌堆/猜想替换/景仰交出、凌星静夜密贱、兰登伯爵范文、裸阳灼痕、大祖小祖贴牌等；客户端隐藏实体牌并仅留原牌文字提示） */
+  tableRemovedCards?: Record<number, string>;
   /** 是否倒序（海棠洄游：出牌即切换，每轮恢复正序） */
   orderReversed: boolean;
   /** 答疑改点（修勾）：当前桌面一手牌的判定点数被改写（牌型不变）；null = 无改写 */
@@ -136,8 +138,20 @@ export interface GameSnapshot {
   sealedSkillIds?: string[];
   /** 灼痕（裸阳）：各玩家的「灼」标记实体牌（明置，不算手牌） */
   zhuoMarks?: { playerId: string; cards: Card[] }[];
-  /** 角色牌上的牌（大祖【阻滞】/小祖【阻止】等，明置公开、不计手牌、淘汰时归回弃牌堆） */
-  boardCards?: { playerId: string; cards: Card[] }[];
+  /** 角色牌上的牌（按 zone 物理隔离，如 'da-zu'【阻滞】与 'xiao-zu'【阻止】互不干扰，明置公开、不计手牌、淘汰归回弃牌堆） */
+  boardCards?: { playerId: string; zone: string; cards: Card[] }[];
+  /** 小花【鬼才】当前处于一次性约数/倍数响应武装中的玩家 id */
+  guiCaiArmedId?: string | null;
+  /** 神阿毛【AH！NO】单 J 全局出牌方向（1 = 顺时针，-1 = 逆时针，跨轮保持至再次打出单 J） */
+  turnDirection?: 1 | -1;
+  /** 神阿毛【AH！NO】当前桌面单王指定的花色（0=♠,1=♥,2=♣,3=♦；有新牌打出或收轮清除） */
+  tableUnoSuit?: number | null;
+  /** 神阿毛【AH！NO】当前回合是否已通过过牌摸过 1 张（摸完仍可继续出牌，再点过牌才真正结束回合） */
+  unoDrawnThisTurn?: boolean;
+  /** 神阿毛【AH！NO】当前桌面牌是否为起牌翻出的起始单牌且尚未询问过其他玩家 */
+  unoStarterAwaitingOthers?: boolean;
+  /** 神阿毛【勇者】已觉醒【乱战】的玩家 id 列表 */
+  unoAwakenedIds?: string[];
   /** 炽白（裸阳）：查看者通过【炽白】永久获得的技能 key 列表 */
   grantedSkills?: string[];
   /** 脚滑男【务国】：当前拥有「国务卿」标记的玩家 id（无则 null） */

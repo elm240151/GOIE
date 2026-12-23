@@ -3,10 +3,12 @@ import { canShareSuit, cardLabel, suitChoices, type Card } from '../cards';
 import { SKILL_TIMING } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
+const XIAO_ZU_ZONE = 'xiao-zu';
+
 interface XiaoZuState {
   selfBoardCount: number;
-  /** 下一次获得牌权时改为由小祖获得的玩家 id 集合 */
-  stealNextLeadIds: string[];
+  /** 每名玩家背负的「下一次获得牌权改为由小祖获得」剩余次数（可叠加） */
+  stealNextLeadCounts: Record<string, number>;
   /** afterPlay / onRoundEnd 触发三色弃 2 时的待弃目标 */
   discardTargetId: string | null;
   /** onSkillAction 换牌阶段选中的角色牌 id */
@@ -63,17 +65,16 @@ function boardCandidates(ctx: HookContext): string[] {
 
 function maybeTriggerThreeSuits(ctx: HookContext, st: XiaoZuState, targetId: string): HookResult {
   if (targetId === ctx.self.id) return { ok: true };
-  const cards = [...ctx.game.boardCardsOf(targetId)];
+  const cards = [...ctx.game.boardCardsOf(targetId, XIAO_ZU_ZONE)];
   if (!hasThreeDistinctSuits(cards)) return { ok: true };
 
-  if (!st.stealNextLeadIds.includes(targetId)) {
-    st.stealNextLeadIds.push(targetId);
-  }
+  const nextSteal = (st.stealNextLeadCounts[targetId] ?? 0) + 1;
+  st.stealNextLeadCounts[targetId] = nextSteal;
   const tName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
   ctx.game.announce(
     'xiao-zu',
     'zu-zhi',
-    `${tName} 角色牌凑齐三种不同花色！须弃置其中 2 张，且下一次获得牌权时改为由 ${ctx.self.name} 获得`
+    `${tName} 角色牌【阻止】区凑齐三种不同花色！须弃置其中 2 张，且下一次获得牌权时改为由 ${ctx.self.name} 获得（累计 ${nextSteal} 次）`
   );
   st.discardTargetId = targetId;
   return {
@@ -91,11 +92,11 @@ function maybeTriggerThreeSuits(ctx: HookContext, st: XiaoZuState, targetId: str
 }
 
 function finishThreeSuitsDiscard(ctx: HookContext, st: XiaoZuState, targetId: string): HookResult {
-  const cards = ctx.game.boardCardsOf(targetId);
+  const cards = ctx.game.boardCardsOf(targetId, XIAO_ZU_ZONE);
   const validSet = new Set(cards.map((c) => c.id));
   const picked = [...new Set((ctx.answer?.cardIds ?? []).filter((id) => validSet.has(id)))];
   const toDiscard = picked.length === 2 ? picked : cards.slice(0, 2).map((c) => c.id);
-  const removed = ctx.game.removeBoardCards(targetId, toDiscard);
+  const removed = ctx.game.removeBoardCards(targetId, toDiscard, XIAO_ZU_ZONE);
   if (removed.length > 0) ctx.game.discardDetachedCards(removed);
   st.discardTargetId = null;
   return { ok: true };
@@ -105,29 +106,29 @@ function applyAfterPlayPlace(ctx: HookContext, st: XiaoZuState, targetId: string
   const tableCards = [...(ctx.game.table()?.cards ?? [])];
   const placed: Card[] = [];
   for (const c of tableCards) {
-    const moved = ctx.game.placePlayedCardOnBoard(c.id, targetId);
+    const moved = ctx.game.placePlayedCardOnBoard(c.id, targetId, XIAO_ZU_ZONE);
     if (moved) placed.push(moved);
   }
   if (placed.length === 0) return { ok: true };
-  if (targetId === ctx.self.id) st.selfBoardCount = ctx.game.boardCardsOf(ctx.self.id).length;
+  if (targetId === ctx.self.id) st.selfBoardCount = ctx.game.boardCardsOf(ctx.self.id, XIAO_ZU_ZONE).length;
   const tName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
   ctx.game.announce(
     'xiao-zu',
     'zu-zhi',
-    `${ctx.self.name} 将打出的 ${placed.map((c) => cardLabel(c)).join(' ')} 置于 ${tName} 角色牌上`
+    `${ctx.self.name} 将打出的 ${placed.map((c) => cardLabel(c)).join(' ')} 置于 ${tName} 角色牌【阻止】区`
   );
   return maybeTriggerThreeSuits(ctx, st, targetId);
 }
 
 function applyRoundEndDrawToBoard(ctx: HookContext, st: XiaoZuState, targetId: string): HookResult {
-  const drawn = ctx.game.drawToBoard(targetId);
+  const drawn = ctx.game.drawToBoard(targetId, XIAO_ZU_ZONE);
   if (!drawn) return { ok: true };
-  if (targetId === ctx.self.id) st.selfBoardCount = ctx.game.boardCardsOf(ctx.self.id).length;
+  if (targetId === ctx.self.id) st.selfBoardCount = ctx.game.boardCardsOf(ctx.self.id, XIAO_ZU_ZONE).length;
   const tName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
   ctx.game.announce(
     'xiao-zu',
     'zu-zhi',
-    `${ctx.self.name} 本回合未出牌，摸取 ${cardLabel(drawn)} 置于 ${tName} 角色牌上`
+    `${ctx.self.name} 本回合未出牌，摸取 ${cardLabel(drawn)} 置于 ${tName} 角色牌【阻止】区`
   );
   return maybeTriggerThreeSuits(ctx, st, targetId);
 }
@@ -150,14 +151,14 @@ const xiaoZu: RoleDef = {
       skillId: 'zu-zhi',
       when: 'myTurn',
       anyTime: true,
-      label: '阻止·同花替换',
+      label: '阻止·同花换牌',
       visible: (s) => ((s as XiaoZuState | undefined)?.selfBoardCount ?? 0) > 0,
     },
   ],
   setup(): XiaoZuState {
     return {
       selfBoardCount: 0,
-      stealNextLeadIds: [],
+      stealNextLeadCounts: {},
       discardTargetId: null,
       swapBoardCardId: null,
       gate: null,
@@ -167,10 +168,10 @@ const xiaoZu: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'zu-zhi') return;
       const st = ctx.state as XiaoZuState;
-      const board = [...ctx.game.boardCardsOf(ctx.self.id)];
+      const board = [...ctx.game.boardCardsOf(ctx.self.id, XIAO_ZU_ZONE)];
       st.selfBoardCount = board.length;
       const hand = [...ctx.game.handOf(ctx.self.id)];
-      if (board.length === 0) return { ok: false, reason: '你的角色牌上当前没有牌' };
+      if (board.length === 0) return { ok: false, reason: '你的角色牌【阻止】区当前没有牌' };
       const swappableBoard = board.filter((bc) => hand.some((hc) => canShareSuit(bc, hc)));
       if (swappableBoard.length === 0) {
         return { ok: false, reason: '手牌中没有与角色牌同花色的牌可替换' };
@@ -178,6 +179,23 @@ const xiaoZu: RoleDef = {
 
       const a = ctx.answer;
       if (!a) {
+        // 只有 1 张可替换的角色牌时，直接一步弹出同花色手牌选择，省去多余一步
+        if (swappableBoard.length === 1) {
+          const onlyBoard = swappableBoard[0]!;
+          st.swapBoardCardId = onlyBoard.id;
+          const matchingHand = hand.filter((hc) => canShareSuit(onlyBoard, hc));
+          return {
+            ok: true,
+            ask: {
+              kind: 'pickCards',
+              prompt: `【阻止】选择 1 张与角色牌 ${cardLabel(onlyBoard)} 同花色的手牌进行替换（可放弃）`,
+              cards: matchingHand,
+              min: 1,
+              max: 1,
+              declineAllowed: true,
+            },
+          };
+        }
         st.swapBoardCardId = null;
         return {
           ok: true,
@@ -223,7 +241,7 @@ const xiaoZu: RoleDef = {
       if (!bCard || hId === undefined) return { ok: true };
       const hCard = hand.find((c) => c.id === hId)!;
       if (!canShareSuit(bCard, hCard)) return { ok: true };
-      if (ctx.game.swapHandWithBoard(ctx.self.id, hId, bId)) {
+      if (ctx.game.swapHandWithBoard(ctx.self.id, hId, bId, XIAO_ZU_ZONE)) {
         ctx.game.announce(
           'xiao-zu',
           'zu-zhi',
@@ -307,10 +325,11 @@ const xiaoZu: RoleDef = {
         return applyRoundEndDrawToBoard(ctx, st, tid);
       }
 
-      // 优先检查：本轮自然牌权拥有者是否背负「下一次获得牌权改为小祖」
-      const stealIdx = st.stealNextLeadIds.indexOf(lastPlayerId);
-      if (stealIdx >= 0 && lastPlayerId !== ctx.self.id) {
-        st.stealNextLeadIds.splice(stealIdx, 1);
+      // 优先检查：本轮自然牌权拥有者是否背负「下一次获得牌权改为小祖」（次数可叠加，每次消费 1 次）
+      const stealCount = st.stealNextLeadCounts[lastPlayerId] ?? 0;
+      if (stealCount > 0 && lastPlayerId !== ctx.self.id) {
+        if (stealCount <= 1) delete st.stealNextLeadCounts[lastPlayerId];
+        else st.stealNextLeadCounts[lastPlayerId] = stealCount - 1;
         const origName = ctx.game.players().find((p) => p.id === lastPlayerId)?.name ?? lastPlayerId;
         ctx.game.forceNextLeader(ctx.self.id, {
           roleId: 'xiao-zu',
@@ -321,7 +340,7 @@ const xiaoZu: RoleDef = {
         ctx.game.announce(
           'xiao-zu',
           'zu-zhi',
-          `触发【阻止】夺权效果：${origName} 的本次牌权改为由 ${ctx.self.name} 获得`
+          `触发【阻止】夺权效果：${origName} 的本次牌权改为由 ${ctx.self.name} 获得${stealCount > 1 ? `（还剩 ${stealCount - 1} 次）` : ''}`
         );
       }
 

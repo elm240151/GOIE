@@ -13,7 +13,7 @@
 // - 留 X 禁止收尾：正序单 2/对 2、倒序单 3/对 3（含王补），打出后手牌清空 → 不可出（listPlayable 直接排除）
 // - 翻面接（轴承端庄，type 'gap'）：剩余非法牌型被后继接出的桌面（如 345 翻 4 → 接 46）——不是可解析的牌型，
 //   只能由引擎经 validateFlipResponse 构造；只有炸弹能压（特殊技能例外），枚举（listPlayable）只给炸弹
-import { RANK_2, RANK_3, RANK_A, isJoker, isRank, rankLabel, type Card, type CardRank, type Rank } from '../cards';
+import { RANK_2, RANK_3, RANK_A, isJoker, isRank, pointValue, rankLabel, suitChoices, type Card, type CardRank, type Rank } from '../cards';
 import type { RuleConfig } from '../config';
 
 export type ComboType = 'single' | 'pair' | 'straight' | 'consecutivePairs' | 'bomb' | 'singleJoker' | 'jokerPair' | 'gap';
@@ -1059,4 +1059,197 @@ export function findOneElmySplitCombo(
   }
   if (usedRealIds.size === 0) return null;
   return elmySplitResponseCombo(picked, table, cfg, rev, allowSoloJoker);
+}
+
+
+/** 小花【博识】：计算本回合场上出现的牌面点数（A=1..K=13）所能形成的最长等比数列项数。
+ *  公比允许 q = 1（相同点数重复），也允许任意正有理公比（如 1,2,4,8 / 2,4,8 / 3,6,12 / 1,3,9 / 4,6,9）。 */
+export function findMaxGeometricSeqLength(points: readonly number[]): number {
+  const valid = points.filter((v) => Number.isInteger(v) && v >= 1 && v <= 13);
+  if (valid.length === 0) return 0;
+
+  const freq = new Map<number, number>();
+  for (const v of valid) freq.set(v, (freq.get(v) ?? 0) + 1);
+
+  // 1. 公比 q = 1：同一点数最多出现次数
+  let best = 1;
+  for (const cnt of freq.values()) {
+    if (cnt > best) best = cnt;
+  }
+
+  // 2. 公比 q > 1（严格递增即等价覆盖严格递减）：精确有理公比 p/q 延伸
+  const uniq = [...freq.keys()].sort((a, b) => a - b);
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  for (let i = 0; i < uniq.length; i++) {
+    const a = uniq[i]!;
+    for (let j = i + 1; j < uniq.length; j++) {
+      const b = uniq[j]!;
+      const g = gcd(a, b);
+      const stepDiv = a / g;
+      const stepMul = b / g;
+      let len = 2;
+      let cur = b;
+      while (cur % stepDiv === 0) {
+        const next = (cur / stepDiv) * stepMul;
+        if (next > 13 || !freq.has(next)) break;
+        len++;
+        cur = next;
+      }
+      if (len > best) best = len;
+    }
+  }
+  return best;
+}
+
+/** 小花【鬼才】：校验 cards 能否与桌面牌一一配对（每张牌面点数为对应桌面牌点数的约数或倍数；王可匹配任意牌）。
+ *  成功时返回逐张 resolved 列表，否则返回 null。 */
+export function matchGuiCaiDivisorMultiple(
+  cards: readonly Card[],
+  table: Combo | null,
+): { cardId: number; rank: Rank }[] | null {
+  if (!table || cards.length !== table.length || cards.length === 0) return null;
+  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  const targets = table.resolved.map((r) => ({ rank: r.rank, pt: pointValue(r.rank) }));
+  if (targets.length !== cards.length) return null;
+
+  const n = cards.length;
+  const canMatch = (ci: number, ti: number): boolean => {
+    const c = cards[ci]!;
+    if (isJoker(c)) return true;
+    const cp = pointValue(c.rank);
+    const tp = targets[ti]!.pt;
+    return cp % tp === 0 || tp % cp === 0;
+  };
+
+  // 二分图最大匹配（DFS 增广路）
+  const matchTarget = new Array<number>(n).fill(-1);
+  const dfs = (ci: number, visited: boolean[]): boolean => {
+    for (let ti = 0; ti < n; ti++) {
+      if (visited[ti] || !canMatch(ci, ti)) continue;
+      visited[ti] = true;
+      if (matchTarget[ti] === -1 || dfs(matchTarget[ti]!, visited)) {
+        matchTarget[ti] = ci;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (let ci = 0; ci < n; ci++) {
+    if (!dfs(ci, new Array<boolean>(n).fill(false))) return null;
+  }
+
+  const assignedTarget = new Array<number>(n).fill(-1);
+  for (let ti = 0; ti < n; ti++) assignedTarget[matchTarget[ti]!] = ti;
+
+  return cards.map((c, ci) => ({
+    cardId: c.id,
+    rank: isJoker(c) ? targets[assignedTarget[ci]!]!.rank : (c.rank as Rank),
+  }));
+}
+
+/** 小花【鬼才】：把满足逐张约数/倍数匹配的牌解析为 Combo（自身合法用标准牌型，否则按 gap 散牌上桌） */
+export function guiCaiResponseCombo(
+  cards: readonly Card[],
+  table: Combo | null,
+  cfg: RuleConfig,
+  rev = false,
+  allowSoloJoker = false,
+): Combo | null {
+  const resolved = matchGuiCaiDivisorMultiple(cards, table);
+  if (!resolved) return null;
+  const std = parseCombo(cards, cfg, rev, allowSoloJoker);
+  if (std) return std;
+
+  const rankOf = (id: number) => resolved.find((r) => r.cardId === id)!.rank;
+  const sorted = [...cards].sort((a, b) => rankOf(a.id) - rankOf(b.id));
+  const sortedResolved = sorted.map((c) => ({ cardId: c.id, rank: rankOf(c.id) }));
+  const maxRank = Math.max(...sortedResolved.map((r) => r.rank));
+  const label = `鬼才 ${sortedResolved.map((r) => rankLabel(r.rank)).join('·')}`;
+  return buildCombo('gap', sorted, maxRank as Rank, sortedResolved, label);
+}
+
+/** 小花【鬼才】：从手牌中快速寻找一组满足逐张约数/倍数匹配的组合（供 playableOf / autoPass 判定用） */
+export function findOneGuiCaiCombo(
+  hand: readonly Card[],
+  table: Combo | null,
+  cfg: RuleConfig,
+  rev = false,
+  allowSoloJoker = false,
+): Combo | null {
+  if (!table || hand.length < table.length || table.length === 0) return null;
+  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  const targets = table.resolved.map((r) => pointValue(r.rank));
+  const m = targets.length;
+  const h = hand.length;
+
+  const canMatch = (hi: number, ti: number): boolean => {
+    const c = hand[hi]!;
+    if (isJoker(c)) return true;
+    const cp = pointValue(c.rank);
+    const tp = targets[ti]!;
+    return cp % tp === 0 || tp % cp === 0;
+  };
+
+  // 左部 = 桌面 m 个目标，右部 = 手牌 h 张，找大小为 m 的完美匹配
+  const matchHand = new Array<number>(h).fill(-1);
+  const dfs = (ti: number, visited: boolean[]): boolean => {
+    for (let hi = 0; hi < h; hi++) {
+      if (visited[hi] || !canMatch(hi, ti)) continue;
+      visited[hi] = true;
+      if (matchHand[hi] === -1 || dfs(matchHand[hi]!, visited)) {
+        matchHand[hi] = ti;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (let ti = 0; ti < m; ti++) {
+    if (!dfs(ti, new Array<boolean>(h).fill(false))) return null;
+  }
+
+  const picked: Card[] = [];
+  for (let hi = 0; hi < h; hi++) {
+    if (matchHand[hi] !== -1) picked.push(hand[hi]!);
+  }
+  return guiCaiResponseCombo(picked, table, cfg, rev, allowSoloJoker);
+}
+
+
+/**
+ * 神阿毛【AH！NO】：UNO 单牌响应校验
+ * - 手中打王（Wild）可响应任意桌面单牌（随后由神阿毛指定花色）；
+ * - 若桌面为神阿毛自己打出的三张及以上手牌（allowMultiSuitMatch=true），可用与其中任意一张花色相同的单牌（或王）衔接；
+ * - 若当前桌面单王已被指定花色（tableUnoSuit），非王牌须匹配该指定花色；
+ * - 若当前桌面为未指定花色的单王（他人打出或起牌翻出），按王的颜色（小王 ♠/♣、大王 ♥/♦）匹配花色；
+ * - 其余桌面单牌按同花色或同点数匹配。
+ */
+export function isUnoSingleBeat(
+  card: Card,
+  table: Combo | null,
+  tableUnoSuit?: number | null,
+  allowMultiSuitMatch = false,
+): boolean {
+  if (!table) return true;
+  if (table.type !== 'single' && table.type !== 'singleJoker') {
+    if (!allowMultiSuitMatch || table.length < 3) return false;
+    if (isJoker(card)) return true;
+    return table.cards.some((tc) => suitChoices(tc).includes(card.suit));
+  }
+  if (isJoker(card)) return true;
+  if (tableUnoSuit !== undefined && tableUnoSuit !== null) {
+    return card.suit === tableUnoSuit;
+  }
+  const top = table.cards[0];
+  if (!top) return true;
+  if (table.type === 'singleJoker' || isJoker(top)) {
+    return suitChoices(top).includes(card.suit);
+  }
+  return card.suit === top.suit || card.rank === top.rank;
+}
+
+/** 神阿毛【AH！NO】单王指定花色：打出的牌中须包含至少一张该花色牌（王按颜色算花色） */
+export function cardMatchesUnoForcedSuit(cards: readonly Card[], forcedSuit: number): boolean {
+  return cards.some((c) => suitChoices(c).includes(forcedSuit));
 }

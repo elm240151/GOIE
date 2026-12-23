@@ -60,9 +60,9 @@ describe('大祖（阻滞）', () => {
     expect(ask.targetCandidates).toEqual(['p0', 'p1', 'p2']);
     expect(engine.resolveAsk('p0', { askId: ask.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
 
-    // p1 角色牌上有 2 张牌，且桌面仍按对 3 正常被 p1 的对 4 压过
+    // p1 角色牌【阻滞】区有 2 张牌，且桌面仍按对 3 正常被 p1 的对 4 压过
     let snap = engine.snapshotFor('p0');
-    expect(snap.boardCards?.find((b) => b.playerId === 'p1')?.cards.map((c) => c.id)).toEqual([p0_3s.id, p0_3c.id]);
+    expect(snap.boardCards?.find((b) => b.playerId === 'p1' && b.zone === 'da-zu')?.cards.map((c) => c.id)).toEqual([p0_3s.id, p0_3c.id]);
     expect(engine.playCards('p1', [p1_4s.id, p1_4c.id]).ok).toBe(true);
 
     // 牌守恒：手牌 + 牌堆 + 弃牌堆 + 桌面 + 角色牌上的牌 = 162
@@ -73,8 +73,8 @@ describe('大祖（阻滞）', () => {
     expect(allHand + snap.deckCount + snap.discardCount + tableCount + boardCount).toBe(162);
   });
 
-  it('角色牌满 6 张时随机抽 1 张：全红桃必踢出游戏；全非红桃必获得剩余 5 张牌', () => {
-    // 用例 A：6 张全红桃放 p1 身上 → 第 6 张放完直接踢出 p1
+  it('角色牌满 6 张时由被判定者亲自对着洗乱后的牌背盲抽 1 张：红桃踢出游戏，非红桃获得剩余 5 张', () => {
+    // 用例 A：6 张全红桃放 p1 身上 → 第 6 张放完弹出由 p1 亲自盲抽的 hidden pickCards，抽完踢出 p1
     const hearts = [pick(3, 1), pick(4, 1), pick(5, 1), pick(6, 1), pick(7, 1), pick(8, 1)];
     const p0Extra = pick(13, 0);
     const p1Hand = [pick(10, 0), pick(11, 0)];
@@ -92,11 +92,18 @@ describe('大祖（阻滞）', () => {
         expect(eRed.pass('p2').ok).toBe(true);
       }
     }
+    const blindRed = eRed.currentAsk('p1')!;
+    expect(blindRed.kind).toBe('pickCards');
+    expect(blindRed.hidden).toBe(true);
+    expect(blindRed.declineAllowed).toBe(false);
+    expect(blindRed.cards).toHaveLength(6);
+    expect(eRed.resolveAsk('p1', { askId: blindRed.askId!, cardIds: [blindRed.cards![0]!.id] }).ok).toBe(true);
+
     const snapRed = eRed.snapshotFor('p0');
     expect(snapRed.players.find((p) => p.id === 'p1')!.eliminated).toBe(true);
-    expect(snapRed.boardCards?.find((b) => b.playerId === 'p1')).toBeUndefined();
+    expect(snapRed.boardCards?.find((b) => b.playerId === 'p1' && b.zone === 'da-zu')).toBeUndefined();
 
-    // 用例 B：6 张全黑桃放 p1 身上 → 第 6 张放完 p1 存活并获得剩余 5 张牌（2 → 7 张）
+    // 用例 B：6 张全黑桃放 p1 身上 → p1 亲自盲抽 1 张后存活并获得剩余 5 张牌（2 → 7 张）
     const spades = [pick(3, 0), pick(4, 0), pick(5, 0), pick(6, 0), pick(7, 0), pick(8, 0)];
     const eBlack = makeGame(
       { p0: [...spades, pick(13, 2)], p1: [pick(10, 2), pick(11, 2)], p2: [pick(12, 2), pick(14, 2)] },
@@ -111,12 +118,16 @@ describe('大祖（阻滞）', () => {
         expect(eBlack.pass('p2').ok).toBe(true);
       }
     }
+    const blindBlack = eBlack.currentAsk('p1')!;
+    expect(blindBlack.hidden).toBe(true);
+    expect(eBlack.resolveAsk('p1', { askId: blindBlack.askId!, cardIds: [blindBlack.cards![0]!.id] }).ok).toBe(true);
+
     const snapBlack = eBlack.snapshotFor('p0');
     expect(snapBlack.players.find((p) => p.id === 'p1')!.eliminated).toBe(false);
     expect(snapBlack.players.find((p) => p.id === 'p1')!.handCount).toBe(7);
   });
 
-  it('随时可发动主动技对自己进行判定（不足 6 张也可触发）', () => {
+  it('随时可发动主动技对自己盲抽判定（不足 6 张也可触发）', () => {
     const p0_3s = pick(3, 0), p0_4s = pick(4, 0), p0_9 = pick(9, 0);
     const p1_10 = pick(10, 0), p1_11 = pick(11, 0);
     const p2_12 = pick(12, 0), p2_13 = pick(13, 0);
@@ -134,11 +145,17 @@ describe('大祖（阻滞）', () => {
     expect(engine.resolveAsk('p0', { askId: engine.currentAsk('p0')!.askId!, targetPlayerId: 'p0' }).ok).toBe(true);
 
     const handBefore = engine.snapshotFor('p0').players[0]!.handCount;
-    // 在 p1 回合（anyTime）随时自判：2 张黑桃抽 1 弃 1，剩 1 张回手牌
+    // 在 p1 回合（anyTime）随时自判：弹出牌背盲抽，选 1 张翻开后剩 1 张回手牌
     expect(engine.useSkillAction('p0', { skillId: 'zu-zhi' }).ok).toBe(true);
+    const selfBlind = engine.currentAsk('p0')!;
+    expect(selfBlind.kind).toBe('pickCards');
+    expect(selfBlind.hidden).toBe(true);
+    expect(selfBlind.cards).toHaveLength(2);
+    expect(engine.resolveAsk('p0', { askId: selfBlind.askId!, cardIds: [selfBlind.cards![0]!.id] }).ok).toBe(true);
+
     const snap = engine.snapshotFor('p0');
     expect(snap.players[0]!.eliminated).toBe(false);
     expect(snap.players[0]!.handCount).toBe(handBefore + 1);
-    expect(snap.boardCards?.find((b) => b.playerId === 'p0')).toBeUndefined();
+    expect(snap.boardCards?.find((b) => b.playerId === 'p0' && b.zone === 'da-zu')).toBeUndefined();
   });
 });

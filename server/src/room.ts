@@ -108,6 +108,7 @@ export class Room {
   private lastDeltas: Record<string, number> | null = null;
   private rematchVotes = new Set<string>();
   private autoPassTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private unoTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private askTimer: ReturnType<typeof setTimeout> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private bpBotTimer: ReturnType<typeof setTimeout> | null = null;
@@ -488,6 +489,7 @@ export class Room {
 
   private launchEngine(): void {
     this.cancelBpBot();
+    this.clearUnoTimers();
     // 先手：上局赢家；首局房主
     const startPlayerId =
       this.lastWinnerId && this.seats.some((s) => s.id === this.lastWinnerId)
@@ -603,6 +605,7 @@ export class Room {
     this.broadcastState();
     // 全员投票 → 回到房间，可重新选角色、重新准备（房主开局；先手仍给上局赢家）
     if (this.rematchVotes.size >= this.seats.length) {
+      this.clearUnoTimers();
       this.rematchVotes.clear();
       this.phase = 'lobby';
       this.engine = null;
@@ -658,6 +661,7 @@ export class Room {
     this.cancelAskTimer();
     this.cancelBotTurn();
     this.cancelBpBot();
+    this.clearUnoTimers();
   }
 
   // ---------- 内部 ----------
@@ -678,6 +682,7 @@ export class Room {
     console.error(`[房间 ${this.code}] 引擎异常，本局终止:`, e);
     if (this.phase !== 'playing') return;
     this.cancelAskTimer();
+    this.clearUnoTimers();
     for (const t of this.autoPassTimers.values()) clearTimeout(t);
     this.autoPassTimers.clear();
     this.phase = 'finished';
@@ -708,6 +713,12 @@ export class Room {
     // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出逐张翻开 + 阅读缓冲；高速单测跳过
     const revealPauseMs =
       this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(9500, 2400 + revealPauseCount * 750) : 0;
+    // 神阿毛【AH！NO】报单 3.5s 后台定时窗口（不弹窗提示；超时未拍常驻按钮则罚摸 2 张）
+    for (const ev of allEvents) {
+      if (ev.type === 'uno:window-started') {
+        this.scheduleUnoWindow(ev.playerId, ev.timeoutMs);
+      }
+    }
     this.scheduleBotTurn(Math.max(ruChiPauseMs, revealPauseMs));
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();
@@ -807,7 +818,38 @@ export class Room {
     }
   }
 
+  private scheduleUnoWindow(playerId: string, timeoutMs: number): void {
+    const old = this.unoTimers.get(playerId);
+    if (old) clearTimeout(old);
+    const seat = this.seats.find((s) => s.id === playerId);
+    if (seat?.isBot) {
+      // 人机模拟快速反应拍下 AH！NO！
+      const botWait = Math.min(600, Math.max(50, this.botAskMs));
+      const t = setTimeout(() => {
+        this.unoTimers.delete(playerId);
+        if (!this.engine || this.phase !== 'playing') return;
+        const r = this.engine.useSkillAction(playerId, { skillId: 'ah-no' });
+        if (r.ok) this.afterAction(r);
+      }, botWait);
+      this.unoTimers.set(playerId, t);
+      return;
+    }
+    const t = setTimeout(() => {
+      this.unoTimers.delete(playerId);
+      if (!this.engine || this.phase !== 'playing') return;
+      const r = this.engine.expireUnoCall(playerId);
+      if (r.ok && r.events.length > 0) this.afterAction(r);
+    }, timeoutMs);
+    this.unoTimers.set(playerId, t);
+  }
+
+  private clearUnoTimers(): void {
+    for (const t of this.unoTimers.values()) clearTimeout(t);
+    this.unoTimers.clear();
+  }
+
   private async onFinished(): Promise<void> {
+    this.clearUnoTimers();
     const snap = this.engine!.snapshotFor(this.seats[0]!.id);
     this.phase = 'finished';
     this.lastWinnerId = snap.winnerId;

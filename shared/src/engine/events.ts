@@ -37,6 +37,7 @@ export type GameEventData =
   | { type: 'skill:triggered'; playerId: string; roleId: string; skillId: string; text: string; privateTo?: string; banner?: boolean }
   | { type: 'skill:peek'; viewerId: string; targetId: string; cards: Card[]; sourceSkillName?: string }
   | { type: 'skill:peeked'; viewerId: string; targetId: string; sourceSkillName?: string }
+  | { type: 'uno:window-started'; playerId: string; timeoutMs: number }
   | { type: 'game:error'; playerId: string; reason: string }
   | { type: 'game:ended'; winnerId: string | null; scoreDeltas: Record<string, number>; totals: Record<string, number> };
 

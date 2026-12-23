@@ -75,6 +75,7 @@ export const HOOK_TO_TIMING: Record<keyof RoleHooks, SkillTiming> = {
   onDirectorStudentPlay: SKILL_TIMING.ANYTIME,
   onHandCrossTen: SKILL_TIMING.ANYTIME,
   onHandOverSeven: SKILL_TIMING.ANYTIME,
+  onHandCountChanged: SKILL_TIMING.ANYTIME,
 };
 
 /** 汇总角色全部技能（显式 timing、钩子、主动技、引擎级声明标志）对应的标准时机 */

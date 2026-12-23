@@ -10,6 +10,8 @@ interface Props {
   /** 是否显示可交互的睡眠之家 / 扣置牌点击入口（仅对手座位传） */
   onSleepHouseView?: () => void;
   onToggleHeldTip?: () => void;
+  /** 点击自己状态栏里的大祖/小祖角色牌条时触发对应主动技（自判 / 同花换牌） */
+  onBoardZoneClick?: (zone: string) => void;
   /** 仅自己视角（my-bar）时隐藏部分已有独立展示的标记（如星枢/饼在 my-bar 已有专属区） */
   isSelfBar?: boolean;
 }
@@ -20,6 +22,7 @@ export default function StatusBadges({
   curseActiveIds = [],
   onSleepHouseView,
   onToggleHeldTip,
+  onBoardZoneClick,
   isSelfBar = false,
 }: Props) {
   if (player.eliminated) return null;
@@ -45,9 +48,9 @@ export default function StatusBadges({
   const skillsLostDetail = snap.skillsLostDetails?.find((d) => d.playerId === player.id);
   const isSkillsLost = !!skillsLostDetail || (snap.skillsLostIds?.includes(player.id) ?? false);
 
-  // 6. 灼 / 角色牌上的牌（大祖/小祖） / 烟雾 / 学员 / 古董警告 / 楼兰 / 抽你限制
+  // 6. 灼 / 角色牌上的牌（按 zone 物理隔离：大祖【阻滞】与小祖【阻止】独立显示） / 烟雾 / 学员 / 古董警告 / 楼兰 / 抽你限制
   const zhuoCount = snap.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
-  const boardCards = snap.boardCards?.find((b) => b.playerId === player.id)?.cards ?? [];
+  const boardZones = (snap.boardCards ?? []).filter((b) => b.playerId === player.id && b.cards.length > 0);
   const smokeCards = snap.smokeMarks?.find((e) => e.playerId === player.id)?.cards;
   const student = snap.directorStudents?.find((s) => s.playerId === player.id);
   const loulanCursed =
@@ -205,24 +208,37 @@ export default function StatusBadges({
         </span>
       )}
 
-      {boardCards.length > 0 && (
-        <span
-          className="status-badge status-board-cards"
-          title={`角色牌上的牌（${boardCards.length} 张）：${boardCards.map((c) => cardLabel(c)).join(' ')}`}
-        >
-          <span className="board-cards-prefix">🧱 {boardCards.length}</span>
-          <span className="board-cards-list">
-            {boardCards.map((c) => (
-              <span
-                key={c.id}
-                className={`board-card-chip ${cardColor(c) === 'red' ? 'is-red' : ''}`}
-              >
-                {cardLabel(c)}
-              </span>
-            ))}
+      {boardZones.map((entry) => {
+        const isDaZu = entry.zone === 'da-zu';
+        const isXiaoZu = entry.zone === 'xiao-zu';
+        const clickable =
+          isSelfBar &&
+          !!onBoardZoneClick &&
+          ((isDaZu && player.roleId === 'da-zu') || (isXiaoZu && player.roleId === 'xiao-zu'));
+        const prefix = isDaZu ? `🧱 阻滞 ${entry.cards.length}/6` : isXiaoZu ? `🛡️ 阻止 ${entry.cards.length}` : `🧱 ${entry.cards.length}`;
+        const tip = isDaZu
+          ? `${clickable ? '点击随时自判 · ' : ''}大祖【阻滞】牌（${entry.cards.length}/6）：${entry.cards.map((c) => cardLabel(c)).join(' ')}`
+          : isXiaoZu
+            ? `${clickable ? '点击同花换牌 · ' : ''}小祖【阻止】牌（${entry.cards.length} 张）：${entry.cards.map((c) => cardLabel(c)).join(' ')}`
+            : `角色牌上的牌（${entry.cards.length} 张）：${entry.cards.map((c) => cardLabel(c)).join(' ')}`;
+        return (
+          <span
+            key={entry.zone}
+            className={`status-badge status-board-cards ${isDaZu ? 'zone-da-zu' : isXiaoZu ? 'zone-xiao-zu' : ''}${clickable ? ' is-clickable' : ''}`}
+            title={tip}
+            onClick={clickable ? () => onBoardZoneClick(entry.zone) : undefined}
+          >
+            <span className="board-cards-prefix">{prefix}</span>
+            <span className="board-cards-list">
+              {entry.cards.map((c) => (
+                <span key={c.id} className={`board-card-chip ${cardColor(c) === 'red' ? 'is-red' : ''}`}>
+                  {cardLabel(c)}
+                </span>
+              ))}
+            </span>
           </span>
-        </span>
-      )}
+        );
+      })}
 
       {smokeCards && smokeCards.length > 0 && (
         <span className="status-badge status-smoke" title={STR.game.smokeMarkTitle}>
