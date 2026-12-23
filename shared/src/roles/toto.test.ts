@@ -61,8 +61,12 @@ describe('南丁格尔 ToTo（锁喉 + 冲拳）', () => {
     const p2Before = engine.snapshotFor('p2').players.find((p) => p.id === 'p2')!.handCount;
     const ask2 = engine.currentAsk('p0')!;
     expect(ask2.kind).toBe('pickTarget');
-    // 锁喉原起牌者 p1 → 牌权与摸牌顺延给 p2
-    engine.resolveAsk('p0', { askId: ask2.askId!, targetPlayerId: 'p1' });
+    // 锁喉原起牌者 p1 → 牌权与摸牌顺延给 p2（播报归属应为【锁喉】顺延，绝不误报【地坛】）
+    const rChoke = engine.resolveAsk('p0', { askId: ask2.askId!, targetPlayerId: 'p1' });
+    expect(rChoke.ok).toBe(true);
+    const roundEndEv = rChoke.ok ? rChoke.events.find((e) => e.type === 'round:ended') : undefined;
+    expect(roundEndEv && roundEndEv.type === 'round:ended' ? roundEndEv.takeoverKind : null).toBe('eliminated');
+    expect(roundEndEv && roundEndEv.type === 'round:ended' ? roundEndEv.takeoverSkillName : null).toBe('锁喉');
     const snap = engine.snapshotFor('p2');
     expect(snap.roundLeaderId).toBe('p2');
     expect(snap.turnPlayerId).toBe('p2');

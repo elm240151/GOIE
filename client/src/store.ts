@@ -1378,6 +1378,7 @@ export const useStore = create<AppStore>((set, get) => ({
               toast(
                 'info',
                 STR.game.eliminatedTakeover
+                  .replace('{skillPrefix}', sName ? `【${sName}】` : '')
                   .replace('{name}', banner.name)
                   .replace('{n}', String(e.drew))
               );

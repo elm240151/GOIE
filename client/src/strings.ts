@@ -246,7 +246,7 @@ export const STR = {
     skillsLostToast: '【{skill}】{name} 永久失去了所有技能',
     curseTakeover: '【{skill}】{name} 取而代之，摸 {n} 张继续出',
     forceLeaderTakeover: '{skillPrefix}{name} 获得下一轮牌权，摸 {n} 张继续出',
-    eliminatedTakeover: '{name} 顺延获得牌权，摸 {n} 张继续出',
+    eliminatedTakeover: '{skillPrefix}{name} 顺延获得牌权，摸 {n} 张继续出',
     drawnToast: '{name} 摸了 {n} 张牌',
     drawnToastMystic: '{name} 摸了若干张牌',
     winnerTitle: '{name} 获胜！',

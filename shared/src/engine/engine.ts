@@ -3718,8 +3718,15 @@ export class GameEngine {
       if (!takeoverKind) takeoverKind = 'eliminated';
     }
     // 石化者不能起新轮 → 顺延下家（2026-12-08 口径：石化者若获得牌权，牌权顺延至下家）
-    let petrifyGuard = 0;
-    while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
+    if (this.isPetrified(drawId)) {
+      const pMeta = this.petrifiedMeta.get(drawId);
+      let petrifyGuard = 0;
+      while (this.isPetrified(drawId) && petrifyGuard++ < this.players.length) drawId = this.nextSeat(drawId);
+      if (!takeoverKind) {
+        takeoverKind = 'eliminated';
+        takeoverSkillName = pMeta?.skillName ?? '石化';
+      }
+    }
     // 新一轮开始前先清上一轮的「本轮禁出 / 本轮失技能 / 自由插队次数」，避免冲掉接下来 onRoundStart 新施加的锁喉
     this.roundPlayOnlyBan.clear();
     this.roundPlayOnlyBanMeta.clear();
@@ -3745,11 +3752,21 @@ export class GameEngine {
         this.forcedLeaderMeta = null;
       }
       let banGuard = 0;
+      const origDrawId = drawId;
       while (
         (this.eliminated.has(drawId) || this.isPetrified(drawId) || this.playBanned(drawId)) &&
         banGuard++ < this.players.length
       ) {
         drawId = this.nextSeat(drawId);
+      }
+      if (drawId !== origDrawId && !takeoverKind) {
+        const banMeta =
+          this.roundPlayOnlyBanMeta.get(origDrawId) ??
+          this.roundBannedMeta.get(origDrawId) ??
+          this.activeBanMeta.get(origDrawId) ??
+          this.petrifiedMeta.get(origDrawId);
+        takeoverKind = 'eliminated';
+        takeoverSkillName = banMeta?.skillName;
       }
       if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
         // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
