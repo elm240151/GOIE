@@ -30,8 +30,9 @@ const elmy: RoleDef = {
         ctx.game.announce(elmy.id, 'ju-neng-zhu', `${ctx.self.name}【巨能柱】差 0/1 响应！`);
         return { ok: true, allowAnyway: true };
       }
-      // 2. 对方出牌数 ≥2 时，逐张差 0 或 1 分别响应（可打散牌 gap 或标准牌型）
-      if (table.length >= 2 && combo.cards.length === table.length && matchElementwiseDiff1(combo.cards, table, ctx.game.orderReversed())) {
+      // 2. 对方出牌数 ≥2 时（含谋·小花【博识】2~3 张代替单牌），逐张差 0 或 1 分别响应（可打散牌 gap 或标准牌型）
+      const tableCardCount = Math.max(table.length, table.cards.length);
+      if (tableCardCount >= 2 && combo.cards.length === tableCardCount && matchElementwiseDiff1(combo.cards, table, ctx.game.orderReversed())) {
         ctx.game.announce(elmy.id, 'ju-neng-zhu', `${ctx.self.name}【巨能柱】分别响应每一张牌（${combo.label}）！`);
         return { ok: true, allowAnyway: true };
       }

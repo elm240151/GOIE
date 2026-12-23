@@ -764,9 +764,17 @@ export default function GameTable() {
     const myGuiCaiArmed = snap?.guiCaiArmedId === myId;
     const myUnoActive = !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0;
     const myUnoAwakened = myUnoActive && (snap?.unoAwakenedIds?.includes(myId) ?? false);
+    const myMouBoShiActive =
+      !!myRole?.mouXiaoHuaBoShi &&
+      !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+      (snap?.globalSkillsDisabledRounds ?? 0) === 0 &&
+      !(snap?.skillsLostIds?.includes(myId));
     const tableUnoSuit = snap?.tableUnoSuit ?? null;
-    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】/小花【鬼才】：分别响应每一张牌
-    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed);
+    if (myMouBoShiActive && snap?.table && snap.table.type !== 'single') {
+      return { selected, combo: null, hint: '【博识】你只能响应单牌' };
+    }
+    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】/小花【鬼才】/谋·小花【博识】
+    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed, myMouBoShiActive);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -786,6 +794,10 @@ export default function GameTable() {
     }
     const finish = finishHint(combo, myHand.length, rev);
     const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
+    // 走读无名【只身】：拥有「独」标记时，起牌与接牌每次至少打出 2 张
+    if (snap?.minPlayCards && snap.minPlayCards > 1 && combo.length < snap.minPlayCards) {
+      return { selected, combo, hint: `【只身】拥有「独」标记时，每次至少打出 ${snap.minPlayCards} 张手牌` };
+    }
     // 神阿毛【AH！NO】单王指定花色限制（对非神阿毛玩家生效；神阿毛走下方 UNO 校验）
     if (!myUnoActive && tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit)) {
       return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
@@ -829,6 +841,10 @@ export default function GameTable() {
         return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
       }
     }
+    // 谋·小花【博识】：响应单牌时 2~3 张点数和 mod 13 代替单牌打出
+    if (myMouBoShiActive && snap?.table?.type === 'single' && !finish && combo.label.startsWith('博识单')) {
+      return { selected, combo, hint: `【博识】${selected.length} 张牌点数和 mod 13 代替单牌打出`, wuWen: true };
+    }
     // 鬼才（小花）：开启本手限定技后，逐张约数/倍数响应——「压不过」不再是警告
     if (myGuiCaiArmed && snap?.table && !finish && matchGuiCaiDivisorMultiple(selected, snap.table)) {
       return { selected, combo, hint: '【鬼才】约数/倍数逐张响应', wuWen: true };
@@ -843,6 +859,17 @@ export default function GameTable() {
     // 呕哑（玊）：接牌时包含桌面全部实际点数的任意合法牌型——无视管牌规则，「压不过」不再是警告
     if (warn && !finish && myRole?.ouYa && snap?.table && ouYaCovers(combo, snap.table)) {
       return { selected, combo, hint: STR.game.ouYaHint, ouYa: true };
+    }
+    // 迟醒（走读柱）：别人出牌后打出包含桌面点数的任意合法牌型（违纪，下 3 回合进入走读）
+    if (
+      warn &&
+      !finish &&
+      myRole?.id === 'zoudu-elm-yao' &&
+      snap?.table &&
+      tablePlayerId !== myId &&
+      ouYaCovers(combo, snap.table)
+    ) {
+      return { selected, combo, hint: STR.game.chiXingHint, ouYa: true };
     }
     // 蛋神（首席 杰杰一世）：单 Q 压一切单牌、对 Q 压一切对子——「压不过」不再是警告
     if (
@@ -906,29 +933,37 @@ export default function GameTable() {
     if (!autoPass || !myTurn || finished || !!skillAsk) return false;
     if (!snap?.table || noPass) return false;
     if (myHand.length === 0) return false;
-    return (
-      // 党委【闪击】+ 德育·常侍【无问】+ 界·柱神【巨能柱】：别把能出的牌算成「要不起」
-      playableWithWild(
-        myHand,
-        snap.table,
-        rev,
-        effSoloJoker,
-        myRole?.mystic ?? false,
-        effWildRanks,
-        effStraightAsBomb,
-        effElmySplit,
-        snap?.wildCardIds,
-        myRole?.exactMatchResponse,
-        snap?.guiCaiArmedId === myId,
-        {
-          active: !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0,
-          awakened: snap?.unoAwakenedIds?.includes(myId) ?? false,
-          tableUnoSuit: snap?.tableUnoSuit ?? null,
-          allowMultiSuitMatch: snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3,
-        }
-      ).length === 0
+    // 走读无名持有「独」标记且非走读时可主动用【无名】作王，不自动过牌抢节奏
+    if (myRole?.id === 'zoudu-patrick') {
+      const zp = me?.roleState as { duMarks?: number; inZoudu?: boolean; wuMingUsedRound?: boolean } | undefined;
+      if (zp && !zp.inZoudu && (zp.duMarks ?? 0) > 0 && !zp.wuMingUsedRound) return false;
+    }
+    const playableList = playableWithWild(
+      myHand,
+      snap.table,
+      rev,
+      effSoloJoker,
+      myRole?.mystic ?? false,
+      effWildRanks,
+      effStraightAsBomb,
+      effElmySplit,
+      snap?.wildCardIds,
+      myRole?.exactMatchResponse,
+      snap?.guiCaiArmedId === myId,
+      {
+        active: !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0,
+        awakened: snap?.unoAwakenedIds?.includes(myId) ?? false,
+        tableUnoSuit: snap?.tableUnoSuit ?? null,
+        allowMultiSuitMatch: snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3,
+      },
+      !!myRole?.mouXiaoHuaBoShi &&
+        !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+        (snap?.globalSkillsDisabledRounds ?? 0) === 0 &&
+        !(snap?.skillsLostIds?.includes(myId))
     );
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, noPass, myHand, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds, myId]);
+    const minPlay = snap?.minPlayCards ?? 0;
+    return (minPlay > 1 ? playableList.filter((c) => c.length >= minPlay) : playableList).length === 0;
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds, myId]);
   const autoPassing = useRef(false);
   /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
   const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
@@ -2519,7 +2554,11 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
     <div className="modal-overlay overlay-in" onClick={onClose}>
       <div className="modal held-modal modal-in" onClick={(ev) => ev.stopPropagation()}>
         <h2 className="peek-title">
-          {held.every((g) => g.kind === 'zhuohen') ? STR.game.heldViewZhuohenTitle : STR.game.heldViewTitle}
+          {held.every((g) => g.kind === 'zhuohen')
+            ? STR.game.heldViewZhuohenTitle
+            : held.every((g) => g.kind === 'chuanyin')
+              ? STR.game.heldViewChuanyinTitle
+              : STR.game.heldViewTitle}
         </h2>
         {held.map((g, i) => (
           <div key={i} className="held-group">
@@ -2531,7 +2570,9 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
                     ? STR.game.heldFanwen
                     : g.kind === 'zhuohen'
                       ? STR.game.heldZhuohen
-                      : STR.game.heldJianjiaoji
+                      : g.kind === 'chuanyin'
+                        ? STR.game.heldChuanyin
+                        : STR.game.heldJianjiaoji
                 )
                 .replace('{n}', String(g.cards.length))}
             </span>
@@ -2543,15 +2584,17 @@ function HeldViewModal({ open, onClose }: { open: boolean; onClose: () => void }
           </div>
         ))}
         <div className="held-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            title={pendingAsk ? STR.game.heldAskBusy : STR.game.heldTakeBackHint}
-            disabled={pendingAsk !== null}
-            onClick={() => void useSkillAction(held.every((g) => g.kind === 'zhuohen') ? 'zhuo-hen' : 'jian-jiao')}
-          >
-            {STR.game.heldTakeBack}
-          </button>
+          {!held.every((g) => g.kind === 'chuanyin') && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              title={pendingAsk ? STR.game.heldAskBusy : STR.game.heldTakeBackHint}
+              disabled={pendingAsk !== null}
+              onClick={() => void useSkillAction(held.every((g) => g.kind === 'zhuohen') ? 'zhuo-hen' : 'jian-jiao')}
+            >
+              {STR.game.heldTakeBack}
+            </button>
+          )}
           <button type="button" className="btn btn-ghost" title={STR.game.heldPutBackHint} onClick={onClose}>
             {STR.game.heldPutBack}
           </button>

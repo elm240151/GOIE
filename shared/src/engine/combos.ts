@@ -920,7 +920,8 @@ export function validateFlipResponse(
 /** 提取一手桌面牌逐张的判定点数列表（用于界·柱神【巨能柱】逐张差 0/1 响应） */
 function tableTargetRanks(table: Combo, rev: boolean): number[] | null {
   if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
-  if (table.resolved.length === table.length) {
+  const effLen = Math.max(table.length, table.cards.length);
+  if (table.resolved.length === effLen) {
     return table.resolved.map((r) => r.rank);
   }
   if (table.type === 'single' || table.type === 'pair' || table.type === 'bomb') {
@@ -951,7 +952,9 @@ export function matchElementwiseDiff1(
   table: Combo | null,
   rev = false,
 ): { cardId: number; rank: Rank }[] | null {
-  if (!table || table.length < 2 || cards.length !== table.length) return null;
+  if (!table) return null;
+  const effLen = Math.max(table.length, table.cards.length);
+  if (effLen < 2 || cards.length !== effLen) return null;
   const targets = tableTargetRanks(table, rev);
   if (!targets || targets.length !== cards.length) return null;
 
@@ -1028,7 +1031,9 @@ export function findOneElmySplitCombo(
   rev = false,
   allowSoloJoker = false,
 ): Combo | null {
-  if (!table || table.length < 2 || hand.length < table.length) return null;
+  if (!table) return null;
+  const effLen = Math.max(table.length, table.cards.length);
+  if (effLen < 2 || hand.length < effLen) return null;
   const targets = tableTargetRanks(table, rev);
   if (!targets) return null;
 
@@ -1252,4 +1257,138 @@ export function isUnoSingleBeat(
 /** 神阿毛【AH！NO】单王指定花色：打出的牌中须包含至少一张该花色牌（王按颜色算花色） */
 export function cardMatchesUnoForcedSuit(cards: readonly Card[], forcedSuit: number): boolean {
   return cards.some((c) => suitChoices(c).includes(forcedSuit));
+}
+
+/** 谋·小花牌面点数：A=1, 2=2..Q=12, K=13，大小王计 14 */
+export function mouXiaoHuaPoint(card: Card): number {
+  return isJoker(card) ? 14 : pointValue(card.rank);
+}
+
+/** 精确有理数 24 点验算（支持 2~5 个数，+ − × ÷ 与任意括号，零浮点误差） */
+export function canMake24(points: readonly number[]): boolean {
+  if (points.length < 2 || points.length > 5) return false;
+  type Frac = [number, number]; // [num, den], den > 0
+  const gcd = (a: number, b: number): number => {
+    let x = Math.abs(a);
+    let y = Math.abs(b);
+    while (y !== 0) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x || 1;
+  };
+  const norm = (n: number, d: number): Frac => {
+    if (d < 0) {
+      n = -n;
+      d = -d;
+    }
+    if (n === 0) return [0, 1];
+    const g = gcd(n, d);
+    return [n / g, d / g];
+  };
+
+  const dfs = (list: Frac[]): boolean => {
+    if (list.length === 1) {
+      return list[0]![0] === 24 * list[0]![1];
+    }
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = list[i]!;
+        const [c, d] = list[j]!;
+        const rest: Frac[] = [];
+        for (let k = 0; k < list.length; k++) {
+          if (k !== i && k !== j) rest.push(list[k]!);
+        }
+        const candidates: Frac[] = [
+          norm(a * d + c * b, b * d),
+          norm(a * d - c * b, b * d),
+          norm(c * b - a * d, b * d),
+          norm(a * c, b * d),
+        ];
+        if (c !== 0) candidates.push(norm(a * d, b * c));
+        if (a !== 0) candidates.push(norm(c * b, d * a));
+        for (const cand of candidates) {
+          rest.push(cand);
+          if (dfs(rest)) return true;
+          rest.pop();
+        }
+      }
+    }
+    return false;
+  };
+
+  return dfs(points.map((p) => [p, 1] as Frac));
+}
+
+/**
+ * 谋·小花【博识】：响应单牌时，用 2~3 张手牌点数和 mod 13 恰好等于「恰好大一级」目标点数代替单牌打出。
+ * - A=1, 2=2..Q=12, K=13（余 0 对应 K），大小王计 14；
+ * - 仅响应单牌（起牌不适用、不可跨级凑 2/3；若桌面是 A 正序大一级为 2 则合法）；
+ * - 上桌按目标单牌参与后续接牌（type='single', length=1, rank=targetRank），
+ *   但保留实际实体牌与真实点数（cards / resolved），供轴承/界柱/玊/走读柱等对实际牌生效。
+ */
+export function mouXiaoHuaMod13Combo(cards: readonly Card[], table: Combo | null, rev = false): Combo | null {
+  if (!table || table.type !== 'single') return null;
+  if (cards.length < 2 || cards.length > 3) return null;
+  if (!rev && table.rank >= RANK_2) return null;
+  if (rev && table.rank <= RANK_3) return null;
+  const targetRank = (rev ? table.rank - 1 : table.rank + 1) as Rank;
+  const sum = cards.reduce((s, c) => s + mouXiaoHuaPoint(c), 0);
+  const rem = sum % 13;
+  const modPoint = rem === 0 ? 13 : rem;
+  if (modPoint !== pointValue(targetRank)) return null;
+  return {
+    type: 'single',
+    cards: [...cards],
+    rank: targetRank,
+    length: 1,
+    resolved: cards.map((c) => ({ cardId: c.id, rank: isRank(c.rank) ? c.rank : targetRank })),
+    label: `博识单${rankLabel(targetRank)}`,
+  };
+}
+
+/** 谋·小花【博识】：从手牌中快速寻找一组满足 mod 13 的 2~3 张响应组合（供 playableOf / autoPass / 追思用） */
+export function findOneMouXiaoHuaMod13Combo(
+  hand: readonly Card[],
+  table: Combo | null,
+  rev = false,
+  liu2Exempt = false,
+): Combo | null {
+  if (!table || table.type !== 'single' || hand.length < 2) return null;
+  if (!rev && table.rank >= RANK_2) return null;
+  if (rev && table.rank <= RANK_3) return null;
+  const targetRank = (rev ? table.rank - 1 : table.rank + 1) as Rank;
+  const targetPt = pointValue(targetRank);
+  const isSpecialFinish = (cnt: number) =>
+    !liu2Exempt && cnt === hand.length && targetRank === (rev ? RANK_3 : RANK_2);
+
+  // 2 张组合
+  if (!isSpecialFinish(2)) {
+    for (let i = 0; i < hand.length; i++) {
+      const pi = mouXiaoHuaPoint(hand[i]!);
+      for (let j = i + 1; j < hand.length; j++) {
+        const rem = (pi + mouXiaoHuaPoint(hand[j]!)) % 13;
+        if ((rem === 0 ? 13 : rem) === targetPt) {
+          return mouXiaoHuaMod13Combo([hand[i]!, hand[j]!], table, rev);
+        }
+      }
+    }
+  }
+  // 3 张组合
+  if (hand.length >= 3 && !isSpecialFinish(3)) {
+    for (let i = 0; i < hand.length; i++) {
+      const pi = mouXiaoHuaPoint(hand[i]!);
+      for (let j = i + 1; j < hand.length; j++) {
+        const pij = pi + mouXiaoHuaPoint(hand[j]!);
+        for (let k = j + 1; k < hand.length; k++) {
+          const rem = (pij + mouXiaoHuaPoint(hand[k]!)) % 13;
+          if ((rem === 0 ? 13 : rem) === targetPt) {
+            return mouXiaoHuaMod13Combo([hand[i]!, hand[j]!, hand[k]!], table, rev);
+          }
+        }
+      }
+    }
+  }
+  return null;
 }

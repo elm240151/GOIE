@@ -356,7 +356,9 @@ export default function PlayerSeat({
                       ? STR.game.heldFanwen
                       : g.kind === 'zhuohen'
                         ? STR.game.heldZhuohen
-                        : STR.game.heldJianjiaoji
+                        : g.kind === 'chuanyin'
+                          ? STR.game.heldChuanyin
+                          : STR.game.heldJianjiaoji
                   )
                   .replace('{n}', String(g.count))}
               </em>

@@ -12,7 +12,7 @@ import {
 } from '@gdys/shared';
 
 const DECLINE_WORDS = ['放弃', '不发动', '取消', '跳过'];
-const RETRY_WORDS = ['重新选择', '不合法', '无法拆分', '不合要求'];
+const RETRY_WORDS = ['重新选择', '不合法', '无法拆分', '不合要求', '无法用', '重选'];
 
 function cardWeight(c: Card, rev: boolean): number {
   if (isJoker(c)) return c.rank;

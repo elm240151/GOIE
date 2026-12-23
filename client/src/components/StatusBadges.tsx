@@ -55,6 +55,9 @@ export default function StatusBadges({
   const student = snap.directorStudents?.find((s) => s.playerId === player.id);
   const loulanCursed =
     player.roleId === 'princess' && ((player.roleState as { cursed?: boolean } | undefined)?.cursed ?? false);
+  const zoudu = snap.zouduStates?.find((z) => z.playerId === player.id);
+  const duMarks =
+    player.roleId === 'zoudu-patrick' ? ((player.roleState as { duMarks?: number } | undefined)?.duMarks ?? 0) : 0;
 
   let warnCount = 0;
   let yellowCardCount = 0;
@@ -270,6 +273,28 @@ export default function StatusBadges({
       {loulanCursed && (
         <span className="status-badge status-loulan" title={STR.game.loulanTitle}>
           {STR.game.loulanBadge} 诅咒
+        </span>
+      )}
+
+      {duMarks > 0 && (
+        <span
+          className="status-badge status-du-marks"
+          title={`【只身】拥有 ${duMarks} 个「独」标记（每次至少出 2 张；≥3 永久进入走读；非走读时可用【无名】作王并博弈）`}
+        >
+          🕶️ 独×{duMarks}
+        </span>
+      )}
+
+      {zoudu && (zoudu.active || zoudu.pending) && (
+        <span
+          className={`status-badge status-zoudu${zoudu.active ? '' : ' status-zoudu-pending'}`}
+          title={
+            zoudu.active
+              ? `【走读】响应手牌与技能均在最末位；完成响应后可选弃 1 并令被响应者摸 1（不可此法胜），且响应后立刻结束本轮（${zoudu.permanent ? '常驻/直至解除' : `剩余 ${zoudu.roundsLeft} 回合`}）`
+              : '【走读】下回合起进入走读状态'
+          }
+        >
+          {zoudu.active ? (zoudu.permanent ? '🚶 走读' : `🚶 走读×${zoudu.roundsLeft}`) : '⏳ 下轮走读'}
         </span>
       )}
 

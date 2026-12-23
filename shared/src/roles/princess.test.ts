@@ -300,11 +300,11 @@ describe('公主 —— 楼兰', () => {
     expect(action.visible?.({ cursed: false } as never, 3)).toBe(false);
   });
 
-  it('诅咒状态下她接上最后一手 → 本轮直接结束，不再绕一圈让别人二次响应', () => {
+  it('诅咒状态下她接上最后一手 → 不会立刻结束本轮，其余人仍可继续响应（2026-12-23 公主削弱）', () => {
     const hands = {
       p1: [byRankSuit(5, 0), byRankSuit(7, 1), ...seq(9, 2)], // 公主起牌
       p0: [byRankSuit(6, 0), ...seq(10, 3)], // 6♠ 压她（黑色）→ 诅咒
-      p2: [...seq(11, 4)],
+      p2: [byRankSuit(8, 0), ...seq(11, 3)], // p2 有 8♠ 可以接她的 7♥
       p3: [...seq(12, 4)],
     };
     const engine = mkEngine(hands, { p1: princess }, 'p1');
@@ -316,12 +316,16 @@ describe('公主 —— 楼兰', () => {
     expect(engine.pass('p2').ok).toBe(true);
     expect(engine.pass('p3').ok).toBe(true);
     expect(engine.snapshotFor('p1').turnPlayerId).toBe('p1');
-    // 她接上 7 → 本轮立刻结束（她摸牌起新轮），不该再轮到 p2
+    // 她接上 7 → 本轮不直接结束，顺时针依次询问 p0、p2、p3 是否继续响应
     const r = engine.playCards('p1', [hands.p1[1]!.id]);
     expect(r.ok).toBe(true);
     const ended = r.ok ? r.events.find((e) => e.type === 'round:ended') : undefined;
-    expect(ended).toBeTruthy();
-    expect(ended && ended.type === 'round:ended' ? ended.byDeferred : false).toBe(true);
-    expect(engine.snapshotFor('p1').turnPlayerId).toBe('p1');
+    expect(ended).toBeUndefined();
+    expect(engine.snapshotFor('p1').turnPlayerId).toBe('p0');
+    expect(engine.pass('p0').ok).toBe(true);
+    expect(engine.snapshotFor('p1').turnPlayerId).toBe('p2');
+    // p2 可以继续用 8♠ 压她
+    expect(engine.playCards('p2', [hands.p2[0]!.id]).ok).toBe(true);
+    expect(engine.snapshotFor('p1').table?.rank).toBe(8);
   });
 });

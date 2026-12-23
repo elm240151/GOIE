@@ -37,7 +37,7 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 全部 70 个角色 id（loader 按文件名排序注册） */
+/** 全部 75 个角色 id（loader 按文件名排序注册） */
 const ROLE_IDS = [
   'aesh',
   'amo',
@@ -74,6 +74,7 @@ const ROLE_IDS = [
   'mou-flashpoint',
   'mou-patrick',
   'mou-unhumanity',
+  'mou-xiao-hua',
   'mou-yy-xue',
   'ms-qiu',
   'nash-zero',
@@ -108,6 +109,10 @@ const ROLE_IDS = [
   'yy-xue',
   'zecheng',
   'zhong-ge',
+  'zoudu-elm-yao',
+  'zoudu-patrick',
+  'zoudu-yy-xue',
+  'zoudu-zecheng',
   'zu-zhang',
 ];
 
@@ -205,6 +210,7 @@ describe('席位排序（seatOrder）', () => {
     'mou-flashpoint',
     'mou-patrick',
     'mou-unhumanity',
+    'mou-xiao-hua',
     'mou-yy-xue',
     'nash-zero',
     'nash',
@@ -228,6 +234,10 @@ describe('席位排序（seatOrder）', () => {
     'ying-jiang',
     'yuxin',
     'zhong-ge',
+    'zoudu-elm-yao',
+    'zoudu-patrick',
+    'zoudu-yy-xue',
+    'zoudu-zecheng',
     'zu-zhang',
   ];
 
@@ -315,7 +325,7 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(70);
+    expect(listRoles()).toHaveLength(75);
     for (const r of listRoles()) {
       expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
     }
@@ -346,7 +356,7 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual([...ROLE_IDS].sort());
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(70);
+    expect(listRoles()).toHaveLength(75);
     for (const r of listRoles()) {
       expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
       expect(inferRoleTimings(r).length, `缺少标准时机映射: ${r.id}`).toBeGreaterThan(0);

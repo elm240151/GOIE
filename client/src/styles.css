@@ -7311,6 +7311,22 @@ body.is-card-dragging {
   color: #5b21b6;
   border-color: #c4b5fd;
 }
+.status-zoudu {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  font-weight: 700;
+}
+.status-zoudu-pending {
+  opacity: 0.72;
+  border-style: dashed;
+}
+.status-du-marks {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #94a3b8;
+  font-weight: 700;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .vfx-petrify-enter,

@@ -41,8 +41,8 @@ export interface SnapshotPlayer {
   heldCount: number;
   /** 尖叫（苗条）：扣置组明细（仅查看者本人可见，其他人 null） */
   held: HeldGroup[] | null;
-  /** 尖叫（苗条）：扣置组公开信息（每组类型 + 张数，所有人可见——别人点扣置堆看是尖叫鸡还是范文） */
-  heldGroups: { kind: 'fanwen' | 'jianjiaoji' | 'zhuohen'; count: number }[];
+  /** 尖叫（苗条）/ 传音（走读雪灾）：扣置组公开信息（每组类型 + 张数，所有人可见） */
+  heldGroups: { kind: 'fanwen' | 'jianjiaoji' | 'zhuohen' | 'chuanyin'; count: number }[];
   /** 信徒（莺酱）：若该座位为召唤出的信徒，标明所属莺酱、宿主与类型 */
   believer?: BelieverMeta;
 }
@@ -170,6 +170,10 @@ export interface GameSnapshot {
   roundSkillsDisabledDetails?: { playerId: string; skillName: string }[];
   /** 永久失技详情（来源技能名） */
   skillsLostDetails?: { playerId: string; skillName: string }[];
+  /** 走读状态（走读柱/走读王/走读雪灾/走读无名等）：本回合是否走读中、剩余轮数、是否常驻、是否下轮待入走读 */
+  zouduStates?: { playerId: string; active: boolean; roundsLeft: number; permanent: boolean; pending: boolean }[];
+  /** 走读无名【只身】：查看者当前每次出牌最少总张数限制（如拥有「独」标记时为 2） */
+  minPlayCards?: number;
   /** 抽你响应限制：当前桌面牌仅限该玩家响应 */
   tableResponderRestrict?: string | null;
   scoreDeltas: Record<string, number> | null;

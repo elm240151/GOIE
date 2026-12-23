@@ -303,9 +303,9 @@ export interface EngineFacade {
   /** 神阿毛【AH！NO】：查询/确认当前是否处于报单 3.5s 喊牌窗口 */
   isUnoCallPending(playerId: string): boolean;
   ackUnoCall(playerId: string): boolean;
-  /** 楼兰（公主）：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
-   *  传 null 解除（诅咒被摸两张解掉、他出局时） */
-  setDeferredResponder(playerId: string | null): void;
+  /** 楼兰（公主）/ 走读：把某玩家设为「始终最后一个接牌」——转到他就跳过，等别人都过完再交给他；
+   *  endRoundOnPlay = true 时其接上即收轮（默认 false：公主【楼兰】为纯负面技，出完后其余人仍可继续响应）；传 null 解除 */
+  setDeferredResponder(playerId: string | null, opts?: { endRoundOnPlay?: boolean }): void;
   /** 窃笑（轴承）：私密查看目标玩家手牌（skill:peek 私发查看者、skill:peeked 私发目标） */
   peekHand(targetPlayerId: string, origin?: SkillOriginMeta): void;
   /** 见习（陈正）：目标玩家本回合罚站——不得出牌、不能被技能选为目标；自己的技能仍可用 */
@@ -370,8 +370,8 @@ export interface EngineFacade {
   isBaby(playerId: string): boolean;
   /** 温柔（组长）：当前桌面这手牌是否组长打出的（宝贝禁响应的判定基准） */
   tableOwnerId(): string | null;
-  /** 尖叫（苗条）：扣置手牌为范文/尖叫鸡（引擎校验牌在手、扣后手牌 ≥1） */
-  holdCards(kind: 'fanwen' | 'jianjiaoji', cardIds: number[]): void;
+  /** 尖叫（苗条）/ 灼痕（裸阳）/ 传音（走读雪灾）：扣置手牌（引擎校验牌在手） */
+  holdCards(kind: 'fanwen' | 'jianjiaoji' | 'zhuohen' | 'chuanyin', cardIds: number[]): void;
   /** 尖叫（苗条）：收回扣置牌到手中（缺省全部；不消耗次数） */
   takeHeldBack(cardIds?: number[]): void;
   /** 尖叫（苗条）：查看自己的扣置牌 */
@@ -481,10 +481,42 @@ export interface EngineFacade {
   replacePlayedCardWithHand(playerId: string, targetCardId: number, handCardId: number): Card | null;
   /** 插队（兰登伯爵）：将 playerId 永久移动至 afterPlayerId 之后 */
   moveSeatAfter(playerId: string, afterPlayerId: string): boolean;
-  /** 进步（兰登伯爵）：标记某张手牌永久视作王（离手或清除后失效） */
+  /** 进步（兰登伯爵）/ 敏感（走读王）/ 传音（走读雪灾）：标记某张手牌视作王（离手或清除后失效） */
   addWildCard(playerId: string, cardId: number): void;
+  /** 移除指定手牌的「视作王」标记 */
+  removeWildCard(playerId: string, cardId: number): void;
   /** 进步（兰登伯爵）：清除该玩家所有手牌的「视作王」标记 */
   clearWildCards(playerId: string): void;
+  /** 【走读】查询某玩家本回合是否正处于走读状态 */
+  isZouduActive(playerId: string): boolean;
+  /** 【走读】查询某玩家走读详细状态 */
+  zouduInfoOf(playerId: string): {
+    active: boolean;
+    roundsLeft: number;
+    permanent: boolean;
+    pendingRounds: number;
+    pendingPermanent: boolean;
+  } | null;
+  /** 【走读】令某玩家进入走读状态（默认下回合生效，immediate=true 立即生效；已在走读中再次设置 rounds 会刷新） */
+  enterZoudu(playerId: string, opts: { rounds?: number; permanent?: boolean; immediate?: boolean }): void;
+  /** 【走读】令某玩家在本回合结束后退出走读状态（如走读雪灾【追思】有人成功响应后） */
+  exitZouduAfterRound(playerId: string): void;
+  /** 【走读】立即解除某玩家的永久走读标记（如场上茕莜被淘汰时） */
+  clearZouduPermanent(playerId: string): void;
+  /** 走读柱【跋涉】：本手牌临时允许一次自接（响应自己打出的手牌），用完或新出牌清除 */
+  enableTempSelfFollow(playerId: string, prompt?: string): void;
+  /** 走读无名【只身】：本回合依照常规规则打出响应牌的总次数（不含起牌领出、不含展示与技能出牌） */
+  roundNormalResponseCount(): number;
+  /** 谋·小花【鬼才】：本回合一切接牌响应的总次数（不含起牌领出，含正常接牌、技能接牌与吃饼） */
+  roundTotalResponseCount(): number;
+  /** 走读无名【只身】：设置/清除某玩家每次出牌的最少总张数限制（0 = 无限制） */
+  setMinPlayCards(playerId: string, min: number): void;
+  /** 走读无名【无名】：用实体手牌 + count 个虚拟王牌（离桌消散保 162 守恒）组合打出；校验通过后先执行 onBeforeCommit 再提交出牌 */
+  playWithVirtualWilds(
+    realCardIds: number[],
+    virtualWildCount: number,
+    onBeforeCommit?: () => void
+  ): { ok: true } | { ok: false; reason: string };
   /** 摸 n 张牌并返回摸到的具体牌 */
   drawAndReturn(playerId: string, n: number): Card[];
   /** 双方各随机抽取对方 1 张手牌交换 */
@@ -539,9 +571,9 @@ export type GrantedSkillKey =
   | 'zan-xin'
   | 'duan-zhuang';
 
-/** 尖叫（苗条）扣置组 / 灼痕（裸阳）扣置组 */
+/** 尖叫（苗条）扣置组 / 灼痕（裸阳）扣置组 / 传音（走读雪灾）扣置组 */
 export interface HeldGroup {
-  kind: 'fanwen' | 'jianjiaoji' | 'zhuohen';
+  kind: 'fanwen' | 'jianjiaoji' | 'zhuohen' | 'chuanyin';
   cards: Card[];
 }
 
@@ -830,6 +862,16 @@ export interface RoleDef {
    * 自己打出的牌全员过回到自己时持续无限续摸、手牌 >15 觉醒【乱战】、恰好 20 张获普通接牌规则。
    */
   unoRules?: boolean;
+  /**
+   * 博识（谋·小花，锁定技）：只能响应单牌（起牌不限，响应非单牌连炸弹也不能接）；
+   * 响应单牌时可用 2~3 张点数和 mod 13 恰好等于「恰好大一级」目标点数的手牌代替单牌打出（A=1..K=13，王=14）。
+   */
+  mouXiaoHuaBoShi?: boolean;
+  /**
+   * 辩才（谋·小花）：除摸牌阶段与开局发牌外需要摸牌时，可改私看摸 5 张并连续剔除可组成 24 点的子集，
+   * 剔除部分可选交还令其摸牌的来源玩家（否则弃置），剩余收入手牌再判上限。
+   */
+  mouXiaoHuaBianCai?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

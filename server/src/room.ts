@@ -729,15 +729,18 @@ export class Room {
     this.cancelAskTimer();
     const engine = this.engine;
     if (!engine || this.phase !== 'playing') return;
-    // 同步投票（巨渊【暂信】）：同一份询问发给每个还没投票的人（信徒转发给所属莺酱）；超时按「暂信」处理
+    // 同步投票（巨渊【暂信】/ 谋·雪灾）或同步暗选展示牌（走读无名【无名】博弈）：逐人下发各自询问
     const voters = engine.pendingBallotVoters;
     if (voters && voters.length > 0) {
-      const ask = engine.currentAsk(voters[0]!);
-      if (!ask) return;
-      for (const id of voters) this.sendTo(engine.controllerOf(id), SERVER_EVENTS.skillAsk, ask);
-      // 人机投票：先让「还没投票的人机（或其操控的信徒）」按策略投一票（否则要干等 15 秒超时）
+      const firstAsk = engine.currentAsk(voters[0]!);
+      if (!firstAsk) return;
+      for (const id of voters) {
+        const perAsk = engine.currentAsk(id);
+        if (perAsk) this.sendTo(engine.controllerOf(id), SERVER_EVENTS.skillAsk, perAsk);
+      }
+      // 人机投票/暗选：先让「还没提交的人机（或其操控的信徒）」按策略提交（否则要干等超时）
       const botVoter = voters.find((id) => this.seats.find((s) => s.id === engine.controllerOf(id))?.isBot);
-      const waitMs = botVoter ? this.botAskMs : ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
+      const waitMs = botVoter ? this.botAskMs : firstAsk.timeoutMs ?? defaultRules.timeout.skillAskMs;
       this.askTimer = setTimeout(() => {
         this.askTimer = null;
         try {
@@ -745,6 +748,15 @@ export class Room {
           if (botVoter) {
             const cur = this.engine!.currentAsk(botVoter);
             if (cur) {
+              if (cur.kind === 'pickCards') {
+                const pickId = cur.cards?.[0]?.id;
+                const r = this.engine!.resolveAsk(botVoter, {
+                  askId: cur.askId!,
+                  cardIds: pickId !== undefined ? [pickId] : [],
+                });
+                if (r.ok) this.afterAction(r);
+                return;
+              }
               const opts = cur.options ?? [];
               const voteChoice = opts.includes('challenge')
                 ? botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0)
