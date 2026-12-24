@@ -110,7 +110,8 @@ const duoGe: RoleDef = {
         if (t) {
           const th = ctx.game.handOf(t);
           const okT =
-            !ctx.game.eliminated(t) && th.length > 0 && (t !== ctx.self.id || th.length > 3) && !ctx.game.bpProtected(t);
+            ctx.game.canTarget(ctx.self.id, t, { includeSelf: true, requireHand: true }) &&
+            (t !== ctx.self.id || th.length > 3);
           if (!okT) return; // 防御：非法目标视为弃权
           // 障目门控（指向性：弃牌目标为辛歼时先猜手牌数）
           st.gate = { skillId: 'fa-yin', targetId: t };
@@ -126,10 +127,8 @@ const duoGe: RoleDef = {
           return faYinAskDiscard(ctx, st, t); // 直接放行
         } else {
           const candidates = ctx.game
-            .players()
-            .filter((p) => !ctx.game.eliminated(p.id) && ctx.game.handOf(p.id).length > 0)
-            .filter((p) => p.id !== ctx.self.id || ctx.game.handOf(ctx.self.id).length > 3)
-            .map((p) => p.id);
+            .eligibleTargets(ctx.self.id, { includeSelf: true, requireHand: true })
+            .filter((id) => id !== ctx.self.id || ctx.game.handOf(ctx.self.id).length > 3);
           if (candidates.length === 0) return; // 无人可弃（防御）
           return {
             ok: true,
@@ -150,8 +149,8 @@ const duoGe: RoleDef = {
       const target = st.target;
       st.target = null;
       const hand = ctx.game.handOf(target);
-      const card = hand.find((c) => c.id === a.cardIds![0]);
-      if (!card) return; // 防御：牌不在其手牌
+      const card = hand.find((c) => c.id === a.cardIds![0]) ?? hand[0];
+      if (!card) return; // 防御：目标已无手牌
       ctx.game.discardFromHand(target, [card.id]);
       const name = ctx.game.players().find((p) => p.id === target)?.name ?? target;
       ctx.game.announce('duo-ge', 'fa-yin', `${name} 弃置一张牌`);

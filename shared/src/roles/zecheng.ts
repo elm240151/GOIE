@@ -117,13 +117,17 @@ const zecheng: RoleDef = {
       st.pool = [...top];
       const reds = top.filter((c) => cardColor(c) === 'red').length;
       if (reds > top.length - reds) {
-        // 大涨：从自己开始按环形顺时针座位序依次自选 1 张，弃权/超时自动拿剩余最小牌，多出的弃置
-        const all = ctx.game.players();
-        const selfIdx = all.findIndex((p) => p.id === ctx.self.id);
-        const ordered = selfIdx >= 0 ? [...all.slice(selfIdx), ...all.slice(0, selfIdx)] : all;
-        const ids = ordered
-          .filter((p) => p.id === ctx.self.id || ctx.game.canTarget(ctx.self.id, p.id))
-          .map((p) => p.id);
+        // 大涨：从自己开始按当前行动方向（顺/逆时针）依次自选 1 张，弃权/超时自动拿剩余最小牌，多出的弃置
+        const ids: string[] = [];
+        const visited = new Set<string>();
+        let cur = ctx.self.id;
+        while (!visited.has(cur)) {
+          visited.add(cur);
+          if (cur === ctx.self.id || ctx.game.canTarget(ctx.self.id, cur)) {
+            ids.push(cur);
+          }
+          cur = ctx.game.nextSeatOf(cur);
+        }
         st.boom = { ids, next: 0 };
         return {
           ok: true,

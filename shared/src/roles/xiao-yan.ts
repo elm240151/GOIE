@@ -140,43 +140,43 @@ const xiaoYan: RoleDef = {
       if (st.stage === 3) {
         const choice = a?.choice ?? '';
         st.stage = 0;
-        if (choice.startsWith('令')) {
-          const hand = [...ctx.game.handOf(ctx.self.id)];
-          if (hand.length === 0) {
-            ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟已无手牌可弃');
-            return { ok: true };
-          }
-          if (hand.length === 1) {
-            ctx.game.discardFromHand(ctx.self.id, [hand[0]!.id]);
-            ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟弃置了一张牌');
-            return { ok: true };
-          }
-          st.stage = 4;
-          return {
-            ok: true,
-            ask: {
-              kind: 'pickCards',
-              prompt: `【讲题】${proxyName()} 选择令你弃置一张牌——自选要弃的牌（超时自动弃置第一张）：`,
-              cards: hand,
-              min: 1,
-              max: 1,
-              declineAllowed: false, // 惩罚弃牌必须执行（2026-10-06 用户确认；超时自动弃第一张）
-            },
-          };
-        }
         if (choice.startsWith('你从牌堆')) {
           ctx.game.draw(st.proxyId, 1);
           ctx.game.announce('xiao-yan', 'jiang-ti', `【讲题】${proxyName()} 选择从牌堆摸一张牌`);
+          return { ok: true };
         }
-        // 结算后硝烟仍可继续出牌（本钩子返回后轮到硝烟，无其它改动）
-        return { ok: true };
+        // 默认/首项：令硝烟弃置一张牌（防止非预期 choice 逃避惩罚）
+        const hand = [...ctx.game.handOf(ctx.self.id)];
+        if (hand.length === 0) {
+          ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟已无手牌可弃');
+          return { ok: true };
+        }
+        if (hand.length === 1) {
+          ctx.game.discardFromHand(ctx.self.id, [hand[0]!.id]);
+          ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟弃置了一张牌');
+          return { ok: true };
+        }
+        st.stage = 4;
+        return {
+          ok: true,
+          ask: {
+            kind: 'pickCards',
+            prompt: `【讲题】${proxyName()} 选择令你弃置一张牌——自选要弃的牌（超时自动弃置第一张）：`,
+            cards: hand,
+            min: 1,
+            max: 1,
+            declineAllowed: false, // 惩罚弃牌必须执行（2026-10-06 用户确认；超时自动弃第一张）
+          },
+        };
       }
       // 阶段 4：硝烟自选弃牌
       if (st.stage === 4) {
         st.stage = 0;
-        const ids = (a?.cardIds ?? []).filter((id) => ctx.game.handOf(ctx.self.id).some((c) => c.id === id));
-        if (ids.length > 0) {
-          ctx.game.discardFromHand(ctx.self.id, ids.slice(0, 1));
+        const hand = ctx.game.handOf(ctx.self.id);
+        const ids = [...new Set((a?.cardIds ?? []).filter((id) => hand.some((c) => c.id === id)))];
+        const discardId = ids[0] ?? hand[0]?.id;
+        if (discardId !== undefined) {
+          ctx.game.discardFromHand(ctx.self.id, [discardId]);
           ctx.game.announce('xiao-yan', 'jiang-ti', '【讲题】硝烟弃置了一张牌');
         }
         return { ok: true };
@@ -211,7 +211,7 @@ const xiaoYan: RoleDef = {
       }
       return {
         ok: true,
-        ask: { kind: 'pickTarget', prompt: '【讲题】指定一人替你出牌：', targetCandidates: candidates },
+        ask: { kind: 'pickTarget', prompt: '【讲题】指定一人替你出牌：', targetCandidates: candidates, declineAllowed: false },
       };
     },
     onRoundEnd(ctx) {

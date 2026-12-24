@@ -231,7 +231,12 @@ const man: RoleDef = {
         st.cutFlow = null;
         if (ctx.answer?.choice === 'decline') return;
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (!tid) return;
+        const { prevId } = ctx.game.prevAndNextSeats(ctx.self.id);
+        const moveTargets = ctx.game
+          .players()
+          .filter((p) => p.id !== ctx.self.id && p.id !== prevId && !ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id))
+          .map((p) => p.id);
+        if (!tid || !moveTargets.includes(tid)) return;
         const moved = ctx.game.moveSeatAfter(ctx.self.id, tid);
         if (moved) {
           const targetName = ctx.game.players().find((p) => p.id === tid)?.name ?? tid;
@@ -356,6 +361,7 @@ const man: RoleDef = {
           const prevName = ctx.game.players().find((p) => p.id === flow.prevId)?.name ?? flow.prevId;
           ctx.game.announce('man', 'jin-bu', `【进步♥】${prevName} 摸 2 张并弃置了 ${cardLabel(discardCard)}`);
         }
+        if (ctx.game.phase() !== 'playing') return;
         finishJinBuAfterHeart(ctx, flow.prevId, flow.suits);
         return;
       }
@@ -394,6 +400,7 @@ const man: RoleDef = {
           }
         }
         st.jinBuFlow = null;
+        if (ctx.game.phase() !== 'playing') return;
         finishJinBuAfterHeart(ctx, flow.prevId, flow.suits);
         return;
       }

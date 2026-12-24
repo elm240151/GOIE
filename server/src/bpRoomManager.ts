@@ -297,21 +297,24 @@ export class BpRoomManager {
   updateSeats(socketId: string, payload: BpRoomUpdateSeatsPayload): void {
     const { room, member } = this.locate(socketId);
     this.assertOpen(room);
+    if (room.settlement.saving) throw new Error('战绩正在保存中，请稍候');
     if (!this.hasProxyRights(room, member)) {
       throw new Error('需要房主或代点权限才能调整座次');
     }
 
     const op = payload?.op;
-    if (!op) throw new Error('无效的座次操作');
+    if (!op || typeof op !== 'object') throw new Error('无效的座次操作');
 
     if (op.type === 'rename') {
-      room.sim = bpSimRenameSeats(room.sim, op.names);
-    } else {
+      if (!Array.isArray(op.names)) throw new Error('无效的座次名称列表');
+      room.sim = bpSimRenameSeats(room.sim, op.names.map((x) => String(x ?? '')));
+    } else if (op.type === 'setSeats' || op.type === 'shuffle' || op.type === 'move') {
       if (!bpSimCanEditSeats(room.sim)) {
         throw new Error('BP 开始后不能调整座次人数或顺序');
       }
       if (op.type === 'setSeats') {
-        room.sim = bpSimSetSeats(room.sim, op.names);
+        if (!Array.isArray(op.names)) throw new Error('无效的座次名称列表');
+        room.sim = bpSimSetSeats(room.sim, op.names.map((x) => String(x ?? '')));
         const validIds = new Set(room.sim.seats.map((s) => s.id));
         const nextOwners: Record<string, string | null> = {};
         for (const s of room.sim.seats) {
@@ -321,8 +324,13 @@ export class BpRoomManager {
       } else if (op.type === 'shuffle') {
         room.sim = bpSimShuffleSeats(room.sim, Math.random);
       } else if (op.type === 'move') {
+        if (!Number.isInteger(op.from) || !Number.isInteger(op.to)) {
+          throw new Error('无效的座次移动下标');
+        }
         room.sim = bpSimMoveSeat(room.sim, op.from, op.to);
       }
+    } else {
+      throw new Error('无效的座次操作');
     }
     room.updatedAt = new Date().toISOString();
     this.broadcast(room);
@@ -331,8 +339,14 @@ export class BpRoomManager {
   action(socketId: string, payload: BpRoomActionPayload): void {
     const { room, member } = this.locate(socketId);
     this.assertOpen(room);
+    if (room.settlement.saving) throw new Error('战绩正在保存中，请稍候');
+
+    if (payload?.type !== 'ban' && payload?.type !== 'pick' && payload?.type !== 'undo') {
+      throw new Error('无效的 BP 操作类型');
+    }
 
     if (payload.type === 'undo') {
+      if (room.settlement.saved) throw new Error('本局战绩已保存锁定，无法撤回');
       if (room.sim.history.length === 0) throw new Error('没有可撤回的步骤');
       if (!this.hasProxyRights(room, member)) {
         throw new Error('只有房主或代点权限可以撤回');
@@ -365,6 +379,7 @@ export class BpRoomManager {
     this.assertOpen(room);
     if (room.sim.phase !== 'done') throw new Error('本局 BP 完成后才能录入结果');
     if (room.settlement.saved) throw new Error('本局战绩已保存锁定');
+    if (room.settlement.saving) throw new Error('战绩正在保存中，请稍候');
 
     if (payload.tribute) {
       const { fromSeatId, toSeatId } = payload.tribute;
@@ -430,23 +445,31 @@ export class BpRoomManager {
         toSeat: seatNoById.get(toId)!,
       }));
 
+    const frozenSeats = room.sim.seats.map((s) => ({ ...s }));
+    const frozenBans = room.sim.bans.map((b) => ({ ...b }));
+    const frozenWinnerSeatId = room.settlement.winnerSeatId;
+    const frozenTributes = { ...room.settlement.tributes };
+    const frozenRounds = room.settlement.rounds;
+    const frozenNote = room.settlement.note.trim();
+    const frozenGameNo = room.gameNo;
+
     const payload: BpMatchSavePayload = {
       bpRoomId: room.bpRoomId,
-      gameNo: room.gameNo,
-      players: room.sim.seats.map((s, i) => ({
+      gameNo: frozenGameNo,
+      players: frozenSeats.map((s, i) => ({
         seat: i + 1,
         playerName: s.name,
         roleId: s.roleId ?? '',
       })),
-      bans: room.sim.bans.map((b) => ({
+      bans: frozenBans.map((b) => ({
         roleId: b.roleId,
         seat: seatNoById.get(b.seatId) ?? 1,
         banOrder: b.order,
       })),
       winnerSeat: winnerIdx + 1,
       tributes,
-      ...(room.settlement.rounds ? { rounds: room.settlement.rounds } : {}),
-      ...(room.settlement.note.trim() ? { note: room.settlement.note.trim() } : {}),
+      ...(frozenRounds ? { rounds: frozenRounds } : {}),
+      ...(frozenNote ? { note: frozenNote } : {}),
     };
 
     room.settlement.saving = true;
@@ -454,12 +477,12 @@ export class BpRoomManager {
 
     try {
       const ack = await this.saveMatch(payload);
-      const computed = computeBpGameScores(room.sim.seats, room.settlement.winnerSeatId, room.settlement.tributes);
-      const winnerSeat = room.sim.seats[winnerIdx]!;
+      const computed = computeBpGameScores(frozenSeats, frozenWinnerSeatId, frozenTributes);
+      const winnerSeat = frozenSeats[winnerIdx]!;
       const winnerChar = winnerSeat.roleId ? getBpCharacter(winnerSeat.roleId) : undefined;
 
       const summary: BpOnlineGameSummary = {
-        gameNo: room.gameNo,
+        gameNo: frozenGameNo,
         roomCode: ack.roomCode,
         storage: ack.storage,
         savedAt: ack.savedAt,
@@ -467,10 +490,10 @@ export class BpRoomManager {
         winnerName: winnerSeat.name,
         winnerRoleId: winnerSeat.roleId ?? '',
         winnerRoleName: winnerChar?.name ?? '',
-        rounds: room.settlement.rounds,
-        note: room.settlement.note.trim(),
-        bans: room.sim.bans.map((b) => {
-          const seat = room.sim.seats.find((s) => s.id === b.seatId);
+        rounds: frozenRounds,
+        note: frozenNote,
+        bans: frozenBans.map((b) => {
+          const seat = frozenSeats.find((s) => s.id === b.seatId);
           return {
             order: b.order,
             seatId: b.seatId,
@@ -479,7 +502,7 @@ export class BpRoomManager {
             roleName: getBpCharacter(b.roleId)?.name ?? b.roleId,
           };
         }),
-        players: room.sim.seats.map((s, i) => {
+        players: frozenSeats.map((s, i) => {
           const sc = computed[i]!;
           const c = s.roleId ? getBpCharacter(s.roleId) : undefined;
           return {
@@ -495,7 +518,7 @@ export class BpRoomManager {
             totalScore: sc.totalScore,
           };
         }),
-        tributes: Object.entries(room.settlement.tributes)
+        tributes: Object.entries(frozenTributes)
           .filter(([fromId, toId]) => fromId !== toId && seatNoById.has(fromId) && seatNoById.has(toId))
           .map(([fromSeatId, toSeatId]) => ({ fromSeatId, toSeatId })),
       };
@@ -517,6 +540,7 @@ export class BpRoomManager {
   nextGame(socketId: string, payload?: BpRoomNextGamePayload): void {
     const { room, member } = this.locate(socketId);
     this.assertOpen(room);
+    if (room.settlement.saving) throw new Error('战绩正在保存中，请稍候');
     if (!this.hasProxyRights(room, member)) {
       throw new Error('只有房主或代点权限可以开启下一局');
     }
@@ -539,6 +563,7 @@ export class BpRoomManager {
 
   close(socketId: string): void {
     const { room, member } = this.locate(socketId);
+    if (room.settlement.saving) throw new Error('战绩正在保存中，请稍候');
     if (!member.isHost) throw new Error('只有房主可以结束本场房间');
     room.closed = true;
     room.updatedAt = new Date().toISOString();

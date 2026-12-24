@@ -42,6 +42,64 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function sanitizeIntArray(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: number[] = [];
+  for (const item of v) {
+    const n = Number(item);
+    if (Number.isInteger(n)) out.push(n);
+  }
+  return out;
+}
+
+function sanitizeSkillPayload(raw: unknown): SkillUsePayload {
+  if (!isPlainObject(raw)) return {};
+  const out: SkillUsePayload = {};
+  if (typeof raw.skillId === 'string') out.skillId = raw.skillId;
+  if (typeof raw.askId === 'string') out.askId = raw.askId;
+  if (typeof raw.choice === 'string') out.choice = raw.choice;
+  if (typeof raw.targetPlayerId === 'string') out.targetPlayerId = raw.targetPlayerId;
+  const cardIds = sanitizeIntArray(raw.cardIds);
+  if (cardIds !== undefined) out.cardIds = cardIds;
+  const order = sanitizeIntArray(raw.order);
+  if (order !== undefined) out.order = order;
+  if (typeof raw.guess === 'number' && Number.isInteger(raw.guess)) out.guess = raw.guess;
+  if (isPlainObject(raw.allocation)) {
+    const alloc: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw.allocation)) {
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0) alloc[k] = v;
+    }
+    out.allocation = alloc;
+  }
+  if (isPlainObject(raw.distribution)) {
+    const dist: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw.distribution)) {
+      if (typeof v === 'string') dist[k] = v;
+    }
+    out.distribution = dist;
+  }
+  if (isPlainObject(raw.swapSpec)) {
+    const s = raw.swapSpec;
+    if (typeof s.joker === 'number' && Number.isInteger(s.joker)) {
+      out.swapSpec = { joker: s.joker };
+    } else if (
+      typeof s.suit === 'number' &&
+      Number.isInteger(s.suit) &&
+      s.suit >= 0 &&
+      s.suit <= 3 &&
+      typeof s.rank === 'number' &&
+      Number.isInteger(s.rank)
+    ) {
+      out.swapSpec = { suit: s.suit as 0 | 1 | 2 | 3, rank: s.rank };
+    }
+  }
+  return out;
+}
+
 export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoomManager): void {
   io.on('connection', (socket: Socket) => {
     socket.on(CLIENT_EVENTS.roomCreate, (payload: RoomCreatePayload | undefined, ack?: (res: AckResult<RoomCreateAck>) => void) => {
@@ -163,18 +221,29 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
       }
     });
 
-    socket.on(CLIENT_EVENTS.roomLeave, (_payload: unknown) => {
-      rooms.leave(socket.id);
+    socket.on(CLIENT_EVENTS.roomLeave, (_payload: unknown, ack?: (res: AckResult) => void) => {
+      try {
+        rooms.leave(socket.id);
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
     });
 
     socket.on(CLIENT_EVENTS.gamePlay, (payload: PlayPayload | undefined, ack?: (res: AckResult) => void) => {
       try {
-        const cardIds = Array.isArray(payload?.cardIds) ? payload!.cardIds.map(Number) : [];
+        const cardIds = sanitizeIntArray(payload?.cardIds) ?? [];
         const flippedCardId =
-          typeof payload?.flippedCardId === 'number' ? payload.flippedCardId : undefined;
+          typeof payload?.flippedCardId === 'number' && Number.isInteger(payload.flippedCardId)
+            ? payload.flippedCardId
+            : undefined;
         // 暂信（巨渊）：把其中一张盖下并声明点数
         const declared =
-          payload?.declared && typeof payload.declared.cardId === 'number' && typeof payload.declared.rank === 'number'
+          isPlainObject(payload?.declared) &&
+          typeof payload.declared.cardId === 'number' &&
+          Number.isInteger(payload.declared.cardId) &&
+          typeof payload.declared.rank === 'number' &&
+          Number.isInteger(payload.declared.rank)
             ? { cardId: payload.declared.cardId, rank: payload.declared.rank }
             : undefined;
         rooms.play(socket.id, cardIds, flippedCardId, declared);
@@ -195,14 +264,8 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
 
     socket.on(CLIENT_EVENTS.gameUseSkill, (payload: SkillUsePayload | undefined, ack?: (res: AckResult) => void) => {
       try {
-        // 整体透传：这一层只做类型清洗，字段白名单在 room.ts 的 toAskAnswer。
-        // 曾经在这里逐字段重建，结果新增的 allocation/distribution 被丢掉——
-        // 星劫【水题】、秋小姐【共舞】、公主【大风】的分配答案全部变成「没作答」。
-        rooms.useSkill(socket.id, {
-          ...payload,
-          askId: payload?.askId,
-          cardIds: Array.isArray(payload?.cardIds) ? payload!.cardIds.map(Number) : undefined,
-        });
+        // 全量白名单类型清洗：保留所有合法协议字段（含 allocation / distribution / order / swapSpec），剔除畸形结构
+        rooms.useSkill(socket.id, sanitizeSkillPayload(payload));
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });

@@ -252,13 +252,21 @@ const qiong: RoleDef = {
         banner: true,
       });
 
-      // 按座次从茕莜起依次结算
-      const all = ctx.game.players();
-      const startIdx = Math.max(0, all.findIndex((p) => p.id === ctx.self.id));
+      // 按当前行动方向（顺/逆时针）从茕莜起依次结算
       const order: string[] = [];
-      for (let i = 0; i < all.length; i++) {
-        const p = all[(startIdx + i) % all.length]!;
-        if (!ctx.game.eliminated(p.id)) order.push(p.id);
+      const visited = new Set<string>();
+      let cur = ctx.self.id;
+      while (!visited.has(cur)) {
+        visited.add(cur);
+        if (
+          !ctx.game.eliminated(cur) &&
+          !ctx.game.isPetrified(cur) &&
+          !ctx.game.isAsleep(cur) &&
+          (cur === ctx.self.id || !ctx.game.bpProtected(cur))
+        ) {
+          order.push(cur);
+        }
+        cur = ctx.game.nextSeatOf(cur);
       }
       st.shuaTouQueue = order;
       st.shuaTouCurrent = null;
@@ -394,7 +402,7 @@ const qiong: RoleDef = {
         const discardIds =
           ctx.answer.choice === 'decline'
             ? []
-            : (ctx.answer.cardIds ?? []).filter((id) => id !== givenCard.id && allowed.has(id)).slice(0, 3);
+            : [...new Set((ctx.answer.cardIds ?? []).filter((id) => id !== givenCard.id && allowed.has(id)))].slice(0, 3);
         if (discardIds.length > 0) {
           ctx.game.discardFromHand(ctx.self.id, discardIds);
           ctx.game.announce(

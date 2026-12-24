@@ -8,6 +8,7 @@ import type { RoleDef } from './types';
 const skywalker: RoleDef = {
   id: 'skywalker',
   seatOrder: 1,
+  priority: 20,
   name: '首席 杰杰一世',
   skills: [
     { id: 'dan-shen', name: '蛋神', description: '你的单 Q 可以压任何单牌、对 Q 可以压任何对子（压完后照常被压）。' },

@@ -27,7 +27,7 @@ function partners(ctx: HookContext): string[] {
 
 /** 摸牌阶段：选摸几张（1..人数） */
 function askCount(ctx: HookContext): HookResult {
-  const x = Math.max(1, ctx.game.players().length);
+  const x = Math.max(1, ctx.game.realPlayerCount());
   const options = Array.from({ length: x }, (_, i) => `摸 ${i + 1} 张`);
   return {
     ok: true,
@@ -75,18 +75,29 @@ function performBlindSwap(
   head: { targetId: string; giveCardIds: number[] },
   takenList: readonly Card[],
 ): void {
+  const giveCards: Card[] = [];
+  const takeCards: Card[] = [];
+  const selfHand = ctx.game.handOf(ctx.self.id);
+  const targetHand = ctx.game.handOf(head.targetId);
   for (let i = 0; i < takenList.length; i++) {
-    const giveId = head.giveCardIds[i]!;
-    const mine = ctx.game.handOf(ctx.self.id).find((c) => c.id === giveId);
-    const taken = takenList[i]!;
-    if (!mine) continue;
-    ctx.game.giveFrom(ctx.self.id, [giveId]);
-    ctx.game.giveTo(head.targetId, [mine]);
-    ctx.game.giveFrom(head.targetId, [taken.id]);
-    ctx.game.giveTo(ctx.self.id, [taken]);
-    st.drafted = st.drafted.filter((x) => x !== giveId);
-    st.swappedTotal++;
+    const giveId = head.giveCardIds[i];
+    if (giveId === undefined) continue;
+    const mine = selfHand.find((c) => c.id === giveId);
+    const taken = targetHand.find((c) => c.id === takenList[i]!.id);
+    if (!mine || !taken) continue;
+    giveCards.push(mine);
+    takeCards.push(taken);
   }
+  if (giveCards.length === 0) return;
+  const giveIds = giveCards.map((c) => c.id);
+  const takeIds = takeCards.map((c) => c.id);
+  ctx.game.giveFrom(ctx.self.id, giveIds);
+  ctx.game.giveFrom(head.targetId, takeIds);
+  ctx.game.giveTo(head.targetId, giveCards);
+  ctx.game.giveTo(ctx.self.id, takeCards);
+  const givenSet = new Set(giveIds);
+  st.drafted = st.drafted.filter((x) => !givenSet.has(x));
+  st.swappedTotal += giveCards.length;
 }
 
 /** 弹出队列下一位目标的看牌背盲抽询问；队列为空则收尾播报 */
@@ -136,7 +147,7 @@ function askNextBlindSwap(ctx: HookContext, st: QueenState): HookResult | void {
 function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
   if (st.stage === 'count') {
     const n = Number.parseInt(String(ctx.answer?.choice ?? '').replace(/[^0-9]/g, ''), 10);
-    const x = Math.max(1, ctx.game.players().length);
+    const x = Math.max(1, ctx.game.realPlayerCount());
     if (!Number.isFinite(n) || n < 1 || n > x) return askCount(ctx);
     const before = new Set(ctx.game.handOf(ctx.self.id).map((c) => c.id));
     ctx.game.draw(ctx.self.id, n);
@@ -168,8 +179,11 @@ function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
       return;
     }
     const grouped = new Map<string, number[]>();
+    const seenCardIds = new Set<number>();
     for (const [idStr, pid] of entries) {
       const id = Number(idStr);
+      if (seenCardIds.has(id)) continue;
+      seenCardIds.add(id);
       const arr = grouped.get(pid) ?? [];
       arr.push(id);
       grouped.set(pid, arr);
@@ -183,7 +197,7 @@ function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
     const head = st.pendingSwaps.shift();
     if (head) {
       const theirs = ctx.game.handOf(head.targetId);
-      const pickedIds = (ctx.answer?.cardIds ?? []).filter((id) => theirs.some((c) => c.id === id));
+      const pickedIds = [...new Set((ctx.answer?.cardIds ?? []).filter((id) => theirs.some((c) => c.id === id)))];
       const count = Math.min(head.giveCardIds.length, theirs.length);
       const takenList =
         pickedIds.length >= count

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync, type Stats } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { Server } from 'socket.io';
@@ -62,6 +62,12 @@ const MIME: Record<string, string> = {
 
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml']);
 
+function isWithinDir(filePath: string, dirPath: string): boolean {
+  const base = normalize(dirPath);
+  const prefix = base.endsWith(sep) ? base : base + sep;
+  return filePath === base || filePath.startsWith(prefix);
+}
+
 /** prod：托管 client/dist（SPA 回退 index.html）；启用 Gzip、ETag 协商与分层缓存 */
 function serveStatic(req: IncomingMessage, res: ServerResponse): void {
   try {
@@ -72,7 +78,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
     if (isAvatar) {
       const rel = urlPath.slice('/avatars/'.length);
       const liveFile = normalize(join(publicAvatarsDir, rel));
-      if (!liveFile.startsWith(publicAvatarsDir)) {
+      if (!isWithinDir(liveFile, publicAvatarsDir)) {
         res.writeHead(403).end();
         return;
       }
@@ -80,7 +86,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
         file = liveFile;
       } else {
         const distFile = normalize(join(distDir, urlPath));
-        if (!distFile.startsWith(distDir) || !existsSync(distFile) || !(stat = statSync(distFile)).isFile()) {
+        if (!isWithinDir(distFile, distDir) || !existsSync(distFile) || !(stat = statSync(distFile)).isFile()) {
           res.writeHead(404).end();
           return;
         }
@@ -88,7 +94,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
       }
     } else {
       file = normalize(join(distDir, urlPath === '/' ? 'index.html' : urlPath));
-      if (!file.startsWith(distDir)) {
+      if (!isWithinDir(file, distDir)) {
         res.writeHead(403).end();
         return;
       }

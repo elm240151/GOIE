@@ -184,7 +184,11 @@ const dukko: RoleDef = {
       const peeked = ctx.game.peekDeckTop(ctx.self.id, 2);
       if (peeked.length === 0) return;
       if (peeked.length === 1) {
-        // 牌堆只剩 1 张：直接收进星枢
+        // 牌堆只剩 1 张：先结清 peekPools 再收进星枢（防止淘汰时 peekPools 残留导致牌重复）
+        ctx.game.peekDeckFinish(
+          ctx.self.id,
+          peeked.map((c) => c.id)
+        );
         const added = ctx.game.starPivotAdd(ctx.self.id, peeked);
         if (added.length > 0) {
           st.usedZhiMing = true;
@@ -206,7 +210,7 @@ const dukko: RoleDef = {
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (ctx.game.turnPlayerId() !== ctx.self.id) return;
       const table = ctx.game.table();
-      if (!table) return;
+      if (!table || table.cards.length === 0) return;
       st.missedCount = table.cards.length;
       st.missedAvg = avgOf(table.cards);
     },

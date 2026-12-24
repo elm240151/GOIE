@@ -42,7 +42,13 @@ export function handleSmokeAction(
     if (st.smokeRemaining <= 0) return { ok: false, reason: '【烟雾】次数已用尽' };
     if (st.smokeUsedThisTurn) return { ok: false, reason: '本次轮到你已发动过【烟雾】' };
     const guesserId = ctx.game.tableOwnerId();
-    if (!guesserId || guesserId === ctx.self.id || ctx.game.eliminated(guesserId)) {
+    if (
+      !guesserId ||
+      guesserId === ctx.self.id ||
+      ctx.game.eliminated(guesserId) ||
+      ctx.game.isPetrified(guesserId) ||
+      ctx.game.isAsleep(guesserId)
+    ) {
       return { ok: false, reason: '没有可猜测的上一位出牌者' };
     }
     if (ctx.game.bpProtected(guesserId)) return { ok: false, reason: '对方受高血压保护，无法发动【烟雾】' };
@@ -91,7 +97,9 @@ export function handleSmokeAction(
   const { guesserId, claim } = pending;
   st.smokePending = null;
   const guessTrue = ctx.answer.choice !== '为假';
-  const playable = [...ctx.game.listPlayableOf(ctx.self.id), ...(extraPlayable ? extraPlayable() : [])];
+  const playable = ctx.game.playGateBlocked(ctx.self.id)
+    ? []
+    : [...ctx.game.listPlayableOf(ctx.self.id), ...(extraPlayable ? extraPlayable() : [])];
   const canRespond = playable.length > 0;
   const isTruth = (claim === 'can') === canRespond;
   const guessedRight = guessTrue === isTruth;

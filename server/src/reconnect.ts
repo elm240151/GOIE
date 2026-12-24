@@ -22,5 +22,10 @@ export function autoPlayFallback(engine: GameEngine, playerId: string, cfg: Rule
     const r = engine.playCards(playerId, combo.cards.map((c) => c.id));
     if (r.ok) return r;
   }
+  // 兜底：若启发式候选被特殊规则（如严格匹配/UNO/自由百搭等）拦截，改用引擎权威合法列表逐个尝试
+  for (const cardIds of engine.legalPlaysForFallback(playerId)) {
+    const r = engine.playCards(playerId, cardIds);
+    if (r.ok) return r;
+  }
   return null;
 }

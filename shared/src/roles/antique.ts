@@ -218,7 +218,8 @@ const antique: RoleDef = {
       const a = ctx.answer;
       // 首次进入且无中间态时检查是否预选了 3 张不同花色手牌
       if (!a && st.kickTargetId === null && !st.kickPrepickedIds && req.cardIds?.length === 3) {
-        const preChosen = req.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
+        const uniquePre = [...new Set(req.cardIds)];
+        const preChosen = uniquePre.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
         if (preChosen.length === 3 && distinctSuitsPossible(preChosen)) {
           st.kickPrepickedIds = preChosen.map((c) => c.id);
         }
@@ -290,7 +291,8 @@ const antique: RoleDef = {
           st.kickPrepickedIds = null;
           return { ok: true };
         }
-        chosen = a.cardIds.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
+        const uniquePicked = [...new Set(a.cardIds)];
+        chosen = uniquePicked.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
       }
       if (chosen.length !== 3 || !distinctSuitsPossible(chosen)) {
         return {

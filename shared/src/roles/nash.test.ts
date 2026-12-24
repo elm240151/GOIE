@@ -24,16 +24,15 @@ function mkRegistry(...defs: RoleDef[]): RoleRegistry {
 describe('角色：萧望 Nash', () => {
   it('【谋算】一回合未出牌时盲选上下家各 1 张展示算点数和 S：自选多组同和牌弃置（选错可重选），点放弃则拿走展示牌', () => {
     const a5 = c(5, 0);
+    const a5b = c(5, 2);
     const a9 = c(9, 1);
-    const a10 = c(10, 2);
     const n3 = c(3, 0);
     const n7 = c(7, 1);
     const n4 = c(4, 2);
     const n6 = c(6, 0);
     const nQ = c(12, 1);
-    const b4 = c(4, 0); // 上家/下家展示：a9(9) + b4(4) = 13？用 a5(5) + b5(5) = 10，n 手里有 (3+7)=10 和 (4+6)=10！
     const b5 = c(5, 1);
-    const bK = c(13, 2);
+    const b5b = c(5, 3);
 
     const engine = new GameEngine(
       defaultRules,
@@ -46,7 +45,7 @@ describe('角色：萧望 Nash', () => {
         rng: mulberry32(932),
         startPlayerId: 'a',
         roles: mkRegistry(dummyRole('d1', '甲'), nash, dummyRole('d2', '乙')),
-        handsOverride: { a: [a5, a9, a10], n: [n3, n7, n4, n6, nQ], b: [b5, bK] },
+        handsOverride: { a: [a5, a9, a5b], n: [n3, n7, n4, n6, nQ], b: [b5, b5b] },
       },
     );
     engine.start();
@@ -56,14 +55,14 @@ describe('角色：萧望 Nash', () => {
     expect(engine.pass('n').ok).toBe(true);
     expect(engine.pass('b').ok).toBe(true);
 
-    // 直接盲选上家甲的 a5(5) 和下家乙的 b5(5) → 目标点数和 S = 10
+    // 直接盲选上家甲与下家乙各 1 张（使用虚拟负数盲抽 token）→ 目标点数和 S = 10
     const pickPrev = engine.currentAsk('n')!;
     expect(pickPrev.hidden).toBe(true);
     expect(pickPrev.declineAllowed).toBe(true);
-    expect(engine.resolveAsk('n', { askId: pickPrev.askId!, cardIds: [a5.id] }).ok).toBe(true);
+    expect(engine.resolveAsk('n', { askId: pickPrev.askId!, cardIds: [pickPrev.cards![0]!.id] }).ok).toBe(true);
     const pickNext = engine.currentAsk('n')!;
     expect(pickNext.hidden).toBe(true);
-    expect(engine.resolveAsk('n', { askId: pickNext.askId!, cardIds: [b5.id] }).ok).toBe(true);
+    expect(engine.resolveAsk('n', { askId: pickNext.askId!, cardIds: [pickNext.cards![0]!.id] }).ok).toBe(true);
 
     // 选错组合（只选 n3 + n4 = 7 ≠ 10）→ 提示重选！
     const discardAsk1 = engine.currentAsk('n')!;
@@ -76,7 +75,6 @@ describe('角色：萧望 Nash', () => {
     expect(engine.snapshotFor('n').players.find((p) => p.id === 'n')!.handCount).toBe(1);
     expect(canPartitionIntoGroupsOfSum([3, 7, 4, 6], 10)).toBe(true);
     expect(canPartitionIntoGroupsOfSum([3, 4], 10)).toBe(false);
-    void b4;
   });
 
   it('【数略】限定技（随时可点）：永久失去所有技能，弃置全部手牌并重摸 5 张', () => {

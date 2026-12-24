@@ -54,19 +54,7 @@ const mouCsChampion: RoleDef = {
 
       if (!st.flow) {
         if (!ctx.game.usage.canUse('mou-sao-sao', MOU_SAO_SAO_LIMIT)) return { ok: false, reason: '本次轮到你出牌时已发动过【骚骚】' };
-        const candidates = ctx.game
-          .players()
-          .filter(
-            (p) =>
-              p.id !== ctx.self.id &&
-              p.handCount >= 1 &&
-              !ctx.game.eliminated(p.id) &&
-              !ctx.game.isPetrified(p.id) &&
-              !ctx.game.isAsleep(p.id) &&
-              !ctx.game.bpProtected(p.id) &&
-              !ctx.game.isTargetBlockedByShuYao(ctx.self.id, p.id),
-          )
-          .map((p) => p.id);
+        const candidates = ctx.game.eligibleTargets(ctx.self.id, { minHand: 1 });
         if (candidates.length === 0) return { ok: false, reason: '没有手牌足够的目标' };
         st.flow = { stage: 'target', targetId: '' };
         return {
@@ -83,7 +71,7 @@ const mouCsChampion: RoleDef = {
       const flow = st.flow;
       if (flow.stage === 'target') {
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (ctx.answer?.choice === 'decline' || !tid || ctx.game.eliminated(tid) || ctx.game.handOf(tid).length === 0) {
+        if (ctx.answer?.choice === 'decline' || !tid || !ctx.game.canTarget(ctx.self.id, tid, { minHand: 1 })) {
           st.flow = null;
           return { ok: true };
         }

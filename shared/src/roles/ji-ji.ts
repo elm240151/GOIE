@@ -17,31 +17,12 @@ const WU_REN_ORIGIN: SkillOriginMeta = {
 
 function wuRenCandidates(ctx: HookContext): string[] {
   return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        !ctx.game.playedThisRound(p.id) &&
-        !ctx.game.usedSkillThisRound(p.id) &&
-        (p.id === ctx.self.id || !ctx.game.bpProtected(p.id))
-    )
-    .map((p) => p.id);
+    .eligibleTargets(ctx.self.id, { includeSelf: true })
+    .filter((id) => !ctx.game.playedThisRound(id) && !ctx.game.usedSkillThisRound(id));
 }
 
 function liaoJieCandidates(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        ctx.game.handOf(p.id).length >= 3 &&
-        (p.id === ctx.self.id || !ctx.game.bpProtected(p.id))
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true, minHand: 3 });
 }
 
 function applyWuRen(ctx: HookContext, targetId: string): HookResult {
@@ -179,7 +160,7 @@ const jiJi: RoleDef = {
         return applyLiaoJie(ctx, st, targetId);
       }
 
-      const maxUses = ctx.game.players().length;
+      const maxUses = ctx.game.realPlayerCount();
       if (st.liaoJieUsed >= maxUses) {
         return { ok: false, reason: '【了解】本局次数已用尽' };
       }

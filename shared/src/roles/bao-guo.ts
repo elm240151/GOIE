@@ -205,7 +205,7 @@ function jianXiFlow(ctx: HookContext, st: BaoGuoState): HookResult | void {
   if (!ctx.game.usage.canUse('jian-xi', { scope: USAGE_SCOPE.PER_ROUND, max: 1, poolKey: 'jian-xi-round' })) {
     return { ok: false, reason: '【见习】本轮已发动过' };
   }
-  if (st.jianxiUsed >= ctx.game.players().length + 2) return { ok: false, reason: '【见习】本局次数已用尽' };
+  if (st.jianxiUsed >= ctx.game.realPlayerCount() + 2) return { ok: false, reason: '【见习】本局次数已用尽' };
   const others = ctx.game
     .eligibleTargets(ctx.self.id)
     .filter((id) => !(st.jianxiLastTarget === id && st.roundCount <= st.jianxiLastRound + 1));
@@ -374,14 +374,14 @@ const baoGuo: RoleDef = {
         }
         return;
       }
-      // 被动反力矩的多阶段重跑
-      if (st.fanliStage && ctx.answer) return fanLiFlow(ctx, st);
+      // 被动反力矩的多阶段重跑（含障目门控再入）
+      if ((st.fanliStage || st.gate?.skillId === 'fan-li-ju') && ctx.answer) return fanLiFlow(ctx, st);
     },
     onSkillAction(ctx, req) {
       const st = ctx.state as BaoGuoState;
       if (req.skillId === 'jian-xi') return jianXiFlow(ctx, st);
       if (req.skillId === 'fan-li-ju') {
-        if (st.fanliStage && ctx.answer) return fanLiFlow(ctx, st); // 多阶段重跑
+        if ((st.fanliStage || st.gate?.skillId === 'fan-li-ju') && ctx.answer) return fanLiFlow(ctx, st); // 多阶段/障目重跑
         return fanLiPickTarget(ctx, st);
       }
       return;

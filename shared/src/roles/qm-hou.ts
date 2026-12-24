@@ -149,8 +149,8 @@ const qmHou: RoleDef = {
       if (!matched) return;
 
       const taken = ctx.game.takeTableCardAsZhuoMark(matched.id);
-      ctx.game.takeHeldBack([heldCard.id]);
       if (taken) {
+        ctx.game.takeHeldBack([heldCard.id]);
         const count = ctx.game.zhuoMarksOf(ctx.self.id).length;
         ctx.game.announce(
           'qm-hou',

@@ -19,6 +19,7 @@ interface RenDeState {
 const falseSkywalker: RoleDef = {
   id: 'false-skywalker',
   seatOrder: 33,
+  priority: 20,
   name: '虚假的天空行者',
   skills: [
     {
@@ -86,7 +87,7 @@ const falseSkywalker: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'ren-de') return;
       const st = ctx.state as RenDeState;
-      const limit = 2 * ctx.game.players().length;
+      const limit = 2 * ctx.game.realPlayerCount();
       if (st.used >= limit) return { ok: false, reason: '【仁德】本局已经用完了' };
       const answer = ctx.answer;
       // 第三阶段：目标从虚假的天空行者手牌背面盲抽 2 张
@@ -98,7 +99,7 @@ const falseSkywalker: RoleDef = {
         const selfHand = ctx.game.handOf(ctx.self.id);
         const takeN = Math.min(2, selfHand.length);
         if (takeN === 0) return;
-        const pickedIds = (answer?.cardIds ?? []).filter((id) => selfHand.some((c) => c.id === id));
+        const pickedIds = [...new Set((answer?.cardIds ?? []).filter((id) => selfHand.some((c) => c.id === id)))];
         const cards =
           pickedIds.length >= takeN
             ? pickedIds.slice(0, takeN).map((id) => selfHand.find((c) => c.id === id)!)

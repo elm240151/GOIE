@@ -43,6 +43,8 @@ const pivot: RoleDef = {
       if (req.skillId !== 'wei-mian') return;
       const st = ctx.state as PivotState;
       if (ctx.game.turnPlayerId() !== ctx.self.id) return { ok: false, reason: '当前未轮到你' };
+      const blocked = ctx.game.playGateBlocked(ctx.self.id);
+      if (blocked) return { ok: false, reason: blocked };
       const hand = [...ctx.self.hand];
 
       if (!st.flow) {

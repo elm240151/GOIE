@@ -148,7 +148,7 @@ const nashZero: RoleDef = {
       }
 
       const canJiNian = !st.jiNianUsed && !st.roundAskedJiNian;
-      const limit = 2 * ctx.game.players().length;
+      const limit = 2 * ctx.game.realPlayerCount();
       const canTaoZhan =
         !ctx.game.hasSkillsDisabled(ctx.self.id) &&
         st.taoZhanUsed < limit &&
@@ -204,6 +204,7 @@ const nashZero: RoleDef = {
       ctx.game.replaceAllHandWithDraw(ctx.self.id, 7);
       if (ctx.game.roundLeaderId() === ctx.self.id && ctx.game.phase() === 'playing') {
         for (const p of ctx.game.players()) {
+          if (ctx.game.phase() !== 'playing') break;
           if (!ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isAsleep(p.id)) {
             ctx.game.discardRandomCard(p.id);
           }

@@ -44,7 +44,7 @@ const toto: RoleDef = {
   hooks: {
     onRoundStart(ctx) {
       const st = ctx.state as TotoState;
-      const limit = ctx.game.players().length;
+      const limit = ctx.game.realPlayerCount();
       const left = limit - st.chokeUsed;
       if (left <= 0) return;
 
@@ -86,18 +86,7 @@ const toto: RoleDef = {
         return finishChoke(targetId);
       }
 
-      const candidates = ctx.game
-        .players()
-        .filter(
-          (p) =>
-            p.id !== ctx.self.id &&
-            !ctx.game.eliminated(p.id) &&
-            !ctx.game.isPetrified(p.id) &&
-            !ctx.game.isAsleep(p.id) &&
-            !ctx.game.bpProtected(p.id) &&
-            p.id !== st.lastChokedId,
-        )
-        .map((p) => p.id);
+      const candidates = ctx.game.eligibleTargets(ctx.self.id).filter((id) => id !== st.lastChokedId);
       if (candidates.length === 0) return;
 
       const a = ctx.answer;

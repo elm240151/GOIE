@@ -62,7 +62,8 @@ const unknown: RoleDef = {
       if (st.pendingDiscard) {
         st.pendingDiscard = false;
         const hand = ctx.game.handOf(ctx.self.id);
-        const cardId = ctx.answer?.cardIds?.[0] ?? hand[0]?.id;
+        const pickedId = ctx.answer?.cardIds?.[0];
+        const cardId = (pickedId !== undefined && hand.some((c) => c.id === pickedId) ? pickedId : hand[0]?.id);
         if (cardId === undefined) return { ok: true };
         const card = ctx.game.setFogCard(ctx.self.id, cardId);
         if (!card) return { ok: true };
@@ -91,6 +92,7 @@ const unknown: RoleDef = {
       st.usedThisRound = true;
       ctx.game.usage.consume('mi-wu', MI_WU_LIMIT);
       ctx.game.draw(ctx.self.id, 1);
+      if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) return { ok: true };
       const me = ctx.game.players().find((p) => p.id === ctx.self.id);
       const hand = ctx.game.handOf(ctx.self.id);
       if (!me || hand.length === 0) return { ok: true };

@@ -35,6 +35,8 @@ interface QiuState {
   danceExtra: number;
   /** 本轮是否已询问过【翩跹】（防止起牌顺延同轮重复问） */
   pianxianAskedThisRound?: boolean;
+  /** 障目门控再入 */
+  gate?: { skillId: 'pian-xian'; targetId: string } | null;
 }
 
 /** 本轮还能用几个标记 */
@@ -282,17 +284,8 @@ const msQiu: RoleDef = {
     onRoundEnd(ctx) {
       const st = ctx.state as QiuState;
       if (ctx.game.eliminated(ctx.self.id)) return;
-      // 新一轮的轮末：重置本轮标记预算（带 answer = 上一段询问的续跑，不重置）
-      if (!ctx.answer) st.spent = 0;
-      // 阶段：等目标选弃牌
-      if (st.stage === 'target') {
-        st.stage = 'idle';
-        const target = ctx.answer?.targetPlayerId;
-        if (!target) {
-          // 放弃：本轮不再问（标记留到下一轮）
-          st.spent = 3;
-          return;
-        }
+      const doReforge = (target: string): HookResult | void => {
+        if (!ctx.game.canTarget(ctx.self.id, target, { requireHand: true })) return;
         const hand = ctx.game.handOf(target);
         if (hand.length === 0) return;
         // 随机重铸：指定玩家后由系统随机弃一张（不能让对方自选，2026-12-07 用户定稿）
@@ -303,8 +296,46 @@ const msQiu: RoleDef = {
         st.spent++;
         const pname = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
         ctx.game.announce('ms-qiu', 'pian-xian', `【翩跹】随机重铸 ${pname} 一张手牌`);
-        if (!canSpend(st)) return;
+        if (!canSpend(st) || ctx.game.phase() !== 'playing') return;
         return askTarget(ctx, st) ?? undefined;
+      };
+      // 障目再入
+      if (st.gate?.skillId === 'pian-xian') {
+        const target = st.gate.targetId;
+        const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'pian-xian', () => {
+          st.gate = null;
+          return doReforge(target);
+        });
+        if (g) {
+          if (st.gate && !('ask' in g)) st.gate = null;
+          return g;
+        }
+        st.gate = null;
+        return;
+      }
+      // 新一轮的轮末：重置本轮标记预算（带 answer = 上一段询问的续跑，不重置）
+      if (!ctx.answer) st.spent = 0;
+      // 阶段：等目标选弃牌
+      if (st.stage === 'target') {
+        st.stage = 'idle';
+        const target = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
+        if (!target || target === 'decline' || ctx.answer?.choice === 'decline') {
+          // 放弃：本轮不再问（标记留到下一轮）
+          st.spent = 3;
+          return;
+        }
+        if (!ctx.game.canTarget(ctx.self.id, target, { requireHand: true })) return;
+        st.gate = { skillId: 'pian-xian', targetId: target };
+        const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'pian-xian', () => {
+          st.gate = null;
+          return doReforge(target);
+        });
+        if (g) {
+          if (st.gate && !('ask' in g)) st.gate = null;
+          return g;
+        }
+        st.gate = null;
+        return doReforge(target);
       }
       // 起始：有新的一轮标记可用就问
       if (!canSpend(st)) return;

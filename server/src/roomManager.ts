@@ -53,6 +53,7 @@ export class RoomManager {
   }
 
   create(name: string, socket: RoomSocket, mode: RoomMode = 'casual'): { code: string; playerId: string; secret: string } {
+    this.detachSocket(socket.id);
     const room = new Room({
       code: this.newCode(),
       mode,
@@ -74,6 +75,7 @@ export class RoomManager {
   join(code: string, name: string, socket: RoomSocket): { code: string; playerId: string; secret: string } {
     const room = this.rooms.get(String(code ?? '').trim());
     if (!room) throw new Error('房间不存在');
+    this.detachSocket(socket.id);
     const seat = room.addPlayer(name, socket, false);
     this.route.set(socket.id, { room, playerId: seat.playerId });
     room.broadcastState();
@@ -83,6 +85,16 @@ export class RoomManager {
   rejoin(code: string, playerId: string, secret: string, socket: RoomSocket): void {
     const room = this.rooms.get(String(code ?? '').trim());
     if (!room) throw new Error('房间不存在');
+    const prevHit = this.route.get(socket.id);
+    if (prevHit && (prevHit.room !== room || prevHit.playerId !== playerId)) {
+      this.detachSocket(socket.id);
+    }
+    // 清理该座位旧 socket 的路由映射，防止旧连接断开时误伤已重连的新连接
+    for (const [sid, entry] of this.route) {
+      if (sid !== socket.id && entry.room === room && entry.playerId === playerId) {
+        this.route.delete(sid);
+      }
+    }
     room.rejoin(playerId, secret, socket);
     this.route.set(socket.id, { room, playerId });
   }
@@ -274,6 +286,12 @@ export class RoomManager {
 
   get roomCount(): number {
     return this.rooms.size;
+  }
+
+  private detachSocket(socketId: string): void {
+    if (this.route.has(socketId)) {
+      this.leave(socketId);
+    }
   }
 
   private locate(socketId: string): { room: Room; playerId: string } {

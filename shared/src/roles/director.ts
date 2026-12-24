@@ -52,20 +52,7 @@ function maxCharges(st: DirectorState): number {
 }
 
 function eligibleTargets(ctx: HookContext, exclude: string[] = []): string[] {
-  const ex = new Set(exclude);
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        p.id !== ctx.self.id &&
-        !ex.has(p.id) &&
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        !ctx.game.bpProtected(p.id) &&
-        !ctx.game.isTargetBlockedByShuYao(ctx.self.id, p.id),
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { excludeIds: exclude });
 }
 
 /** 检查奇想是否满 5 点：未全觉醒时弹窗 5 选 1 觉醒并 +1 次传道；全觉醒后直接 +1 次传道 */
@@ -359,7 +346,7 @@ const director: RoleDef = {
         }
         st.biaoZhangPending = false;
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (ctx.answer?.choice === 'decline' || !tid || ctx.game.eliminated(tid)) return { ok: true };
+        if (ctx.answer?.choice === 'decline' || !tid || !ctx.game.canTarget(ctx.self.id, tid)) return { ok: true };
         ctx.game.clearDirectorStudents(ctx.self.id);
         ctx.game.setDirectorStudent(tid, { shouYe: false, honorary: true });
         st.honored = true;
@@ -392,7 +379,7 @@ const director: RoleDef = {
       const flow = st.chuanDaoFlow;
       if (flow.stage === 'pick1') {
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (ctx.answer?.choice === 'decline' || !tid || ctx.game.eliminated(tid)) {
+        if (ctx.answer?.choice === 'decline' || !tid || !ctx.game.canTarget(ctx.self.id, tid)) {
           st.chuanDaoFlow = null;
           return { ok: true };
         }
@@ -417,7 +404,12 @@ const director: RoleDef = {
 
       if (flow.stage === 'pick2') {
         const tid = ctx.answer?.targetPlayerId ?? ctx.answer?.choice;
-        if (ctx.answer?.choice !== 'decline' && tid && !ctx.game.eliminated(tid) && !flow.picked.includes(tid)) {
+        if (
+          ctx.answer?.choice !== 'decline' &&
+          tid &&
+          ctx.game.canTarget(ctx.self.id, tid) &&
+          !flow.picked.includes(tid)
+        ) {
           flow.picked.push(tid);
         }
         return finalizeChuanDaoSelection(ctx, st);
@@ -475,7 +467,7 @@ const director: RoleDef = {
       if (flow.stage === 'jieHuoSelfPick') {
         const ids = ctx.answer?.cardIds ?? [];
         const selfHand = ctx.game.handOf(ctx.self.id);
-        const validIds = ids.filter((id) => selfHand.some((c) => c.id === id));
+        const validIds = [...new Set(ids.filter((id) => selfHand.some((c) => c.id === id)))];
         flow.selfPickIds =
           validIds.length === flow.k ? validIds : selfHand.slice(0, flow.k).map((c) => c.id);
         const stuHand = [...ctx.game.handOf(curStudentId)];
@@ -499,7 +491,7 @@ const director: RoleDef = {
       if (flow.stage === 'jieHuoStudentPick') {
         const ids = ctx.answer?.cardIds ?? [];
         const stuHand = ctx.game.handOf(curStudentId);
-        const validIds = ids.filter((id) => stuHand.some((c) => c.id === id));
+        const validIds = [...new Set(ids.filter((id) => stuHand.some((c) => c.id === id)))];
         const stuPickIds = validIds.length === flow.k ? validIds : stuHand.slice(0, flow.k).map((c) => c.id);
         ctx.game.exchangeCards(ctx.self.id, flow.selfPickIds, curStudentId, stuPickIds);
         ctx.game.announce('director', 'chuan-dao', `【解惑】房导与 ${curStuName} 自选互换了 ${flow.k} 张手牌`);

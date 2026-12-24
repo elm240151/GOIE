@@ -104,6 +104,9 @@ const zouduElmYao: RoleDef = {
     },
     beforePlay(ctx, proposed) {
       if (ctx.game.turnPlayerId() !== ctx.self.id) return;
+      if (!ctx.dryRun) {
+        (ctx.state as ZouduElmYaoState).chiXingPending = false;
+      }
       const { combo, table } = proposed;
       if (!table) return;
       if (ctx.game.tableOwnerId() === ctx.self.id) return; // 仅响应别人打出的牌
@@ -185,7 +188,7 @@ const zouduElmYao: RoleDef = {
         );
         return { ok: true };
       }
-      if (choice in RANK_OF) {
+      if (rankOpts.includes(choice) && choice in RANK_OF) {
         st.baSheUsedRound = true;
         ctx.game.usage.consume('ba-she', BA_SHE_LIMIT);
         ctx.game.retagTable(RANK_OF[choice]!);

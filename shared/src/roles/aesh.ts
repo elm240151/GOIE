@@ -84,16 +84,7 @@ const aesh: RoleDef = {
         const suits = maxSuitCount(played.cards);
         if (suits < 2) return;
         const drawN = suits - 1;
-        const candidates = ctx.game
-          .players()
-          .filter(
-            (p) =>
-              !ctx.game.eliminated(p.id) &&
-              !ctx.game.isPetrified(p.id) &&
-              !ctx.game.isAsleep(p.id) &&
-              (p.id === ctx.self.id || !ctx.game.bpProtected(p.id)),
-          )
-          .map((p) => p.id);
+        const candidates = ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true });
         if (candidates.length === 0) return;
 
         const a = ctx.answer;
@@ -135,7 +126,7 @@ const aesh: RoleDef = {
       const prev = ctx.game.prevTable();
       if (!prev || !actorId || actorId === ctx.self.id) return;
       if (isInOrderResponse(played, prev, ctx.game.cfg, ctx.game.lastPlayOrderReversed())) return;
-      if (ctx.game.bpProtected(actorId) || ctx.game.isPetrified(actorId)) return;
+      if (!ctx.game.canTarget(ctx.self.id, actorId)) return;
 
       const a = ctx.answer;
       const actorName = ctx.game.players().find((p) => p.id === actorId)?.name ?? actorId;
@@ -170,7 +161,7 @@ const aesh: RoleDef = {
     onRoundEnd(ctx, lastPlayerId) {
       const st = ctx.state as AeshState;
       const watched = st.watchedActorId;
-      const x = ctx.game.players().length;
+      const x = ctx.game.realPlayerCount();
       const left = x - st.seizeUsed;
       if (!watched || watched !== lastPlayerId || left <= 0) {
         st.watchedActorId = null;

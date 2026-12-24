@@ -23,16 +23,7 @@ function isHeartHit(card: Card, isSelfTarget: boolean): boolean {
 }
 
 function boardCandidates(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        (p.id === ctx.self.id || !ctx.game.bpProtected(p.id))
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true });
 }
 
 /** 让被判定者亲自对着洗乱后的牌背盲抽 1 张（服务端自动掩码牌面，保留 cardId） */

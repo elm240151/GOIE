@@ -43,6 +43,7 @@ const mouYyXue: RoleDef = {
         let ownerExtraDraw = 0;
 
         for (const [voterId, guess] of Object.entries(ctx.votes)) {
+          if (ctx.game.phase() !== 'playing') break;
           if (ctx.game.eliminated(voterId)) continue;
           const hit = (validSuits as readonly string[]).includes(guess);
           if (!hit) {
@@ -54,8 +55,12 @@ const mouYyXue: RoleDef = {
           }
         }
 
+        if (ctx.game.phase() !== 'playing') return;
+
         if (casterHit) {
-          ctx.game.eliminatePlayer(targetId, '谋·巨石猜中花色淘汰');
+          if (!ctx.game.eliminated(targetId)) {
+            ctx.game.eliminatePlayer(targetId, '谋·巨石猜中花色淘汰');
+          }
           ctx.game.announce(
             'mou-yy-xue',
             'mou-ju-shi',

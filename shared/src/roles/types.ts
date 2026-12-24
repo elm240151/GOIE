@@ -238,6 +238,8 @@ export interface EngineFacade {
   playForcedCombo(combo: Combo): void;
   eliminated(id: string): boolean;
   activeCount(): number;
+  /** 开局真实玩家人数（不含信徒座位；技能次数上限等应按真实人数计算） */
+  realPlayerCount(): number;
   /** 当前桌面是否插队打出（无名） */
   lastPlayWasCutIn(): boolean;
   /** 刚打出的这一手响应了谁（起牌为 null；无名普通响应加牌判断用） */

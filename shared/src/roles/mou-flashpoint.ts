@@ -92,7 +92,8 @@ const mouFlashpoint: RoleDef = {
 
       if (blackHalf && ctx.game.phase() === 'playing') {
         for (const p of ctx.game.players()) {
-          if (!ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id)) {
+          if (ctx.game.phase() !== 'playing') break;
+          if (!ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id) && !ctx.game.bpProtected(p.id)) {
             ctx.game.draw(p.id, 1);
           }
         }

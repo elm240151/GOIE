@@ -78,7 +78,7 @@ function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
       return { ok: true, ask: chouNiAsk(ctx, '【抽你】指定一人：本回合只能由其响应你的牌') };
     }
     st.stage = null;
-    if (t && t !== ctx.self.id && !ctx.game.eliminated(t)) {
+    if (t && ctx.game.canTarget(ctx.self.id, t)) {
       // 障目门控（指向性：选定辛歼须先猜手牌数）
       st.gate = { skillId: 'chou-ni', targetId: t };
       const g = ctx.game.zhangMuCheck(ctx.self.id, t, 'chou-ni', () => {
@@ -111,13 +111,24 @@ function chouNiFlow(ctx: HookContext, st: CaptainState): HookResult | void {
   }
   // 兼容两段式答案（choice=yes 没带目标）：仍回到选目标
   if (a.choice === 'yes' && !a.targetPlayerId) return askTarget('【抽你】指定一人：本回合只能由其响应你的牌');
-  if (a.choice === 'decline' || !a.targetPlayerId) {
+  if (a.choice === 'decline' || !a.targetPlayerId || !ctx.game.canTarget(ctx.self.id, a.targetPlayerId)) {
     st.stage = null;
     st.designated = null;
     return;
   }
   st.stage = null;
-  return chouNiEffect(ctx, st, a.targetPlayerId);
+  const targetId = a.targetPlayerId;
+  st.gate = { skillId: 'chou-ni', targetId };
+  const g = ctx.game.zhangMuCheck(ctx.self.id, targetId, 'chou-ni', () => {
+    st.gate = null;
+    return chouNiEffect(ctx, st, targetId);
+  });
+  if (g) {
+    if (st.gate && !('ask' in g)) st.gate = null;
+    return g;
+  }
+  st.gate = null;
+  return chouNiEffect(ctx, st, targetId);
 }
 
 /** 再问归属改写（与血压保护） */
@@ -185,7 +196,7 @@ const captain: RoleDef = {
   ],
   setup(ctx): CaptainState {
     return {
-      uses: ctx.game.players().length + 2,
+      uses: ctx.game.realPlayerCount() + 2,
       designated: null,
       stage: null,
       zwUsed: false,
@@ -229,8 +240,10 @@ const captain: RoleDef = {
         st.zwBeater = null;
         ctx.game.usage.consume('zai-wen', ZAI_WEN_LIMIT);
         const table = ctx.game.table()!;
-        const card = a?.cardIds ? ctx.game.handOf(beater).find((c) => c.id === a.cardIds![0]) : undefined;
-        if (card && matchesRankOrSuit(card, table)) {
+        const beaterHand = ctx.game.handOf(beater);
+        const special = ctx.game.orderReversed() ? 3 : 15;
+        const card = a?.cardIds ? beaterHand.find((c) => c.id === a.cardIds![0]) : undefined;
+        if (card && matchesRankOrSuit(card, table) && !(beaterHand.length === 1 && card.rank === special)) {
           ctx.game.playSideCard(beater, card.id);
           const name = ctx.game.players().find((p) => p.id === beater)?.name ?? beater;
           ctx.game.announce('captain', 'zai-wen', `${name} 补打一张`);

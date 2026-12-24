@@ -25,33 +25,16 @@ interface JiuJiuState {
 }
 
 function otherAliveCandidates(ctx: HookContext, minHand = 0): string[] {
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        p.id !== ctx.self.id &&
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        !ctx.game.bpProtected(p.id) &&
-        ctx.game.handOf(p.id).length >= minHand
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, minHand > 0 ? { minHand } : undefined);
 }
 
 function teacherCandidates(ctx: HookContext): string[] {
   return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        p.id !== ctx.self.id &&
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        !ctx.game.bpProtected(p.id) &&
-        ROLE_META[p.roleId]?.faction === 'teachers'
-    )
-    .map((p) => p.id);
+    .eligibleTargets(ctx.self.id)
+    .filter((id) => {
+      const p = ctx.game.players().find((x) => x.id === id);
+      return !!p && ROLE_META[p.roleId]?.faction === 'teachers';
+    });
 }
 
 function tryMiHui(ctx: HookContext, st: JiuJiuState): HookResult {
@@ -473,6 +456,11 @@ const jiuJiu: RoleDef = {
             ctx.game.draw(ctx.self.id, ids.length);
           }
         }
+        if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) {
+          st.phase = 'idle';
+          st.targetId = null;
+          return { ok: true };
+        }
         return askMiHuiTeacherRecast(ctx, st, tid);
       }
 
@@ -485,6 +473,11 @@ const jiuJiu: RoleDef = {
             ctx.game.discardFromHand(tid, ids);
             ctx.game.draw(tid, ids.length);
           }
+        }
+        if (ctx.game.phase() !== 'playing') {
+          st.phase = 'idle';
+          st.targetId = null;
+          return { ok: true };
         }
         return finishMiHui(ctx, st, tid);
       }

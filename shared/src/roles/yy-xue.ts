@@ -43,7 +43,7 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
   ctx.game.takeRevealed(ctx.self.id, [card.id]);
   ctx.game.discardRevealed();
   ctx.game.announce('yy-xue', 'ju-shi', '【巨石】判定失败，判定牌摸回');
-  if (st.used < ctx.game.players().length + 1 && ctx.game.phase() === 'playing' && !ctx.game.eliminated(owner)) {
+  if (st.used < ctx.game.realPlayerCount() + 1 && ctx.game.phase() === 'playing' && !ctx.game.eliminated(owner)) {
     return juShiAskSuit(ctx, st, owner, true);
   }
 }
@@ -51,7 +51,7 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
 /** 巨石花色询问（确认发动且障目通过后，或判定失败续判）：声明花色进行判定，弃权不消耗判定次数 */
 function juShiAskSuit(ctx: HookContext, st: YyXueState, owner: string, isRetry = false): HookResult | void {
   const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
-  const remain = ctx.game.players().length + 1 - st.used;
+  const remain = ctx.game.realPlayerCount() + 1 - st.used;
   st.suitPending = { targetId: owner };
   return {
     ok: true,
@@ -127,9 +127,11 @@ const yyXue: RoleDef = {
         played.type === 'singleJoker' || // 橐驼单王：带"2 性质"压一切单张，正倒序都触发（2026-10-03 用户确认）
         played.type === 'jokerPair' || // 橐驼对王：压一切对子，正倒序都触发（2026-10-03 用户确认）
         played.imperial === true || // 皇权（烟·杰杰）：同属压一切性质牌型
-        (played.type === 'single' && played.cards[0]!.rank === 12 && ownerRole === 'skywalker'); // 首席的 Q（倒序同样压一切单张）
+        (((played.type === 'single' && played.cards[0]!.rank === 12) ||
+          (played.type === 'pair' && played.cards.every((c) => isJoker(c) || c.rank === 12))) &&
+          (ownerRole === 'skywalker' || ownerRole === 'false-skywalker')); // 首席/虚假天空行者的单 Q/对 Q（倒序同样压一切）
       if (!trigger) return;
-      if (st.used >= ctx.game.players().length + 1) return; // 判定次数用尽
+      if (st.used >= ctx.game.realPlayerCount() + 1) return; // 判定次数用尽
       if (ctx.game.deckCount() + ctx.game.discardCount() === 0) return; // 牌堆+弃牌堆都空，无法判定
       if (!ctx.answer) {
         // 2026-10-07 用户反馈：先问是否发动，发动后（障目猜牌）再声明花色，最后才翻牌判定
@@ -137,7 +139,7 @@ const yyXue: RoleDef = {
           ok: true,
           ask: {
             kind: 'confirm',
-            prompt: `是否发动【巨石】驱逐 ${ownerName}？（发动后先声明花色再翻牌判定，翻到该花色即驱逐；本场还可判定 ${ctx.game.players().length + 1 - st.used} 次，弃权不消耗）`,
+            prompt: `是否发动【巨石】驱逐 ${ownerName}？（发动后先声明花色再翻牌判定，翻到该花色即驱逐；本场还可判定 ${ctx.game.realPlayerCount() + 1 - st.used} 次，弃权不消耗）`,
             timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };

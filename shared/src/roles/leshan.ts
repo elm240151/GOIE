@@ -16,6 +16,7 @@ interface LeshanState {
 
 const leshan: RoleDef = {
   id: 'leshan',
+  priority: 920,
   name: '乐山',
   skills: [
     {

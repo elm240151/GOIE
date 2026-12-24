@@ -113,6 +113,11 @@ const zouduYyXue: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'zhui-si') return;
       const st = ctx.state as ZouduYyXueState;
+      // 代打挂起回落（例如目标意外未能出牌而弃权/超时）：清理中间态并直接返回，避免重入报错
+      if (ctx.answer) {
+        st.zhuiSiProxyActive = false;
+        return { ok: true };
+      }
       st.inZoudu = ctx.game.isZouduActive(ctx.self.id);
       if (!st.inZoudu) return { ok: false, reason: '【追思】仅处于「走读」状态时可发动' };
       if (st.zhuiSiUsedRound || !ctx.game.usage.canUse('zhui-si', ZHUI_SI_LIMIT)) {
@@ -180,16 +185,18 @@ const zouduYyXue: RoleDef = {
     },
     afterPlay(ctx, played) {
       const st = ctx.state as ZouduYyXueState;
-      // 1. 【追思】强制代打已成功提交 → 本回合结束后退出走读状态
+      // 1. 【追思】强制代打已成功提交 → 仅当本手确系归属于自己时本回合结束后退出走读状态
       if (st.zhuiSiProxyActive) {
         st.zhuiSiProxyActive = false;
-        ctx.game.exitZouduAfterRound(ctx.self.id);
-        ctx.game.announce(
-          zouduYyXue.id,
-          'zhui-si',
-          `【追思】代打成功！视作 ${ctx.self.name} 完成走读响应，下回合将退出「走读」状态！`
-        );
-        return;
+        if (ctx.game.roundLastPlayerId() === ctx.self.id) {
+          ctx.game.exitZouduAfterRound(ctx.self.id);
+          ctx.game.announce(
+            zouduYyXue.id,
+            'zhui-si',
+            `【追思】代打成功！视作 ${ctx.self.name} 完成走读响应，下回合将退出「走读」状态！`
+          );
+          return;
+        }
       }
 
       // 2. 【传音】场上出现与倒扣牌同点数的牌 → 可收回作王并下回合进入走读

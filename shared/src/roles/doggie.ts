@@ -96,7 +96,8 @@ const doggie: RoleDef = {
       }
       if (!ctx.game.usage.canUse('da-yi', DA_YI_LIMIT)) return; // 防御：同轮重复回答
       const choice = a.choice ?? '';
-      if (choice === 'decline' || choice === '放弃' || !(choice in RANK_OF)) return; // 弃权不消耗次数
+      const validChoices = rankChoicesFor(played, ctx.game.orderReversed());
+      if (choice === 'decline' || choice === '放弃' || !validChoices.includes(choice) || !(choice in RANK_OF)) return; // 弃权或越界不消耗次数
       // 障目门控（指向性：打出者为辛歼时先猜手牌数；猜错不消耗次数）
       st.gate = { skillId: 'da-yi', targetId: owner, rank: RANK_OF[choice]! };
       const doRetag = (): HookResult => {

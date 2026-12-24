@@ -149,16 +149,16 @@ const nash: RoleDef = {
         if (prevId === ctx.self.id && nextId === ctx.self.id) return;
         const prevCount = ctx.game.handOf(prevId).length;
         const nextCount = ctx.game.handOf(nextId).length;
-        const prevBp = ctx.game.bpProtected(prevId);
-        const nextBp = ctx.game.bpProtected(nextId);
+        const prevBlocked = !ctx.game.canTarget(ctx.self.id, prevId);
+        const nextBlocked = !ctx.game.canTarget(ctx.self.id, nextId);
         if (prevId === nextId) {
           // 2 人局一次盲选 2 张，对方至少需 3 张手牌才不会直接被抽空送走
-          if (prevBp || prevCount < 3) return;
+          if (prevBlocked || prevCount < 3) return;
         } else {
           // 任一可指定邻家只剩 1 张（或空手）时不触发【谋算】，避免把对方送走
-          if ((!prevBp && prevCount <= 1) || (!nextBp && nextCount <= 1)) return;
-          const hasPrev = !prevBp && prevCount >= 2;
-          const hasNext = !nextBp && nextCount >= 2;
+          if ((!prevBlocked && prevCount <= 1) || (!nextBlocked && nextCount <= 1)) return;
+          const hasPrev = !prevBlocked && prevCount >= 2;
+          const hasNext = !nextBlocked && nextCount >= 2;
           if (!hasPrev && !hasNext) return;
         }
         const prevHand = ctx.game.handOf(prevId);
@@ -186,7 +186,7 @@ const nash: RoleDef = {
             },
           };
         }
-        if (prevHand.length > 0 && !prevBp) {
+        if (prevHand.length > 0 && !prevBlocked) {
           st.mouSuan = {
             stage: 'pickPrev',
             prevId,
@@ -210,7 +210,7 @@ const nash: RoleDef = {
           };
         }
         const nextHand = ctx.game.handOf(nextId);
-        if (nextHand.length > 0 && !nextBp) {
+        if (nextHand.length > 0 && !nextBlocked) {
           st.mouSuan = {
             stage: 'pickNext',
             prevId,
@@ -240,7 +240,7 @@ const nash: RoleDef = {
 
       if (flow.stage === 'pickPrev') {
         const prevHand = ctx.game.handOf(flow.prevId);
-        const ids = (ctx.answer?.cardIds ?? []).filter((id) => prevHand.some((c) => c.id === id));
+        const ids = [...new Set((ctx.answer?.cardIds ?? []).filter((id) => prevHand.some((c) => c.id === id)))];
         if (ctx.answer?.choice === 'decline' || ids.length === 0) {
           st.mouSuan = null;
           return;
@@ -252,7 +252,7 @@ const nash: RoleDef = {
         }
         flow.prevCardIds = [ids[0]!];
         const nextHand = ctx.game.handOf(flow.nextId);
-        if (nextHand.length > 0 && !ctx.game.bpProtected(flow.nextId)) {
+        if (nextHand.length > 0 && ctx.game.canTarget(ctx.self.id, flow.nextId)) {
           flow.stage = 'pickNext';
           const nextName = ctx.game.players().find((p) => p.id === flow.nextId)?.name ?? flow.nextId;
           return {
@@ -273,7 +273,7 @@ const nash: RoleDef = {
 
       if (flow.stage === 'pickNext') {
         const nextHand = ctx.game.handOf(flow.nextId);
-        const ids = (ctx.answer?.cardIds ?? []).filter((id) => nextHand.some((c) => c.id === id));
+        const ids = [...new Set((ctx.answer?.cardIds ?? []).filter((id) => nextHand.some((c) => c.id === id)))];
         if (flow.prevCardIds.length === 0 && (ctx.answer?.choice === 'decline' || ids.length === 0)) {
           st.mouSuan = null;
           return;
@@ -297,7 +297,7 @@ const nash: RoleDef = {
           return;
         }
         const selfHand = ctx.game.handOf(ctx.self.id);
-        const pickedIds = (ctx.answer?.cardIds ?? []).filter((id) => selfHand.some((x) => x.id === id));
+        const pickedIds = [...new Set((ctx.answer?.cardIds ?? []).filter((id) => selfHand.some((x) => x.id === id)))];
         const pickedCards = selfHand.filter((x) => pickedIds.includes(x.id));
         if (pickedCards.length > 0 && canPartitionIntoGroupsOfSum(pickedCards.map(nashPoint), flow.targetSum)) {
           st.mouSuan = null;

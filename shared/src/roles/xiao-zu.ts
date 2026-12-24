@@ -51,16 +51,7 @@ function hasThreeDistinctSuits(cards: readonly Card[]): boolean {
 }
 
 function boardCandidates(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        (p.id === ctx.self.id || !ctx.game.bpProtected(p.id))
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true });
 }
 
 function maybeTriggerThreeSuits(ctx: HookContext, st: XiaoZuState, targetId: string): HookResult {
@@ -326,22 +317,25 @@ const xiaoZu: RoleDef = {
       }
 
       // 优先检查：本轮自然牌权拥有者是否背负「下一次获得牌权改为小祖」（次数可叠加，每次消费 1 次）
-      const stealCount = st.stealNextLeadCounts[lastPlayerId] ?? 0;
-      if (stealCount > 0 && lastPlayerId !== ctx.self.id) {
-        if (stealCount <= 1) delete st.stealNextLeadCounts[lastPlayerId];
-        else st.stealNextLeadCounts[lastPlayerId] = stealCount - 1;
-        const origName = ctx.game.players().find((p) => p.id === lastPlayerId)?.name ?? lastPlayerId;
-        ctx.game.forceNextLeader(ctx.self.id, {
-          roleId: 'xiao-zu',
-          skillId: 'zu-zhi',
-          skillName: '阻止',
-          casterId: ctx.self.id,
-        });
-        ctx.game.announce(
-          'xiao-zu',
-          'zu-zhi',
-          `触发【阻止】夺权效果：${origName} 的本次牌权改为由 ${ctx.self.name} 获得${stealCount > 1 ? `（还剩 ${stealCount - 1} 次）` : ''}`
-        );
+      // 仅首次进入轮末（无 ctx.answer）时结算，避免多阶段询问续跑重复扣除次数
+      if (!ctx.answer) {
+        const stealCount = st.stealNextLeadCounts[lastPlayerId] ?? 0;
+        if (stealCount > 0 && lastPlayerId !== ctx.self.id) {
+          if (stealCount <= 1) delete st.stealNextLeadCounts[lastPlayerId];
+          else st.stealNextLeadCounts[lastPlayerId] = stealCount - 1;
+          const origName = ctx.game.players().find((p) => p.id === lastPlayerId)?.name ?? lastPlayerId;
+          ctx.game.forceNextLeader(ctx.self.id, {
+            roleId: 'xiao-zu',
+            skillId: 'zu-zhi',
+            skillName: '阻止',
+            casterId: ctx.self.id,
+          });
+          ctx.game.announce(
+            'xiao-zu',
+            'zu-zhi',
+            `触发【阻止】夺权效果：${origName} 的本次牌权改为由 ${ctx.self.name} 获得${stealCount > 1 ? `（还剩 ${stealCount - 1} 次）` : ''}`
+          );
+        }
       }
 
       // 若本回合未出过牌：可摸 1 张放到任意角色牌上

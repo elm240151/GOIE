@@ -3,7 +3,7 @@
 // 【务国】游戏开始时选定 1 名国务卿；其每摸一次牌你摸 1 张；其每打出一次牌你自选弃 1 张（手牌 ≤ 3 时不弃）。
 import { getRoleOriginId } from './meta';
 import { ASK_TIMEOUT } from './skillTiming';
-import type { HookContext, RoleDef } from './types';
+import type { HookContext, HookResult, RoleDef } from './types';
 
 interface ElmyyyState {
   normalUsed: boolean;
@@ -12,6 +12,7 @@ interface ElmyyyState {
   secretaryChosen: boolean;
   jiaoHuaPending: boolean;
   discardPending: boolean;
+  gateTargetId?: string | null;
 }
 
 function isThirdSeatRole(roleId: string): boolean {
@@ -79,18 +80,7 @@ const elmyyy: RoleDef = {
       const st = ctx.state as ElmyyyState;
       st.thirdSeatAvailable = hasLivingThirdSeat(ctx);
       if (st.secretaryChosen) return;
-      const candidates = ctx.game
-        .players()
-        .filter(
-          (p) =>
-            p.id !== ctx.self.id &&
-            !ctx.game.eliminated(p.id) &&
-            !ctx.game.isPetrified(p.id) &&
-            !ctx.game.isAsleep(p.id) &&
-            !ctx.game.bpProtected(p.id) &&
-            !ctx.game.isTargetBlockedByShuYao(ctx.self.id, p.id),
-        )
-        .map((p) => p.id);
+      const candidates = ctx.game.eligibleTargets(ctx.self.id);
       if (candidates.length === 0) {
         st.secretaryChosen = true;
         return;
@@ -149,9 +139,10 @@ const elmyyy: RoleDef = {
         };
       }
       st.discardPending = false;
-      const picked = ctx.answer?.cardIds?.[0] ?? ctx.self.hand[0]?.id;
-      if (picked !== undefined && ctx.self.hand.some((c) => c.id === picked)) {
-        ctx.game.discardFromHand(ctx.self.id, [picked]);
+      const pickedId = ctx.answer?.cardIds?.[0];
+      const chosenCard = ctx.self.hand.find((c) => c.id === pickedId) ?? ctx.self.hand[0];
+      if (chosenCard) {
+        ctx.game.discardFromHand(ctx.self.id, [chosenCard.id]);
         ctx.game.announce('elmyyy', 'wu-guo', '【务国】国务卿出牌，脚滑男弃置 1 张牌');
       }
     },
@@ -159,6 +150,30 @@ const elmyyy: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'jiao-hua') return;
       const st = ctx.state as ElmyyyState;
+      const execSwapFor = (tid: string): HookResult => {
+        st.gateTargetId = null;
+        const target = ctx.game.players().find((p) => p.id === tid);
+        if (!target || !ctx.game.canTarget(ctx.self.id, tid)) return { ok: true };
+        if (isThirdSeatRole(target.roleId) && !st.thirdSeatUsed) {
+          st.thirdSeatUsed = true;
+        } else {
+          st.normalUsed = true;
+        }
+        st.thirdSeatAvailable = hasLivingThirdSeat(ctx);
+        ctx.game.swapHands(ctx.self.id, tid);
+        ctx.game.announce('elmyyy', 'jiao-hua', `【脚滑】脚滑男与 ${target.name} 交换了全部手牌！`, { banner: true });
+        return { ok: true };
+      };
+      // 障目再入
+      if (st.gateTargetId) {
+        const tid = st.gateTargetId;
+        const gate = ctx.game.zhangMuCheck(ctx.self.id, tid, 'jiao-hua', () => execSwapFor(tid));
+        if (gate) {
+          if (st.gateTargetId && !('ask' in gate)) st.gateTargetId = null;
+          return gate;
+        }
+        return execSwapFor(tid);
+      }
       if (ctx.game.turnPlayerId() !== ctx.self.id) return { ok: false, reason: '当前未轮到你' };
       const thirdSeatAlive = hasLivingThirdSeat(ctx);
       if (st.normalUsed && (st.thirdSeatUsed || !thirdSeatAlive)) {
@@ -167,18 +182,12 @@ const elmyyy: RoleDef = {
 
       if (!st.jiaoHuaPending) {
         const candidates = ctx.game
-          .players()
-          .filter(
-            (p) =>
-              p.id !== ctx.self.id &&
-              !ctx.game.eliminated(p.id) &&
-              !ctx.game.isPetrified(p.id) &&
-              !ctx.game.isAsleep(p.id) &&
-              !ctx.game.bpProtected(p.id) &&
-              !ctx.game.isTargetBlockedByShuYao(ctx.self.id, p.id) &&
-              (!st.normalUsed || (!st.thirdSeatUsed && isThirdSeatRole(p.roleId))),
-          )
-          .map((p) => p.id);
+          .eligibleTargets(ctx.self.id)
+          .filter((id) => {
+            if (!st.normalUsed) return true;
+            const p = ctx.game.players().find((x) => x.id === id);
+            return !!p && !st.thirdSeatUsed && isThirdSeatRole(p.roleId);
+          });
         if (candidates.length === 0) return { ok: false, reason: '没有可交换手牌的目标' };
         st.jiaoHuaPending = true;
         return {
@@ -204,20 +213,13 @@ const elmyyy: RoleDef = {
         return { ok: false, reason: '【脚滑】仅剩第三席专属次数，只能选择第三席或其衍生物' };
       }
 
-      const execSwap = () => {
-        if (isThirdSeatRole(target.roleId) && !st.thirdSeatUsed) {
-          st.thirdSeatUsed = true;
-        } else {
-          st.normalUsed = true;
-        }
-        st.thirdSeatAvailable = hasLivingThirdSeat(ctx);
-        ctx.game.swapHands(ctx.self.id, tid);
-        ctx.game.announce('elmyyy', 'jiao-hua', `【脚滑】脚滑男与 ${target.name} 交换了全部手牌！`, { banner: true });
-      };
-      const gate = ctx.game.zhangMuCheck(ctx.self.id, tid, 'jiao-hua', execSwap);
-      if (gate) return gate;
-      execSwap();
-      return { ok: true };
+      st.gateTargetId = tid;
+      const gate = ctx.game.zhangMuCheck(ctx.self.id, tid, 'jiao-hua', () => execSwapFor(tid));
+      if (gate) {
+        if (st.gateTargetId && !('ask' in gate)) st.gateTargetId = null;
+        return gate;
+      }
+      return execSwapFor(tid);
     },
   },
 };

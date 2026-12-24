@@ -121,7 +121,7 @@ const starJolt: RoleDef = {
       if (!table || table.type !== 'single') return;
       if (ctx.game.prevTableOwnerId() === ctx.self.id) return; // 只接别人的单牌
       if (!isExactFollow(played, table, rev)) return;
-      const limit = ctx.game.players().length;
+      const limit = ctx.game.realPlayerCount();
       if (st.used >= limit) return;
       // 翻牌张数 = 刚打出的这张单牌的点数（2 记 2、A 记 1、其余按牌面）
       const revealCount = pointValue(played.rank);

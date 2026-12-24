@@ -158,10 +158,11 @@ const mouXiaoHua: RoleDef = {
       if (st.stage === 'pickDiscard' && st.targetId) {
         const tid = st.targetId;
         const hand = ctx.game.handOf(tid);
-        const cid = ctx.answer?.cardIds?.[0] ?? hand[0]?.id;
+        const pickedId = ctx.answer?.cardIds?.[0];
+        const chosen = hand.find((c) => c.id === pickedId) ?? hand[0];
         resetGuiCaiRound(st);
-        if (cid !== undefined && hand.some((c) => c.id === cid)) {
-          ctx.game.discardFromHand(tid, [cid]);
+        if (chosen) {
+          ctx.game.discardFromHand(tid, [chosen.id]);
           const tName = ctx.game.players().find((p) => p.id === tid)?.name ?? tid;
           ctx.game.announce(mouXiaoHua.id, 'gui-cai', `【鬼才】${tName} 弃置了 1 张手牌`);
         }

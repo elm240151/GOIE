@@ -118,7 +118,7 @@ const zuZhang: RoleDef = {
       if (ctx.game.eliminated(owner)) return; // 防御：目标已不在场则不询问
       if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对压牌者生效
       if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
-      const x = ctx.game.players().length;
+      const x = ctx.game.realPlayerCount();
       const options = ['检讨：压牌者摸 2 张手牌'];
       // 2026-10-07 用户反馈：次数类选项补剩余次数（本局还可休学 N 次）
       if (st.xiuxueUsed < x) options.push(`休学：压牌者下回合整轮不得出牌（本局还可 ${x - st.xiuxueUsed} 次）`);
@@ -159,7 +159,7 @@ const zuZhang: RoleDef = {
       if (ctx.game.table()) return; // 只在回合（轮）开始时：桌面为空 = 新一轮起牌；轮回到自己时桌面非空不再问
       const st = ctx.state as ZuZhangState;
       const a = ctx.answer;
-      const x = ctx.game.players().length;
+      const x = ctx.game.realPlayerCount();
       // 障目再入（温柔猜牌/摸牌答案）：门控通过后照常标记并推进
       if (st.gate?.skillId === 'wen-rou') {
         const { targetId } = st.gate;

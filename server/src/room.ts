@@ -10,6 +10,8 @@ import {
   SERVER_EVENTS,
   type ActionResult,
   type BpState,
+  type Combo,
+  type DevCardSpec,
   type EnginePlayer,
   type GameEvent,
   type RoleRegistry,
@@ -26,21 +28,56 @@ import type { ScoreStore } from './scoreStore';
 import type { AnalyticsStore } from './supabaseStore';
 import type { AskAnswer } from '@gdys/shared';
 
+function sanitizeInts(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return v.map(Number).filter((n) => Number.isInteger(n));
+}
+
+function sanitizeDevCardSpec(raw: unknown): DevCardSpec | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.joker === 'number' && Number.isInteger(o.joker)) {
+    return { joker: o.joker };
+  }
+  if (
+    typeof o.suit === 'number' &&
+    Number.isInteger(o.suit) &&
+    o.suit >= 0 &&
+    o.suit <= 3 &&
+    typeof o.rank === 'number' &&
+    Number.isInteger(o.rank)
+  ) {
+    return { suit: o.suit as 0 | 1 | 2 | 3, rank: o.rank };
+  }
+  return undefined;
+}
+
 /** 客户端询问答案 → 引擎答案；**逐字段映射，新增字段必须同步**（漏字段 = 答案被当成超时/弃权） */
 export function toAskAnswer(req: SkillUsePayload): AskAnswer {
+  const allocation =
+    req.allocation && typeof req.allocation === 'object' && !Array.isArray(req.allocation)
+      ? Object.fromEntries(
+          Object.entries(req.allocation).filter(([, v]) => typeof v === 'number' && Number.isInteger(v) && v >= 0),
+        )
+      : undefined;
+  const distribution =
+    req.distribution && typeof req.distribution === 'object' && !Array.isArray(req.distribution)
+      ? Object.fromEntries(Object.entries(req.distribution).filter(([, v]) => typeof v === 'string'))
+      : undefined;
+  const swapSpec = sanitizeDevCardSpec(req.swapSpec);
   return {
-    askId: req.askId ?? '',
-    choice: req.choice,
-    cardIds: req.cardIds,
-    targetPlayerId: req.targetPlayerId,
-    guess: req.guess,
-    swapSpec: req.swapSpec,
+    askId: typeof req.askId === 'string' ? req.askId : '',
+    choice: typeof req.choice === 'string' ? req.choice : undefined,
+    cardIds: sanitizeInts(req.cardIds),
+    targetPlayerId: typeof req.targetPlayerId === 'string' ? req.targetPlayerId : undefined,
+    guess: typeof req.guess === 'number' && Number.isInteger(req.guess) ? req.guess : undefined,
+    swapSpec,
     // 分配面板（星劫【水题】）：目标玩家 id → 张数；漏传会让分配答案被当成「超时随机分」
-    allocation: req.allocation,
+    allocation,
     // 逐张指定（公主【大风】）：牌 id → 目标玩家 id；漏传会让「给谁」被丢弃
-    distribution: req.distribution,
+    distribution,
     // 牌序（嘟嘟可【星枢】）：漏传会让排序后的摸牌顺序被丢弃
-    order: req.order,
+    order: sanitizeInts(req.order),
   };
 }
 
@@ -110,7 +147,12 @@ export class Room {
   private autoPassTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private unoTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private askTimer: ReturnType<typeof setTimeout> | null = null;
+  private botAskTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeAskId: string | null = null;
+  private dispatchedBallotVoters = new Set<string>();
   private botTimer: ReturnType<typeof setTimeout> | null = null;
+  private botEarliestActAtMs = 0;
+  private lastKnownTable: Combo | null = null;
   private bpBotTimer: ReturnType<typeof setTimeout> | null = null;
   /** 人机公牌记忆（纯观察公开事件：已现牌张数 + 对手过牌推断，绝不窥视手牌） */
   private botMemory = new BotMemoryTracker();
@@ -280,13 +322,31 @@ export class Room {
     seat.socketId = socket.id;
     seat.connected = true;
     this.cancelAutoPass(playerId);
+    if (this.engine) {
+      for (const k of [...this.autoPassTimers.keys()]) {
+        if (this.engine.controllerOf(k) === playerId) this.cancelAutoPass(k);
+      }
+    }
     this.sockets.set(playerId, socket);
     this.broadcastState();
     if (this.engine) {
       socket.emit(SERVER_EVENTS.snapshot, this.engine.snapshotFor(playerId, this.viewOptsOf(seat)));
-      // 重连时把未决的技能询问重新发给被询问者
-      const ask = this.engine.currentAsk(playerId);
-      if (ask) socket.emit(SERVER_EVENTS.skillAsk, ask);
+      // 重连时把未决的技能询问重新发给被询问者（含该玩家操控的信徒与多人投票）
+      const voters = this.engine.pendingBallotVoters;
+      if (voters && voters.length > 0) {
+        for (const v of voters) {
+          if (v === playerId || this.engine.controllerOf(v) === playerId) {
+            const perAsk = this.engine.currentAsk(v);
+            if (perAsk) socket.emit(SERVER_EVENTS.skillAsk, perAsk);
+          }
+        }
+      } else {
+        const askedId = this.engine.pendingAskPlayerId;
+        if (askedId && (askedId === playerId || this.engine.controllerOf(askedId) === playerId)) {
+          const ask = this.engine.currentAsk(askedId);
+          if (ask) socket.emit(SERVER_EVENTS.skillAsk, ask);
+        }
+      }
     }
   }
 
@@ -354,6 +414,8 @@ export class Room {
       for (let i = 0; i < this.seats.length; i++) {
         order.push(this.seats[(startIdx + i) % this.seats.length]!.id);
       }
+      this.lastBpBans = [];
+      this.lastBpPickOrder.clear();
       this.phase = 'bp';
       this.bp = {
         step: 'ban',
@@ -458,24 +520,28 @@ export class Room {
     if (!seat?.isBot) return;
     this.bpBotTimer = setTimeout(() => {
       this.bpBotTimer = null;
-      if (this.phase !== 'bp' || !this.bp || this.bp.order[this.bp.actorIndex] !== actorId) return;
-      const allIds = [...this.roles.keys()];
-      if (this.bp.step === 'ban') {
-        const pool = allIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        if (pick) this.bpBan(actorId, pick);
-      } else {
-        const usedOrigins = this.usedOriginsByPlayer.get(actorId) ?? new Set<string>();
-        const takenOrigins = new Set(
-          this.seats.filter((s) => s.roleId).map((s) => getRoleOriginId(s.roleId)),
-        );
-        const pool = allIds.filter((id) => {
-          if (this.bp!.bannedRoleIds.includes(id)) return false;
-          const orig = getRoleOriginId(id);
-          return !usedOrigins.has(orig) && !takenOrigins.has(orig);
-        });
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        if (pick) this.bpPick(actorId, pick);
+      try {
+        if (this.phase !== 'bp' || !this.bp || this.bp.order[this.bp.actorIndex] !== actorId) return;
+        const allIds = [...this.roles.keys()];
+        if (this.bp.step === 'ban') {
+          const pool = allIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          if (pick) this.bpBan(actorId, pick);
+        } else {
+          const usedOrigins = this.usedOriginsByPlayer.get(actorId) ?? new Set<string>();
+          const takenOrigins = new Set(
+            this.seats.filter((s) => s.roleId).map((s) => getRoleOriginId(s.roleId)),
+          );
+          const pool = allIds.filter((id) => {
+            if (this.bp!.bannedRoleIds.includes(id)) return false;
+            const orig = getRoleOriginId(id);
+            return !usedOrigins.has(orig) && !takenOrigins.has(orig);
+          });
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          if (pick) this.bpPick(actorId, pick);
+        }
+      } catch (e) {
+        console.error(`[房间 ${this.code}] BP 人机自动行动异常:`, e);
       }
     }, this.botAskMs);
   }
@@ -488,8 +554,9 @@ export class Room {
   }
 
   private launchEngine(): void {
-    this.cancelBpBot();
-    this.clearUnoTimers();
+    this.clearTimers();
+    this.botEarliestActAtMs = 0;
+    this.lastKnownTable = null;
     // 先手：上局赢家；首局房主
     const startPlayerId =
       this.lastWinnerId && this.seats.some((s) => s.id === this.lastWinnerId)
@@ -518,6 +585,7 @@ export class Room {
     this.syncSnapshots();
     this.handlePendingAsk(); // 开局整备询问（如阿色首回合抽你）：直达被询问者 + 超时定时器
     this.scheduleBotTurn(); // 先手是人机（如上局赢家）→ 自动行动
+    this.scheduleAutoPassIfDisconnectedTurn();
     this.broadcastState();
   }
 
@@ -570,7 +638,9 @@ export class Room {
         let actingId = playerId;
         const voters = engine.pendingBallotVoters;
         if (voters && voters.length > 0) {
-          const controlled = voters.find((v) => v === playerId || engine.controllerOf(v) === playerId);
+          const controlled = voters.includes(playerId)
+            ? playerId
+            : voters.find((v) => engine.controllerOf(v) === playerId);
           if (controlled) actingId = controlled;
         } else {
           const askedId = engine.pendingAskPlayerId;
@@ -589,11 +659,10 @@ export class Room {
     }
     if (!r.ok) {
       this.sendTo(playerId, SERVER_EVENTS.error, r.reason);
-      // 防御性同步：失败时客户端可能还挂着旧询问条（如询问已被引擎回收），推一次快照让其对齐真实状态
-      this.syncSnapshots();
+      // 防御性同步：失败时客户端可能还挂着旧询问条（如询问已被引擎回收），只向本人推一次快照对齐
+      this.syncSnapshotTo(playerId);
       return;
     }
-    this.cancelAskTimer();
     this.afterAction(r);
   }
 
@@ -681,10 +750,7 @@ export class Room {
   private abortGame(e: unknown): void {
     console.error(`[房间 ${this.code}] 引擎异常，本局终止:`, e);
     if (this.phase !== 'playing') return;
-    this.cancelAskTimer();
-    this.clearUnoTimers();
-    for (const t of this.autoPassTimers.values()) clearTimeout(t);
-    this.autoPassTimers.clear();
+    this.clearTimers();
     this.phase = 'finished';
     this.lastWinnerId = null;
     this.lastDeltas = null;
@@ -719,75 +785,116 @@ export class Room {
         this.scheduleUnoWindow(ev.playerId, ev.timeoutMs);
       }
     }
-    this.scheduleBotTurn(Math.max(ruChiPauseMs, revealPauseMs));
+    const pauseMs = Math.max(ruChiPauseMs, revealPauseMs);
+    if (pauseMs > 0) {
+      this.botEarliestActAtMs = Math.max(this.botEarliestActAtMs, Date.now() + this.botTurnMs + pauseMs);
+    }
+    this.scheduleBotTurn(pauseMs);
+    this.scheduleAutoPassIfDisconnectedTurn();
     // 终局判定看引擎真实 phase：dealing 期（如开发者自定义摸牌逐张询问中）快照会报 finished，不能误判终局
     if (this.engine!.isFinished) void this.onFinished();
   }
 
   /** 动作后出现技能询问：把完整询问发给被询问者并启动超时自动弃权 */
   private handlePendingAsk(): void {
-    this.cancelAskTimer();
     const engine = this.engine;
-    if (!engine || this.phase !== 'playing') return;
+    if (!engine || this.phase !== 'playing') {
+      this.cancelAskTimer();
+      return;
+    }
     // 同步投票（巨渊【暂信】/ 谋·雪灾）或同步暗选展示牌（走读无名【无名】博弈）：逐人下发各自询问
     const voters = engine.pendingBallotVoters;
     if (voters && voters.length > 0) {
       const firstAsk = engine.currentAsk(voters[0]!);
-      if (!firstAsk) return;
+      if (!firstAsk) {
+        this.cancelAskTimer();
+        return;
+      }
+      const askId = firstAsk.askId ?? '';
+      // 新投票：重置旧计时器并一次性启动人类超时定时器（部分玩家先投票时不重置剩余时间、不重复下发弹窗）
+      if (this.activeAskId !== askId) {
+        this.cancelAskTimer();
+        this.activeAskId = askId;
+        const timeoutMs = firstAsk.timeoutMs ?? defaultRules.timeout.skillAskMs;
+        if (timeoutMs > 0) {
+          this.askTimer = setTimeout(() => {
+            this.askTimer = null;
+            try {
+              if (this.phase !== 'playing' || !this.engine) return;
+              const r = this.engine.expireBallot();
+              if (r.ok) this.afterAction(r);
+            } catch (e) {
+              this.abortGame(e);
+            }
+          }, timeoutMs);
+        }
+      }
       for (const id of voters) {
+        if (this.dispatchedBallotVoters.has(id)) continue;
+        this.dispatchedBallotVoters.add(id);
         const perAsk = engine.currentAsk(id);
         if (perAsk) this.sendTo(engine.controllerOf(id), SERVER_EVENTS.skillAsk, perAsk);
       }
-      // 人机投票/暗选：先让「还没提交的人机（或其操控的信徒）」按策略提交（否则要干等超时）
+      // 人机投票/暗选：独立于人类超时的定时器，避免刷新人类倒计时
+      this.cancelBotAskTimer();
       const botVoter = voters.find((id) => this.seats.find((s) => s.id === engine.controllerOf(id))?.isBot);
-      const waitMs = botVoter ? this.botAskMs : firstAsk.timeoutMs ?? defaultRules.timeout.skillAskMs;
-      this.askTimer = setTimeout(() => {
-        this.askTimer = null;
-        try {
-          if (this.phase !== 'playing') return;
-          if (botVoter) {
-            const cur = this.engine!.currentAsk(botVoter);
-            if (cur) {
-              if (cur.kind === 'pickCards') {
-                const pickId = cur.cards?.[0]?.id;
-                const r = this.engine!.resolveAsk(botVoter, {
-                  askId: cur.askId!,
-                  cardIds: pickId !== undefined ? [pickId] : [],
-                });
-                if (r.ok) this.afterAction(r);
-                return;
-              }
-              const opts = cur.options ?? [];
-              const voteChoice = opts.includes('challenge')
-                ? botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0)
-                : (opts[Math.floor(Math.random() * opts.length)] ?? '♠');
-              const r = this.engine!.resolveAsk(botVoter, {
+      if (botVoter) {
+        this.botAskTimer = setTimeout(() => {
+          this.botAskTimer = null;
+          try {
+            if (this.phase !== 'playing' || !this.engine) return;
+            const cur = this.engine.currentAsk(botVoter);
+            if (!cur) return;
+            if (cur.kind === 'pickCards') {
+              const pickId = cur.cards?.[0]?.id;
+              const r = this.engine.resolveAsk(botVoter, {
                 askId: cur.askId!,
-                choice: voteChoice,
+                cardIds: pickId !== undefined ? [pickId] : [],
               });
               if (r.ok) this.afterAction(r);
               return;
             }
+            const opts = cur.options ?? [];
+            const voteChoice = opts.includes('challenge')
+              ? botBallotVote(cur.askId!, botVoter, cur.declaredRank ?? 0)
+              : (opts[Math.floor(Math.random() * opts.length)] ?? '♠');
+            const r = this.engine.resolveAsk(botVoter, {
+              askId: cur.askId!,
+              choice: voteChoice,
+            });
+            if (r.ok) this.afterAction(r);
+          } catch (e) {
+            this.abortGame(e);
           }
-          const r = this.engine!.expireBallot();
-          if (r.ok) this.afterAction(r);
-        } catch (e) {
-          this.abortGame(e);
-        }
-      }, waitMs);
+        }, this.botAskMs);
+      }
       return;
     }
     const askedId = engine.pendingAskPlayerId;
-    if (!askedId) return;
+    if (!askedId) {
+      this.cancelAskTimer();
+      return;
+    }
     const ask = engine.currentAsk(askedId);
-    if (!ask) return;
+    if (!ask) {
+      this.cancelAskTimer();
+      return;
+    }
+    const askId = ask.askId ?? '';
+    const timeoutMs = ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
+    // 同一个 askId 仍在挂起中（例如被非询问动作触发 afterAction，如 AH!NO 窗口超时）：不重复弹框、不重置倒计时
+    if (this.activeAskId === askId && (this.askTimer !== null || this.botAskTimer !== null || timeoutMs <= 0)) {
+      return;
+    }
+    this.cancelAskTimer();
+    this.activeAskId = askId;
     const controllerId = engine.controllerOf(askedId);
     this.sendTo(controllerId, SERVER_EVENTS.skillAsk, ask);
     // 被问者或其操控者是人机：智能作答（超连续上限或失败时安全回退 decline，防止死循环）
     const askedSeat = this.seats.find((s) => s.id === controllerId);
     if (askedSeat?.isBot) {
-      this.askTimer = setTimeout(() => {
-        this.askTimer = null;
+      this.botAskTimer = setTimeout(() => {
+        this.botAskTimer = null;
         try {
           const cur = this.engine?.currentAsk(askedId);
           if (!cur || this.phase !== 'playing') return;
@@ -807,7 +914,6 @@ export class Room {
       }, this.botAskMs);
       return;
     }
-    const timeoutMs = ask.timeoutMs ?? defaultRules.timeout.skillAskMs;
     // timeoutMs === 0：不限时（开局准备阶段类询问，如嘟嘟可星枢排序，2026-12-09 用户要求）
     if (timeoutMs <= 0) return;
     this.askTimer = setTimeout(() => {
@@ -823,11 +929,21 @@ export class Room {
     }, timeoutMs);
   }
 
+  private cancelBotAskTimer(): void {
+    if (this.botAskTimer) {
+      clearTimeout(this.botAskTimer);
+      this.botAskTimer = null;
+    }
+  }
+
   private cancelAskTimer(): void {
     if (this.askTimer) {
       clearTimeout(this.askTimer);
       this.askTimer = null;
     }
+    this.cancelBotAskTimer();
+    this.activeAskId = null;
+    this.dispatchedBallotVoters.clear();
   }
 
   private scheduleUnoWindow(playerId: string, timeoutMs: number): void {
@@ -839,18 +955,26 @@ export class Room {
       const botWait = Math.min(600, Math.max(50, this.botAskMs));
       const t = setTimeout(() => {
         this.unoTimers.delete(playerId);
-        if (!this.engine || this.phase !== 'playing') return;
-        const r = this.engine.useSkillAction(playerId, { skillId: 'ah-no' });
-        if (r.ok) this.afterAction(r);
+        try {
+          if (!this.engine || this.phase !== 'playing') return;
+          const r = this.engine.useSkillAction(playerId, { skillId: 'ah-no' });
+          if (r.ok) this.afterAction(r);
+        } catch (e) {
+          this.abortGame(e);
+        }
       }, botWait);
       this.unoTimers.set(playerId, t);
       return;
     }
     const t = setTimeout(() => {
       this.unoTimers.delete(playerId);
-      if (!this.engine || this.phase !== 'playing') return;
-      const r = this.engine.expireUnoCall(playerId);
-      if (r.ok && r.events.length > 0) this.afterAction(r);
+      try {
+        if (!this.engine || this.phase !== 'playing') return;
+        const r = this.engine.expireUnoCall(playerId);
+        if (r.ok && r.events.length > 0) this.afterAction(r);
+      } catch (e) {
+        this.abortGame(e);
+      }
     }, timeoutMs);
     this.unoTimers.set(playerId, t);
   }
@@ -861,7 +985,7 @@ export class Room {
   }
 
   private async onFinished(): Promise<void> {
-    this.clearUnoTimers();
+    this.clearTimers();
     const snap = this.engine!.snapshotFor(this.seats[0]!.id);
     this.phase = 'finished';
     this.lastWinnerId = snap.winnerId;
@@ -948,19 +1072,30 @@ export class Room {
     }
   }
 
+  private scheduleAutoPassIfDisconnectedTurn(): void {
+    if (!this.engine || this.phase !== 'playing') return;
+    const turnId = this.engine.currentTurnPlayerId();
+    if (!turnId || this.autoPassTimers.has(turnId)) return;
+    const controllerId = this.engine.controllerOf(turnId);
+    const seat = this.seats.find((s) => s.id === controllerId);
+    if (seat && !seat.connected && !seat.isBot) {
+      this.scheduleAutoPass(turnId);
+    }
+  }
+
   private scheduleAutoPass(playerId: string): void {
     this.cancelAutoPass(playerId);
     const timer = setTimeout(() => {
       this.autoPassTimers.delete(playerId);
       try {
-        if (!this.engine) return;
+        if (!this.engine || this.phase !== 'playing') return;
         const controllerId = this.engine.controllerOf(playerId);
         const seat = this.seats.find((s) => s.id === controllerId);
         if (!seat || seat.connected) return;
         const turnId = this.engine.currentTurnPlayerId();
         if (turnId !== playerId) return;
         // 有技能询问挂起：动作全部被拦，等询问了结后重排定时器
-        if (this.engine.pendingAskPlayerId) {
+        if (this.engine.pendingAskPlayerId || (this.engine.pendingBallotVoters?.length ?? 0) > 0) {
           this.scheduleAutoPass(playerId);
           return;
         }
@@ -991,10 +1126,15 @@ export class Room {
     if (!turnId) return;
     const seat = this.seats.find((s) => s.id === this.engine!.controllerOf(turnId));
     if (!seat?.isBot) return;
+    const delayMs = Math.max(this.botTurnMs + extraDelayMs, this.botEarliestActAtMs - Date.now());
     this.botTimer = setTimeout(() => {
       this.botTimer = null;
-      this.botAct(turnId);
-    }, this.botTurnMs + extraDelayMs);
+      try {
+        this.botAct(turnId);
+      } catch (e) {
+        this.abortGame(e);
+      }
+    }, delayMs);
   }
 
   /** 人机行动：走 bot.ts 的启发式策略——按剩余手数估价、保炸弹/2/王、
@@ -1067,9 +1207,11 @@ export class Room {
   }
 
   private dispatchEvents(events: GameEvent[]): void {
-    const pubSnap = this.engine && this.seats[0] ? this.engine.snapshotFor(this.seats[0].id) : null;
+    const pubSnap = this.engine ? this.engine.snapshotFor('__public__') : null;
     if (pubSnap) this.botMemory.syncDeckCount(pubSnap.deckCount);
-    let curTable = pubSnap?.table ?? null;
+    const hiddenHandIds = new Set(
+      (pubSnap?.players ?? []).filter((p) => p.handCount === -1).map((p) => p.id),
+    );
     const curRev = pubSnap?.orderReversed ?? false;
     for (const e of events) {
       // 窃笑（轴承）：查看手牌是私密动作——skill:peek 只发查看者，skill:peeked 只发被查看者（信徒转发给所属莺酱）
@@ -1095,11 +1237,43 @@ export class Room {
         this.sendTo(to, SERVER_EVENTS.error, e.reason);
         continue;
       }
-      // 仅观察公开广播事件更新人机公牌记忆
-      if (e.type === 'cards:played') curTable = e.combo;
-      this.botMemory.observe(e, curTable, curRev);
-      if (e.type === 'round:ended') curTable = null;
+      // 仅观察公开广播事件更新人机公牌记忆（使用动作前的 lastKnownTable 避免过牌推断错位）
+      if (e.type === 'cards:played') this.lastKnownTable = e.combo;
+      this.botMemory.observe(e, this.lastKnownTable, curRev);
+      if (e.type === 'round:ended') this.lastKnownTable = null;
+      // 辛歼手牌数对他人隐藏：不经 cards:drawn / round:ended 向他人泄露具体摸牌张数
+      if (e.type === 'cards:drawn' && hiddenHandIds.has(e.playerId)) {
+        const ownerCtrl = this.engine ? this.engine.controllerOf(e.playerId) : e.playerId;
+        const masked: GameEvent = { ...e, count: -1 };
+        for (const s of this.seats) {
+          const socket = this.sockets.get(s.id);
+          if (!socket) continue;
+          const canSee = s.id === ownerCtrl || DEV_NAMES.includes(s.name);
+          socket.emit(SERVER_EVENTS.event, canSee ? e : masked);
+        }
+        continue;
+      }
+      if (e.type === 'round:ended' && hiddenHandIds.has(e.ledBy ?? e.lastPlayerId)) {
+        const drawTarget = e.ledBy ?? e.lastPlayerId;
+        const ownerCtrl = this.engine ? this.engine.controllerOf(drawTarget) : drawTarget;
+        const masked: GameEvent = { ...e, drew: -1 };
+        for (const s of this.seats) {
+          const socket = this.sockets.get(s.id);
+          if (!socket) continue;
+          const canSee = s.id === ownerCtrl || DEV_NAMES.includes(s.name);
+          socket.emit(SERVER_EVENTS.event, canSee ? e : masked);
+        }
+        continue;
+      }
       this.broadcast(SERVER_EVENTS.event, e);
+    }
+  }
+
+  private syncSnapshotTo(playerId: string): void {
+    const seat = this.seats.find((s) => s.id === playerId);
+    const socket = this.sockets.get(playerId);
+    if (seat && socket && this.engine) {
+      socket.emit(SERVER_EVENTS.snapshot, this.engine.snapshotFor(seat.id, this.viewOptsOf(seat)));
     }
   }
 

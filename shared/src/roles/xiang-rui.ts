@@ -12,11 +12,13 @@ import type { HookContext, HookResult, RoleDef } from './types';
 interface XiangRuiState {
   /** 【强权】本局已发动次数 */
   used: number;
+  /** 障目门控再入 */
+  gateTargetId?: string | null;
 }
 
 /** 【强权】每局次数上限：X − 1（X = 人数，至少 1 次） */
 function limit(ctx: HookContext): number {
-  return Math.max(1, ctx.game.players().length - 1);
+  return Math.max(1, ctx.game.realPlayerCount() - 1);
 }
 
 /** 【引吭】候选：自己手里「和这一手牌的花色全都不同」的牌（王按两种花色算，两种都不能撞） */
@@ -79,22 +81,40 @@ const xiangRui: RoleDef = {
       const st = ctx.state as XiangRuiState;
       if (ctx.game.eliminated(ctx.self.id)) return;
       const max = limit(ctx);
+      const applyQiangQuanFor = (target: string): void => {
+        st.gateTargetId = null;
+        if (!ctx.game.canTarget(ctx.self.id, target, { includeSelf: true })) return;
+        st.used++;
+        ctx.game.draw(ctx.self.id, 1);
+        ctx.game.forceNextLeader(target, { roleId: 'xiang-rui', skillId: 'qiang-quan', skillName: '强权' });
+        const name = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
+        ctx.game.announce('xiang-rui', 'qiang-quan', `【强权】摸 1 张，下一轮由 ${name} 摸牌后起牌`);
+      };
+      // 障目再入
+      if (st.gateTargetId) {
+        const target = st.gateTargetId;
+        const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'qiang-quan', () => applyQiangQuanFor(target));
+        if (g) {
+          if (st.gateTargetId && !('ask' in g)) st.gateTargetId = null;
+          return g;
+        }
+        applyQiangQuanFor(target);
+        return;
+      }
       // 第二拍：指定下一轮起牌者 → 现在才结算（摸牌 + 计数 + 改牌权），超时/放弃则整次不发动
       if (ctx.answer) {
         const target = ctx.answer.targetPlayerId ?? ctx.answer.choice;
         if (!target || target === 'decline' || !ctx.game.canTarget(ctx.self.id, target, { includeSelf: true })) return;
-        const applyQiangQuan = () => {
-          st.used++;
-          ctx.game.draw(ctx.self.id, 1);
-          ctx.game.forceNextLeader(target, { roleId: 'xiang-rui', skillId: 'qiang-quan', skillName: '强权' });
-          const name = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';
-          ctx.game.announce('xiang-rui', 'qiang-quan', `【强权】摸 1 张，下一轮由 ${name} 摸牌后起牌`);
-        };
         if (target !== ctx.self.id) {
-          const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'qiang-quan', applyQiangQuan);
-          if (g) return g;
+          st.gateTargetId = target;
+          const g = ctx.game.zhangMuCheck(ctx.self.id, target, 'qiang-quan', () => applyQiangQuanFor(target));
+          if (g) {
+            if (st.gateTargetId && !('ask' in g)) st.gateTargetId = null;
+            return g;
+          }
+          st.gateTargetId = null;
         }
-        applyQiangQuan();
+        applyQiangQuanFor(target);
         return;
       }
       if (st.used >= max) return;

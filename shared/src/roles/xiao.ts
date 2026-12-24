@@ -53,7 +53,7 @@ const xiao: RoleDef = {
     onSkillAction(ctx, req) {
       if (req.skillId !== 'zhi-hui') return;
       const st = ctx.state as XiaoState;
-      const maxUses = ctx.game.players().length;
+      const maxUses = ctx.game.realPlayerCount();
       if (st.zhiHuiUsed >= maxUses) {
         return { ok: false, reason: '【指挥】本局次数已用尽' };
       }

@@ -615,26 +615,30 @@ export class SupabaseAnalyticsStore implements AnalyticsStore {
 
   async deleteBpRoom(bpRoomId: string): Promise<number> {
     if (!this.client || !bpRoomId) return 0;
-    const first = await this.client
+    const deletedIds = new Set<string>();
+    const byBpRoom = await this.client
       .from('matches')
       .delete()
       .eq('mode', 'bp')
-      .or(`bp_room_id.eq.${bpRoomId},room_code.eq.${bpRoomId}`)
+      .eq('bp_room_id', bpRoomId)
       .select('id');
-    if (!first.error) {
-      return Array.isArray(first.data) ? first.data.length : 0;
+    if (byBpRoom.error && !/bp_room_id|column/i.test(byBpRoom.error.message ?? '')) {
+      throw new Error(byBpRoom.error.message);
     }
-    // 旧库缺少 bp_room_id 列时退回按 room_code 删除
-    if (/bp_room_id|column/i.test(first.error.message ?? '')) {
-      const fallback = await this.client
-        .from('matches')
-        .delete()
-        .eq('mode', 'bp')
-        .eq('room_code', bpRoomId)
-        .select('id');
-      if (fallback.error) throw new Error(fallback.error.message);
-      return Array.isArray(fallback.data) ? fallback.data.length : 0;
+    if (!byBpRoom.error && Array.isArray(byBpRoom.data)) {
+      for (const row of byBpRoom.data) deletedIds.add(String(row.id));
     }
-    throw new Error(first.error.message);
+
+    const byRoomCode = await this.client
+      .from('matches')
+      .delete()
+      .eq('mode', 'bp')
+      .eq('room_code', bpRoomId)
+      .select('id');
+    if (byRoomCode.error) throw new Error(byRoomCode.error.message);
+    if (Array.isArray(byRoomCode.data)) {
+      for (const row of byRoomCode.data) deletedIds.add(String(row.id));
+    }
+    return deletedIds.size;
   }
 }

@@ -169,12 +169,12 @@ const miaoTiao: RoleDef = {
       if (ctx.game.table()) return; // 只在回合（轮）开始前：桌面为空 = 新一轮起牌；轮回到自己时桌面非空不再问
       const st = ctx.state as MiaoTiaoState;
       const a = ctx.answer;
-      const total = ctx.game.players().length + 2;
+      const total = ctx.game.realPlayerCount() + 2;
       // 选牌阶段：校验并扣置
       if (st.holdStage === 'pick') {
         const kind = st.holdKind!;
         const hand = [...ctx.game.handOf(ctx.self.id)];
-        const ids = (a?.cardIds ?? []).filter((id) => hand.some((c) => c.id === id));
+        const ids = [...new Set((a?.cardIds ?? []).filter((id) => hand.some((c) => c.id === id)))];
         if (ids.length === 0) {
           // 选牌阶段放弃：回到类型选择（可改选另一种类型或最终放弃；不消耗次数）
           st.holdStage = 'idle';
@@ -260,7 +260,7 @@ const miaoTiao: RoleDef = {
     onSkillAction(ctx, req) {
       const groups: HeldGroup[] = ctx.game.heldGroups();
       if (groups.length === 0) return { ok: false, reason: '没有扣置牌' };
-      const ids = (req.cardIds ?? []).filter((id) => groups.some((g) => g.cards.some((c) => c.id === id)));
+      const ids = [...new Set((req.cardIds ?? []).filter((id) => groups.some((g) => g.cards.some((c) => c.id === id))))];
       let n = 0;
       if (ids.length > 0) {
         ctx.game.takeHeldBack(ids);

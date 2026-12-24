@@ -32,7 +32,7 @@ const smokeYyXue: RoleDef = {
     },
   ],
   setup(ctx): SmokeYyXueState {
-    return createSmokeState(ctx.game.players().length, 0);
+    return createSmokeState(ctx.game.realPlayerCount(), 0);
   },
   skillActions: [
     {

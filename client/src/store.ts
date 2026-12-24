@@ -532,8 +532,10 @@ export const useStore = create<AppStore>((set, get) => ({
       get().applyEvent(e);
     });
     socket.on(SERVER_EVENTS.skillAsk, (ask: SkillAsk) => {
-      // 新询问 = 新一轮交互，旧的拖拽/手牌勾选/分配进度一律作废
-      get().askUiReset();
+      // 同一个 askId 重复下发（如重连/并发投票广播）不清空用户当前勾选/输入进度
+      if (get().skillAsk?.askId !== ask.askId) {
+        get().askUiReset();
+      }
       set({ skillAsk: ask });
     });
     socket.on(SERVER_EVENTS.error, (msg: unknown) => {
@@ -1215,8 +1217,13 @@ export const useStore = create<AppStore>((set, get) => ({
     // 诅咒生效时机（地坛）：turn:started 事件已把基线置空 → 新回合首快照按当前
     // cursedPlayerIds 重取基线（= 本回合生效集）；同一回合内新增的被诅咒者下一轮生效
     const curActive = curseBaselineLeader === snap.roundLeaderId ? curseActiveIds : snap.cursedPlayerIds;
+    const myControlledIds = new Set<string>([myId]);
+    for (const p of snap.players) {
+      if (p.believer?.ownerId === myId) myControlledIds.add(p.id);
+    }
     const askedMe =
-      snap.pendingAsk?.playerId === myId || (snap.pendingAsk?.voters?.includes(myId) ?? false);
+      (snap.pendingAsk?.playerId ? myControlledIds.has(snap.pendingAsk.playerId) : false) ||
+      (snap.pendingAsk?.voters?.some((v) => myControlledIds.has(v)) ?? false);
     const nextAsk = askedMe ? get().skillAsk : null;
     // 询问结束（快照里不再有指向我的询问）：撤掉拖拽/手牌勾选/分配残留
     if (!nextAsk) get().askUiReset();
@@ -1366,13 +1373,14 @@ export const useStore = create<AppStore>((set, get) => ({
           if (banner) {
             const kind = e.takeoverKind as 'curse' | 'forceLeader' | 'eliminated' | undefined;
             const sName = e.takeoverSkillName as string | undefined;
+            const drewLabel = Number(e.drew) < 0 ? '若干' : String(e.drew);
             if (kind === 'forceLeader') {
               toast(
                 'info',
                 STR.game.forceLeaderTakeover
                   .replace('{skillPrefix}', sName ? `【${sName}】` : '')
                   .replace('{name}', banner.name)
-                  .replace('{n}', String(e.drew))
+                  .replace('{n}', drewLabel)
               );
             } else if (kind === 'eliminated') {
               toast(
@@ -1380,7 +1388,7 @@ export const useStore = create<AppStore>((set, get) => ({
                 STR.game.eliminatedTakeover
                   .replace('{skillPrefix}', sName ? `【${sName}】` : '')
                   .replace('{name}', banner.name)
-                  .replace('{n}', String(e.drew))
+                  .replace('{n}', drewLabel)
               );
             } else {
               toast(
@@ -1388,7 +1396,7 @@ export const useStore = create<AppStore>((set, get) => ({
                 STR.game.curseTakeover
                   .replace('{skill}', sName ?? '地坛')
                   .replace('{name}', banner.name)
-                  .replace('{n}', String(e.drew))
+                  .replace('{n}', drewLabel)
               );
             }
           }

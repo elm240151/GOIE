@@ -21,7 +21,7 @@ interface JingZaiState {
 
 /** X = 游戏人数：攒够这么多个「Jing」就能发动【妄灾】 */
 function threshold(ctx: HookContext): number {
-  return Math.max(1, ctx.game.players().length);
+  return Math.max(1, ctx.game.realPlayerCount());
 }
 
 const jingZai: RoleDef = {

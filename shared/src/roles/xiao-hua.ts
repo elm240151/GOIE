@@ -28,16 +28,7 @@ function applyBianCai7(ctx: HookContext, st: XiaoHuaState, targetId: string): Ho
 }
 
 function bianCai7Candidates(ctx: HookContext): string[] {
-  return ctx.game
-    .players()
-    .filter(
-      (p) =>
-        !ctx.game.eliminated(p.id) &&
-        !ctx.game.isPetrified(p.id) &&
-        !ctx.game.isAsleep(p.id) &&
-        (p.id === ctx.self.id || !ctx.game.bpProtected(p.id))
-    )
-    .map((p) => p.id);
+  return ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true });
 }
 
 const xiaoHua: RoleDef = {
@@ -170,7 +161,7 @@ const xiaoHua: RoleDef = {
           { banner: true }
         );
         for (const p of ctx.game.players()) {
-          if (p.id === ctx.self.id || ctx.game.eliminated(p.id)) continue;
+          if (p.id === ctx.self.id || ctx.game.eliminated(p.id) || ctx.game.isPetrified(p.id) || ctx.game.bpProtected(p.id)) continue;
           if (ctx.game.phase() !== 'playing') break;
           ctx.game.draw(p.id, k);
         }

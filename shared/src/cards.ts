@@ -25,7 +25,7 @@ export const isJoker = (c: Card): boolean => c.rank === JOKER_SMALL || c.rank ==
 /** 王 = 百搭 */
 export const isWild = isJoker;
 /** 是否普通点数（非王） */
-export const isRank = (r: CardRank): r is Rank => r >= RANK_3 && r <= RANK_2;
+export const isRank = (r: CardRank): r is Rank => Number.isInteger(r) && r >= RANK_3 && r <= RANK_2;
 
 export type CardColor = 'red' | 'black';
 
