@@ -1,6 +1,8 @@
 // 统一状态徽章组件：对手座位（PlayerSeat）与底部自己状态栏（my-bar）共用，
 // 严格按快照来源元数据区分不同技能（不共用同一 CSS 类、不硬编码其他技能名）。
-import { memo } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { cardColor, cardLabel, type GameSnapshot, type SnapshotPlayer } from '@gdys/shared';
 import { STR } from '../strings';
 
@@ -78,8 +80,70 @@ function StatusBadges({
   const marksCount = (player.roleState as { marks?: number } | undefined)?.marks ?? 0;
   const marksRole = player.roleId === 'ms-qiu' || player.roleId === 'jing-zai' ? player.roleId : null;
 
+  // 高对比度状态气泡：PC 悬停即显、移动端点击即显（Portal 挂 body 防裁剪）
+  const [popover, setPopover] = useState<{ text: string; x: number; y: number; pinned: boolean } | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!popover?.pinned) return;
+    const close = () => setPopover(null);
+    const t = setTimeout(close, 3600);
+    window.addEventListener('pointerdown', close);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', close);
+    };
+  }, [popover?.pinned, popover?.text]);
+
+  useEffect(() => () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+  }, []);
+
+  const showTipFor = useCallback((el: HTMLElement | null, pinned: boolean) => {
+    if (!el) return;
+    const tip = el.getAttribute('title');
+    if (!tip) return;
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    const r = el.getBoundingClientRect();
+    const x = Math.min(Math.max(110, r.left + r.width / 2), (typeof window !== 'undefined' ? window.innerWidth : 400) - 110);
+    const y = Math.max(44, r.top - 8);
+    setPopover((prev) => (pinned && prev?.pinned && prev.text === tip ? null : { text: tip, x, y, pinned }));
+  }, []);
+
+  const onMouseOver = useCallback(
+    (ev: ReactMouseEvent<HTMLSpanElement>) => {
+      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.status-badge, .seat-pancake, .seat-starpivot, .seat-marks');
+      if (target) showTipFor(target, false);
+    },
+    [showTipFor],
+  );
+
+  const onMouseOut = useCallback(() => {
+    setPopover((prev) => (prev && !prev.pinned ? null : prev));
+  }, []);
+
+  const onClick = useCallback(
+    (ev: ReactMouseEvent<HTMLSpanElement>) => {
+      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
+        '.status-badge:not(.is-clickable), .seat-pancake, .seat-starpivot, .seat-marks',
+      );
+      if (!target) return;
+      ev.stopPropagation();
+      showTipFor(target, true);
+    },
+    [showTipFor],
+  );
+
   return (
-    <>
+    <span
+      className="status-badges-group"
+      onMouseOver={onMouseOver}
+      onMouseOut={onMouseOut}
+      onClick={onClick}
+    >
       {isPetrified && (
         <span
           className="status-badge status-petrify"
@@ -344,7 +408,19 @@ function StatusBadges({
           {(marksRole === 'ms-qiu' ? STR.game.marksBadge : STR.game.jingBadge).replace('{n}', String(marksCount))}
         </span>
       )}
-    </>
+      {popover &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="status-popover"
+            role="tooltip"
+            style={{ left: `${popover.x}px`, top: `${popover.y}px` }}
+          >
+            {popover.text}
+          </div>,
+          document.body,
+        )}
+    </span>
   );
 }
 

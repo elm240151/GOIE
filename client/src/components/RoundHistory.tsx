@@ -13,6 +13,7 @@ interface Props {
 
 function RoundHistory({ variant = 'strip' }: Props) {
   const log = useStore((s) => s.roundPlayLog);
+  const skillLog = useStore((s) => s.skillLog);
   const players = useStore((s) => s.snap?.players);
   const tableRankNote = useStore((s) => s.snap?.tableRankNote);
   const table = useStore((s) => s.snap?.table);
@@ -46,6 +47,20 @@ function RoundHistory({ variant = 'strip' }: Props) {
           </div>
         );
       })}
+      {side && skillLog.length > 0 && (
+        <div className="round-history-skills">
+          <div className="round-history-head">战局技能日志</div>
+          {skillLog.slice(-6).map((item) => (
+            <div key={item.id} className="skill-log-entry" title={item.formatted}>
+              <strong className="skill-log-actor">{item.actor}</strong>
+              <span className="skill-log-verb">发动</span>
+              <strong className="skill-log-skill">【{item.skill}】</strong>
+              {item.target && <span className="skill-log-target">（对 {item.target}）</span>}
+              <span className="skill-log-effect">：{item.effect}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

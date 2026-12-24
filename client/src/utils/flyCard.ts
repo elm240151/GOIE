@@ -5,6 +5,17 @@
 
 /** 与 CSS --ease-silk 对齐的高初速临界阻尼曲线 */
 const EASE_SILK = 'cubic-bezier(0.22, 1, 0.36, 1)';
+/** 实体摸牌落地柔和减速曲线（前段轻快起势、末段自然阻尼归位） */
+const EASE_TABLETOP_LAND = 'cubic-bezier(0.18, 0.92, 0.28, 1)';
+
+/** 可统一微调的实体飞牌手感参数（供后续调速/调弧度） */
+export const CARD_FLIGHT_PARAMS = {
+  drawDurationMs: 360,
+  drawStaggerMs: 55,
+  drawArcLiftPx: 30,
+  revealFlipFlyMs: 250,
+  revealArcLiftPx: 28,
+} as const;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof Element === 'undefined') return true;
@@ -31,9 +42,9 @@ export function flyBack(fromRect: DOMRect, toRect: DOMRect, options: FlyBackOpti
 
   const {
     count = 1,
-    delayStep = 42,
-    maxDelay = 520,
-    duration = 310,
+    delayStep = CARD_FLIGHT_PARAMS.drawStaggerMs,
+    maxDelay = 560,
+    duration = CARD_FLIGHT_PARAMS.drawDurationMs,
     initialDelay = 0,
     isMe = false,
   } = options;
@@ -45,7 +56,8 @@ export function flyBack(fromRect: DOMRect, toRect: DOMRect, options: FlyBackOpti
   const startTop = fromRect.top + (fromRect.height - h) / 2;
   const dx = toRect.left + toRect.width / 2 - (startLeft + w / 2);
   const dy = toRect.top + toRect.height / 2 - (startTop + h / 2);
-  const endScale = isMe ? 0.82 : 0.55;
+  const endScale = isMe ? 0.88 : 0.56;
+  const lift = CARD_FLIGHT_PARAMS.drawArcLiftPx;
 
   for (let i = 0; i < actualCount; i++) {
     const el = document.createElement('span');
@@ -58,20 +70,33 @@ export function flyBack(fromRect: DOMRect, toRect: DOMRect, options: FlyBackOpti
     document.body.appendChild(el);
 
     const delay = initialDelay + Math.min(i * delayStep, maxDelay);
+    // 轻微错开多张牌的落点扇角，连点/批量摸牌更像手抓出牌弧线
+    const fanSign = i % 2 === 0 ? -1 : 1;
+    const peakRot = (isMe ? -9 : -11) + fanSign * Math.min(i, 3) * 1.4;
     const anim = el.animate(
       [
-        { transform: 'translate(0px, 0px) rotate(0deg) scale(1)', opacity: 0.95 },
+        { transform: 'translate(0px, -2px) rotate(0deg) scale(1.02)', opacity: 0.96, offset: 0 },
         {
-          transform: `translate(${dx * 0.52}px, ${dy * 0.52 - 20}px) rotate(-10deg) scale(0.92)`,
+          transform: `translate(${dx * 0.28}px, ${dy * 0.24 - lift * 0.88}px) rotate(${peakRot}deg) scale(1.03)`,
           opacity: 1,
-          offset: 0.52,
+          offset: 0.28,
         },
-        { transform: `translate(${dx}px, ${dy}px) rotate(4deg) scale(${endScale})`, opacity: 0 },
+        {
+          transform: `translate(${dx * 0.62}px, ${dy * 0.58 - lift}px) rotate(${peakRot * 0.55}deg) scale(0.96)`,
+          opacity: 1,
+          offset: 0.58,
+        },
+        {
+          transform: `translate(${dx * 0.9}px, ${dy * 0.9 - 6}px) rotate(${peakRot * 0.16}deg) scale(${endScale + 0.05})`,
+          opacity: 0.92,
+          offset: 0.86,
+        },
+        { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${endScale})`, opacity: 0, offset: 1 },
       ],
       {
         duration,
         delay,
-        easing: EASE_SILK,
+        easing: EASE_TABLETOP_LAND,
         fill: 'both',
       },
     );
@@ -121,9 +146,9 @@ export function flyDrawCards(
     count: isMystic ? 1 : Math.max(1, count),
     initialDelay,
     isMe,
-    delayStep: 42,
-    maxDelay: 520,
-    duration: 310,
+    delayStep: CARD_FLIGHT_PARAMS.drawStaggerMs,
+    maxDelay: 560,
+    duration: CARD_FLIGHT_PARAMS.drawDurationMs,
   });
 }
 
@@ -238,20 +263,26 @@ export function flyDeckTopToRevealSlot(targetEl: HTMLElement): boolean {
   const scaleX = toRect.width / fromRect.width;
   const scaleY = toRect.height / fromRect.height;
 
-  const flyDur = 220;
+  const flyDur = CARD_FLIGHT_PARAMS.revealFlipFlyMs;
+  const lift = CARD_FLIGHT_PARAMS.revealArcLiftPx;
   const anim = cardBack.animate(
     [
-      { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+      { transform: 'translate(0px, 2px) scale(0.95) rotate(0deg)', opacity: 1, offset: 0 },
       {
-        transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 24}px) scale(${(1 + scaleX) * 0.52}, ${(1 + scaleY) * 0.52}) rotate(-6deg)`,
+        transform: `translate(${dx * 0.34}px, ${dy * 0.28 - lift}px) scale(${(1 + scaleX) * 0.54}, ${(1 + scaleY) * 0.54}) rotate(-8deg)`,
         opacity: 1,
-        offset: 0.48,
+        offset: 0.36,
       },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY}) rotate(0deg)`, opacity: 1 },
+      {
+        transform: `translate(${dx * 0.78}px, ${dy * 0.76 - lift * 0.35}px) scale(${scaleX * 1.03}, ${scaleY * 1.03}) rotate(-2deg)`,
+        opacity: 1,
+        offset: 0.78,
+      },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY}) rotate(0deg)`, opacity: 1, offset: 1 },
     ],
     {
       duration: flyDur,
-      easing: EASE_SILK,
+      easing: EASE_TABLETOP_LAND,
       fill: 'forwards',
     },
   );

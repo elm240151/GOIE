@@ -112,6 +112,16 @@ export interface ToastItem {
   text: string;
 }
 
+/** 标准化战局技能播报条目：[玩家名] 发动 [技能名]（对 [目标]）：简短效果结果 */
+export interface SkillFeedItem {
+  id: number;
+  actor: string;
+  skill: string;
+  target?: string;
+  effect: string;
+  formatted: string;
+}
+
 interface AppStore {
   screen: Screen;
   connected: boolean;
@@ -148,6 +158,16 @@ interface AppStore {
   revealFlippedCount: number;
   /** 是否正处于牌堆翻牌演出冻结期（未翻完前冻结快照/牌堆数/结算后果，零剧透） */
   revealStaging: boolean;
+  /** 是否正处于摸牌飞牌期间（为 true 时暂停技能倒计时） */
+  drawBusy: boolean;
+  /** 队列化展示的当前单条技能播报（不重叠遮挡，每条约 0.65–0.85s 利落切换） */
+  activeSkillToast: SkillFeedItem | null;
+  /** 标准化战局技能日志（最近 30 条） */
+  skillLog: SkillFeedItem[];
+  /** 技能发动者座位高亮时间戳（playerId -> ms） */
+  skillActorAt: Record<string, number>;
+  /** 技能指向受击/受影响目标座位脉冲（playerId -> { at, tone }） */
+  skillHitAt: Record<string, { at: number; tone: 'harm' | 'buff' }>;
   /** 我的手牌显示顺序（cardId 数组；null = 默认排序）。按玩家持久化到 localStorage */
   handOrder: number[] | null;
   /** handOrder 所属的 playerId（换房间自动重载） */
@@ -199,6 +219,7 @@ interface AppStore {
   init(): void;
   toast(kind: ToastItem['kind'], text: string): void;
   dismissToast(id: number): void;
+  dismissSkillToast(): void;
   dismissBanner(): void;
   clearSkinVfx(): void;
   setScreen(screen: Screen): void;
@@ -493,6 +514,253 @@ function loadIdentity(): RejoinIdentity | null {
   return null;
 }
 
+/** 技能触发队列节奏参数（方便后续微调停留时间） */
+export const SKILL_TOAST_TIMING = {
+  shortMs: 650,
+  normalMs: 750,
+  longMs: 880,
+} as const;
+
+let skillToastSeq = 0;
+let skillToastQueue: SkillFeedItem[] = [];
+let skillToastTimer: ReturnType<typeof setTimeout> | null = null;
+let drawBusyTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearSkillToastQueue() {
+  if (skillToastTimer) {
+    clearTimeout(skillToastTimer);
+    skillToastTimer = null;
+  }
+  skillToastQueue = [];
+}
+
+function showNextSkillToast() {
+  if (skillToastTimer) {
+    clearTimeout(skillToastTimer);
+    skillToastTimer = null;
+  }
+  const next = skillToastQueue.shift() ?? null;
+  useStore.setState({ activeSkillToast: next });
+  if (!next) return;
+  const len = next.effect.length;
+  const dur =
+    len <= 14 ? SKILL_TOAST_TIMING.shortMs : len <= 28 ? SKILL_TOAST_TIMING.normalMs : SKILL_TOAST_TIMING.longMs;
+  skillToastTimer = setTimeout(() => {
+    skillToastTimer = null;
+    showNextSkillToast();
+  }, dur);
+}
+
+function enqueueSkillToast(item: SkillFeedItem) {
+  useStore.setState((s) => ({ skillLog: [...s.skillLog.slice(-29), item] }));
+  if (!useStore.getState().activeSkillToast && !skillToastTimer) {
+    skillToastQueue.push(item);
+    showNextSkillToast();
+  } else {
+    skillToastQueue.push(item);
+  }
+}
+
+function markDrawBusy(durationMs: number) {
+  if (drawBusyTimer) clearTimeout(drawBusyTimer);
+  useStore.setState({ drawBusy: true });
+  drawBusyTimer = setTimeout(() => {
+    drawBusyTimer = null;
+    useStore.setState({ drawBusy: false });
+  }, durationMs);
+}
+
+function clearDrawBusy() {
+  if (drawBusyTimer) {
+    clearTimeout(drawBusyTimer);
+    drawBusyTimer = null;
+  }
+  useStore.setState({ drawBusy: false });
+}
+
+const HARM_RE = /弃|摸|禁|石化|诅咒|红楼梦|警告|黄牌|红牌|淘汰|踢|失技|罚|扣|抽走|受限|封/;
+
+/** 战局技能日志标准化：[玩家名] 发动 [技能名]（对 [目标]）：简短效果结果 */
+function buildSkillFeed(
+  actorId: string,
+  actorName: string,
+  skillName: string,
+  rawText: string,
+  players: readonly { id: string; name: string }[],
+): { item: SkillFeedItem; targetIds: string[]; tone: 'harm' | 'buff' } {
+  let displaySkill = skillName;
+  let body = rawText.trim();
+  const exactPrefix = `【${skillName}】`;
+  if (body.startsWith(exactPrefix)) {
+    body = body.slice(exactPrefix.length).trim();
+  } else {
+    const subMatch = /^【([^】]+)】(.*)$/.exec(body);
+    if (subMatch) {
+      displaySkill = subMatch[1]!.trim();
+      body = subMatch[2]!.trim();
+    }
+  }
+  // 去掉开头的冗余冒号/分隔符及重复发动者名
+  body = body.replace(/^[:：·\-\s]+/, '').trim();
+  if (actorName && body.startsWith(actorName)) {
+    const rest = body.slice(actorName.length).replace(/^[\s的]+/, '').trim();
+    if (rest.length > 0) body = rest;
+  }
+
+  // 按名字长度降序匹配受影响的目标玩家（避免短名误伤长名）
+  const others = players
+    .filter((p) => p.id !== actorId && p.name.trim().length > 0)
+    .sort((a, b) => b.name.length - a.name.length);
+  const matched: { id: string; name: string }[] = [];
+  for (const p of others) {
+    if (body.includes(p.name)) {
+      matched.push(p);
+    }
+  }
+  const targetIds = matched.map((m) => m.id);
+  const targetLabel =
+    matched.length === 1
+      ? matched[0]!.name
+      : matched.length > 1
+        ? matched.slice(0, 2).map((m) => m.name).join('、') + (matched.length > 2 ? '等' : '')
+        : undefined;
+
+  const effect = body || '生效';
+  const formatted = targetLabel
+    ? `${actorName} 发动【${displaySkill}】（对 ${targetLabel}）：${effect}`
+    : `${actorName} 发动【${displaySkill}】：${effect}`;
+  const tone: 'harm' | 'buff' = HARM_RE.test(effect) ? 'harm' : 'buff';
+  return {
+    item: {
+      id: ++skillToastSeq,
+      actor: actorName,
+      skill: displaySkill,
+      target: targetLabel,
+      effect,
+      formatted,
+    },
+    targetIds,
+    tone,
+  };
+}
+
+/** 判断两手 Combo 是否指向同一手桌面牌（按实体牌 id 交集/完全一致判断；若新桌面实体牌已被密贱等抽空则视作同手） */
+function comboMatchesTable(entry: Combo, table: Combo): boolean {
+  if (table.cards.length === 0) return true;
+  if (entry.cards.length === 0) return false;
+  if (entry.cards.length !== table.cards.length) return false;
+  const ids = new Set(table.cards.map((c) => c.id));
+  return entry.cards.every((c) => ids.has(c.id));
+}
+
+function comboOverlapsTable(entry: Combo, table: Combo): boolean {
+  if (entry.cards.length === 0 || table.cards.length === 0) return false;
+  const ids = new Set(table.cards.map((c) => c.id));
+  return entry.cards.some((c) => ids.has(c.id));
+}
+
+/**
+ * 以服务端快照为准对齐客户端本轮桌面记录（roundPlayLog / judgedCards / tablePlayerId）：
+ * 1. 新回合开始（roundSeq 递增）或桌面已清空（snap.table === null）时，无条件清掉上一轮残留牌（修复雪灾巨石夺权、约等收回起牌手、重连等导致旧牌复现）；
+ * 2. 同回合桌面回退到上一手（煞蔱约等收回压牌手）时，截断被收回的末条记录；
+ * 3. 同回合最新一手被替换或重解析（澜猜想/密贱/洄游）时，同步最新牌面。
+ */
+function reconcileTableLog(
+  prevSnap: GameSnapshot | null,
+  nextSnap: GameSnapshot,
+  curLog: { playerId: string; combo: Combo }[],
+  curJudged: Card[],
+  curTablePlayerId: string | null,
+  ruChiPending: boolean,
+): {
+  roundPlayLog: { playerId: string; combo: Combo }[];
+  judgedCards: Card[];
+  tablePlayerId: string | null;
+  swept: boolean;
+} {
+  const isNewRound =
+    prevSnap !== null &&
+    nextSnap.roundSeq !== undefined &&
+    prevSnap.roundSeq !== undefined &&
+    nextSnap.roundSeq !== prevSnap.roundSeq;
+
+  // 如痴 1.8s 视觉缓冲期内不抢清，由定时器或下一手出牌接管
+  if (nextSnap.table === null) {
+    if (ruChiPending) {
+      return { roundPlayLog: curLog, judgedCards: curJudged, tablePlayerId: curTablePlayerId, swept: false };
+    }
+    return {
+      roundPlayLog: [],
+      judgedCards: [],
+      tablePlayerId: null,
+      swept: curLog.length > 0,
+    };
+  }
+
+  // 新回合快照直接自带桌面牌（如神阿毛 AH！NO 起牌自动翻起始牌，或跨轮重连）
+  if (isNewRound) {
+    const last = curLog[curLog.length - 1];
+    if (curLog.length === 1 && last && comboMatchesTable(last.combo, nextSnap.table)) {
+      return {
+        roundPlayLog: [{ playerId: nextSnap.tableOwnerId ?? last.playerId, combo: nextSnap.table }],
+        judgedCards: [],
+        tablePlayerId: nextSnap.tableOwnerId ?? last.playerId,
+        swept: false,
+      };
+    }
+    return {
+      roundPlayLog: [{ playerId: nextSnap.tableOwnerId ?? '', combo: nextSnap.table }],
+      judgedCards: [],
+      tablePlayerId: nextSnap.tableOwnerId,
+      swept: curLog.length > 0,
+    };
+  }
+
+  if (curLog.length === 0) {
+    return {
+      roundPlayLog: curLog,
+      judgedCards: curJudged,
+      tablePlayerId: nextSnap.tableOwnerId ?? curTablePlayerId,
+      swept: false,
+    };
+  }
+
+  const last = curLog[curLog.length - 1]!;
+  if (comboMatchesTable(last.combo, nextSnap.table)) {
+    // 同手牌：仅在 label/cards 变更（如洄游重算或密贱抽空）时轻更新末条
+    if (last.combo !== nextSnap.table && (last.combo.label !== nextSnap.table.label || last.combo.cards.length !== nextSnap.table.cards.length)) {
+      const nextLog = [...curLog.slice(0, -1), { playerId: nextSnap.tableOwnerId ?? last.playerId, combo: nextSnap.table }];
+      return { roundPlayLog: nextLog, judgedCards: curJudged, tablePlayerId: nextSnap.tableOwnerId ?? last.playerId, swept: false };
+    }
+    return { roundPlayLog: curLog, judgedCards: curJudged, tablePlayerId: nextSnap.tableOwnerId ?? curTablePlayerId, swept: false };
+  }
+
+  // 检查是否回退到了本轮更早的一手牌（煞蔱【约等】收回刚压出的牌）
+  for (let i = curLog.length - 2; i >= 0; i--) {
+    if (comboOverlapsTable(curLog[i]!.combo, nextSnap.table)) {
+      const nextLog = [
+        ...curLog.slice(0, i),
+        { playerId: nextSnap.tableOwnerId ?? curLog[i]!.playerId, combo: nextSnap.table },
+      ];
+      return {
+        roundPlayLog: nextLog,
+        judgedCards: curJudged,
+        tablePlayerId: nextSnap.tableOwnerId ?? curLog[i]!.playerId,
+        swept: false,
+      };
+    }
+  }
+
+  // 同轮最新一手实体牌被技能替换（如澜【猜想】/ 界柱【密贱】替换桌上牌）→ 同步最新牌面
+  const syncedLog = [...curLog.slice(0, -1), { playerId: nextSnap.tableOwnerId ?? last.playerId, combo: nextSnap.table }];
+  return {
+    roundPlayLog: syncedLog,
+    judgedCards: curJudged,
+    tablePlayerId: nextSnap.tableOwnerId ?? last.playerId,
+    swept: false,
+  };
+}
+
 let lastRoundEndedAt = 0;
 const believerNameCache = new Map<string, string>();
 
@@ -524,6 +792,11 @@ export const useStore = create<AppStore>((set, get) => ({
   revealMode: readRevealMode(),
   revealFlippedCount: 0,
   revealStaging: false,
+  drawBusy: false,
+  activeSkillToast: null,
+  skillLog: [],
+  skillActorAt: {},
+  skillHitAt: {},
   handOrder: null,
   handOrderFor: '',
   organize: false,
@@ -639,9 +912,9 @@ export const useStore = create<AppStore>((set, get) => ({
     socket.on(SERVER_EVENTS.skillAsk, (ask: SkillAsk) => {
       if (revealStageActive) {
         stagedAsk = ask;
-        // 兜底保护：若玩家长时间未点完牌堆顶而后端有带超时的询问在等，留足 >55% 时间自动快进防超时弃权
+        // 兜底保护：服务端已为翻牌期追加宽限时间，这里只在接近上限时兜底自动快进防误超时
         if (ask.timeoutMs && ask.timeoutMs > 0 && !stagedAskGuardTimer) {
-          const guardMs = Math.max(4000, Math.floor(ask.timeoutMs * 0.45));
+          const guardMs = Math.max(6500, Math.floor((ask.timeoutMs + 6000) * 0.55));
           stagedAskGuardTimer = setTimeout(() => {
             stagedAskGuardTimer = null;
             if (revealStageActive) get().flipAllRevealed();
@@ -662,11 +935,15 @@ export const useStore = create<AppStore>((set, get) => ({
 
   toast(kind, text) {
     const id = ++toastSeq;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, text }] }));
-    setTimeout(() => get().dismissToast(id), kind === 'error' ? 4000 : 2600);
+    // 普通信息/错误通道最多保留 2 条，避免堆积遮挡桌面；技能播报统一走队列通道
+    set((s) => ({ toasts: [...s.toasts.slice(-1), { id, kind, text }] }));
+    setTimeout(() => get().dismissToast(id), kind === 'error' ? 3200 : 1900);
   },
   dismissToast(id) {
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  },
+  dismissSkillToast() {
+    showNextSkillToast();
   },
   dismissBanner() {
     set({ banner: null });
@@ -715,6 +992,8 @@ export const useStore = create<AppStore>((set, get) => ({
     void emitAck(CLIENT_EVENTS.roomLeave).catch(() => undefined);
     localStorage.removeItem(LS_IDENTITY);
     resetRevealStageHard();
+    clearSkillToastQueue();
+    clearDrawBusy();
     cancelRuChiClear();
     set({
       identity: null,
@@ -726,6 +1005,11 @@ export const useStore = create<AppStore>((set, get) => ({
       revealed: null,
       revealFlippedCount: 0,
       revealStaging: false,
+      drawBusy: false,
+      activeSkillToast: null,
+      skillLog: [],
+      skillActorAt: {},
+      skillHitAt: {},
       organize: false,
       roundPlayLog: [],
       judgedCards: [],
@@ -1289,6 +1573,8 @@ export const useStore = create<AppStore>((set, get) => ({
     // 新一局开始（再来一局/重开）→ 清空桌面残留
     if (prev && prev.phase !== 'playing' && room.phase === 'playing') {
       resetRevealStageHard();
+      clearSkillToastQueue();
+      clearDrawBusy();
       cancelRuChiClear();
       set({
         tablePlayerId: null,
@@ -1308,11 +1594,18 @@ export const useStore = create<AppStore>((set, get) => ({
         revealed: null,
         revealFlippedCount: 0,
         revealStaging: false,
+        drawBusy: false,
+        activeSkillToast: null,
+        skillLog: [],
+        skillActorAt: {},
+        skillHitAt: {},
       });
     }
     // 对局结束回到房间（再来一局全员投票通过）→ 清空对局状态，回房间重新选角色/准备
     if (prev && prev.phase === 'finished' && room.phase === 'lobby') {
       resetRevealStageHard();
+      clearSkillToastQueue();
+      clearDrawBusy();
       cancelRuChiClear();
       set({
         snap: null,
@@ -1320,6 +1613,11 @@ export const useStore = create<AppStore>((set, get) => ({
         revealed: null,
         revealFlippedCount: 0,
         revealStaging: false,
+        drawBusy: false,
+        activeSkillToast: null,
+        skillLog: [],
+        skillActorAt: {},
+        skillHitAt: {},
         roundPlayLog: [],
         judgedCards: [],
         tableSideCards: [],
@@ -1443,8 +1741,22 @@ export const useStore = create<AppStore>((set, get) => ({
     const nextAsk = askedMe ? get().skillAsk : null;
     // 询问结束（快照里不再有指向我的询问）：撤掉拖拽/手牌勾选/分配残留
     if (!nextAsk) get().askUiReset();
+
+    const reconciled = reconcileTableLog(
+      prevSnap,
+      snap,
+      get().roundPlayLog,
+      get().judgedCards,
+      get().tablePlayerId,
+      ruChiClearTimer !== null,
+    );
+    if (reconciled.swept) sweepTableCards();
+
     set({
       snap,
+      roundPlayLog: reconciled.roundPlayLog,
+      judgedCards: reconciled.judgedCards,
+      tablePlayerId: reconciled.tablePlayerId,
       tableSideCards: snap.tableSide,
       stagedDiscards: snap.stagedDiscards,
       selectedCardIds: selectedCardIds.filter((id) => myHandIds.has(id)),
@@ -1647,59 +1959,51 @@ export const useStore = create<AppStore>((set, get) => ({
         const skillName = e.roleId === 'dev'
           ? STR.game.devSwapSkillName
           : role?.skills.find((s) => s.id === e.skillId)?.name ?? (e.skillId as string);
-        // 引擎播报多数自带【技能名】前缀，去掉重复部分（含【进步♣】等衍生花色标与【保密】/【解惑】子技能前缀）
-        let text = e.text as string;
-        const prefix = `【${skillName}】`;
-        let toastText: string;
-        let bannerBody: string;
-        if (text.startsWith(prefix)) {
-          text = text.slice(prefix.length);
-          toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
-          bannerBody = `【${skillName}】${text}`;
-        } else if (/^【[^】]+】/.test(text)) {
-          // 文案自带【进步♣】或【保密】等精确前缀：直接保留原前缀，不重复包一层【技能名】
-          toastText = text;
-          bannerBody = text;
-        } else {
-          toastText = STR.game.skillToast.replace('{skill}', skillName).replace('{text}', text);
-          bannerBody = `【${skillName}】${text}`;
-        }
-        const triggerSkillVfx = isSelfOrBeliever(e.playerId as string);
-        const emitSkillFeedback = () => {
-          toast('skill', toastText);
-          let footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | undefined;
-          if (e.skillId === 'ran-hong') {
-            if (text.includes('红牌罚下')) {
-              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'red', text };
-            } else if (text.includes('一张黄牌警告')) {
-              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'yellow', text };
-            } else if (text.includes('撤销自身 1 张黄牌')) {
-              footballCardVfx = { id: Date.now() + Math.floor(Math.random() * 1000), kind: 'clear', text };
-            }
-            if (footballCardVfx) {
-              const vfxId = footballCardVfx.id;
-              setTimeout(() => {
-                if (get().footballCardVfx?.id === vfxId) set({ footballCardVfx: null });
-              }, 2400);
-            }
+        const actorId = e.playerId as string;
+        const actorName = playerNameOf(actorId);
+        const rawText = String(e.text ?? '');
+        const allPlayers = get().snap?.players ?? room?.players ?? [];
+        const { item, targetIds, tone } = buildSkillFeed(actorId, actorName, skillName, rawText, allPlayers);
+        const triggerSkillVfx = isSelfOrBeliever(actorId);
+        const now = Date.now();
+
+        enqueueSkillToast(item);
+        let footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | undefined;
+        if (e.skillId === 'ran-hong') {
+          if (rawText.includes('红牌罚下')) {
+            footballCardVfx = { id: now + Math.floor(Math.random() * 1000), kind: 'red', text: item.effect };
+          } else if (rawText.includes('一张黄牌警告')) {
+            footballCardVfx = { id: now + Math.floor(Math.random() * 1000), kind: 'yellow', text: item.effect };
+          } else if (rawText.includes('撤销自身 1 张黄牌')) {
+            footballCardVfx = { id: now + Math.floor(Math.random() * 1000), kind: 'clear', text: item.effect };
           }
-          set({
-            ...(e.banner ? { banner: { kind: 'skill', text: bannerBody } } : {}),
+          if (footballCardVfx) {
+            const vfxId = footballCardVfx.id;
+            setTimeout(() => {
+              if (get().footballCardVfx?.id === vfxId) set({ footballCardVfx: null });
+            }, 2400);
+          }
+        }
+        set((s) => {
+          const nextHits = { ...s.skillHitAt };
+          for (const tid of targetIds) nextHits[tid] = { at: now, tone };
+          return {
+            skillActorAt: { ...s.skillActorAt, [actorId]: now },
+            skillHitAt: nextHits,
+            ...(e.banner ? { banner: { kind: 'skill' as const, text: item.formatted } } : {}),
             ...(footballCardVfx ? { footballCardVfx } : {}),
             ...(triggerSkillVfx
               ? {
                   skinVfx: {
-                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    id: now + Math.floor(Math.random() * 1000),
                     kind: 'skill' as const,
-                    label: skillName,
-                    sub: playerNameOf(e.playerId as string),
+                    label: item.skill,
+                    sub: actorName,
                   },
                 }
               : {}),
-          });
-        };
-
-        emitSkillFeedback();
+          };
+        });
         break;
       }
       case 'deck:recycled': {
@@ -1726,7 +2030,10 @@ export const useStore = create<AppStore>((set, get) => ({
         const name = playerNameOf(pid);
         const at = Date.now();
         if (rounds > 0) {
-          set((s) => ({ petrifyAnim: { ...s.petrifyAnim, [pid]: { phase: 'enter', at } } }));
+          set((s) => ({
+            petrifyAnim: { ...s.petrifyAnim, [pid]: { phase: 'enter', at } },
+            skillHitAt: { ...s.skillHitAt, [pid]: { at, tone: 'harm' } },
+          }));
           toast(
             'info',
             STR.game.petrifyEnterToast
@@ -1760,7 +2067,11 @@ export const useStore = create<AppStore>((set, get) => ({
         const pid = e.playerId as string;
         const name = (e.name as string | undefined) ?? playerNameOf(pid);
         const sName = (e.sourceSkillName as string | undefined) ?? '失技';
-        set((s) => ({ skillsLostAt: { ...s.skillsLostAt, [pid]: Date.now() } }));
+        const now = Date.now();
+        set((s) => ({
+          skillsLostAt: { ...s.skillsLostAt, [pid]: now },
+          skillHitAt: { ...s.skillHitAt, [pid]: { at: now, tone: 'harm' } },
+        }));
         toast('info', STR.game.skillsLostToast.replace('{skill}', sName).replace('{name}', name));
         break;
       }
@@ -1890,6 +2201,8 @@ export const useStore = create<AppStore>((set, get) => ({
         const isMystic = drawnPlayer?.roleId === 'xin-jian' && !isMeDraw;
         const afterRoundEnd = Date.now() - lastRoundEndedAt < 200;
         const drawInitialDelay = afterRoundEnd ? 120 : 0;
+        // 摸牌飞行动画期间标记 drawBusy，让技能询问倒计时暂停不偷走玩家时间
+        markDrawBusy(Math.min(1300, 420 + drawCount * 65 + drawInitialDelay));
         set((s) => ({
           drawnAt: { ...s.drawnAt, [drawPlayerId]: Date.now() },
         }));

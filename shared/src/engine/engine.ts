@@ -196,6 +196,8 @@ export class GameEngine {
   private roundEndByDeferred = false;
   /** round:ended 的 byRuChi 标记（如痴瞬间收轮，客户端/人机据此留出视觉缓冲） */
   private roundEndByRuChi = false;
+  /** 回合（轮）序号：每次新回合开始（正常收轮、巨石夺权、约等收回起牌手等）单调递增 */
+  private roundSeq = 0;
   /** 本次出牌打光了手牌（亡语可能把他救回来）——没判胜就立即收轮，不再给别人响应机会
    *  （2026-12-08 用户定稿：亡语触发时「该回合已经算结束了），直接进下一轮摸牌） */
   private finishingThisPlay = false;
@@ -1487,6 +1489,7 @@ export class GameEngine {
     const isFinished = this.phase === 'finished';
     return {
       phase: this.phase === 'playing' ? 'playing' : 'finished',
+      roundSeq: this.roundSeq,
       players: this.players.map((p) => {
         const canSee = this.canSeeHand(viewerId, p, revealAll, isFinished);
         return {
@@ -2392,6 +2395,7 @@ export class GameEngine {
     try {
       // 判定牌豁免只持续一轮（"本回合"）：仅在新一轮首次进入时移入 prev 并到期重查（递归死锁顺延不重复推移）
       if (visited.size <= 1) {
+        this.roundSeq++;
         for (const p of this.players) {
           const cur = this.handLimitExempt.get(p.id) ?? 0;
           if (cur > 0) this.handLimitExemptPrev.set(p.id, cur);
@@ -2446,7 +2450,8 @@ export class GameEngine {
       this.roundBanned.clear(); // 见习（陈正）罚站：只持续本回合，新一轮开始解除
       this.roundBannedMeta.clear();
       if (!roundStartDone) {
-        // finishRoundEnd 跑 onRoundStart 之前已清过；仅首轮/特殊重开在此清理，防止冲掉 onRoundStart 施加的锁喉
+        // finishRoundEnd 跑 onRoundStart 之前已清过；仅首轮/夺权/特殊重开在此清理，防止冲掉 onRoundStart 施加的锁喉
+        if (visited.size <= 1) this.usage.resetRoundForAll();
         this.roundPlayOnlyBan.clear();
         this.roundPlayOnlyBanMeta.clear();
         this.roundSkillsDisabled.clear();

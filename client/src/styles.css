@@ -1388,16 +1388,16 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(178, 192, 220, 0.72);
-  box-shadow: 0 4px 16px rgba(27, 36, 62, 0.08);
+  background: rgba(18, 24, 38, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(9, 13, 24, 0.28);
   border-radius: 14px;
-  padding: 8px 12px;
+  padding: 9px 14px;
   max-width: 94%;
   transition: opacity 0.4s ease;
 }
 .reveal-panel-manual {
-  border-color: rgba(212, 160, 44, 0.65);
+  border-color: rgba(229, 177, 76, 0.72);
 }
 .reveal-head {
   display: flex;
@@ -1410,21 +1410,29 @@ body {
 .reveal-controls {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 .reveal-ctrl-btn {
-  padding: 2px 8px;
-  font-size: 11px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
+}
+.reveal-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 /* 退场淡出（RevealPanel closing 阶段；延迟清除定时器照旧） */
 .reveal-closing {
   opacity: 0;
 }
 .reveal-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gold-deep);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fde68a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .reveal-more {
   font-style: normal;
@@ -1466,8 +1474,8 @@ body {
 .reveal-progress {
   font-style: normal;
   font-weight: 700;
-  color: var(--ds-accent);
-  margin-left: 2px;
+  color: #f1f5f9;
+  margin-left: 3px;
 }
 
 .reveal-slot {
@@ -1499,18 +1507,18 @@ body {
 }
 
 .reveal-empty-cue {
-  border: 1.5px dashed rgba(217, 119, 6, 0.6);
-  background: rgba(254, 243, 199, 0.55);
-  color: #92400e;
-  font-size: 12px;
+  border: 1.5px dashed rgba(251, 191, 36, 0.72);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fef3c7;
+  font-size: 13px;
   font-weight: 800;
-  padding: 6px 14px;
+  padding: 6px 16px;
   border-radius: 999px;
   cursor: pointer;
   transition: transform 0.14s var(--ease-silk), background 0.14s ease;
 }
 .reveal-empty-cue:hover {
-  background: rgba(254, 243, 199, 0.85);
+  background: rgba(245, 158, 11, 0.32);
   transform: translateY(-1px);
 }
 .reveal-empty-cue:active {
@@ -2586,38 +2594,59 @@ body {
   animation: pulse 1s infinite alternate;
 }
 
-/* 播报 */
+/* 播报：高对比度深炭石板底板 + 放大清晰层级（彻底解决亮底/花哨牌面上文字糊成一片） */
 .toast-stack {
   position: fixed;
-  top: 10px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 7px;
   z-index: var(--z-toast);
-  width: min(92vw, 420px);
+  width: min(94vw, 520px);
   pointer-events: none;
 }
 .toast {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--dark-92);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  gap: 9px;
+  background: rgba(18, 24, 38, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
-  padding: 10px 14px;
+  padding: 10px 15px;
   font-size: 14px;
-  color: #faf6ec;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 26px rgba(9, 13, 24, 0.34);
   text-align: left;
-  animation: toast-in 0.25s;
+  animation: toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   width: 100%;
 }
+.toast-info {
+  background: rgba(20, 28, 44, 0.93);
+  border-left: 4px solid #60a5fa;
+  color: #f1f5f9;
+}
+.toast-error {
+  background: rgba(112, 22, 24, 0.96);
+  border-color: rgba(252, 165, 165, 0.45);
+  border-left: 4px solid #f87171;
+  color: #fff5f5;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
 @keyframes toast-in {
   from {
-    transform: translateY(-10px);
+    transform: translateY(-8px) scale(0.98);
     opacity: 0;
   }
   to {
@@ -2625,41 +2654,101 @@ body {
     opacity: 1;
   }
 }
-/* 技能播报：金色渐变底 + 左金边，桌面端加宽 */
+/* 技能播报：克制桌游感深曜石底 + 左温润金标 + 清晰放大技能名与数值 */
 .toast-skill {
-  border-color: var(--gold);
-  background: linear-gradient(135deg, #6b4e1f, #43300f 55%, #2c2008);
-  border-left: 4px solid var(--gold);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4), 0 0 12px var(--gold-16);
+  border-color: rgba(229, 177, 76, 0.65);
+  background: rgba(18, 22, 34, 0.96);
+  border-left: 4px solid #e5b14c;
+  box-shadow: 0 10px 30px rgba(9, 13, 24, 0.44);
+  padding: 11px 16px;
+}
+.toast-skill-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.toast-skill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 5px;
+  line-height: 1.3;
+}
+.toast-skill-actor {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.toast-skill-verb {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+.toast-skill-name {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.2px;
+}
+.toast-skill-target {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fdba74;
+  background: rgba(251, 146, 60, 0.16);
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.toast-skill-effect {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
+  line-height: 1.4;
+  word-break: break-word;
+}
+@media (max-width: 520px) {
+  .toast {
+    padding: 9px 12px;
+    font-size: 13.5px;
+  }
+  .toast-skill-name {
+    font-size: 15px;
+  }
+  .toast-skill-effect {
+    font-size: 13.5px;
+  }
 }
 @media (min-width: 700px) {
   .toast-skill {
-    width: min(56vw, 540px);
+    width: min(60vw, 540px);
     align-self: center;
   }
 }
 .toast-skill .toast-icon {
-  animation: pulse 0.8s infinite alternate;
+  font-size: 16px;
+  flex: none;
 }
-/* 大事件横幅（终局金 / 流局灰 / 淘汰红）：顶部居中，滑入 + 光晕，2.65s 自消 */
+/* 大事件横幅（终局金 / 流局灰 / 淘汰红 / 技能深蓝）：更实深色底板、清晰易读 */
 .game-banner {
   position: fixed;
-  top: 52px;
+  top: 56px;
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-banner);
-  font-size: 18px;
-  font-weight: 700;
-  color: #faf6ec;
-  border-radius: 999px;
-  padding: 10px 26px;
-  white-space: nowrap;
-  max-width: 92vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  border-radius: 14px;
+  padding: 10px 22px;
+  max-width: min(92vw, 560px);
+  text-align: center;
   pointer-events: none;
-  animation: banner-in 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
-  transition: opacity 0.35s ease;
+  animation: banner-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.3s ease;
 }
 .banner-win {
   background: linear-gradient(135deg, rgba(150, 110, 30, 0.96), rgba(90, 62, 12, 0.96));
@@ -3086,19 +3175,26 @@ body {
   box-shadow: 0 6px 22px rgba(192, 57, 43, 0.26);
 }
 .ask-bar-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
-  color: var(--gold-deep);
+  color: #8a5a08;
   white-space: nowrap;
 }
 .ask-bar-prompt {
   flex: 1 1 180px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.4;
   font-weight: 700;
+  color: #172033;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ask-countdown-paused {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #f59e0b !important;
 }
 .ask-bar-last {
   display: inline-flex;
@@ -3982,23 +4078,31 @@ body.is-card-dragging {
   border-color: var(--skin-cardback-border);
 }
 
-/* 丝滑手牌 FLIP 重排 & 弧线入场 */
+/* 丝滑手牌 FLIP 动态让位 & 实体弧线 3D 翻牌入场 */
+.hand-slot {
+  perspective: 720px;
+}
 .hand-slot-flip {
-  transition: transform 0.36s var(--ease-silk);
+  transition: transform 0.34s var(--ease-silk);
 }
 .hand-enter {
-  animation: hand-enter-silk 0.48s var(--ease-silk) backwards;
+  transform-style: preserve-3d;
+  animation: hand-enter-silk 0.46s cubic-bezier(0.18, 0.92, 0.28, 1) backwards;
 }
 @keyframes hand-enter-silk {
   0% {
-    transform: translateY(-64px) scale(0.76) rotate(-5deg);
+    transform: translateY(-68px) scale(0.72) rotate(-6deg) rotateY(135deg);
     opacity: 0;
   }
-  70% {
+  42% {
+    opacity: 1;
+  }
+  78% {
+    transform: translateY(2px) scale(1.02) rotate(1deg) rotateY(8deg);
     opacity: 1;
   }
   100% {
-    transform: translateY(0) scale(1) rotate(0deg);
+    transform: translateY(0) scale(1) rotate(0deg) rotateY(0deg);
     opacity: 1;
   }
 }
@@ -4174,8 +4278,7 @@ body.is-card-dragging {
   animation: ask-sheet-in var(--dur-normal) var(--ease-silk);
 }
 .toast {
-  background: rgba(255, 255, 255, 0.94);
-  animation: toast-silk-in var(--dur-normal) var(--ease-silk);
+  animation: toast-silk-in var(--dur-fast) var(--ease-silk);
 }
 @keyframes toast-silk-in {
   0% {
@@ -6639,40 +6742,43 @@ body.is-card-dragging {
 .deck-stack .deck-back {
   width: 42px;
   height: 60px;
-  transform: translate(calc(var(--i, 0) * -1.8px), calc(var(--i, 0) * -1.8px));
+  transform: translate(calc(var(--i, 0) * -2px), calc(var(--i, 0) * -2.2px));
   box-shadow:
-    1px 1px 0 rgba(255, 255, 255, 0.9),
-    2px 3px 6px rgba(32, 48, 86, 0.22);
-  transition: transform 0.2s var(--ease-silk);
+    1px 1px 0 rgba(255, 255, 255, 0.92),
+    2px 3px 0 rgba(203, 213, 225, 0.9),
+    3px 5px 10px rgba(27, 36, 62, 0.25);
+  transition: transform 0.18s var(--ease-silk), box-shadow 0.18s ease;
 }
 .deck-stack .deck-back:nth-child(n + 2) {
   filter: none;
 }
 .deck-stack .deck-back:not(.deck-back-top) {
-  filter: brightness(0.95);
+  filter: brightness(0.94);
 }
-/* 手动判定翻牌：牌堆顶高亮可点，点一次翻一张 */
+/* 手动判定翻牌：牌堆顶轻微悬浮、悬停抬起、点击真实微缩下压反馈 */
 .deck-zone-flip-ready {
   position: relative;
   cursor: pointer;
   user-select: none;
   outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .deck-zone-flip-ready .deck-stack {
-  transform: translateY(-2px);
-  transition: transform 0.16s var(--ease-silk);
+  transform: translateY(-3px);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .deck-zone-flip-ready:hover .deck-stack {
-  transform: translateY(-5px) scale(1.04);
+  transform: translateY(-6px) scale(1.03);
 }
 .deck-zone-flip-ready:active .deck-stack {
-  transform: translateY(-1px) scale(0.97);
+  transform: translateY(1px) scale(0.95);
 }
 .deck-zone-flip-ready .deck-back-top {
-  border-color: #f59e0b;
+  border-color: #d97706;
   box-shadow:
-    0 0 0 2.5px rgba(245, 158, 11, 0.72),
-    0 6px 16px rgba(217, 119, 6, 0.34);
+    1px 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 2.5px rgba(217, 119, 6, 0.68),
+    0 8px 18px rgba(180, 83, 9, 0.28);
 }
 .deck-flip-pill {
   position: absolute;
@@ -7239,6 +7345,124 @@ body.is-card-dragging {
 }
 .seat-bp-aura {
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.32), 0 4px 12px rgba(37, 99, 235, 0.16) !important;
+}
+
+/* ── 技能指向反馈（发动者金边脉冲 / 目标受击脉冲）与固定状态徽章区、高对比气泡 ── */
+.seat-skill-actor {
+  border-color: #d97706 !important;
+  animation: seat-actor-pulse 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes seat-actor-pulse {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+.seat-skill-hit-harm {
+  border-color: #dc2626 !important;
+  animation: seat-hit-harm 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.seat-skill-hit-harm .seat-avatar {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.72);
+}
+@keyframes seat-hit-harm {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-4px) scale(1.03); }
+  45% { transform: translateX(4px) scale(1.02); }
+  70% { transform: translateX(-2px); }
+  100% { transform: translateX(0) scale(1); }
+}
+.seat-skill-hit-buff {
+  border-color: #2563eb !important;
+  animation: seat-hit-buff 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.seat-skill-hit-buff .seat-avatar {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.68);
+}
+@keyframes seat-hit-buff {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+.seat-badges-zone {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+.seat-badges-zone:empty {
+  display: none;
+}
+.status-badges-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+.status-badges-group .status-badge {
+  cursor: help;
+}
+
+/* 持续状态说明高对比度深底浮层（PC 悬停 / 移动端点击） */
+.status-popover {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  z-index: calc(var(--z-toast) + 2);
+  max-width: min(86vw, 290px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(18, 24, 38, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(9, 13, 24, 0.42);
+  pointer-events: none;
+  word-break: break-word;
+}
+
+/* 桌面右侧边栏：标准化战局技能日志 */
+.round-history-skills {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.skill-log-entry {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-left: 3px solid #d97706;
+  border-radius: 8px;
+  padding: 5px 7px;
+  word-break: break-word;
+}
+.skill-log-actor {
+  color: #0f172a;
+  font-weight: 800;
+}
+.skill-log-verb {
+  color: #64748b;
+  margin: 0 2px;
+}
+.skill-log-skill {
+  color: #92400e;
+  font-weight: 800;
+}
+.skill-log-target {
+  color: #b45309;
+  font-weight: 700;
+}
+.skill-log-effect {
+  color: #334155;
 }
 
 /* ── 独立状态徽章色系（彻底拆掉 .seat-bp / .seat-curse / .seat-warn 共用） ── */

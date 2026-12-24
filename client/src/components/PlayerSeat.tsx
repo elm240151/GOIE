@@ -110,6 +110,25 @@ function PlayerSeat({
     return () => clearTimeout(t);
   }, [eliminatedTs]);
 
+  // 技能发动者与受击/指向目标的短促脉冲反馈（无需读长文字即可一眼看清谁对谁发动了技能）
+  const skillActorTs = useStore((s) => s.skillActorAt[player.id]);
+  const [actorPulse, setActorPulse] = useState(false);
+  useEffect(() => {
+    if (!skillActorTs) return;
+    setActorPulse(true);
+    const t = setTimeout(() => setActorPulse(false), 680);
+    return () => clearTimeout(t);
+  }, [skillActorTs]);
+
+  const skillHit = useStore((s) => s.skillHitAt[player.id]);
+  const [hitTone, setHitTone] = useState<'harm' | 'buff' | null>(null);
+  useEffect(() => {
+    if (!skillHit) return;
+    setHitTone(skillHit.tone);
+    const t = setTimeout(() => setHitTone(null), 780);
+    return () => clearTimeout(t);
+  }, [skillHit?.at, skillHit?.tone]);
+
   // 尖叫（苗条）扣置：点击徽章显示悬浮提示（类型 + 张数，牌面不可见），2.5s 自隐
   const [heldTip, setHeldTip] = useState(false);
   useEffect(() => {
@@ -181,7 +200,7 @@ function PlayerSeat({
   const isBelieverControlling = isTurn && player.believer?.ownerId === myId;
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -254,7 +273,11 @@ function PlayerSeat({
         {isLeader && <span className="seat-leader">{STR.game.seatLeader}</span>}
         {isBelieverControlling && <span className="seat-controlling-pill">操控中</span>}
         {isAsked && <span className="seat-asking">{STR.game.seatAsking}</span>}
-        {snap && (
+        {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
+        {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
+      </div>
+      {snap && (
+        <div className="seat-badges-zone">
           <StatusBadges
             player={player}
             snap={snap}
@@ -262,10 +285,8 @@ function PlayerSeat({
             onSleepHouseView={onSleepHouseView}
             onToggleHeldTip={() => setHeldTip((v) => !v)}
           />
-        )}
-        {player.eliminated && <span className="seat-offline">{STR.game.eliminated}</span>}
-        {!player.connected && !player.eliminated && <span className="seat-offline">{STR.room.offlineBadge}</span>}
-      </div>
+        </div>
+      )}
       {giveTarget && (
         <div className="seat-give-hint">
           {giveCount && giveCount > 0 ? `+${giveCount} · ${STR.game.giveDropHint}` : STR.game.giveDropHint}

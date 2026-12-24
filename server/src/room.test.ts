@@ -363,7 +363,10 @@ describe('技能询问（观股）', () => {
     expect(mid.pendingAsk?.playerId).toBe(s.ids[0]); // 先问房主自己
     const ask1 = lastEmit<SkillAsk>(s.sockets[0]!, SERVER_EVENTS.skillAsk)!;
     const min0 = [...ask1.cards!].sort((x, y) => (x.rank !== y.rank ? x.rank - y.rank : x.suit - y.suit))[0]!; // ♦K
-    vi.advanceTimersByTime(15_001); // 房主超时 → 自动拿最小 → 接着问下家
+    // 观股翻出 5 张牌：摸牌/翻牌期间顺延人类询问超时（3200 + 5*900 = 7700ms 宽限），15s 内不提前剥夺思考时间
+    vi.advanceTimersByTime(15_001);
+    expect(lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!.pendingAsk?.playerId).toBe(s.ids[0]);
+    vi.advanceTimersByTime(7_700); // 宽限期 + 15s 届满 → 房主超时自动拿最小 → 接着问下家
     const mid2 = lastEmit<GameSnapshot>(s.sockets[0]!, SERVER_EVENTS.snapshot)!;
     expect(mid2.pendingAsk?.playerId).toBe(s.ids[1]);
     vi.advanceTimersByTime(15_001); // 下家也超时 → 自动拿最小 → 队列走完

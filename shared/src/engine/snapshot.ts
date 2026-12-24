@@ -60,6 +60,8 @@ export interface PendingAskInfo {
 
 export interface GameSnapshot {
   phase: 'playing' | 'finished';
+  /** 回合（轮）序号：每次新回合开始（含正常收轮、巨石夺权、约等收回起牌手）单调递增，供客户端严格同步清理上轮桌面记录 */
+  roundSeq?: number;
   players: SnapshotPlayer[];
   deckCount: number;
   /** 弃牌堆张数（被压过的牌） */

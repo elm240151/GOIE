@@ -97,54 +97,88 @@ function skillTagOf(prompt: string): string | null {
   return m?.[1] ?? null;
 }
 
-/** 仅在最后 5 秒进入紧迫态（只触发一次 setState，避免 120ms 高频重渲染整个 AskPanel） */
-function useAskUrgent(ask: SkillAsk | null): boolean {
+/** 仅在最后 5 秒进入紧迫态；摸牌/翻牌暂停期间（paused=true）冻结倒计时，不偷走玩家思考时间 */
+function useAskUrgent(ask: SkillAsk | null, paused: boolean): boolean {
   const [urgent, setUrgent] = useState(false);
   const askId = ask?.askId ?? '';
   const timeoutMs = ask?.timeoutMs ?? 0;
+  const remainingRef = useRef(0);
+  const prevAskIdRef = useRef('');
+
   useEffect(() => {
     if (!askId || timeoutMs <= 0) {
+      prevAskIdRef.current = '';
+      remainingRef.current = 0;
       setUrgent(false);
       return;
     }
-    const delay = timeoutMs - 5000;
-    if (delay <= 0) {
+    if (prevAskIdRef.current !== askId) {
+      prevAskIdRef.current = askId;
+      remainingRef.current = timeoutMs;
+      setUrgent(timeoutMs <= 5000);
+    }
+    if (paused) return;
+    const rem = remainingRef.current;
+    if (rem <= 5000) {
       setUrgent(true);
       return;
     }
-    setUrgent(false);
-    const t = setTimeout(() => setUrgent(true), delay);
-    return () => clearTimeout(t);
-  }, [askId, timeoutMs]);
+    const startedAt = Date.now();
+    const t = setTimeout(() => {
+      remainingRef.current = 5000;
+      setUrgent(true);
+    }, rem - 5000);
+    return () => {
+      clearTimeout(t);
+      remainingRef.current = Math.max(0, rem - (Date.now() - startedAt));
+    };
+  }, [askId, timeoutMs, paused]);
   return urgent;
 }
 
-/** 独立秒级倒计时徽章：每秒最多重渲染自身一个 span，不牵动 AskPanel 主体 */
+/** 独立秒级倒计时徽章：摸牌/翻牌期间自动暂停不扣秒，恢复后从原剩余时间继续 */
 const AskCountdownSec = memo(function AskCountdownSec({
   askId,
   timeoutMs,
+  paused,
 }: {
   askId: string;
   timeoutMs: number;
+  paused: boolean;
 }) {
+  const remainingRef = useRef(timeoutMs);
+  const prevAskIdRef = useRef(askId);
   const [left, setLeft] = useState<number>(() => Math.ceil(timeoutMs / 1000));
+
   useEffect(() => {
-    const deadline = Date.now() + timeoutMs;
-    setLeft(Math.ceil(timeoutMs / 1000));
+    if (prevAskIdRef.current !== askId) {
+      prevAskIdRef.current = askId;
+      remainingRef.current = timeoutMs;
+      setLeft(Math.ceil(timeoutMs / 1000));
+    }
+    if (paused) return;
+    let lastTick = Date.now();
     const t = setInterval(() => {
-      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const now = Date.now();
+      remainingRef.current = Math.max(0, remainingRef.current - (now - lastTick));
+      lastTick = now;
+      const next = Math.max(0, Math.ceil(remainingRef.current / 1000));
       setLeft((prev) => (prev === next ? prev : next));
       if (next <= 0) clearInterval(t);
     }, 250);
-    return () => clearInterval(t);
-  }, [askId, timeoutMs]);
+    return () => {
+      clearInterval(t);
+      remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - lastTick));
+    };
+  }, [askId, timeoutMs, paused]);
+
   const urgent = left <= 5;
   return (
     <span
-      className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
-      title={urgent ? STR.game.askTimeoutSoon : undefined}
+      className={`ask-countdown ${urgent ? 'ask-urgent' : ''}${paused ? ' ask-countdown-paused' : ''}`}
+      title={paused ? '摸牌中，技能倒计时已暂停' : urgent ? STR.game.askTimeoutSoon : undefined}
     >
-      {left}s
+      {paused ? `⏸ ${left}s` : `${left}s`}
     </span>
   );
 });
@@ -216,7 +250,10 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
   const allocEven = useStore((s) => s.allocEven);
   const askExchange = useStore((s) => s.askExchange);
   const setAskExchange = useStore((s) => s.setAskExchange);
-  const urgent = useAskUrgent(ask);
+  const revealStaging = useStore((s) => s.revealStaging);
+  const drawBusy = useStore((s) => s.drawBusy);
+  const timerPaused = !shown || revealStaging || drawBusy;
+  const urgent = useAskUrgent(ask, timerPaused);
 
   // 退场淡出缓冲
   const [last, setLast] = useState<SkillAsk | null>(ask);
@@ -573,7 +610,10 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
             <div
               key={last.askId}
               className={`ask-progress-fill${urgent ? ' is-urgent' : ''}`}
-              style={{ animationDuration: `${timeoutMs}ms` }}
+              style={{
+                animationDuration: `${timeoutMs}ms`,
+                animationPlayState: timerPaused ? 'paused' : 'running',
+              }}
             />
           </div>
         )}
@@ -603,7 +643,7 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
             </span>
           </span>
 
-          {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} />}
+          {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} paused={timerPaused} />}
 
           <span className="ask-bar-actions">
             {/* confirm */}
@@ -858,7 +898,7 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
             <div className="ask-sheet" role="dialog" aria-label={STR.game.askBarTitle}>
               <div className="ask-sheet-head">
                 <span className="ask-title">⚡ {title}</span>
-                {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} />}
+                {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} paused={timerPaused} />}
                 <button type="button" className="btn btn-ghost btn-small ask-sheet-close" onClick={() => setExpanded(false)}>
                   {STR.game.askCollapse}
                 </button>

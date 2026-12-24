@@ -354,6 +354,9 @@ describe('第五席 雪灾天使（巨石）', () => {
     const snap = engine.snapshotFor('p1');
     expect(snap.players.find((p) => p.id === 'p0')!.eliminated).toBe(true);
     expect(snap.turnPlayerId).toBe('p1');
+    expect(snap.table).toBeNull();
+    expect(snap.prevTable).toBeNull();
+    expect(snap.roundSeq).toBe(2); // 巨石驱逐夺权后进入新回合，roundSeq 递增供客户端清理上轮桌面记录
   });
 
   it('巨石 + 障目（2026-10-07 用户反馈）：先确认发动、再猜手牌数、后声明花色、最后翻牌判定', () => {

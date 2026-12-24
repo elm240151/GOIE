@@ -770,15 +770,21 @@ export class Room {
       allEvents.push(...drained);
     }
     this.syncSnapshots();
-    this.handlePendingAsk();
     if (allEvents.some((e) => e.type === 'round:ended')) this.gameRoundCount++;
     const ruChiPauseMs = allEvents.some((e) => e.type === 'round:ended' && e.byRuChi) ? 1800 : 0;
     const revealPauseCount = allEvents
       .filter((e) => e.type === 'cards:revealed')
       .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
-    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出点牌堆翻牌与阅读缓冲；高速单测跳过
+    const drawPauseCount = allEvents
+      .filter((e) => e.type === 'cards:drawn')
+      .reduce((sum, e) => sum + Math.max(1, Number((e as { count?: number }).count ?? 1)), 0);
+    // 真实对局（botTurnMs >= 300）统一为翻牌与摸牌动画留出节奏缓冲，且顺延人类技能询问超时（摸牌/翻牌时不偷走倒计时）；高速单测跳过
     const revealPauseMs =
       this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(12000, 3200 + revealPauseCount * 900) : 0;
+    const drawPauseMs =
+      this.botTurnMs >= 300 && drawPauseCount > 0 ? Math.min(1600, 450 + drawPauseCount * 140) : 0;
+    const askGraceMs = Math.max(revealPauseMs, drawPauseMs);
+    this.handlePendingAsk(askGraceMs);
     // 神阿毛【AH！NO】报单 3.5s 后台定时窗口（不弹窗提示；超时未拍常驻按钮则罚摸 2 张）
     for (const ev of allEvents) {
       if (ev.type === 'uno:window-started') {
@@ -795,8 +801,8 @@ export class Room {
     if (this.engine!.isFinished) void this.onFinished();
   }
 
-  /** 动作后出现技能询问：把完整询问发给被询问者并启动超时自动弃权 */
-  private handlePendingAsk(): void {
+  /** 动作后出现技能询问：把完整询问发给被询问者并启动超时自动弃权（extraGraceMs 为摸牌/翻牌期宽限时间） */
+  private handlePendingAsk(extraGraceMs = 0): void {
     const engine = this.engine;
     if (!engine || this.phase !== 'playing') {
       this.cancelAskTimer();
@@ -826,7 +832,7 @@ export class Room {
             } catch (e) {
               this.abortGame(e);
             }
-          }, timeoutMs);
+          }, timeoutMs + extraGraceMs);
         }
       }
       for (const id of voters) {
@@ -926,7 +932,7 @@ export class Room {
       } catch (e) {
         this.abortGame(e);
       }
-    }, timeoutMs);
+    }, timeoutMs + extraGraceMs);
   }
 
   private cancelBotAskTimer(): void {
