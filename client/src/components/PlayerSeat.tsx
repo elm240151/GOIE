@@ -1,7 +1,7 @@
 // 座位：头像+名字、手牌数/上限、角色名、起牌标、询问中、诅咒两级标、掉线标、
 // 回合高亮+倒计时、过牌气泡；title 展示上/下家方位（倒序互换）；
 // 可点击（onView）弹角色技能查看（「别人的技能也能看到」）。
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { cardColor, cardLabel, getRole, type GameSnapshot } from '@gdys/shared';
 import { handLimitLabel, useStore } from '../store';
 import { STR } from '../strings';
@@ -36,7 +36,7 @@ interface Props {
   onSleepHouseView?: () => void;
 }
 
-export default function PlayerSeat({
+function PlayerSeat({
   player,
   isMe,
   turnLeft,
@@ -386,3 +386,5 @@ function SeatCountdown({ deadline, fallback }: { deadline: number; fallback: num
   if (left === null) return null;
   return <span className={`seat-countdown ${left <= 5 ? 'seat-countdown-urgent' : ''}`}>{left}s</span>;
 }
+
+export default memo(PlayerSeat);

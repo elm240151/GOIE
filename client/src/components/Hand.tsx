@@ -1,10 +1,81 @@
 // 手牌一横排：按点数排序、全部正立，牌多时自动加大叠压保证一排装得下；点选上浮。
 // FLIP 重排：牌 id 序列变化（出牌移除/摸牌/整理换位）时量新旧位置，反转变换再平滑归零；
 // 只依赖 id 序列，选牌不测量；外层 .hand-slot 跑 FLIP、内层跑飞入、牌面跑选中上浮，三层互不干扰。
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { isJoker, type Card as CardT } from '@gdys/shared';
 import Card from './Card';
+
+/** 单个手牌槽位：稳定引用回调，点击某张牌时仅重渲染该张牌，避免整手 15+ 张牌一起重渲染 */
+const HandCardSlot = memo(function HandCardSlot({
+  card,
+  selected,
+  isDim,
+  wildMarked,
+  canInteract,
+  isFresh,
+  isFogBlocked,
+  enteredIdx,
+  interactiveToggle,
+  interactivePointerDown,
+  onSlotClick,
+  onSlotPointerDown,
+  registerSlot,
+}: {
+  card: CardT;
+  selected: boolean;
+  isDim: boolean;
+  wildMarked: boolean;
+  canInteract: boolean;
+  isFresh: boolean;
+  isFogBlocked: boolean;
+  enteredIdx: number | undefined;
+  interactiveToggle: boolean;
+  interactivePointerDown: boolean;
+  onSlotClick: (id: number) => void;
+  onSlotPointerDown: (id: number, ev: ReactPointerEvent<HTMLButtonElement>) => void;
+  registerSlot: (id: number, el: HTMLDivElement | null) => void;
+}) {
+  const handleRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      registerSlot(card.id, el);
+    },
+    [card.id, registerSlot],
+  );
+  const handleClick = useCallback(() => {
+    onSlotClick(card.id);
+  }, [card.id, onSlotClick]);
+  const handlePointerDown = useCallback(
+    (ev: ReactPointerEvent<HTMLButtonElement>) => {
+      onSlotPointerDown(card.id, ev);
+    },
+    [card.id, onSlotPointerDown],
+  );
+
+  return (
+    <div
+      data-hand-card-id={canInteract ? card.id : undefined}
+      className={`hand-slot hand-slot-flip${isFresh ? ' hand-slot-fresh' : ''}${isDim ? ' hand-slot-given' : ''}${isFogBlocked ? ' card-fog-blocked' : ''}`}
+      ref={handleRef}
+    >
+      {/* 内层跑入场动画，与叠压布局互不干扰 */}
+      <div
+        className={`hand-slot-inner${enteredIdx !== undefined ? ' hand-enter' : ''}`}
+        style={enteredIdx !== undefined ? { animationDelay: `${Math.min(enteredIdx, 5) * 0.06}s` } : undefined}
+      >
+        <Card
+          card={card}
+          selected={selected}
+          dimmed={isDim}
+          wildMarked={wildMarked}
+          disabled={!canInteract}
+          onClick={canInteract && interactiveToggle ? handleClick : undefined}
+          onPointerDown={canInteract && interactivePointerDown ? handlePointerDown : undefined}
+        />
+      </div>
+    </div>
+  );
+});
 
 function sortHand(cards: readonly CardT[]): CardT[] {
   return [...cards].sort((a, b) => {
@@ -38,20 +109,28 @@ interface Props {
   fogBlockedIds?: readonly number[];
 }
 
-export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds, fogBlockedIds }: Props) {
-  const sorted = order
-    ? order
-        .map((id) => cards.find((c) => c.id === id))
-        .filter((c): c is CardT => c !== undefined)
-    : sortHand(cards);
+function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds, fogBlockedIds }: Props) {
+  const sorted = useMemo(
+    () =>
+      order
+        ? order
+            .map((id) => cards.find((c) => c.id === id))
+            .filter((c): c is CardT => c !== undefined)
+        : sortHand(cards),
+    [cards, order],
+  );
   // 入场顺序错开（多张同时摸入时逐张飞入，封顶 6 张）
-  const enteredIndex = new Map<number, number>();
-  (enteredIds ?? []).forEach((id, i) => enteredIndex.set(id, i));
-  const freshSet = new Set(freshIds ?? []);
-  const givenSet = new Set(givenIds ?? []);
-  const disabledSet = new Set(disabledIds ?? []);
-  const wildSet = new Set(wildIds ?? []);
-  const fogBlockedSet = new Set(fogBlockedIds ?? []);
+  const enteredIndex = useMemo(() => {
+    const m = new Map<number, number>();
+    (enteredIds ?? []).forEach((id, i) => m.set(id, i));
+    return m;
+  }, [enteredIds]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const freshSet = useMemo(() => new Set(freshIds ?? []), [freshIds]);
+  const givenSet = useMemo(() => new Set(givenIds ?? []), [givenIds]);
+  const disabledSet = useMemo(() => new Set(disabledIds ?? []), [disabledIds]);
+  const wildSet = useMemo(() => new Set(wildIds ?? []), [wildIds]);
+  const fogBlockedSet = useMemo(() => new Set(fogBlockedIds ?? []), [fogBlockedIds]);
 
   // FLIP：记录各槽位位置，id 序列变化时反转变换再归零（减弱动效偏好下跳过）
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -155,35 +234,41 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
         if (startedOnCard && startCardId !== null) applyTarget(startCardId);
       };
 
-      const hitIndexAt = (x: number, y: number): number => {
+      // 在 pointerdown 时一次性缓存手牌容器与各槽位矩形，避免 pointermove 期间每帧触发布局测量
+      let cachedHandRect: DOMRect | null = null;
+      let cachedSlots: { idx: number; left: number; right: number; center: number }[] | null = null;
+      const ensureRectCache = () => {
+        if (cachedHandRect && cachedSlots) return;
+        cachedHandRect = handEl.getBoundingClientRect();
         const curList = latestRef.current.sorted;
-        const el = document.elementFromPoint(x, y) as Element | null;
-        const slot = el?.closest('[data-hand-card-id]') as HTMLElement | null;
-        const rawId = slot?.dataset.handCardId;
-        if (rawId) {
-          const idx = curList.findIndex((c) => c.id === Number(rawId));
-          if (idx >= 0) return idx;
+        const list: { idx: number; left: number; right: number; center: number }[] = [];
+        for (let i = 0; i < curList.length; i++) {
+          const cid = curList[i]!.id;
+          if (curDisabled.has(cid) || curGiven.has(cid)) continue;
+          const node = slotRefs.current.get(cid);
+          if (!node) continue;
+          const rect = node.getBoundingClientRect();
+          list.push({ idx: i, left: rect.left, right: rect.right, center: (rect.left + rect.right) / 2 });
         }
-        // 手指/鼠标轻微偏离牌面上下沿时，按各槽位 X 坐标就近命中，避免拖选断档
-        const handRect = handEl.getBoundingClientRect();
-        if (y >= handRect.top - 90 && y <= handRect.bottom + 90) {
+        cachedSlots = list;
+      };
+
+      const hitIndexAt = (x: number, y: number): number => {
+        ensureRectCache();
+        if (!cachedHandRect || !cachedSlots) return -1;
+        if (y >= cachedHandRect.top - 90 && y <= cachedHandRect.bottom + 90) {
           let bestIdx = -1;
           let bestDist = Infinity;
-          for (let i = 0; i < curList.length; i++) {
-            const cid = curList[i]!.id;
-            if (curDisabled.has(cid) || curGiven.has(cid)) continue;
-            const node = slotRefs.current.get(cid);
-            if (!node) continue;
-            const rect = node.getBoundingClientRect();
-            if (x >= rect.left && x <= rect.right) {
-              bestIdx = i; // 叠压牌以后方（最上层）为准
+          for (let i = 0; i < cachedSlots.length; i++) {
+            const s = cachedSlots[i]!;
+            if (x >= s.left && x <= s.right) {
+              bestIdx = s.idx; // 叠压牌以后方（最上层）为准
               bestDist = 0;
             } else if (bestDist > 0) {
-              const center = (rect.left + rect.right) / 2;
-              const d = Math.abs(x - center);
+              const d = Math.abs(x - s.center);
               if (d < bestDist) {
                 bestDist = d;
-                bestIdx = i;
+                bestIdx = s.idx;
               }
             }
           }
@@ -268,6 +353,23 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
     };
   }, []);
 
+  const onCardPointerDownRef = useRef(onCardPointerDown);
+  onCardPointerDownRef.current = onCardPointerDown;
+
+  const registerSlot = useCallback((id: number, el: HTMLDivElement | null) => {
+    if (el) slotRefs.current.set(id, el);
+    else slotRefs.current.delete(id);
+  }, []);
+
+  const handleSlotClick = useCallback((id: number) => {
+    if (Date.now() < suppressClickUntil.current) return;
+    latestRef.current.onToggle?.(id);
+  }, []);
+
+  const handleSlotPointerDown = useCallback((id: number, ev: ReactPointerEvent<HTMLButtonElement>) => {
+    onCardPointerDownRef.current?.(id, ev);
+  }, []);
+
   return (
     <div
       ref={handRef}
@@ -281,40 +383,26 @@ export default function Hand({ cards, selectedIds, onToggle, order, enteredIds, 
         const isFogBlocked = fogBlockedSet.has(c.id);
         const canInteract = !disabledSet.has(c.id) && !givenSet.has(c.id);
         return (
-          <div
+          <HandCardSlot
             key={c.id}
-            data-hand-card-id={canInteract ? c.id : undefined}
-            className={`hand-slot hand-slot-flip${freshSet.has(c.id) ? ' hand-slot-fresh' : ''}${isDim ? ' hand-slot-given' : ''}${isFogBlocked ? ' card-fog-blocked' : ''}`}
-            ref={(el) => {
-              if (el) slotRefs.current.set(c.id, el);
-              else slotRefs.current.delete(c.id);
-            }}
-          >
-            {/* 内层跑入场动画，与叠压布局互不干扰 */}
-            <div
-              className={`hand-slot-inner${enteredIdx !== undefined ? ' hand-enter' : ''}`}
-              style={enteredIdx !== undefined ? { animationDelay: `${Math.min(enteredIdx, 5) * 0.06}s` } : undefined}
-            >
-              <Card
-                card={c}
-                selected={selectedIds.includes(c.id)}
-                dimmed={isDim}
-                wildMarked={wildSet.has(c.id)}
-                disabled={!canInteract}
-                onClick={
-                  canInteract && onToggle
-                    ? () => {
-                        if (Date.now() < suppressClickUntil.current) return;
-                        onToggle(c.id);
-                      }
-                    : undefined
-                }
-                onPointerDown={canInteract && onCardPointerDown ? (ev) => onCardPointerDown(c.id, ev) : undefined}
-              />
-            </div>
-          </div>
+            card={c}
+            selected={selectedSet.has(c.id)}
+            isDim={isDim}
+            wildMarked={wildSet.has(c.id)}
+            canInteract={canInteract}
+            isFresh={freshSet.has(c.id)}
+            isFogBlocked={isFogBlocked}
+            enteredIdx={enteredIdx}
+            interactiveToggle={!!onToggle}
+            interactivePointerDown={!!onCardPointerDown}
+            onSlotClick={handleSlotClick}
+            onSlotPointerDown={handleSlotPointerDown}
+            registerSlot={registerSlot}
+          />
         );
       })}
     </div>
   );
 }
+
+export default memo(Hand);

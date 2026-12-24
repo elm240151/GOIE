@@ -1,7 +1,7 @@
 // 本回合出牌记录：按时间序展示本回合内每一手牌（谁出的 + 牌型徽章），
 // 回合结束统一进弃牌堆时清空；最新一手金框高亮并自动滚入视野。
 // 两种形态共用同一数据：横条（移动端牌桌顶部）与侧条（≥1000px 桌面端右侧竖排）。
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import ComboBadge from './ComboBadge';
@@ -11,10 +11,11 @@ interface Props {
   variant?: 'strip' | 'side';
 }
 
-export default function RoundHistory({ variant = 'strip' }: Props) {
+function RoundHistory({ variant = 'strip' }: Props) {
   const log = useStore((s) => s.roundPlayLog);
-  const players = useStore((s) => s.snap?.players) ?? [];
-  const snap = useStore((s) => s.snap);
+  const players = useStore((s) => s.snap?.players);
+  const tableRankNote = useStore((s) => s.snap?.tableRankNote);
+  const table = useStore((s) => s.snap?.table);
   const ref = useRef<HTMLDivElement>(null);
   const side = variant === 'side';
 
@@ -31,20 +32,22 @@ export default function RoundHistory({ variant = 'strip' }: Props) {
       {side && <div className="round-history-head">{STR.game.roundHistoryHeader}</div>}
       {log.length === 0 && <span className="round-history-empty">{STR.game.roundHistoryEmpty}</span>}
       {log.map((entry, i) => {
-        const name = players.find((p) => p.id === entry.playerId)?.name ?? STR.game.opponentFallback;
+        const name = players?.find((p) => p.id === entry.playerId)?.name ?? STR.game.opponentFallback;
         const latest = i === log.length - 1;
         // 答疑改点：最新一手按改点后的桌面快照展示（金色高亮），与中央暂存区口径一致
-        const retagged = latest && !!snap?.tableRankNote;
+        const retagged = latest && !!tableRankNote;
         return (
           <div
             key={`${entry.playerId}-${i}-${entry.combo.cards[0]?.id ?? 'empty'}`}
             className={`round-history-item ${latest ? 'round-history-latest' : ''}`}
           >
             <span className="round-history-name">{name}</span>
-            <ComboBadge combo={retagged && snap?.table ? snap.table : entry.combo} small retagged={retagged} />
+            <ComboBadge combo={retagged && table ? table : entry.combo} small retagged={retagged} />
           </div>
         );
       })}
     </div>
   );
 }
+
+export default memo(RoundHistory);

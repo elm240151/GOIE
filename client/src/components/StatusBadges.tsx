@@ -1,5 +1,6 @@
 // 统一状态徽章组件：对手座位（PlayerSeat）与底部自己状态栏（my-bar）共用，
 // 严格按快照来源元数据区分不同技能（不共用同一 CSS 类、不硬编码其他技能名）。
+import { memo } from 'react';
 import { cardColor, cardLabel, type GameSnapshot, type SnapshotPlayer } from '@gdys/shared';
 import { STR } from '../strings';
 
@@ -16,7 +17,7 @@ interface Props {
   isSelfBar?: boolean;
 }
 
-export default function StatusBadges({
+function StatusBadges({
   player,
   snap,
   curseActiveIds = [],
@@ -346,3 +347,5 @@ export default function StatusBadges({
     </>
   );
 }
+
+export default memo(StatusBadges);

@@ -5,8 +5,9 @@
 //    选目标/分牌数量直接点高亮座位；公主大风/党委博学支持拖牌到座位；
 //    confirm/ballot/suit/choice 直接在条内一键应答；非手牌/盲抽在条上方轻浮牌盘点选；
 //    仅大面板（猜数 1-20 / 星枢 8 张拖动排序 / 开发者 54 格换牌 / 列表兜底）使用抽屉。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getRole,
   JOKER_BIG,
@@ -96,29 +97,57 @@ function skillTagOf(prompt: string): string | null {
   return m?.[1] ?? null;
 }
 
-/** 倒计时（秒 + 0..1 进度比例，用于顶部细进度条） */
-function useAskCountdown(ask: SkillAsk | null): { left: number | null; pct: number } {
-  const [state, setState] = useState<{ left: number | null; pct: number }>({ left: null, pct: 1 });
+/** 仅在最后 5 秒进入紧迫态（只触发一次 setState，避免 120ms 高频重渲染整个 AskPanel） */
+function useAskUrgent(ask: SkillAsk | null): boolean {
+  const [urgent, setUrgent] = useState(false);
+  const askId = ask?.askId ?? '';
+  const timeoutMs = ask?.timeoutMs ?? 0;
   useEffect(() => {
-    if (!ask?.timeoutMs) {
-      setState({ left: null, pct: 1 });
+    if (!askId || timeoutMs <= 0) {
+      setUrgent(false);
       return;
     }
-    const total = ask.timeoutMs;
-    const deadline = Date.now() + total;
-    const tick = () => {
-      const rem = Math.max(0, deadline - Date.now());
-      setState({ left: Math.ceil(rem / 1000), pct: Math.max(0, Math.min(1, rem / total)) });
-      return rem > 0;
-    };
-    tick();
-    const t = setInterval(() => {
-      if (!tick()) clearInterval(t);
-    }, 120);
-    return () => clearInterval(t);
-  }, [ask]);
-  return state;
+    const delay = timeoutMs - 5000;
+    if (delay <= 0) {
+      setUrgent(true);
+      return;
+    }
+    setUrgent(false);
+    const t = setTimeout(() => setUrgent(true), delay);
+    return () => clearTimeout(t);
+  }, [askId, timeoutMs]);
+  return urgent;
 }
+
+/** 独立秒级倒计时徽章：每秒最多重渲染自身一个 span，不牵动 AskPanel 主体 */
+const AskCountdownSec = memo(function AskCountdownSec({
+  askId,
+  timeoutMs,
+}: {
+  askId: string;
+  timeoutMs: number;
+}) {
+  const [left, setLeft] = useState<number>(() => Math.ceil(timeoutMs / 1000));
+  useEffect(() => {
+    const deadline = Date.now() + timeoutMs;
+    setLeft(Math.ceil(timeoutMs / 1000));
+    const t = setInterval(() => {
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setLeft((prev) => (prev === next ? prev : next));
+      if (next <= 0) clearInterval(t);
+    }, 250);
+    return () => clearInterval(t);
+  }, [askId, timeoutMs]);
+  const urgent = left <= 5;
+  return (
+    <span
+      className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
+      title={urgent ? STR.game.askTimeoutSoon : undefined}
+    >
+      {left}s
+    </span>
+  );
+});
 
 /** 判断花色选项是否为红（♥ / ♦ / 红桃 / 方块） */
 function isRedSuitOption(label: string): boolean {
@@ -174,7 +203,7 @@ export interface AskPanelProps {
   onSelectDraft?: (cardId: number | null) => void;
 }
 
-export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }: AskPanelProps) {
+function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }: AskPanelProps) {
   const ask = useStore((s) => s.skillAsk);
   const snap = useStore((s) => s.snap);
   const myId = useStore((s) => s.myId);
@@ -187,7 +216,7 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
   const allocEven = useStore((s) => s.allocEven);
   const askExchange = useStore((s) => s.askExchange);
   const setAskExchange = useStore((s) => s.setAskExchange);
-  const { left, pct } = useAskCountdown(ask);
+  const urgent = useAskUrgent(ask);
 
   // 退场淡出缓冲
   const [last, setLast] = useState<SkillAsk | null>(ask);
@@ -270,7 +299,7 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
   const showDecline =
     last.declineAllowed === true ||
     (last.kind !== 'pickTarget' && last.kind !== 'distribute' && last.declineAllowed !== false);
-  const urgent = left !== null && left <= 5;
+  const timeoutMs = last.timeoutMs ?? 0;
 
   const declineButton = (cls: string) =>
     showDecline ? (
@@ -539,9 +568,13 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
         role="status"
         aria-live="polite"
       >
-        {left !== null && (
+        {timeoutMs > 0 && (
           <div className="ask-progress-track" aria-hidden="true">
-            <div className={`ask-progress-fill${urgent ? ' is-urgent' : ''}`} style={{ width: `${pct * 100}%` }} />
+            <div
+              key={last.askId}
+              className={`ask-progress-fill${urgent ? ' is-urgent' : ''}`}
+              style={{ animationDuration: `${timeoutMs}ms` }}
+            />
           </div>
         )}
 
@@ -570,14 +603,7 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
             </span>
           </span>
 
-          {left !== null && (
-            <span
-              className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
-              title={urgent ? STR.game.askTimeoutSoon : undefined}
-            >
-              {left}s
-            </span>
-          )}
+          {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} />}
 
           <span className="ask-bar-actions">
             {/* confirm */}
@@ -822,80 +848,79 @@ export default function AskPanel({ shown, onDraftPointerDown, selectedDraftId, o
         )}
       </div>
 
-      {/* ⑤ 兜底抽屉：仅用于大面板（猜数 1-20 / 星枢排序 / 54 格换牌 / 手动切换点选列表） */}
-      {expanded && sheetBody && (
-        <>
-          <div className="ask-sheet-backdrop" onClick={() => setExpanded(false)} />
-          <div className="ask-sheet" role="dialog" aria-label={STR.game.askBarTitle}>
-            <div className="ask-sheet-head">
-              <span className="ask-title">⚡ {title}</span>
-              {left !== null && (
-                <span
-                  className={`ask-countdown ${urgent ? 'ask-urgent' : ''}`}
-                  title={urgent ? STR.game.askTimeoutSoon : undefined}
-                >
-                  {left}s
-                </span>
-              )}
-              <button type="button" className="btn btn-ghost btn-small ask-sheet-close" onClick={() => setExpanded(false)}>
-                {STR.game.askCollapse}
-              </button>
-            </div>
-            <div className="ask-sheet-body">
-              <p className="ask-prompt">{last.prompt}</p>
-              {last.kind === 'guess' && (
-                <p className="ask-hint">
-                  {STR.game.guessHint.replace('{min}', String(last.min ?? 1)).replace('{max}', String(last.max ?? 20))}
-                </p>
-              )}
-              {last.kind === 'devSwap' && <p className="ask-hint">{STR.game.devSwapHint}</p>}
-              {last.kind === 'distribute' && (
-                <p className="ask-hint">{last.assignCards ? STR.game.assignHint : STR.game.distributeHint}</p>
-              )}
-              {sheetBody}
-            </div>
-            <div className="ask-sheet-foot ask-actions">
-              {showDecline && (
-                <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'decline' })}>
-                  {STR.game.decline}
+      {/* ⑤ 兜底抽屉：Portal 挂到 document.body，避免被祖先 backdrop-filter/overflow 捕获导致位置畸变 */}
+      {expanded &&
+        sheetBody &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div className="ask-sheet-backdrop" onClick={() => setExpanded(false)} />
+            <div className="ask-sheet" role="dialog" aria-label={STR.game.askBarTitle}>
+              <div className="ask-sheet-head">
+                <span className="ask-title">⚡ {title}</span>
+                {timeoutMs > 0 && <AskCountdownSec askId={last.askId ?? ''} timeoutMs={timeoutMs} />}
+                <button type="button" className="btn btn-ghost btn-small ask-sheet-close" onClick={() => setExpanded(false)}>
+                  {STR.game.askCollapse}
                 </button>
-              )}
-              {last.kind === 'order' && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!sheetCanSubmit}
-                  onClick={() =>
-                    answer({ order: sortOrder.length > 0 ? sortOrder : (last.cards ?? []).map((c) => c.id) })
-                  }
-                >
-                  {STR.game.confirm}
-                </button>
-              )}
-              {isCountDist && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!sheetCanSubmit}
-                  onClick={() => answer({ allocation: askAlloc })}
-                >
-                  {distRest > 0 ? STR.game.distributeSubmitRest.replace('{n}', String(distRest)) : STR.game.submit}
-                </button>
-              )}
-              {last.kind === 'devSwap' && (
-                <>
-                  <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'keep' })}>
-                    {STR.game.devSwapKeep}
+              </div>
+              <div className="ask-sheet-body">
+                <p className="ask-prompt">{last.prompt}</p>
+                {last.kind === 'guess' && (
+                  <p className="ask-hint">
+                    {STR.game.guessHint.replace('{min}', String(last.min ?? 1)).replace('{max}', String(last.max ?? 20))}
+                  </p>
+                )}
+                {last.kind === 'devSwap' && <p className="ask-hint">{STR.game.devSwapHint}</p>}
+                {last.kind === 'distribute' && (
+                  <p className="ask-hint">{last.assignCards ? STR.game.assignHint : STR.game.distributeHint}</p>
+                )}
+                {sheetBody}
+              </div>
+              <div className="ask-sheet-foot ask-actions">
+                {showDecline && (
+                  <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'decline' })}>
+                    {STR.game.decline}
                   </button>
-                  <button type="button" className="btn btn-primary" onClick={() => answer({ choice: 'restKeep' })}>
-                    {STR.game.devSwapRestKeep}
+                )}
+                {last.kind === 'order' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!sheetCanSubmit}
+                    onClick={() =>
+                      answer({ order: sortOrder.length > 0 ? sortOrder : (last.cards ?? []).map((c) => c.id) })
+                    }
+                  >
+                    {STR.game.confirm}
                   </button>
-                </>
-              )}
+                )}
+                {isCountDist && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!sheetCanSubmit}
+                    onClick={() => answer({ allocation: askAlloc })}
+                  >
+                    {distRest > 0 ? STR.game.distributeSubmitRest.replace('{n}', String(distRest)) : STR.game.submit}
+                  </button>
+                )}
+                {last.kind === 'devSwap' && (
+                  <>
+                    <button type="button" className="btn btn-secondary" onClick={() => answer({ choice: 'keep' })}>
+                      {STR.game.devSwapKeep}
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={() => answer({ choice: 'restKeep' })}>
+                      {STR.game.devSwapRestKeep}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </div>
   );
 }
+
+export default memo(AskPanel);

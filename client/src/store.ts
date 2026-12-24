@@ -142,6 +142,10 @@ interface AppStore {
   skillAsk: SkillAsk | null;
   /** 场上公开亮出的判定牌（逐张动画展示区，来自 cards:revealed 事件流） */
   revealed: { cards: Card[]; purpose: string } | null;
+  /** 判定/亮牌翻开方式：'manual' = 点中央牌堆顶逐张翻牌；'auto' = 自动逐张翻开（持久化 localStorage） */
+  revealMode: 'manual' | 'auto';
+  /** 当前公开展示区已翻开亮面的张数（0..min(cards.length, 12)） */
+  revealFlippedCount: number;
   /** 我的手牌显示顺序（cardId 数组；null = 默认排序）。按玩家持久化到 localStorage */
   handOrder: number[] | null;
   /** handOrder 所属的 playerId（换房间自动重载） */
@@ -265,6 +269,12 @@ interface AppStore {
   /** 自动过牌开关（写 localStorage，跨局保持） */
   toggleAutoPass(): void;
   toggleBelieverAutoPass(): void;
+  /** 切换判定/亮牌翻开方式（点牌堆顶逐张翻牌 / 自动逐张翻开） */
+  toggleRevealMode(): void;
+  /** 点牌堆顶（或自动模式步进）翻开下一张公开/判定牌 */
+  flipNextRevealed(): void;
+  /** 一键翻开当前剩余全部公开/判定牌 */
+  flipAllRevealed(): void;
   sortHand(mode: HandSortMode): void;
   swapHand(aId: number, bId: number): void;
 
@@ -310,19 +320,71 @@ let revealClearTimer: ReturnType<typeof setTimeout> | null = null;
 /** 最近一次翻牌事件的时间戳与累计张数（用于让紧随其后的判定结果播报/特效在翻牌亮面后再弹出，不剧透） */
 let lastRevealAt = 0;
 let lastRevealTotal = 0;
+/** 手动翻牌模式下暂缓的结果播报/特效回调，待全部牌翻开后再放出（不提前剧透判定结果） */
+let pendingRevealCallbacks: (() => void)[] = [];
+let pendingRevealFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushPendingRevealCallbacks(delayMs = 0) {
+  if (pendingRevealFlushTimer) {
+    clearTimeout(pendingRevealFlushTimer);
+    pendingRevealFlushTimer = null;
+  }
+  if (pendingRevealCallbacks.length === 0) return;
+  const run = () => {
+    pendingRevealFlushTimer = null;
+    const list = pendingRevealCallbacks;
+    pendingRevealCallbacks = [];
+    for (const fn of list) fn();
+  };
+  if (delayMs <= 0) {
+    run();
+  } else {
+    pendingRevealFlushTimer = setTimeout(run, delayMs);
+  }
+}
+
+function clearPendingRevealCallbacks() {
+  if (pendingRevealFlushTimer) {
+    clearTimeout(pendingRevealFlushTimer);
+    pendingRevealFlushTimer = null;
+  }
+  pendingRevealCallbacks = [];
+}
+
+function readRevealMode(): 'manual' | 'auto' {
+  try {
+    return localStorage.getItem('gdys.revealMode') === 'auto' ? 'auto' : 'manual';
+  } catch {
+    return 'manual';
+  }
+}
 
 function revealFlipDurationMs(totalCards: number): number {
   const n = Math.min(Math.max(1, totalCards), 12);
   return 450 + (n - 1) * 850 + 580;
 }
 
-function scheduleRevealClear(totalCards: number) {
-  if (totalCards <= 0 || revealClearTimer !== null) return;
-  const totalWait = revealFlipDurationMs(totalCards) + 2800;
+function scheduleRevealClearAfterFlipped(holdMs = 2800) {
+  cancelRevealClear();
   revealClearTimer = setTimeout(() => {
     revealClearTimer = null;
     if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
-      useStore.setState({ revealed: null });
+      useStore.setState({ revealed: null, revealFlippedCount: 0 });
+    }
+  }, holdMs);
+}
+
+function scheduleRevealClear(totalCards: number) {
+  if (totalCards <= 0 || revealClearTimer !== null) return;
+  const st = useStore.getState();
+  const totalShown = Math.min(totalCards, 12);
+  // 手动翻牌模式下，未翻完前不自动清除展示区（等玩家点牌堆顶翻完再开始 2.8s 驻留倒计时）
+  if (st.revealMode === 'manual' && st.revealFlippedCount < totalShown) return;
+  const totalWait = st.revealFlippedCount >= totalShown ? 2800 : revealFlipDurationMs(totalCards) + 2800;
+  revealClearTimer = setTimeout(() => {
+    revealClearTimer = null;
+    if ((useStore.getState().snap?.revealed.length ?? 0) === 0) {
+      useStore.setState({ revealed: null, revealFlippedCount: 0 });
     }
   }, totalWait);
 }
@@ -419,6 +481,8 @@ export const useStore = create<AppStore>((set, get) => ({
   stagedDiscards: [],
   skillAsk: null,
   revealed: null,
+  revealMode: readRevealMode(),
+  revealFlippedCount: 0,
   handOrder: null,
   handOrderFor: '',
   organize: false,
@@ -598,6 +662,7 @@ export const useStore = create<AppStore>((set, get) => ({
     void emitAck(CLIENT_EVENTS.roomLeave).catch(() => undefined);
     localStorage.removeItem(LS_IDENTITY);
     cancelRevealClear();
+    clearPendingRevealCallbacks();
     cancelRuChiClear();
     set({
       identity: null,
@@ -607,6 +672,7 @@ export const useStore = create<AppStore>((set, get) => ({
       selectedCardIds: [],
       skillAsk: null,
       revealed: null,
+      revealFlippedCount: 0,
       organize: false,
       roundPlayLog: [],
       judgedCards: [],
@@ -1065,6 +1131,52 @@ export const useStore = create<AppStore>((set, get) => ({
     });
   },
 
+  toggleRevealMode() {
+    const prevMode = get().revealMode;
+    const nextMode: 'manual' | 'auto' = prevMode === 'manual' ? 'auto' : 'manual';
+    try {
+      localStorage.setItem('gdys.revealMode', nextMode);
+    } catch {
+      // 隐私模式/禁用存储：只在本次会话生效
+    }
+    set({ revealMode: nextMode });
+    const { revealed, revealFlippedCount } = get();
+    const totalShown = Math.min(revealed?.cards.length ?? 0, 12);
+    if (totalShown > 0 && revealFlippedCount < totalShown) {
+      if (nextMode === 'auto') {
+        const remaining = totalShown - revealFlippedCount;
+        const waitMs = 450 + Math.max(0, remaining - 1) * 850 + 580;
+        flushPendingRevealCallbacks(waitMs);
+        scheduleRevealClearAfterFlipped(waitMs + 2800);
+      } else {
+        cancelRevealClear();
+      }
+    }
+  },
+
+  flipNextRevealed() {
+    const { revealed, revealFlippedCount } = get();
+    if (!revealed || revealed.cards.length === 0) return;
+    const totalShown = Math.min(revealed.cards.length, 12);
+    if (revealFlippedCount >= totalShown) return;
+    const next = revealFlippedCount + 1;
+    set({ revealFlippedCount: next });
+    if (next >= totalShown) {
+      flushPendingRevealCallbacks(420);
+      scheduleRevealClearAfterFlipped(2800);
+    }
+  },
+
+  flipAllRevealed() {
+    const { revealed, revealFlippedCount } = get();
+    if (!revealed || revealed.cards.length === 0) return;
+    const totalShown = Math.min(revealed.cards.length, 12);
+    if (revealFlippedCount >= totalShown) return;
+    set({ revealFlippedCount: totalShown });
+    flushPendingRevealCallbacks(420);
+    scheduleRevealClearAfterFlipped(2800);
+  },
+
   sortHand(mode) {
     const { snap, myId } = get();
     const hand = snap?.players.find((p) => p.id === myId)?.hand ?? [];
@@ -1100,6 +1212,7 @@ export const useStore = create<AppStore>((set, get) => ({
     // 新一局开始（再来一局/重开）→ 清空桌面残留
     if (prev && prev.phase !== 'playing' && room.phase === 'playing') {
       cancelRevealClear();
+      clearPendingRevealCallbacks();
       cancelRuChiClear();
       set({
         tablePlayerId: null,
@@ -1112,20 +1225,24 @@ export const useStore = create<AppStore>((set, get) => ({
         curseActiveIds: [],
         curseBaselineLeader: '',
         banner: null,
-  skinVfx: null,
+        skinVfx: null,
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
+        revealed: null,
+        revealFlippedCount: 0,
       });
     }
     // 对局结束回到房间（再来一局全员投票通过）→ 清空对局状态，回房间重新选角色/准备
     if (prev && prev.phase === 'finished' && room.phase === 'lobby') {
       cancelRevealClear();
+      clearPendingRevealCallbacks();
       cancelRuChiClear();
       set({
         snap: null,
         skillAsk: null,
         revealed: null,
+        revealFlippedCount: 0,
         roundPlayLog: [],
         judgedCards: [],
         tableSideCards: [],
@@ -1477,7 +1594,17 @@ export const useStore = create<AppStore>((set, get) => ({
           });
         };
 
-        if (resultDelayMs > 0) {
+        const curRevForFeedback = get().revealed;
+        const curRevShown = Math.min(curRevForFeedback?.cards.length ?? 0, 12);
+        const waitingManualFlip =
+          justRevealed &&
+          get().revealMode === 'manual' &&
+          curRevShown > 0 &&
+          get().revealFlippedCount < curRevShown;
+
+        if (waitingManualFlip) {
+          pendingRevealCallbacks.push(emitSkillFeedback);
+        } else if (resultDelayMs > 0) {
           setTimeout(emitSkillFeedback, resultDelayMs);
         } else {
           emitSkillFeedback();
@@ -1566,7 +1693,15 @@ export const useStore = create<AppStore>((set, get) => ({
             eliminatedAt: { ...s.eliminatedAt, [e.playerId as string]: Date.now() },
           }));
         };
-        if (elimDelay > 0) setTimeout(showElim, elimDelay);
+        const curRevForElim = get().revealed;
+        const curRevElimShown = Math.min(curRevForElim?.cards.length ?? 0, 12);
+        const waitingManualElim =
+          elimDelay > 0 &&
+          get().revealMode === 'manual' &&
+          curRevElimShown > 0 &&
+          get().revealFlippedCount < curRevElimShown;
+        if (waitingManualElim) pendingRevealCallbacks.push(showElim);
+        else if (elimDelay > 0) setTimeout(showElim, elimDelay);
         else showElim();
         break;
       }
@@ -1622,11 +1757,20 @@ export const useStore = create<AppStore>((set, get) => ({
           const seen = new Set(base.map((c) => c.id));
           const fresh = cards.filter((c) => !seen.has(c.id));
           if (fresh.length > 0) {
+            if (isNewStream) {
+              // 新一轮翻牌开始前先放出上一轮尚未触发的结果播报，不丢失反馈
+              flushPendingRevealCallbacks(0);
+            }
             const nextCards = [...base, ...fresh];
             lastRevealAt = Date.now();
             lastRevealTotal = nextCards.length;
-            set({ revealed: { cards: nextCards, purpose } });
-            scheduleRevealClear(nextCards.length);
+            set({
+              revealed: { cards: nextCards, purpose },
+              ...(isNewStream ? { revealFlippedCount: 0 } : {}),
+            });
+            if (get().revealMode === 'auto') {
+              scheduleRevealClear(nextCards.length);
+            }
             // 新流开始才播报一次（同一用途的流式翻牌不刷屏；已在判定分支播报过则跳过）
             if (isNewStream && !toastedInJudge) {
               const revealer = playerNameOf(e.playerId as string);
@@ -1697,7 +1841,15 @@ export const useStore = create<AppStore>((set, get) => ({
             ? { kind: 'win', text: STR.game.winnerTitle.replace('{name}', winner.name) }
             : { kind: 'draw', text: STR.game.drawTitle },
         });
-        if (curRev) scheduleRevealClear(curRev.cards.length);
+        if (curRev) {
+          if (get().revealMode === 'manual') {
+            get().flipAllRevealed();
+          } else {
+            scheduleRevealClear(curRev.cards.length);
+          }
+        } else {
+          flushPendingRevealCallbacks(0);
+        }
         break;
       }
       default:

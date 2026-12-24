@@ -206,6 +206,100 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
   return true;
 }
 
+/**
+ * 批量跨容器 FLIP 飞入：先一次性读完所有目标元素的 getBoundingClientRect，再统一写 DOM，
+ * 避免循环内「读几何→写 DOM→读几何」触发强制同步重排（Layout Thrashing）。
+ */
+export function flyElementsFrom(
+  els: readonly HTMLElement[],
+  fromRect: DOMRect,
+  options: Omit<FlyElementOptions, 'delay'> & { baseDelay?: number; staggerMs?: number } = {},
+): void {
+  if (els.length === 0 || prefersReducedMotion()) return;
+  const {
+    baseDelay = 0,
+    staggerMs = 26,
+    duration = 300,
+    startScale = 0.78,
+    rotate = -5,
+  } = options;
+
+  // 1. 统一读阶段（零写操作）
+  const measured: { el: HTMLElement; toRect: DOMRect; index: number }[] = [];
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i]!;
+    const toRect = el.getBoundingClientRect();
+    if (toRect.width > 0 && toRect.height > 0) {
+      measured.push({ el, toRect, index: i });
+    }
+  }
+  if (measured.length === 0) return;
+
+  // 2. 统一写阶段（使用 DocumentFragment 一次挂入 body）
+  const frag = document.createDocumentFragment();
+  const tasks: { clone: HTMLElement; el: HTMLElement; dx: number; dy: number; delay: number }[] = [];
+  const fromCx = fromRect.left + fromRect.width / 2;
+  const fromCy = fromRect.top + fromRect.height / 2;
+
+  for (const { el, toRect, index } of measured) {
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.classList.add('fly-card-ghost');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.animation = 'none';
+    clone.style.position = 'fixed';
+    clone.style.left = `${toRect.left}px`;
+    clone.style.top = `${toRect.top}px`;
+    clone.style.width = `${toRect.width}px`;
+    clone.style.height = `${toRect.height}px`;
+    clone.style.zIndex = '130';
+    clone.style.pointerEvents = 'none';
+    clone.style.margin = '0';
+    frag.appendChild(clone);
+
+    const dx = fromCx - (toRect.left + toRect.width / 2);
+    const dy = fromCy - (toRect.top + toRect.height / 2);
+    tasks.push({ clone, el, dx, dy, delay: baseDelay + index * staggerMs });
+  }
+  document.body.appendChild(frag);
+
+  for (const { clone, el, dx, dy, delay } of tasks) {
+    const anim = clone.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px) rotate(${rotate}deg) scale(${startScale})`,
+          opacity: 0.9,
+        },
+        {
+          transform: `translate(${dx * 0.32}px, ${dy * 0.32 - 10}px) rotate(${rotate * 0.25}deg) scale(${startScale + (1 - startScale) * 0.68})`,
+          opacity: 1,
+          offset: 0.5,
+        },
+        {
+          transform: 'none',
+          opacity: 1,
+        },
+      ],
+      {
+        duration,
+        delay,
+        easing: EASE_SILK,
+        fill: 'both',
+      },
+    );
+    anim.onfinish = anim.oncancel = () => clone.remove();
+
+    el.style.animation = 'none';
+    el.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      {
+        delay: delay + Math.max(0, duration - 50),
+        duration: 55,
+        fill: 'backwards',
+      },
+    );
+  }
+}
+
 export interface FlyOutOptions {
   delay?: number;
   duration?: number;

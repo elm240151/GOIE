@@ -7,7 +7,7 @@ import { getRoleSkinDef, getRoleSkinId, setSkinOverrides, useSkins } from '../sk
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
 import { parseComboWithWild, playableWithWild } from '../wild';
-import { flyElementFrom, flyOpeningDeal, type DealTarget } from '../utils/flyCard';
+import { flyElementsFrom, flyOpeningDeal, type DealTarget } from '../utils/flyCard';
 import Banner from '../components/Banner';
 import Card from '../components/Card';
 import ComboBadge from '../components/ComboBadge';
@@ -45,6 +45,10 @@ export default function GameTable() {
   const stagedDiscards = useStore((s) => s.stagedDiscards);
   const useSkillAction = useStore((s) => s.useSkillAction);
   const revealed = useStore((s) => s.revealed);
+  const revealMode = useStore((s) => s.revealMode);
+  const revealFlippedCount = useStore((s) => s.revealFlippedCount);
+  const flipNextRevealed = useStore((s) => s.flipNextRevealed);
+  const toggleRevealMode = useStore((s) => s.toggleRevealMode);
   const roundPlayLog = useStore((s) => s.roundPlayLog);
   const judgedCards = useStore((s) => s.judgedCards);
   const handOrder = useStore((s) => s.handOrder);
@@ -543,6 +547,31 @@ export default function GameTable() {
     return myHand.filter((c) => !allowed.has(c.id)).map((c) => c.id);
   }, [directHandPickAsk, myHand]);
 
+  const givenCardIds = useMemo(() => giveGiven.map((g) => g.cardId), [giveGiven]);
+
+  const fogBlockedIds = useMemo(() => {
+    const fog = snap?.fogCard;
+    if (!fog) return undefined;
+    return myHand
+      .filter((c) => {
+        if (isJoker(fog)) return true;
+        if (isJoker(c)) return false;
+        return c.suit === fog.suit || c.rank === fog.rank;
+      })
+      .map((c) => c.id);
+  }, [snap?.fogCard, myHand]);
+
+  const revealTotalShown = Math.min(revealed?.cards.length ?? 0, 12);
+  const canDeckFlip =
+    revealMode === 'manual' && !finished && !!revealed && revealTotalShown > 0 && revealFlippedCount < revealTotalShown;
+
+  // 判定牌在逐张翻开前不提前在暂存区露出正面（防止点牌堆翻牌前剧透）
+  const visibleJudgedCards = useMemo(() => {
+    if (!revealed || revealFlippedCount >= revealTotalShown) return judgedCards;
+    const unflipped = new Set(revealed.cards.slice(revealFlippedCount, 12).map((c) => c.id));
+    return judgedCards.filter((c) => !unflipped.has(c.id));
+  }, [judgedCards, revealed, revealFlippedCount, revealTotalShown]);
+
   const handInteractive =
     !!giveAsk || !!directHandPickAsk || !!handComboAsk || (myTurn && !finished && !skillAsk);
 
@@ -606,13 +635,11 @@ export default function GameTable() {
     ).slice(0, 10);
     if (cardEls.length === 0) return;
     lastFlownPlayKeyRef.current = latestPlayKey;
-    cardEls.forEach((el, i) => {
-      flyElementFrom(el, originRect, {
-        delay: i * 26,
-        duration: 300,
-        startScale: latestPlay.playerId === myId ? 0.84 : 0.62,
-        rotate: latestPlay.playerId === myId ? -2.5 : -5,
-      });
+    flyElementsFrom(cardEls, originRect, {
+      staggerMs: 26,
+      duration: 300,
+      startScale: latestPlay.playerId === myId ? 0.84 : 0.62,
+      rotate: latestPlay.playerId === myId ? -2.5 : -5,
     });
   }, [latestPlayKey, hasTable]);
 
@@ -638,13 +665,11 @@ export default function GameTable() {
       const originRect = getOriginRect(entryData.playerId);
       if (!originRect) continue;
       const cards = Array.from(entryEl.querySelectorAll<HTMLElement>('.staged-card-tag')).slice(0, 10);
-      cards.forEach((cardEl, idx) => {
-        flyElementFrom(cardEl, originRect, {
-          delay: idx * 28,
-          duration: 280,
-          startScale: 0.78,
-          rotate: -5,
-        });
+      flyElementsFrom(cards, originRect, {
+        staggerMs: 28,
+        duration: 280,
+        startScale: 0.78,
+        rotate: -5,
       });
     }
   }, [stagedDiscards.length]);
@@ -1146,7 +1171,7 @@ export default function GameTable() {
   const footballCardVfx = useStore((s) => s.footballCardVfx);
 
   return (
-    <div className={`screen game${skillAsk ? ' game-asking' : ''}`}>
+    <div className={`screen game${activeAsk ? ' game-asking' : ''}`}>
       <Banner />
       <SkinVfxOverlay />
       {footballCardVfx && (
@@ -1288,7 +1313,29 @@ export default function GameTable() {
           const discardLayers = discardCount === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil(discardCount / 16)));
           return (
             <div className="deck-row">
-              <div className="deck-zone" title={STR.game.deckLeft.replace('{n}', String(deckCount))}>
+              <div
+                className={`deck-zone${canDeckFlip ? ' deck-zone-flip-ready' : ''}`}
+                role={canDeckFlip ? 'button' : undefined}
+                tabIndex={canDeckFlip ? 0 : undefined}
+                onClick={canDeckFlip ? flipNextRevealed : undefined}
+                onKeyDown={
+                  canDeckFlip
+                    ? (ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault();
+                          flipNextRevealed();
+                        }
+                      }
+                    : undefined
+                }
+                title={
+                  canDeckFlip
+                    ? STR.game.deckTapToFlip
+                        .replace('{done}', String(revealFlippedCount))
+                        .replace('{total}', String(revealTotalShown))
+                    : STR.game.deckLeft.replace('{n}', String(deckCount))
+                }
+              >
                 <div
                   className="deck-stack"
                   data-deck-anchor="1"
@@ -1309,6 +1356,14 @@ export default function GameTable() {
                     <span className="deck-back deck-back-empty" />
                   )}
                 </div>
+                {canDeckFlip && (
+                  <span className="deck-flip-pill">
+                    👆{' '}
+                    {STR.game.deckTapToFlip
+                      .replace('{done}', String(revealFlippedCount))
+                      .replace('{total}', String(revealTotalShown))}
+                  </span>
+                )}
                 <em className="deck-count deck-count-pop" key={deckCount}>
                   {STR.game.deckLeft.replace('{n}', String(deckCount))}
                 </em>
@@ -1362,7 +1417,7 @@ export default function GameTable() {
           <>
             {/* 中央暂存区（线下打牌感）：本回合所有打过的牌以真实牌面摊在场上——含刚出的当前一手
                 （最新一手金框高亮，可点选翻面），谁出的看边上出牌记录条；回合结束统一弃置 */}
-            {(pileEntries.length > 0 || judgedCards.length > 0) && (
+            {(pileEntries.length > 0 || visibleJudgedCards.length > 0) && (
               <div className="table-pile" ref={pileRef} data-table-pile="1" title={STR.game.pileTitle}>
                 {pileEntries.map((entry, i) => {
                   const latest = i === pileEntries.length - 1;
@@ -1461,11 +1516,11 @@ export default function GameTable() {
                     </div>
                   );
                 })}
-                {judgedCards.length > 0 && (
+                {visibleJudgedCards.length > 0 && (
                   <div className="table-pile-judged" title={STR.game.judgedTitle}>
                     <span className="table-pile-name">{STR.game.judgedLabel}</span>
                     <div className="table-pile-cards">
-                      {judgedCards.map((c) => (
+                      {visibleJudgedCards.map((c) => (
                         <Card key={c.id} card={c} />
                       ))}
                     </div>
@@ -1579,8 +1634,21 @@ export default function GameTable() {
                 : STR.game.waiting}
         </div>
 
-        {/* 公开判定/展示牌：所有玩家可见，逐张亮出（张数封顶，避免亮全手牌时挤爆桌面）；退场淡出 */}
+        {/* 公开判定/展示牌：所有玩家可见，支持点牌堆顶逐张翻牌或自动翻开；退场淡出 */}
         <RevealPanel revealed={revealed} />
+        </div>
+
+        {/* 技能询问浮层宿主：贴在牌桌底边悬浮，不撑高 .game-bottom 避免 100dvh 网格溢出畸变 */}
+        <div className="ask-overlay-host">
+          {proxyAskedBeliever && activeAsk && (
+            <div className="believer-proxy-ask-tag">代【{proxyAskedBeliever.name}】作答</div>
+          )}
+          <AskPanel
+            shown={askShown}
+            onDraftPointerDown={exchangeAsk ? onDraftPointerDown : undefined}
+            selectedDraftId={selectedDraftId}
+            onSelectDraft={setSelectedDraftId}
+          />
         </div>
       </div>
 
@@ -1756,6 +1824,16 @@ export default function GameTable() {
           >
             {autoPass ? '⚡' : '💤'}
             {STR.game.autoPass}
+          </button>
+          {/* 判定/亮牌翻开方式切换：点牌堆顶逐张翻牌 vs 自动逐张翻开 */}
+          <button
+            type="button"
+            className={`btn btn-ghost btn-small ${revealMode === 'manual' ? 'organize-on' : ''}`}
+            title={STR.game.revealModeHint}
+            aria-pressed={revealMode === 'manual'}
+            onClick={toggleRevealMode}
+          >
+            {revealMode === 'manual' ? `👆${STR.game.revealModeManual}` : `▶${STR.game.revealModeAuto}`}
           </button>
           {(me?.roleId === 'ying-jiang' || players.some((p) => p.believer?.ownerId === myId)) && (
             <button
@@ -1941,17 +2019,6 @@ export default function GameTable() {
           </>
         )}
 
-        {proxyAskedBeliever && activeAsk && (
-          <div className="believer-proxy-ask-tag">代【{proxyAskedBeliever.name}】作答</div>
-        )}
-
-        <AskPanel
-          shown={askShown}
-          onDraftPointerDown={exchangeAsk ? onDraftPointerDown : undefined}
-          selectedDraftId={selectedDraftId}
-          onSelectDraft={setSelectedDraftId}
-        />
-
         <Hand
           cards={myHand}
           order={controlledBeliever ? null : handOrder}
@@ -1962,24 +2029,13 @@ export default function GameTable() {
               ? onHandCardPointerDown
               : undefined
           }
-          givenIds={giveGiven.map((g) => g.cardId)}
+          givenIds={givenCardIds}
           disabledIds={handDisabledIds}
           giveMode={!!giveAsk || !!directHandPickAsk || !!handComboAsk}
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
           wildIds={snap?.wildCardIds}
-          fogBlockedIds={
-            snap?.fogCard
-              ? myHand
-                  .filter((c) => {
-                    const fog = snap.fogCard!;
-                    if (isJoker(fog)) return true;
-                    if (isJoker(c)) return false;
-                    return c.suit === fog.suit || c.rank === fog.rank;
-                  })
-                  .map((c) => c.id)
-              : undefined
-          }
+          fogBlockedIds={fogBlockedIds}
         />
 
         <div className="game-actions">

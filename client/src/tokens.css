@@ -48,11 +48,11 @@
   --ds-warn-deep: #9c6724;
   --ds-warn-soft: rgba(196, 132, 53, 0.12);
 
-  /* ── 苹果级真正通透的毛玻璃、镜面亮边与双层环境阴影 ── */
-  --ds-glass-bg: rgba(255, 255, 255, 0.58);
-  --ds-glass-bg-strong: rgba(255, 255, 255, 0.78);
-  --ds-glass-blur: blur(26px) saturate(1.9);
-  --ds-glass-blur-sm: blur(18px) saturate(1.65);
+  /* ── 轻量通透玻璃、镜面亮边与双层环境阴影（降低大半径模糊开销，兼顾高帧率流畅度） ── */
+  --ds-glass-bg: rgba(255, 255, 255, 0.86);
+  --ds-glass-bg-strong: rgba(255, 255, 255, 0.94);
+  --ds-glass-blur: blur(10px) saturate(1.25);
+  --ds-glass-blur-sm: blur(8px) saturate(1.15);
   --ds-hairline: rgba(255, 255, 255, 0.72);
   --ds-hairline-strong: rgba(36, 48, 82, 0.18);
   --ds-edge-dark: rgba(27, 36, 62, 0.08);

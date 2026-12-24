@@ -699,29 +699,18 @@ body {
   align-items: center;
   gap: 3px;
   width: 92px;
-  background: rgba(255, 255, 255, 0.68);
-  backdrop-filter: var(--ds-glass-blur-sm);
-  -webkit-backdrop-filter: var(--ds-glass-blur-sm);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 18px;
   padding: 8px 6px 7px;
   position: relative;
   box-shadow: var(--ds-elev-1);
-  transition: border-color 0.2s ease, box-shadow 0.24s var(--ease-silk), transform 0.22s var(--ease-spring-soft), background 0.2s ease;
+  transition: border-color 0.2s ease, transform 0.22s var(--ease-spring-soft), background 0.2s ease;
 }
 .seat-turn {
   border-color: var(--ds-accent);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(232, 240, 254, 0.86) 100%);
-  box-shadow: 0 0 0 3px rgba(var(--ds-accent-rgb), 0.18), 0 10px 24px rgba(var(--ds-accent-rgb), 0.24);
-  animation: turn-halo 2.2s ease-in-out infinite;
-}
-@keyframes turn-halo {
-  0%, 100% {
-    box-shadow: 0 0 0 3px rgba(var(--ds-accent-rgb), 0.16), 0 8px 20px rgba(var(--ds-accent-rgb), 0.20);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(var(--ds-accent-rgb), 0.28), 0 12px 28px rgba(var(--ds-accent-rgb), 0.32);
-  }
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 240, 254, 0.92) 100%);
+  box-shadow: 0 0 0 3px rgba(var(--ds-accent-rgb), 0.24), 0 10px 22px rgba(var(--ds-accent-rgb), 0.22);
 }
 .seat-avatar {
   width: 40px;
@@ -1012,9 +1001,10 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 140px;
+  min-height: 0;
   padding: 8px;
   position: relative;
+  overflow: hidden;
 }
 /* 本回合出牌记录条：每手牌按时间序展示（名字 + 牌型徽章），回合结束统一弃置；
    最新一手金框高亮并自动滚入视野 */
@@ -1105,9 +1095,7 @@ body {
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.48);
-  backdrop-filter: blur(16px) saturate(1.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  background: rgba(255, 255, 255, 0.62);
   box-shadow:
     inset 0 2px 12px rgba(27, 36, 62, 0.07),
     0 8px 24px rgba(27, 36, 62, 0.05);
@@ -1400,12 +1388,34 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  background: var(--ink-5);
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(178, 192, 220, 0.72);
+  box-shadow: 0 4px 16px rgba(27, 36, 62, 0.08);
+  border-radius: 14px;
   padding: 8px 12px;
   max-width: 94%;
   transition: opacity 0.4s ease;
+}
+.reveal-panel-manual {
+  border-color: rgba(212, 160, 44, 0.65);
+}
+.reveal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  width: 100%;
+}
+.reveal-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.reveal-ctrl-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 999px;
 }
 /* 退场淡出（RevealPanel closing 阶段；延迟清除定时器照旧） */
 .reveal-closing {
@@ -1413,7 +1423,8 @@ body {
 }
 .reveal-label {
   font-size: 12px;
-  color: var(--gold);
+  font-weight: 700;
+  color: var(--gold-deep);
 }
 .reveal-more {
   font-style: normal;
@@ -1454,13 +1465,23 @@ body {
 }
 .reveal-progress {
   font-style: normal;
-  font-weight: 600;
-  color: rgba(254, 240, 138, 0.92);
+  font-weight: 700;
+  color: var(--ds-accent);
   margin-left: 2px;
 }
 
 .reveal-slot {
   perspective: 700px;
+}
+.reveal-slot.is-next-manual {
+  cursor: pointer;
+}
+.reveal-slot.is-next-manual .reveal-card-back {
+  border-color: #facc15;
+  box-shadow: inset 0 0 12px rgba(250, 204, 21, 0.28), 0 0 0 2px rgba(250, 204, 21, 0.55);
+}
+.reveal-slot.is-next-manual:hover .reveal-card-3d {
+  transform: rotateY(180deg) scale(1.02) translateY(-2px);
 }
 
 .reveal-card-3d {
@@ -2759,7 +2780,7 @@ body {
     width: 110px;
   }
   .game-table {
-    min-height: 200px;
+    min-height: 0;
   }
 }
 
@@ -2788,7 +2809,7 @@ body {
   }
   .game-table {
     grid-area: table;
-    min-height: 300px;
+    min-height: 0;
   }
   .game-bottom {
     grid-area: bottom;
@@ -3004,24 +3025,38 @@ body {
   }
 }
 
-/* ---------- 技能询问：折叠条 + 底部应答抽屉（2026-12-06 用户反馈：询问不能挡住别人出的牌） ---------- */
+/* ---------- 技能询问：牌桌底边浮层 + Portal 底部抽屉（不撑高底部区域，避免 100dvh 窗口畸变） ---------- */
+.ask-overlay-host {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.ask-overlay-host > * {
+  pointer-events: auto;
+}
 .ask-bar {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
   width: 100%;
-  max-width: 640px;
+  max-width: 680px;
   padding: 9px 12px;
   border-radius: 14px;
   background: var(--surface-raised);
   border: 1.5px solid var(--gold);
   border-left: 4px solid var(--gold);
-  box-shadow: 0 4px 16px rgba(143, 103, 26, 0.18);
-  transition: opacity 0.2s ease, box-shadow 0.15s ease;
+  box-shadow: 0 6px 20px rgba(27, 36, 62, 0.14);
+  transition: opacity 0.2s ease, border-color 0.18s ease;
   flex: none;
 }
 .ask-bar-closing {
@@ -3029,15 +3064,8 @@ body {
 }
 .ask-bar-urgent {
   border-color: var(--danger);
-  animation: ask-bar-pulse 0.8s ease-in-out infinite alternate;
-}
-@keyframes ask-bar-pulse {
-  from {
-    box-shadow: 0 4px 14px rgba(192, 57, 43, 0.16);
-  }
-  to {
-    box-shadow: 0 4px 18px rgba(192, 57, 43, 0.42);
-  }
+  border-left-color: var(--danger);
+  box-shadow: 0 6px 22px rgba(192, 57, 43, 0.26);
 }
 .ask-bar-title {
   font-size: 13px;
@@ -3160,29 +3188,12 @@ body {
   padding-top: 10px;
   border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
-/* 询问期间允许牌桌区滚动，保证询问条不会被挤出可视区（条自身 sticky 贴底） */
-.game-asking .game-table {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.game-asking .game-table::-webkit-scrollbar {
-  display: none;
-}
-/* 询问到达提示：我的座位与技能条金色呼吸（不碰 transform，避免与计时器动画打架） */
+/* 询问到达提示：静态清晰金色高光环（避免持续 60fps box-shadow 重绘导致卡顿） */
 .seat-ask-glow .seat-avatar {
-  animation: ask-glow 1s ease-in-out infinite alternate;
+  box-shadow: 0 0 0 3px var(--gold-45), 0 0 12px 2px var(--gold-24);
 }
 .game-asking .skill-actions .btn {
-  animation: ask-glow 1s ease-in-out infinite alternate;
-}
-@keyframes ask-glow {
-  from {
-    box-shadow: 0 0 0 0 var(--gold-16);
-  }
-  to {
-    box-shadow: 0 0 14px 3px var(--gold-45);
-  }
+  box-shadow: 0 0 0 2px var(--gold-45);
 }
 @media (min-width: 700px) {
   .ask-bar {
@@ -3214,36 +3225,11 @@ body {
   flex-wrap: wrap;
 }
 
-/* 询问期间：牌桌优先显示「别人刚打出的牌」（2026-12-06 用户：先看到出的牌，再决定发不发动）
-   询问条挂在牌桌下方会压缩高度，这里让只服务于出牌的条与记录让位，暂存区吃满剩余空间；
-   再配合 GameTable 的 scrollIntoView 保证最新一手始终完整可见 */
-.game-asking .game-table {
-  justify-content: flex-start;
-}
-.game-asking .game-table .table-pile {
-  max-height: none;
-  flex: 1 1 auto;
-  min-height: 96px;
-}
-@media (max-width: 760px), (max-height: 720px) {
-  .game-asking .game-table .round-history,
-  .game-asking .game-table .deck-row {
-    display: none;
-  }
-  .game-asking .preview-bar,
-  .game-asking .organize-bar {
-    display: none;
-  }
-}
-@media (max-width: 520px) {
-  .game-asking .ask-bar {
-    max-height: 92px;
-  }
-  .game-asking .ask-bar-prompt {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+/* 询问期间：浮层宿主贴在 .game-table 底边，只给 .table-stage 留出温和底边距，
+   不再粗暴隐藏牌堆/记录/操作栏，也绝不撑破 100dvh 网格 */
+.game-asking .table-stage {
+  padding-bottom: 68px;
+  transition: padding-bottom 0.18s ease;
 }
 
 /* ── 星劫【水题】分配面板（2026-12-07 用户定稿）──────────────────
@@ -3304,20 +3290,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 可发动的主动技按钮：呼吸雾蓝微光 */
+/* 可发动的主动技按钮：静态雾蓝清晰描边高光（避免无限 box-shadow 重绘） */
 .skill-actions .btn.skill-ready {
   position: relative;
-  box-shadow: 0 0 0 0 rgba(82, 124, 199, 0.45);
-  animation: skill-ready-glow 1.8s ease-in-out infinite;
-}
-
-@keyframes skill-ready-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(82, 124, 199, 0.45); }
-  50% { box-shadow: 0 0 10px 3px rgba(82, 124, 199, 0.35); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skill-actions .btn.skill-ready { animation: none; }
+  box-shadow: 0 0 0 2px rgba(82, 124, 199, 0.36), 0 4px 12px rgba(82, 124, 199, 0.22);
 }
 
 /* ── 手牌「刚摸到」高亮：描一圈雾蓝微光并脉冲两次 ── */
@@ -3695,9 +3671,22 @@ body.is-card-dragging {
   pointer-events: none;
 }
 .ask-progress-fill {
+  width: 100%;
   height: 100%;
   background: linear-gradient(90deg, var(--gold), var(--accent));
-  transition: width 0.12s linear;
+  transform-origin: left center;
+  animation-name: ask-progress-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+@keyframes ask-progress-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 .ask-progress-fill.is-urgent {
   background: var(--danger);
@@ -3709,14 +3698,18 @@ body.is-card-dragging {
   align-items: center;
   padding-top: 4px;
   border-top: 1px dashed var(--border-warm);
+  max-height: 96px;
+  overflow-y: auto;
 }
 .ask-suit-red {
   color: var(--card-red) !important;
 }
-/* 外部牌盘 / 盲抽 / 党委博学换牌：轻浮在询问条上方，不遮挡真实手牌 */
+/* 外部牌盘 / 盲抽 / 党委博学换牌：轻浮在询问条上方，限高可滚动不遮牌桌 */
 .ask-inline-tray {
   width: 100%;
   max-width: 720px;
+  max-height: min(30dvh, 210px);
+  overflow-y: auto;
   padding: 8px 10px;
   border-radius: 14px;
   background: var(--surface-raised);
@@ -3883,17 +3876,13 @@ body.is-card-dragging {
   background: var(--skin-table-bg);
 }
 .game-top {
-  background: var(--ds-glass-bg-strong);
-  backdrop-filter: var(--ds-glass-blur-sm);
-  -webkit-backdrop-filter: var(--ds-glass-blur-sm);
-  border-bottom: 1px solid var(--ds-hairline);
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid var(--ds-hairline-strong);
 }
 .game-bottom {
-  background: var(--ds-glass-bg);
-  backdrop-filter: var(--ds-glass-blur);
-  -webkit-backdrop-filter: var(--ds-glass-blur);
-  box-shadow: 0 -4px 18px rgba(27, 36, 62, 0.05), var(--ds-specular);
-  transition: box-shadow var(--dur-normal) var(--ease-silk), border-color var(--dur-normal) ease;
+  background: rgba(248, 250, 255, 0.93);
+  box-shadow: 0 -4px 16px rgba(27, 36, 62, 0.06), var(--ds-specular);
+  transition: border-color var(--dur-normal) ease;
 }
 /* 轮到自己时底部操作区边缘清透雾靛微光 */
 .game-bottom-myturn {
@@ -4052,14 +4041,6 @@ body.is-card-dragging {
   will-change: transform, opacity;
 }
 
-/* 桌面端：公开展示区与展开的底部询问抽屉同屏时轻微上移避让，互不遮挡 */
-@media (min-width: 900px) {
-  .game:has(.ask-sheet) .game-table:has(.reveal-panel) .reveal-panel {
-    transform: translateY(-28px);
-    transition: transform 0.22s var(--ease-silk);
-  }
-}
-
 /* 全局错误边界兜底页 */
 .error-boundary-screen {
   display: flex;
@@ -4152,11 +4133,9 @@ body.is-card-dragging {
   }
 }
 .ask-bar {
-  background: var(--ds-glass-bg-strong);
-  backdrop-filter: var(--ds-glass-blur);
-  -webkit-backdrop-filter: var(--ds-glass-blur);
-  border-color: var(--ds-hairline);
-  box-shadow: var(--ds-elev-2);
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--gold);
+  box-shadow: 0 8px 26px rgba(27, 36, 62, 0.16), var(--ds-specular);
   animation: ask-bar-enter var(--dur-normal) var(--ease-silk);
 }
 @keyframes ask-bar-enter {
@@ -4177,8 +4156,7 @@ body.is-card-dragging {
   animation: ask-sheet-in var(--dur-normal) var(--ease-silk);
 }
 .toast {
-  backdrop-filter: var(--ds-glass-blur-sm);
-  -webkit-backdrop-filter: var(--ds-glass-blur-sm);
+  background: rgba(255, 255, 255, 0.94);
   animation: toast-silk-in var(--dur-normal) var(--ease-silk);
 }
 @keyframes toast-silk-in {
@@ -6654,6 +6632,57 @@ body.is-card-dragging {
 }
 .deck-stack .deck-back:not(.deck-back-top) {
   filter: brightness(0.95);
+}
+/* 手动判定翻牌：牌堆顶高亮可点，点一次翻一张 */
+.deck-zone-flip-ready {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.deck-zone-flip-ready .deck-stack {
+  transform: translateY(-2px);
+  transition: transform 0.16s var(--ease-silk);
+}
+.deck-zone-flip-ready:hover .deck-stack {
+  transform: translateY(-5px) scale(1.04);
+}
+.deck-zone-flip-ready:active .deck-stack {
+  transform: translateY(-1px) scale(0.97);
+}
+.deck-zone-flip-ready .deck-back-top {
+  border-color: #f59e0b;
+  box-shadow:
+    0 0 0 2.5px rgba(245, 158, 11, 0.72),
+    0 6px 16px rgba(217, 119, 6, 0.34);
+}
+.deck-flip-pill {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.36);
+  pointer-events: none;
+  animation: deck-flip-bob 1.2s ease-in-out infinite alternate;
+}
+@keyframes deck-flip-bob {
+  from {
+    transform: translateX(-50%) translateY(0);
+    opacity: 0.92;
+  }
+  to {
+    transform: translateX(-50%) translateY(-3px);
+    opacity: 1;
+  }
 }
 .discard-zone .discard-stack {
   position: relative;
