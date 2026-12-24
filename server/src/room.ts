@@ -776,9 +776,9 @@ export class Room {
     const revealPauseCount = allEvents
       .filter((e) => e.type === 'cards:revealed')
       .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
-    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出逐张翻开 + 阅读缓冲；高速单测跳过
+    // 真实对局（botTurnMs >= 300）统一为所有公开翻牌/判定牌留出点牌堆翻牌与阅读缓冲；高速单测跳过
     const revealPauseMs =
-      this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(9500, 2400 + revealPauseCount * 750) : 0;
+      this.botTurnMs >= 300 && revealPauseCount > 0 ? Math.min(12000, 3200 + revealPauseCount * 900) : 0;
     // 神阿毛【AH！NO】报单 3.5s 后台定时窗口（不弹窗提示；超时未拍常驻按钮则罚摸 2 张）
     for (const ev of allEvents) {
       if (ev.type === 'uno:window-started') {

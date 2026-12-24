@@ -47,6 +47,7 @@ export default function GameTable() {
   const revealed = useStore((s) => s.revealed);
   const revealMode = useStore((s) => s.revealMode);
   const revealFlippedCount = useStore((s) => s.revealFlippedCount);
+  const revealStaging = useStore((s) => s.revealStaging);
   const flipNextRevealed = useStore((s) => s.flipNextRevealed);
   const toggleRevealMode = useStore((s) => s.toggleRevealMode);
   const roundPlayLog = useStore((s) => s.roundPlayLog);
@@ -561,16 +562,12 @@ export default function GameTable() {
       .map((c) => c.id);
   }, [snap?.fogCard, myHand]);
 
-  const revealTotalShown = Math.min(revealed?.cards.length ?? 0, 12);
   const canDeckFlip =
-    revealMode === 'manual' && !finished && !!revealed && revealTotalShown > 0 && revealFlippedCount < revealTotalShown;
-
-  // 判定牌在逐张翻开前不提前在暂存区露出正面（防止点牌堆翻牌前剧透）
-  const visibleJudgedCards = useMemo(() => {
-    if (!revealed || revealFlippedCount >= revealTotalShown) return judgedCards;
-    const unflipped = new Set(revealed.cards.slice(revealFlippedCount, 12).map((c) => c.id));
-    return judgedCards.filter((c) => !unflipped.has(c.id));
-  }, [judgedCards, revealed, revealFlippedCount, revealTotalShown]);
+    revealMode === 'manual' &&
+    !finished &&
+    !!revealed &&
+    revealed.source === 'deck' &&
+    revealFlippedCount < revealed.cards.length;
 
   const handInteractive =
     !!giveAsk || !!directHandPickAsk || !!handComboAsk || (myTurn && !finished && !skillAsk);
@@ -1307,10 +1304,15 @@ export default function GameTable() {
         {/* 中央实体双牌堆：厚度随 deckCount 变化的摸牌堆 + 实体弃牌堆；
             辛歼（神秘）另有独立牌堆/弃牌堆并排显示（只对本人可见） */}
         {!finished && (() => {
-          const deckCount = snap?.deckCount ?? 0;
+          // 牌堆翻牌冻结期内：每点一次牌堆顶，牌堆显示张数实时减 1，不提前暴露总翻牌数
+          const deckCount = Math.max(
+            0,
+            (snap?.deckCount ?? 0) - (revealStaging && revealed?.source === 'deck' ? revealFlippedCount : 0),
+          );
           const deckLayers = deckCount === 0 ? 0 : Math.min(6, Math.max(1, Math.ceil(deckCount / 22)));
           const discardCount = snap?.discardCount ?? 0;
           const discardLayers = discardCount === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil(discardCount / 16)));
+          const deckFlipLabel = revealFlippedCount === 0 ? STR.game.deckTapToFlip : STR.game.deckTapContinue;
           return (
             <div className="deck-row">
               <div
@@ -1328,13 +1330,7 @@ export default function GameTable() {
                       }
                     : undefined
                 }
-                title={
-                  canDeckFlip
-                    ? STR.game.deckTapToFlip
-                        .replace('{done}', String(revealFlippedCount))
-                        .replace('{total}', String(revealTotalShown))
-                    : STR.game.deckLeft.replace('{n}', String(deckCount))
-                }
+                title={canDeckFlip ? deckFlipLabel : STR.game.deckLeft.replace('{n}', String(deckCount))}
               >
                 <div
                   className="deck-stack"
@@ -1356,14 +1352,7 @@ export default function GameTable() {
                     <span className="deck-back deck-back-empty" />
                   )}
                 </div>
-                {canDeckFlip && (
-                  <span className="deck-flip-pill">
-                    👆{' '}
-                    {STR.game.deckTapToFlip
-                      .replace('{done}', String(revealFlippedCount))
-                      .replace('{total}', String(revealTotalShown))}
-                  </span>
-                )}
+                {canDeckFlip && <span className="deck-flip-pill">👆 {deckFlipLabel}</span>}
                 <em className="deck-count deck-count-pop" key={deckCount}>
                   {STR.game.deckLeft.replace('{n}', String(deckCount))}
                 </em>
@@ -1417,7 +1406,7 @@ export default function GameTable() {
           <>
             {/* 中央暂存区（线下打牌感）：本回合所有打过的牌以真实牌面摊在场上——含刚出的当前一手
                 （最新一手金框高亮，可点选翻面），谁出的看边上出牌记录条；回合结束统一弃置 */}
-            {(pileEntries.length > 0 || visibleJudgedCards.length > 0) && (
+            {(pileEntries.length > 0 || judgedCards.length > 0) && (
               <div className="table-pile" ref={pileRef} data-table-pile="1" title={STR.game.pileTitle}>
                 {pileEntries.map((entry, i) => {
                   const latest = i === pileEntries.length - 1;
@@ -1516,11 +1505,11 @@ export default function GameTable() {
                     </div>
                   );
                 })}
-                {visibleJudgedCards.length > 0 && (
+                {judgedCards.length > 0 && (
                   <div className="table-pile-judged" title={STR.game.judgedTitle}>
                     <span className="table-pile-name">{STR.game.judgedLabel}</span>
                     <div className="table-pile-cards">
-                      {visibleJudgedCards.map((c) => (
+                      {judgedCards.map((c) => (
                         <Card key={c.id} card={c} />
                       ))}
                     </div>

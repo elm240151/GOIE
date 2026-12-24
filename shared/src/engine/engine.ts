@@ -774,7 +774,7 @@ export class GameEngine {
           if (canStillPlay()) this.finishResumed(play(), playerId);
           return;
         }
-        this.emit({ type: 'cards:revealed', playerId, cards: [real], purpose: '【暂信】亮牌' });
+        this.emit({ type: 'cards:revealed', playerId, cards: [real], purpose: '【暂信】亮牌', source: 'hand' });
         if (truth) {
           this.emit({
             type: 'skill:triggered',
@@ -2145,7 +2145,7 @@ export class GameEngine {
     this.tableUnoSuit = null;
     this.unoStarterAwaitingOthers = true;
     this.unoDrawnThisTurn = false;
-    this.emit({ type: 'cards:revealed', playerId, cards: [card], purpose: 'AH！NO 起始牌' });
+    this.emit({ type: 'cards:revealed', playerId, cards: [card], purpose: 'AH！NO 起始牌', source: 'deck' });
     this.emit({
       type: 'skill:triggered',
       playerId,
@@ -3564,7 +3564,7 @@ export class GameEngine {
   /** 吐饼：亮牌并摸 N 张进入阶段 2 倒置成饼 */
   private revealAndDrawPancake(rf: string, combo: Combo): ActionResult {
     const n = this.tableCombo!.length || this.effectiveTableCards().length;
-    this.emit({ type: 'cards:revealed', playerId: rf, cards: combo.cards, purpose: '吐饼亮牌' });
+    this.emit({ type: 'cards:revealed', playerId: rf, cards: combo.cards, purpose: '吐饼亮牌', source: 'hand' });
     // 从牌堆摸 N 张（N = 桌面那手牌的张数；牌堆不足摸 min(N, 牌堆)；超手牌上限照常淘汰，淘汰即败）
     const drawn = this.rawDraw(rf, n);
     if (drawn > 0) this.emit({ type: 'cards:drawn', playerId: rf, count: drawn });
@@ -5130,14 +5130,14 @@ export class GameEngine {
         const cards = engine.revealTop(n);
         // 每张判定牌公开：逐次翻牌各发一次事件（儒艮一张一张亮），干跑不发声
         if (!opts?.dryRun && cards.length > 0)
-          engine.emit({ type: 'cards:revealed', playerId, cards, purpose: purpose ?? '翻牌' });
+          engine.emit({ type: 'cards:revealed', playerId, cards, purpose: purpose ?? '翻牌', source: 'deck' });
         return cards;
       },
       takeRevealed: (id, cardIds) => engine.moveRevealedToHand(id, cardIds, true),
       giveRevealed: (id, cardIds) => engine.moveRevealedToHand(id, cardIds, false),
       discardRevealed: (cardIds) => engine.discardRevealed(cardIds),
       revealCards: (cards, purpose) => {
-        engine.emit({ type: 'cards:revealed', playerId, cards, purpose });
+        engine.emit({ type: 'cards:revealed', playerId, cards, purpose, source: 'hand' });
       },
       playForcedCombo: (combo) => {
         // 统一走 playGateBlocked（覆盖石化/睡眠/禁打/抽你/宝贝/误认禁响应）
@@ -5428,7 +5428,7 @@ export class GameEngine {
     // 从展示区移至目标的烟雾标记区（不进弃牌堆、不计手牌，保持牌守恒）
     const idx = this.revealedPool.findIndex((c) => c.id === card.id);
     if (idx >= 0) this.revealedPool.splice(idx, 1);
-    this.emit({ type: 'cards:revealed', playerId: casterId, cards: [card], purpose: '烟雾标记' });
+    this.emit({ type: 'cards:revealed', playerId: casterId, cards: [card], purpose: '烟雾标记', source: 'deck' });
     const list = this.smokeMarks.get(targetId) ?? [];
     list.push(card);
     this.smokeMarks.set(targetId, list);
@@ -7741,7 +7741,7 @@ export class GameEngine {
     const pool = this.peekPools.get(playerId) ?? [];
     this.peekPools.delete(playerId);
     if (pool.length === 0) return [];
-    this.emit({ type: 'cards:revealed', playerId, cards: [...pool], purpose });
+    this.emit({ type: 'cards:revealed', playerId, cards: [...pool], purpose, source: 'deck' });
     this.discardCards(pool);
     return [...pool];
   }

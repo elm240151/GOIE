@@ -207,6 +207,69 @@ export function flyElementFrom(el: HTMLElement, fromRect: DOMRect, options: FlyE
 }
 
 /**
+ * 实体桌面翻牌飞行：从中央牌堆顶（[data-deck-anchor]）飞出一张卡背落入翻牌展示槽位，
+ * 落位瞬间由目标槽位接手做 3D 翻转亮面，还原线下「从牌堆顶揭一张牌摊在桌上」的物理感。
+ */
+export function flyDeckTopToRevealSlot(targetEl: HTMLElement): boolean {
+  if (prefersReducedMotion()) return false;
+  const deckEl = document.querySelector<HTMLElement>('[data-deck-anchor]');
+  if (!deckEl) return false;
+  const fromRect = deckEl.getBoundingClientRect();
+  const toRect = targetEl.getBoundingClientRect();
+  if (fromRect.width === 0 || fromRect.height === 0 || toRect.width === 0 || toRect.height === 0) {
+    return false;
+  }
+
+  const cardBack = document.createElement('div');
+  cardBack.className = 'deck-back fly-card-back';
+  cardBack.setAttribute('aria-hidden', 'true');
+  cardBack.style.position = 'fixed';
+  cardBack.style.left = `${fromRect.left}px`;
+  cardBack.style.top = `${fromRect.top}px`;
+  cardBack.style.width = `${fromRect.width}px`;
+  cardBack.style.height = `${fromRect.height}px`;
+  cardBack.style.zIndex = '135';
+  cardBack.style.pointerEvents = 'none';
+  cardBack.style.margin = '0';
+  document.body.appendChild(cardBack);
+
+  const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
+  const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
+  const scaleX = toRect.width / fromRect.width;
+  const scaleY = toRect.height / fromRect.height;
+
+  const flyDur = 220;
+  const anim = cardBack.animate(
+    [
+      { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+      {
+        transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 24}px) scale(${(1 + scaleX) * 0.52}, ${(1 + scaleY) * 0.52}) rotate(-6deg)`,
+        opacity: 1,
+        offset: 0.48,
+      },
+      { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY}) rotate(0deg)`, opacity: 1 },
+    ],
+    {
+      duration: flyDur,
+      easing: EASE_SILK,
+      fill: 'forwards',
+    },
+  );
+  anim.onfinish = anim.oncancel = () => cardBack.remove();
+
+  // 目标槽位在飞牌抵达瞬间才显现，无缝衔接 3D 翻开动画
+  targetEl.animate(
+    [{ opacity: 0 }, { opacity: 0, offset: 0.94 }, { opacity: 1 }],
+    {
+      duration: flyDur,
+      fill: 'backwards',
+    },
+  );
+
+  return true;
+}
+
+/**
  * 批量跨容器 FLIP 飞入：先一次性读完所有目标元素的 getBoundingClientRect，再统一写 DOM，
  * 避免循环内「读几何→写 DOM→读几何」触发强制同步重排（Layout Thrashing）。
  */
