@@ -380,4 +380,35 @@ describe('服务端同步与前后端校验回归测试', () => {
     expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'bp_room_id').length).toBe(1);
     expect(calls.filter((c) => c.method === 'eq' && c.args[0] === 'room_code').length).toBe(1);
   });
+
+  it('神阿毛先手开局时先发 room:updated(playing) 再发 AH！NO 起始牌与首份快照，防止客户端清空首份快照卡死', () => {
+    const manager = new RoomManager({
+      roles,
+      scoreStore: new MemoryScoreStore(),
+    });
+    const s0 = mkSocket('se0');
+    const s1 = mkSocket('se1');
+    const created = manager.create('神阿毛玩家', s0);
+    manager.join(created.code, '对手', s1);
+    manager.selectRole(s0.id, 'shadow-envoy');
+    manager.selectRole(s1.id, 'doggie');
+    manager.setReady(s0.id, true);
+    manager.setReady(s1.id, true);
+
+    s0.emit.mockClear();
+    manager.startGame(s0.id);
+
+    const calls = s0.emit.mock.calls;
+    const roomPlayingIdx = calls.findIndex(
+      ([ev, payload]) => ev === SERVER_EVENTS.roomUpdated && (payload as { phase?: string })?.phase === 'playing',
+    );
+    const revealIdx = calls.findIndex(
+      ([ev, payload]) => ev === SERVER_EVENTS.event && (payload as { type?: string })?.type === 'cards:revealed',
+    );
+    const snapIdx = calls.findIndex(([ev]) => ev === SERVER_EVENTS.snapshot);
+
+    expect(roomPlayingIdx).toBeGreaterThanOrEqual(0);
+    expect(revealIdx).toBeGreaterThan(roomPlayingIdx);
+    expect(snapIdx).toBeGreaterThan(revealIdx);
+  });
 });

@@ -581,12 +581,23 @@ export class Room {
     this.botTriedSkills.clear();
     this.botConsecutiveAsks = 0;
     this.engine.start();
-    this.dispatchEvents(this.engine.drainEvents());
-    this.syncSnapshots();
-    this.handlePendingAsk(); // 开局整备询问（如阿色首回合抽你）：直达被询问者 + 超时定时器
-    this.scheduleBotTurn(); // 先手是人机（如上局赢家）→ 自动行动
-    this.scheduleAutoPassIfDisconnectedTurn();
+    // 先广播 room:state(phase='playing') 切屏并清掉上局残留，再发本局开局事件/首份快照/开局询问，
+    // 防止开局即翻牌（如神阿毛首回合翻 AH！NO 起始牌）的冻结快照被后到的 room:state 清空导致空桌卡死
     this.broadcastState();
+    const startEvents = this.engine.drainEvents();
+    this.dispatchEvents(startEvents);
+    this.syncSnapshots();
+    const startRevealCount = startEvents
+      .filter((e) => e.type === 'cards:revealed')
+      .reduce((sum, e) => sum + ((e as { cards?: unknown[] }).cards?.length ?? 0), 0);
+    const startRevealPauseMs =
+      this.botTurnMs >= 300 && startRevealCount > 0 ? Math.min(12000, 3200 + startRevealCount * 900) : 0;
+    this.handlePendingAsk(startRevealPauseMs); // 开局整备询问（如阿色首回合抽你）：直达被询问者 + 超时定时器
+    if (startRevealPauseMs > 0) {
+      this.botEarliestActAtMs = Math.max(this.botEarliestActAtMs, Date.now() + this.botTurnMs + startRevealPauseMs);
+    }
+    this.scheduleBotTurn(startRevealPauseMs); // 先手是人机（如上局赢家）→ 自动行动（开局翻牌留足缓冲）
+    this.scheduleAutoPassIfDisconnectedTurn();
   }
 
   // ---------- 对局 ----------

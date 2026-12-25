@@ -193,7 +193,13 @@ interface AppStore {
   /** 顶部大事件横幅（终局/淘汰，2.6s 自消） */
   banner: { kind: 'win' | 'draw' | 'eliminated' | 'skill'; text: string } | null;
   /** FMVP 皮肤大牌/技能全屏微特效 */
-  skinVfx: { id: number; kind: 'bigPlay' | 'skill' | 'summon'; label: string; sub?: string } | null;
+  skinVfx: {
+    id: number;
+    kind: 'bigPlay' | 'skill' | 'summon';
+    intensity: 'normal' | 'epic';
+    label: string;
+    sub?: string;
+  } | null;
   /** 钢蛋【染红】足球黄牌 / 两黄变一红裁判举牌特效 */
   footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
@@ -717,6 +723,15 @@ function reconcileTableLog(
   }
 
   if (curLog.length === 0) {
+    // 首回合（prevSnap 桌面为空或首次落地）快照直接自带桌面牌（如神阿毛首回合 AH！NO 起始牌）
+    if (prevSnap === null || prevSnap.table === null) {
+      return {
+        roundPlayLog: [{ playerId: nextSnap.tableOwnerId ?? '', combo: nextSnap.table }],
+        judgedCards: curJudged,
+        tablePlayerId: nextSnap.tableOwnerId ?? curTablePlayerId,
+        swept: false,
+      };
+    }
     return {
       roundPlayLog: curLog,
       judgedCards: curJudged,
@@ -1572,7 +1587,11 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ room, screen: nextScreen });
     // 新一局开始（再来一局/重开）→ 清空桌面残留
     if (prev && prev.phase !== 'playing' && room.phase === 'playing') {
-      resetRevealStageHard();
+      // 防御性保护：若开局翻牌事件与首份快照已先于 room:state 抵达，绝不误清 stagedSnap/revealed 导致空桌卡死
+      const keepOpeningReveal = revealStageActive && stagedSnap !== null;
+      if (!keepOpeningReveal) {
+        resetRevealStageHard();
+      }
       clearSkillToastQueue();
       clearDrawBusy();
       cancelRuChiClear();
@@ -1591,9 +1610,13 @@ export const useStore = create<AppStore>((set, get) => ({
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
-        revealed: null,
-        revealFlippedCount: 0,
-        revealStaging: false,
+        ...(keepOpeningReveal
+          ? {}
+          : {
+              revealed: null,
+              revealFlippedCount: 0,
+              revealStaging: false,
+            }),
         drawBusy: false,
         activeSkillToast: null,
         skillLog: [],
@@ -1645,9 +1668,47 @@ export const useStore = create<AppStore>((set, get) => ({
     // 牌堆翻牌演出冻结期内：暂存权威快照，避免牌堆张数/淘汰/石化/黄牌/手牌数在翻牌前剧透
     if (revealStageActive) {
       stagedSnap = snap;
-      // 若同一动作刚出完牌便自动触发翻牌（如钢蛋染红），仅把刚打出的桌面牌同步展现，其余状态保持冻结
       const curSnap = get().snap;
-      if (curSnap && Date.now() - get().lastPlayAt < 250 && snap.table && curSnap.table !== snap.table) {
+      if (!curSnap) {
+        // 开局首份快照在翻牌冻结期内抵达（如神阿毛首回合起牌翻 AH！NO 起始牌）：
+        // 先落地一份无剧透的开局基线快照（展示座位、手牌与翻牌前牌堆厚度，隐藏未翻出的桌面牌且暂不放行出牌），
+        // 避免界面空桌（牌堆 0 / 无座位 / 无手牌）；翻牌完成后由 commitRevealStage 原子落地真实 stagedSnap。
+        const pendingFlipCount =
+          get().revealed?.source === 'deck' ? get().revealed!.cards.length : 0;
+        const bootstrapSnap: GameSnapshot = {
+          ...snap,
+          table: null,
+          tableOwnerId: null,
+          tableRankNote: null,
+          turnPlayerId: null,
+          deckCount: snap.deckCount + pendingFlipCount,
+          revealed: [],
+          pendingAsk: null,
+        };
+        const myId = get().myId;
+        const myHand = bootstrapSnap.players.find((p) => p.id === myId)?.hand ?? [];
+        const myHandIds = new Set(myHand.map((c) => c.id));
+        let order: number[] | null = get().handOrder;
+        if (get().handOrderFor !== myId) order = loadOrder(myId);
+        if (order) {
+          const kept = order.filter((id) => myHandIds.has(id));
+          const added = sortByRank(myHand.filter((c) => !kept.includes(c.id))).map((c) => c.id);
+          order = [...kept, ...added];
+        }
+        for (const p of bootstrapSnap.players) {
+          if (p.believer) believerNameCache.set(p.id, p.name);
+        }
+        set({
+          snap: bootstrapSnap,
+          handOrder: order,
+          handOrderFor: myId,
+          curseActiveIds: bootstrapSnap.cursedPlayerIds,
+          curseBaselineLeader: bootstrapSnap.roundLeaderId,
+        });
+        return;
+      }
+      // 若同一动作刚出完牌便自动触发翻牌（如钢蛋染红），仅把刚打出的桌面牌同步展现，其余状态保持冻结
+      if (Date.now() - get().lastPlayAt < 250 && snap.table && curSnap.table !== snap.table) {
         set({
           snap: {
             ...curSnap,
@@ -1836,6 +1897,7 @@ export const useStore = create<AppStore>((set, get) => ({
                   skinVfx: {
                     id: Date.now() + Math.floor(Math.random() * 1000),
                     kind: 'bigPlay' as const,
+                    intensity: (combo.type === 'bomb' || combo.type === 'jokerPair' ? 'epic' : 'normal') as 'normal' | 'epic',
                     label: combo.label,
                     sub: playerNameOf(e.playerId as string),
                   },
@@ -1997,6 +2059,7 @@ export const useStore = create<AppStore>((set, get) => ({
                   skinVfx: {
                     id: now + Math.floor(Math.random() * 1000),
                     kind: 'skill' as const,
+                    intensity: (e.banner ? 'epic' : 'normal') as 'normal' | 'epic',
                     label: item.skill,
                     sub: actorName,
                   },
@@ -2101,6 +2164,7 @@ export const useStore = create<AppStore>((set, get) => ({
             skinVfx: {
               id: Date.now() + Math.floor(Math.random() * 1000),
               kind: 'summon',
+              intensity: 'epic',
               label: e.kind === 'native' ? '飞莺降临' : '感化 · 飞莺寄生',
               sub: bName,
             },

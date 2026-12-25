@@ -100,9 +100,9 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     id: 'qiyang-xilu',
     slot: 'table',
     name: '启阳晞露',
-    desc: '破晓深褐暖金桌布，缀以晨曦光线、飞莺与朝露微光',
+    desc: '柔金破晓桌布，缀以晨曦光束、金莺与朝露微光',
     preview:
-      'radial-gradient(58% 54% at 50% 20%, rgba(245, 185, 82, 0.72) 0%, rgba(255, 126, 71, 0.30) 48%, transparent 72%), radial-gradient(40% 36% at 80% 76%, rgba(223, 246, 240, 0.22) 0%, transparent 66%), linear-gradient(165deg, #4f311d 0%, #2a1d17 56%, #1f1815 100%)',
+      'radial-gradient(62% 56% at 50% 18%, rgba(250, 224, 144, 0.82) 0%, rgba(249, 206, 108, 0.42) 45%, transparent 74%), radial-gradient(42% 38% at 80% 76%, rgba(228, 248, 242, 0.26) 0%, transparent 66%), linear-gradient(165deg, #7c5928 0%, #4b341c 56%, #2b1f16 100%)',
   },
   {
     id: 'yaobo-yingtang',
@@ -158,9 +158,9 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     id: 'qiyang-xilu',
     slot: 'cardBack',
     name: '启阳晞露',
-    desc: '破晓暖金飞莺牌背，初阳金边与朝露折射微光',
+    desc: '柔金破晓飞莺牌背，初阳金边与朝露折射微光',
     preview:
-      'radial-gradient(54% 48% at 50% 26%, rgba(245, 185, 82, 0.62) 0%, rgba(255, 126, 71, 0.24) 55%, transparent 72%), linear-gradient(155deg, #643c1e 0%, #33221a 56%, #1f1815 100%)',
+      'radial-gradient(56% 50% at 50% 26%, rgba(250, 224, 144, 0.74) 0%, rgba(249, 206, 108, 0.32) 52%, transparent 74%), linear-gradient(155deg, #876028 0%, #4c341b 56%, #2c1f16 100%)',
   },
   {
     id: 'yaobo-yingtang',
@@ -259,7 +259,7 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
   },
 ];
 
-export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom';
+export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom' | 's1' | 'festival';
 
 export interface RoleSkinDef {
   id: string;
@@ -348,6 +348,36 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     table: 'huanyu-shengfang',
     cardBack: 'huanyu-shengfang',
     cardFace: 'huanyu-shengfang',
+  },
+  {
+    id: 's1-limited',
+    roleId: 'elmy',
+    roleName: '界·柱神',
+    name: '待定皮肤',
+    tier: 'S1限定',
+    tierTone: 's1',
+    desc: 'S1 赛季限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
+    preview: 'linear-gradient(145deg, #4b6cb7 0%, #2b3f6b 58%, #18233c 100%)',
+  },
+  {
+    id: 's1-limited',
+    roleId: 'rf',
+    roleName: '兰登·费夫 R.F',
+    name: '待定皮肤',
+    tier: 'S1限定',
+    tierTone: 's1',
+    desc: 'S1 赛季限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
+    preview: 'linear-gradient(145deg, #4b6cb7 0%, #2b3f6b 58%, #18233c 100%)',
+  },
+  {
+    id: 'art-festival',
+    roleId: 'dreamer',
+    roleName: '呓述者',
+    name: '待定皮肤',
+    tier: '艺术节限定',
+    tierTone: 'festival',
+    desc: '艺术节限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
+    preview: 'linear-gradient(145deg, #c06c84 0%, #6c5b7b 56%, #352b45 100%)',
   },
 ];
 

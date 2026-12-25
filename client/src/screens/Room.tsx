@@ -736,7 +736,7 @@ export default function Room() {
                           }
                         >
                           <div
-                            className={`detail-banner${activeSkinDef ? ' has-skin' : ''}${isFmvp ? ` skin-tier-fmvp is-tone-${skinTone}` : ''}`}
+                            className={`detail-banner${activeSkinDef ? ` has-skin is-tone-${skinTone}` : ''}${isFmvp ? ' skin-tier-fmvp' : ''}`}
                             data-role-skin={activeSkin}
                           >
                             <div className="detail-banner-meta">
@@ -756,7 +756,7 @@ export default function Room() {
                             </div>
                             <div className="detail-portrait-wrap">
                               <div className="detail-portrait-stage" key={`portrait-${form.id}-${activeSkin}`}>
-                                {activeSkinDef && (
+                                {isFmvp && (
                                   <>
                                     <span className="detail-portrait-burst" aria-hidden="true" />
                                     <span className="detail-portrait-aura" aria-hidden="true" />
@@ -764,8 +764,10 @@ export default function Room() {
                                 )}
                                 <RoleAvatar role={form} size="lg" />
                                 {activeSkinDef?.tier && (
-                                  <span className={`skin-tier-badge detail-portrait-tier${isFmvp ? ` is-fmvp is-tone-${skinTone}` : ''}`}>
-                                    ✦ {activeSkinDef.tier}
+                                  <span
+                                    className={`skin-tier-badge detail-portrait-tier is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
+                                  >
+                                    {isFmvp ? `✦ ${activeSkinDef.tier}` : activeSkinDef.tier}
                                   </span>
                                 )}
                               </div>
@@ -774,7 +776,9 @@ export default function Room() {
                                 {activeSkinDef && (
                                   <div className="detail-skin-heading">
                                     {activeSkinDef.tier && (
-                                      <span className={`skin-tier-badge is-compact${isFmvp ? ` is-fmvp is-tone-${skinTone}` : ''}`}>
+                                      <span
+                                        className={`skin-tier-badge is-compact is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
+                                      >
                                         {activeSkinDef.tier}
                                       </span>
                                     )}

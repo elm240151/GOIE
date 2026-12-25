@@ -45,8 +45,8 @@ html[data-table='pearl-clean'] {
 html[data-table='qiyang-xilu'] {
   --skin-table-bg:
     url('/skins/tables/qiyang-xilu.svg') center / cover no-repeat,
-    radial-gradient(62% 48% at 50% 18%, rgba(245, 185, 82, 0.34) 0%, rgba(255, 126, 71, 0.14) 44%, transparent 72%),
-    linear-gradient(180deg, #3a2417 0%, #241b17 58%, #1f1815 100%);
+    radial-gradient(66% 52% at 50% 16%, rgba(249, 206, 108, 0.44) 0%, rgba(255, 148, 87, 0.16) 46%, transparent 74%),
+    linear-gradient(180deg, #6e4e24 0%, #44301b 52%, #2b1f16 100%);
 }
 html[data-table='qiyang-xilu'] .game {
   position: relative;
@@ -65,7 +65,7 @@ html[data-table='qiyang-xilu'] .game::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(50% 38% at 50% 14%, rgba(245, 185, 82, 0.30) 0%, rgba(255, 126, 71, 0.14) 48%, transparent 76%);
+  background: radial-gradient(56% 42% at 50% 12%, rgba(250, 224, 144, 0.38) 0%, rgba(249, 206, 108, 0.18) 46%, transparent 78%);
   animation: qiyang-sun-breathe 6.5s ease-in-out infinite;
 }
 html[data-table='qiyang-xilu'] .game::after {
@@ -83,27 +83,27 @@ html[data-table='qiyang-xilu'] .game::after {
   animation: qiyang-dew-float 9.5s ease-in-out infinite;
 }
 html[data-table='qiyang-xilu'] .game-top {
-  background: rgba(31, 24, 21, 0.82);
-  border-bottom: 1px solid rgba(245, 185, 82, 0.28);
-  color: #fff4e4;
+  background: rgba(54, 38, 22, 0.78);
+  border-bottom: 1px solid rgba(249, 206, 108, 0.38);
+  color: #fff7e6;
 }
 html[data-table='qiyang-xilu'] .game-top .btn-ghost,
 html[data-table='qiyang-xilu'] .game-code {
-  color: #f5b952;
+  color: #fae090;
 }
 html[data-table='qiyang-xilu'] .game-counts em,
 html[data-table='qiyang-xilu'] .deck-count {
-  color: #dff6f0;
-  background: rgba(245, 185, 82, 0.16);
-  border: 1px solid rgba(245, 185, 82, 0.28);
+  color: #e4f8f2;
+  background: rgba(249, 206, 108, 0.22);
+  border: 1px solid rgba(249, 206, 108, 0.38);
 }
 html[data-table='qiyang-xilu'] .table-empty {
-  color: rgba(223, 246, 240, 0.66);
+  color: rgba(247, 238, 214, 0.74);
 }
 html[data-table='qiyang-xilu'] .game-bottom {
-  background: rgba(31, 24, 21, 0.84);
-  border-top: 1px solid rgba(245, 185, 82, 0.28);
-  color: #fff4e4;
+  background: rgba(50, 35, 21, 0.80);
+  border-top: 1px solid rgba(249, 206, 108, 0.38);
+  color: #fff7e6;
 }
 html[data-table='qiyang-xilu'] .game-bottom-myturn {
   border-top-color: rgba(255, 126, 71, 0.72);

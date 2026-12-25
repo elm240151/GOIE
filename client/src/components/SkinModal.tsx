@@ -152,7 +152,9 @@ export default function SkinModal({ open, onClose }: Props) {
                                 <strong>
                                   {sk.name}
                                   {sk.tier && (
-                                    <em className={`skin-tier-badge is-compact${sk.tier === 'FMVP' ? ` is-fmvp is-tone-${sk.tierTone ?? 'gold'}` : ''}`}>
+                                    <em
+                                      className={`skin-tier-badge is-compact${sk.tierTone ? ` is-tone-${sk.tierTone}` : ''}${sk.tier === 'FMVP' ? ' is-fmvp' : ''}`}
+                                    >
                                       {sk.tier}
                                     </em>
                                   )}
