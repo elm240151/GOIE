@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- 樱吹雪桌布：极浅冷调樱雾粉白径向渐变（中心 #FFF9FB → 边缘 #EEE0E8） -->
+    <radialGradient id="skTableBase" cx="50%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#FFF9FB"/>
+      <stop offset="56%" stop-color="#F8EEF3"/>
+      <stop offset="100%" stop-color="#EEE0E8"/>
+    </radialGradient>
+    <radialGradient id="skSilkLight1" cx="22%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="skSilkLight2" cx="78%" cy="82%" r="46%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skSilkFold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="22%" stop-color="#E2CEDC" stop-opacity="0"/>
+      <stop offset="46%" stop-color="#E2CEDC" stop-opacity="0.22"/>
+      <stop offset="62%" stop-color="#E2CEDC" stop-opacity="0"/>
+      <stop offset="84%" stop-color="#E2CEDC" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#E2CEDC" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 极淡丝绸/纸面肌理（opacity: 0.04） -->
+    <pattern id="skTableGrain" width="6" height="6" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="6" y2="0" stroke="#786068" stroke-width="0.6" stroke-opacity="0.45"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#786068" stroke-width="0.5" stroke-opacity="0.32"/>
+    </pattern>
+
+    <!-- 尖端微缺五瓣樱花瓣 -->
+    <path id="skVinePetal" d="M 0,0 C -4.6,-4.2 -7.4,-11.5 -5.8,-17.8 C -4.8,-21.4 -2.2,-22.2 -0.6,-19.2 L 0,-17.8 L 0.6,-19.2 C 2.2,-22.2 4.8,-21.4 5.8,-17.8 C 7.4,-11.5 4.6,-4.2 0,0 Z"/>
+    <g id="skVineFlower" fill="#D4B9CC" stroke="#A691A6" stroke-width="0.9">
+      <use href="#skVinePetal" transform="rotate(0)"/>
+      <use href="#skVinePetal" transform="rotate(72)"/>
+      <use href="#skVinePetal" transform="rotate(144)"/>
+      <use href="#skVinePetal" transform="rotate(216)"/>
+      <use href="#skVinePetal" transform="rotate(288)"/>
+      <circle cx="0" cy="0" r="4" fill="#EFE3EC"/>
+    </g>
+
+    <!-- 四角共用藤蔓水印单元（冷灰紫，整体 opacity: 0.25） -->
+    <g id="skCornerVine" fill="none">
+      <path d="M 20,276 C 18,194 31,132 62,84 C 92,38 156,22 276,20" stroke="#A691A6" stroke-width="1.65" stroke-linecap="round"/>
+      <path d="M 42,214 C 60,184 62,150 48,120" stroke="#A691A6" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M 94,58 C 126,68 164,64 200,44" stroke="#A691A6" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M 28,158 C 16,130 22,96 44,74" stroke="#A691A6" stroke-width="1.05" stroke-linecap="round" opacity="0.8"/>
+      <path d="M 156,34 C 188,16 224,18 252,36" stroke="#A691A6" stroke-width="1.05" stroke-linecap="round" opacity="0.8"/>
+
+      <g fill="#B7A4B9" stroke="#A691A6" stroke-width="0.8">
+        <path d="M 30,222 C 12,214 10,196 22,188 C 33,198 35,212 30,222 Z"/>
+        <path d="M 38,174 C 54,164 64,150 56,138 C 44,146 36,160 38,174 Z"/>
+        <path d="M 54,122 C 36,112 34,94 46,86 C 56,96 58,112 54,122 Z"/>
+        <path d="M 100,54 C 95,34 108,24 123,31 C 118,44 110,52 100,54 Z"/>
+        <path d="M 152,44 C 160,62 178,66 188,54 C 178,44 165,41 152,44 Z"/>
+        <path d="M 210,28 C 224,13 244,16 250,28 C 236,34 221,34 210,28 Z"/>
+      </g>
+
+      <use href="#skVineFlower" transform="translate(58, 58) scale(1.22) rotate(-12)"/>
+      <use href="#skVineFlower" transform="translate(146, 44) scale(0.70) rotate(24)"/>
+      <use href="#skVineFlower" transform="translate(44, 146) scale(0.68) rotate(-28)"/>
+
+      <circle cx="248" cy="24" r="4" fill="#D4B9CC" stroke="#A691A6" stroke-width="0.85"/>
+      <circle cx="24" cy="248" r="4" fill="#D4B9CC" stroke="#A691A6" stroke-width="0.85"/>
+      <circle cx="190" cy="62" r="2" fill="#A691A6" opacity="0.6"/>
+      <circle cx="62" cy="190" r="2" fill="#A691A6" opacity="0.6"/>
+    </g>
+  </defs>
+
+  <!-- 丝绸底色与柔光折痕 -->
+  <rect width="1600" height="900" fill="url(#skTableBase)"/>
+  <rect width="1600" height="900" fill="url(#skSilkLight1)"/>
+  <rect width="1600" height="900" fill="url(#skSilkLight2)"/>
+  <rect width="1600" height="900" fill="url(#skSilkFold)"/>
+  <rect width="1600" height="900" fill="url(#skTableGrain)" opacity="0.04"/>
+
+  <!-- 内缩细蕾丝丝绸桌布边框 -->
+  <rect x="24" y="24" width="1552" height="852" rx="18" fill="none" stroke="#C4B0C2" stroke-opacity="0.34" stroke-width="1.2"/>
+  <rect x="32" y="32" width="1536" height="836" rx="14" fill="none" stroke="#C4B0C2" stroke-opacity="0.22" stroke-width="0.9" stroke-dasharray="4 6"/>
+
+  <!-- 四角冷灰紫藤蔓水印（opacity: 0.25） -->
+  <g opacity="0.25">
+    <use href="#skCornerVine" transform="translate(18, 18)"/>
+    <use href="#skCornerVine" transform="translate(1582, 18) scale(-1, 1)"/>
+    <use href="#skCornerVine" transform="translate(18, 882) scale(1, -1)"/>
+    <use href="#skCornerVine" transform="translate(1582, 882) scale(-1, -1)"/>
+  </g>
+</svg>

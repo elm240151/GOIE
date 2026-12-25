@@ -13,6 +13,7 @@
 - 全部界面与文档中文
 - 做好记录；修改问题时**订正记录**（记忆 + docs + dev-log）
 - 收尾流程：`npm test`（shared + server 全绿）→ 三包 tsc（`npx tsc -p shared/tsconfig.build.json --noEmit`、`npx tsc -p server/tsconfig.build.json --noEmit`、`npx tsc -p client/tsconfig.json --noEmit`）→ `npm run build -w client` → 15× 种子化模拟稳定 → 烟测（起服务后 `npx tsx scripts/smoke.ts`）→ **重启 3000 生产服务**（用户试玩入口）→ 更新 dev-log 当天文件 + todos.md → 订正记忆与 docs → 本地提交 → 单独汇报
+- **皮肤开发常驻预览步骤（2026-12-25 用户定稿）**：后续开发任何新皮肤（桌布 / 牌背 / 品质标签配色 / 局内技能光效）前，先生成独立的 `preview.html` 预览页（展示桌布、牌背、悬停微光泽、标签与光效对比）交由用户直观查看并微调定稿，确认后再正式接入游戏代码
 - 角色命名：只有前 8 席名字带「第 X 席」前缀与 seatOrder；之后的角色不带、不填 seatOrder
 
 ## 一之二、核心产品哲学：实体桌面风味 × 线上严谨逻辑（2026-12-24 用户定稿）

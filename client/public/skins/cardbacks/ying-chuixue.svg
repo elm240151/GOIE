@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 286" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- 冷调樱雾粉白丝绸渐变底色 -->
+    <linearGradient id="skCardBg" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7FA"/>
+      <stop offset="54%" stop-color="#F5DCE6"/>
+      <stop offset="100%" stop-color="#E8CEDC"/>
+    </linearGradient>
+    <radialGradient id="skCardSilk" cx="50%" cy="24%" r="64%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.58"/>
+      <stop offset="68%" stop-color="#FFF7FA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skPetalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF9FC"/>
+      <stop offset="58%" stop-color="#F6D8E6"/>
+      <stop offset="100%" stop-color="#E7C2D5"/>
+    </linearGradient>
+    <radialGradient id="skEmblemGrad" cx="50%" cy="45%" r="58%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="60%" stop-color="#F7DEE9" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#E6C5D6" stop-opacity="0.58"/>
+    </radialGradient>
+    <pattern id="skSilkWeave" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.22"/>
+    </pattern>
+
+    <!-- 共用牌背四角卷草花纹 -->
+    <g id="skCornerFiligree" fill="none" stroke="#BCA5B5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 3,24 L 3,7 Q 3,3 7,3 L 24,3" stroke-width="0.9"/>
+      <path d="M 6.5,26 C 6.5,16.5 16.5,6.5 26,6.5" stroke-width="0.82"/>
+      <path d="M 6,16 C 6,10 10,6 16,6" stroke-width="0.7" opacity="0.82"/>
+      <path d="M 8.5,21 C 11,18.5 11.5,14 9.5,12 C 13,12.5 16.5,10 19.5,7.8" stroke-width="0.72"/>
+      <path d="M 11,11 C 13.5,11 15.5,13 15.5,15.5 C 13.5,15 11.5,13.5 11,11 Z" stroke-width="0.68" opacity="0.88"/>
+      <path d="M 24,3 C 28,3 31,5.2 34,5.2" stroke-width="0.68" opacity="0.78"/>
+      <path d="M 3,24 C 3,28 5.2,31 5.2,34" stroke-width="0.68" opacity="0.78"/>
+      <circle cx="8.2" cy="8.2" r="1.25" fill="#BCA5B5" stroke="none" opacity="0.72"/>
+      <circle cx="19.5" cy="12.5" r="0.75" fill="#BCA5B5" stroke="none" opacity="0.58"/>
+      <circle cx="12.5" cy="19.5" r="0.75" fill="#BCA5B5" stroke="none" opacity="0.58"/>
+    </g>
+
+    <!-- 樱花单片花瓣（尖端带微缺口） -->
+    <path id="skPetal" d="M 0,0 C -4.6,-4.2 -7.4,-11.5 -5.8,-17.8 C -4.8,-21.4 -2.2,-22.2 -0.6,-19.2 L 0,-17.8 L 0.6,-19.2 C 2.2,-22.2 4.8,-21.4 5.8,-17.8 C 7.4,-11.5 4.6,-4.2 0,0 Z"/>
+  </defs>
+
+  <!-- 层级 1：微质感丝绸渐变底色 -->
+  <rect width="200" height="286" fill="url(#skCardBg)"/>
+  <rect width="200" height="286" fill="url(#skCardSilk)"/>
+  <rect width="200" height="286" fill="url(#skSilkWeave)" opacity="0.45"/>
+
+  <!-- 层级 2~5：内缩 5px（190×276）装饰细框 + 正中菱形花窗纹章 + 对角写意花枝 -->
+  <g transform="translate(5, 5)" fill="none">
+    <!-- 装饰细框 -->
+    <g stroke="#BCA5B5">
+      <rect x="1" y="1" width="188" height="274" rx="7.5" stroke-width="0.9" opacity="0.88"/>
+      <path d="M 26,6.5 L 164,6.5 M 26,269.5 L 164,269.5 M 6.5,26 L 6.5,250 M 183.5,26 L 183.5,250"
+            stroke="#C8B3C4" stroke-width="0.75" opacity="0.86"/>
+      <rect x="9.5" y="9.5" width="171" height="257" rx="4.5"
+            stroke="#C8B3C4" stroke-width="0.55" stroke-dasharray="1.2 4.2" opacity="0.55"/>
+
+      <use href="#skCornerFiligree"/>
+      <use href="#skCornerFiligree" transform="translate(190,0) scale(-1,1)"/>
+      <use href="#skCornerFiligree" transform="translate(0,276) scale(1,-1)"/>
+      <use href="#skCornerFiligree" transform="translate(190,276) scale(-1,-1)"/>
+
+      <g stroke="#BCA5B5" stroke-width="0.75" opacity="0.82">
+        <path d="M 81,6.5 Q 88,3 95,9.5 Q 102,3 109,6.5"/>
+        <circle cx="95" cy="5.2" r="1.15" fill="#FBF4F8"/>
+        <path d="M 81,269.5 Q 88,273 95,266.5 Q 102,273 109,269.5"/>
+        <circle cx="95" cy="270.8" r="1.15" fill="#FBF4F8"/>
+        <path d="M 6.5,126 Q 3.2,132 9.5,138 Q 3.2,144 6.5,150"/>
+        <circle cx="5.2" cy="138" r="1.1" fill="#FBF4F8"/>
+        <path d="M 183.5,126 Q 186.8,132 180.5,138 Q 186.8,144 183.5,150"/>
+        <circle cx="184.8" cy="138" r="1.1" fill="#FBF4F8"/>
+      </g>
+    </g>
+
+    <!-- 正中对称菱形花窗纹章（内嵌五瓣微缺樱花） -->
+    <g transform="translate(95, 138)">
+      <path d="M 0,-60 C 12,-42 30,-20 44,0 C 30,20 12,42 0,60 C -12,42 -30,20 -44,0 C -30,-20 -12,-42 0,-60 Z"
+            fill="#FFFBFD" fill-opacity="0.62"/>
+      <path d="M 0,-62 C 11,-44 29,-22 46,0 C 29,22 11,44 0,62 C -11,44 -29,22 -46,0 C -29,-22 -11,-44 0,-62 Z"
+            stroke="#BCA5B5" stroke-width="0.9"/>
+
+      <g stroke="#C8B3C4" stroke-width="0.72" opacity="0.88">
+        <path d="M 0,-68 C 3.5,-63 3.5,-59 0,-56 C -3.5,-59 -3.5,-63 0,-68 Z" fill="#FBF4F8"/>
+        <path d="M 0,68 C 3.5,63 3.5,59 0,56 C -3.5,59 -3.5,63 0,68 Z" fill="#FBF4F8"/>
+        <path d="M -51,0 C -47,-2.8 -44,-2.8 -41.5,0 C -44,2.8 -47,2.8 -51,0 Z" fill="#FBF4F8"/>
+        <path d="M 51,0 C 47,-2.8 44,-2.8 41.5,0 C 44,2.8 47,2.8 51,0 Z" fill="#FBF4F8"/>
+        <path d="M -21,-35 C -26,-35 -28,-30 -25,-26 M 21,-35 C 26,-35 28,-30 25,-26 M -21,35 C -26,35 -28,30 -25,26 M 21,35 C 26,35 28,30 25,26"/>
+      </g>
+
+      <path d="M 0,-52 C 10,-36 24,-18 37,0 C 24,18 10,36 0,52 C -10,36 -24,18 -37,0 C -24,-18 -10,-36 0,-52 Z"
+            fill="#FFF8FB" fill-opacity="0.50" stroke="#BCA5B5" stroke-width="0.8"/>
+      <path d="M 0,-46.5 C 9,-32 21,-16 32.5,0 C 21,16 9,32 0,46.5 C -9,32 -21,16 -32.5,0 C -21,-16 -9,-32 0,-46.5 Z"
+            stroke="#C8B3C4" stroke-width="0.62" stroke-dasharray="1.4 3.2" opacity="0.85"/>
+
+      <circle cx="0" cy="-57" r="1.15" fill="#BCA5B5" opacity="0.72"/>
+      <circle cx="0" cy="57" r="1.15" fill="#BCA5B5" opacity="0.72"/>
+      <circle cx="-41.5" cy="0" r="1.05" fill="#BCA5B5" opacity="0.72"/>
+      <circle cx="41.5" cy="0" r="1.05" fill="#BCA5B5" opacity="0.72"/>
+
+      <g fill="url(#skEmblemGrad)" stroke="#BCA5B5" stroke-width="0.78" stroke-linejoin="round">
+        <use href="#skPetal" transform="scale(1.04) rotate(0)"/>
+        <use href="#skPetal" transform="scale(1.04) rotate(72)"/>
+        <use href="#skPetal" transform="scale(1.04) rotate(144)"/>
+        <use href="#skPetal" transform="scale(1.04) rotate(216)"/>
+        <use href="#skPetal" transform="scale(1.04) rotate(288)"/>
+      </g>
+      <g stroke="#C8B3C4" stroke-width="0.52" opacity="0.65" stroke-linecap="round">
+        <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(0)"/>
+        <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(72)"/>
+        <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(144)"/>
+        <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(216)"/>
+        <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(288)"/>
+      </g>
+      <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="#BCA5B5" stroke-width="0.72"/>
+      <g fill="#BCA5B5" opacity="0.78">
+        <circle cx="0" cy="-6.2" r="0.72" transform="rotate(36)"/>
+        <circle cx="0" cy="-6.2" r="0.72" transform="rotate(108)"/>
+        <circle cx="0" cy="-6.2" r="0.72" transform="rotate(180)"/>
+        <circle cx="0" cy="-6.2" r="0.72" transform="rotate(252)"/>
+        <circle cx="0" cy="-6.2" r="0.72" transform="rotate(324)"/>
+      </g>
+    </g>
+
+    <!-- 左上角冷粉樱花小枝 + 飘落碎瓣 -->
+    <g>
+      <path d="M 8,44 C 20,38 30,30 42,20 C 50,13 58,10 66,8" stroke="#AE97A9" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M 24,35 C 23,46 19,58 14,70" stroke="#AE97A9" stroke-width="0.82" stroke-linecap="round" opacity="0.85"/>
+      <path d="M 38,23 C 45,25 53,24 60,20" stroke="#AE97A9" stroke-width="0.72" stroke-linecap="round" opacity="0.8"/>
+
+      <g transform="translate(30, 31) scale(0.56) rotate(-14)">
+        <g fill="url(#skPetalGrad)" stroke="#BFA7B8" stroke-width="1.15">
+          <use href="#skPetal" transform="rotate(0)"/>
+          <use href="#skPetal" transform="rotate(72)"/>
+          <use href="#skPetal" transform="rotate(144)"/>
+          <use href="#skPetal" transform="rotate(216)"/>
+          <use href="#skPetal" transform="rotate(288)"/>
+        </g>
+        <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="#C7AABF" stroke-width="1"/>
+      </g>
+
+      <g transform="translate(50, 17) scale(0.42) rotate(22)">
+        <g fill="url(#skPetalGrad)" stroke="#BFA7B8" stroke-width="1.25">
+          <use href="#skPetal" transform="rotate(0)"/>
+          <use href="#skPetal" transform="rotate(72)"/>
+          <use href="#skPetal" transform="rotate(144)"/>
+          <use href="#skPetal" transform="rotate(216)"/>
+          <use href="#skPetal" transform="rotate(288)"/>
+        </g>
+        <circle cx="0" cy="0" r="3.2" fill="#FFF9FC" stroke="#C7AABF" stroke-width="1.1"/>
+      </g>
+
+      <g transform="translate(18, 56) scale(0.36) rotate(-32)">
+        <g fill="url(#skPetalGrad)" stroke="#BFA7B8" stroke-width="1.35">
+          <use href="#skPetal" transform="rotate(0)"/>
+          <use href="#skPetal" transform="rotate(72)"/>
+          <use href="#skPetal" transform="rotate(144)"/>
+          <use href="#skPetal" transform="rotate(216)"/>
+          <use href="#skPetal" transform="rotate(288)"/>
+        </g>
+        <circle cx="0" cy="0" r="3.0" fill="#FFF9FC"/>
+      </g>
+
+      <ellipse cx="64" cy="11" rx="3.2" ry="2.1" transform="rotate(-18 64 11)" fill="#F4D3E1" stroke="#BFA7B8" stroke-width="0.65"/>
+      <ellipse cx="14" cy="72" rx="2.6" ry="1.8" transform="rotate(64 14 72)" fill="#F4D3E1" stroke="#BFA7B8" stroke-width="0.65"/>
+
+      <path d="M 48,46 C 46,43 49,40 52,42 C 51,45 49.5,46.5 48,46 Z" fill="#F4D3E1" stroke="#BFA7B8" stroke-width="0.55" opacity="0.88"/>
+      <path d="M 32,76 C 30,73.5 32.5,71 35,72.8 C 34.2,75 33,76.5 32,76 Z" fill="#FFF8FB" stroke="#BFA7B8" stroke-width="0.52" opacity="0.82"/>
+      <path d="M 68,30 C 66.5,28 69,26 71.2,27.5 C 70.6,29.4 69.2,30.5 68,30 Z" fill="#E5BACD" stroke="#BFA7B8" stroke-width="0.5" opacity="0.72"/>
+    </g>
+
+    <!-- 右下角冷粉樱花小枝（对角呼应） -->
+    <g transform="translate(190, 276) rotate(180)">
+      <path d="M 8,42 C 21,36 32,28 45,18 C 54,12 62,9 70,8" stroke="#AE97A9" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M 27,32 C 26,44 21,57 15,68" stroke="#AE97A9" stroke-width="0.82" stroke-linecap="round" opacity="0.85"/>
+
+      <g transform="translate(33, 29) scale(0.54) rotate(10)">
+        <g fill="url(#skPetalGrad)" stroke="#BFA7B8" stroke-width="1.15">
+          <use href="#skPetal" transform="rotate(0)"/>
+          <use href="#skPetal" transform="rotate(72)"/>
+          <use href="#skPetal" transform="rotate(144)"/>
+          <use href="#skPetal" transform="rotate(216)"/>
+          <use href="#skPetal" transform="rotate(288)"/>
+        </g>
+        <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="#C7AABF" stroke-width="1"/>
+      </g>
+
+      <g transform="translate(54, 16) scale(0.39) rotate(-18)">
+        <g fill="url(#skPetalGrad)" stroke="#BFA7B8" stroke-width="1.25">
+          <use href="#skPetal" transform="rotate(0)"/>
+          <use href="#skPetal" transform="rotate(72)"/>
+          <use href="#skPetal" transform="rotate(144)"/>
+          <use href="#skPetal" transform="rotate(216)"/>
+          <use href="#skPetal" transform="rotate(288)"/>
+        </g>
+        <circle cx="0" cy="0" r="3.0" fill="#FFF9FC"/>
+      </g>
+
+      <ellipse cx="19" cy="56" rx="3.0" ry="2.0" transform="rotate(52 19 56)" fill="#F4D3E1" stroke="#BFA7B8" stroke-width="0.65"/>
+      <path d="M 52,44 C 50,41 53,38.5 56,40.5 C 55,43.2 53.5,44.8 52,44 Z" fill="#F4D3E1" stroke="#BFA7B8" stroke-width="0.55" opacity="0.84"/>
+      <path d="M 28,74 C 26.5,71.5 29,69.5 31.2,71.2 C 30.5,73.5 29.2,74.5 28,74 Z" fill="#FFF8FB" stroke="#BFA7B8" stroke-width="0.52" opacity="0.78"/>
+    </g>
+  </g>
+</svg>

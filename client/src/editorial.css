@@ -2893,34 +2893,63 @@ body:has(.g-bp) {
   border-color: rgba(229, 155, 176, 0.82);
 }
 
-/* ── 常规限定皮肤（无 FMVP 光效/扫光）：s1（S1限定）与 festival（艺术节限定） ── */
-.detail-banner.is-tone-s1 .detail-skin-heading {
-  background: rgba(238, 243, 253, 0.94);
-  border-color: rgba(75, 108, 183, 0.36);
-  box-shadow: 0 1px 4px rgba(24, 35, 60, 0.08);
+/* ── 常规限定皮肤（无 FMVP 光效/扫光）：内测限定（sakura 樱吹雪 / peach 桃花面）与 festival（艺术节限定） ── */
+.detail-banner.is-tone-sakura .detail-skin-heading {
+  background: rgba(255, 248, 251, 0.94);
+  border-color: rgba(200, 179, 196, 0.58);
+  box-shadow: 0 2px 8px rgba(146, 116, 140, 0.12);
 }
-.detail-banner.is-tone-s1 .detail-skin-heading-name {
-  color: #24365c;
+.detail-banner.is-tone-sakura .detail-skin-heading-name {
+  color: #5d4b59;
 }
-.skin-tier-badge.is-tone-s1 {
-  background: linear-gradient(135deg, #2b3f6b 0%, #445f9c 100%);
-  color: #f1f5ff;
-  border-color: rgba(164, 188, 238, 0.65);
-  box-shadow: 0 2px 6px rgba(24, 35, 60, 0.18);
+.skin-tier-badge.is-tone-sakura {
+  background: linear-gradient(135deg, #8f768d 0%, #ad93aa 54%, #9a8198 100%);
+  color: #fff8fb;
+  border-color: rgba(235, 214, 228, 0.85);
+  box-shadow: 0 2px 7px rgba(130, 102, 128, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
-.detail-skin-chip.is-tone-s1:hover {
-  border-color: rgba(75, 108, 183, 0.52);
+.detail-skin-chip.is-tone-sakura:hover {
+  border-color: rgba(188, 165, 181, 0.72);
 }
-.detail-skin-chip.is-tone-s1.is-active {
-  background: linear-gradient(135deg, #eef3fd 0%, #dce6fb 100%);
-  border-color: #4b6cb7;
-  color: #1c2c4d;
-  box-shadow: 0 2px 6px rgba(43, 63, 107, 0.16);
+.detail-skin-chip.is-tone-sakura.is-active {
+  background: linear-gradient(135deg, #fff8fb 0%, #f2e0ea 100%);
+  border-color: #c8b3c4;
+  color: #5d4b59;
+  box-shadow: 0 2px 8px rgba(146, 116, 140, 0.18);
 }
-.detail-skin-chip.is-tone-s1 .detail-skin-chip-tier {
-  background: linear-gradient(135deg, #2b3f6b 0%, #445f9c 100%);
-  color: #f1f5ff;
-  border-color: rgba(164, 188, 238, 0.65);
+.detail-skin-chip.is-tone-sakura .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #8f768d 0%, #ad93aa 54%, #9a8198 100%);
+  color: #fff8fb;
+  border-color: rgba(235, 214, 228, 0.85);
+}
+
+.detail-banner.is-tone-peach .detail-skin-heading {
+  background: rgba(255, 249, 248, 0.94);
+  border-color: rgba(218, 179, 173, 0.60);
+  box-shadow: 0 2px 8px rgba(168, 118, 118, 0.12);
+}
+.detail-banner.is-tone-peach .detail-skin-heading-name {
+  color: #6c494a;
+}
+.skin-tier-badge.is-tone-peach {
+  background: linear-gradient(135deg, #c0898b 0%, #d9a4a3 54%, #c99293 100%);
+  color: #fff9f8;
+  border-color: rgba(247, 224, 214, 0.88);
+  box-shadow: 0 2px 7px rgba(162, 110, 112, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.detail-skin-chip.is-tone-peach:hover {
+  border-color: rgba(206, 162, 156, 0.74);
+}
+.detail-skin-chip.is-tone-peach.is-active {
+  background: linear-gradient(135deg, #fff9f8 0%, #fae2e1 100%);
+  border-color: #dab3ad;
+  color: #6c494a;
+  box-shadow: 0 2px 8px rgba(168, 118, 118, 0.18);
+}
+.detail-skin-chip.is-tone-peach .detail-skin-chip-tier {
+  background: linear-gradient(135deg, #c0898b 0%, #d9a4a3 54%, #c99293 100%);
+  color: #fff9f8;
+  border-color: rgba(247, 224, 214, 0.88);
 }
 
 .detail-banner.is-tone-festival .detail-skin-heading {
@@ -3301,6 +3330,22 @@ body:has(.g-bp) {
   100% { transform: translate(-42px, 34px) rotate(-46deg); opacity: 0; }
 }
 
+/* 6. 樱吹雪：冷粉樱瓣 + 月白碎光随风斜向飘散、微旋下落 */
+@keyframes ycWindDrift {
+  0% { transform: translate(0, 0) rotate(0deg) scale(0.6); opacity: 0; }
+  18% { opacity: 0.94; }
+  58% { transform: translate(calc(var(--dx, 92px) * 0.55), calc(var(--dy, 84px) * 0.52 + var(--sway, 10px))) rotate(calc(var(--spin, 90deg) * 0.55)) scale(1); opacity: 0.86; }
+  100% { transform: translate(var(--dx, 92px), var(--dy, 84px)) rotate(var(--spin, 90deg)) scale(0.8); opacity: 0; }
+}
+
+/* 7. 桃花面：暖调绯桃花瓣 + 绯桃/浅香槟金光尘绕牌面轻盈向外舒展微升 */
+@keyframes thSoftBloom {
+  0% { transform: translate(0, 0) rotate(0deg) scale(0.58); opacity: 0; }
+  18% { opacity: 0.92; }
+  60% { transform: translate(calc(var(--dx, 64px) * 0.6), calc(var(--dy, -36px) * 0.6 - 8px)) rotate(calc(var(--spin, 70deg) * 0.55)) scale(1); opacity: 0.85; }
+  100% { transform: translate(var(--dx, 64px), var(--dy, -36px)) rotate(var(--spin, 70deg)) scale(0.82); opacity: 0; }
+}
+
 .skin-vfx-overlay {
   position: fixed;
   inset: 0;
@@ -3474,6 +3519,32 @@ body:has(.g-bp) {
 .vfx-hy-bloom.b3 { animation-delay: 0.28s; }
 .vfx-hy-bloom.b4 { animation-delay: 0.18s; }
 .vfx-hy-petal { animation: hyPetalWind 1.32s ease-out forwards; }
+
+/* 樱吹雪绑定 */
+.vfx-yc-aura {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vfxSoftBloom 1.3s ease-out forwards;
+}
+.vfx-yc-petal,
+.vfx-yc-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ycWindDrift 1.32s cubic-bezier(0.25, 0.62, 0.35, 1) forwards;
+}
+
+/* 桃花面绑定 */
+.vfx-th-aura {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vfxSoftBloom 1.32s ease-out forwards;
+}
+.vfx-th-petal,
+.vfx-th-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: thSoftBloom 1.32s cubic-bezier(0.22, 0.68, 0.35, 1) forwards;
+}
 
 /* ── 手牌长按 / 水平滑动多选（全局禁止拖动选中牌面数字花色） ── */
 .game-bottom,

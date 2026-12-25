@@ -1,16 +1,76 @@
-// FMVP 皮肤专属局内大牌 / 技能 / 召唤特效层（纯视觉装饰，pointer-events: none，不显示中文字、不阻塞任何操作）。
-// 五套 FMVP 各自拥有独立视觉语言与 bigPlay / skill 差异化演出，拒绝同质化换色圆环。
-import { useEffect, useState } from 'react';
+// 角色专属皮肤局内大牌 / 技能 / 召唤特效层（纯视觉装饰，pointer-events: none，不显示中文字、不阻塞任何操作）。
+// 每套皮肤拥有独立视觉语言与 bigPlay / skill 差异化演出，拒绝同质化换色圆环。
+import { type CSSProperties, useEffect, useState } from 'react';
 import { getRoleSkinId, useSkins } from '../skins';
 import { useStore } from '../store';
 
-const FMVP_TABLES = new Set([
+const SKIN_VFX_TABLES = new Set([
   'qiyang-xilu',
   'yaobo-yingtang',
   'qiongying-yaoguang',
   'nanming-tuoyu',
   'huanyu-shengfang',
+  'ying-chuixue',
+  'tao-huamian',
 ]);
+
+type VfxVars = CSSProperties & Record<`--${string}`, string>;
+
+const SAKURA_PETALS = [
+  { x: 165, y: 76, r: -18, dx: '112px', dy: '94px', sway: '12px', spin: '132deg', sc: 0.82, d: 0 },
+  { x: 224, y: 58, r: 22, dx: '128px', dy: '104px', sway: '-14px', spin: '154deg', sc: 0.72, d: 0.04 },
+  { x: 288, y: 90, r: -34, dx: '104px', dy: '88px', sway: '10px', spin: '118deg', sc: 0.92, d: 0.08 },
+  { x: 348, y: 66, r: 16, dx: '122px', dy: '98px', sway: '-10px', spin: '142deg', sc: 0.78, d: 0.03 },
+  { x: 418, y: 84, r: -26, dx: '96px', dy: '90px', sway: '14px', spin: '126deg', sc: 0.86, d: 0.1 },
+  { x: 196, y: 148, r: 30, dx: '118px', dy: '92px', sway: '-12px', spin: '146deg', sc: 0.74, d: 0.06 },
+  { x: 266, y: 168, r: -12, dx: '108px', dy: '82px', sway: '11px', spin: '124deg', sc: 0.88, d: 0.12 },
+  { x: 374, y: 142, r: 24, dx: '116px', dy: '86px', sway: '-13px', spin: '136deg', sc: 0.76, d: 0.09 },
+  { x: 454, y: 124, r: -20, dx: '92px', dy: '88px', sway: '9px', spin: '115deg', sc: 0.7, d: 0.14 },
+  { x: 242, y: 212, r: 14, dx: '102px', dy: '72px', sway: '-9px', spin: '128deg', sc: 0.74, d: 0.11 },
+  { x: 326, y: 204, r: -28, dx: '110px', dy: '78px', sway: '12px', spin: '138deg', sc: 0.8, d: 0.05 },
+  { x: 146, y: 118, r: 36, dx: '124px', dy: '96px', sway: '10px', spin: '148deg', sc: 0.68, d: 0.07 },
+];
+
+const SAKURA_SPARKS = [
+  { x: 184, y: 98, r: 2.6, dx: '96px', dy: '76px', d: 0.02 },
+  { x: 256, y: 74, r: 2.2, dx: '108px', dy: '82px', d: 0.06 },
+  { x: 318, y: 112, r: 3.0, dx: '92px', dy: '72px', d: 0.04 },
+  { x: 392, y: 88, r: 2.4, dx: '104px', dy: '78px', d: 0.09 },
+  { x: 214, y: 176, r: 2.5, dx: '98px', dy: '70px', d: 0.11 },
+  { x: 294, y: 188, r: 2.1, dx: '102px', dy: '74px', d: 0.05 },
+  { x: 364, y: 166, r: 2.8, dx: '94px', dy: '68px', d: 0.13 },
+  { x: 438, y: 148, r: 2.2, dx: '88px', dy: '72px', d: 0.08 },
+  { x: 274, y: 132, r: 2.6, dx: '112px', dy: '84px', d: 0.03 },
+  { x: 344, y: 222, r: 2.3, dx: '90px', dy: '62px', d: 0.12 },
+];
+
+const PEACH_PETALS = [
+  { x: 320, y: 122, r: -10, dx: '0px', dy: '-76px', spin: '78deg', sc: 0.86, d: 0 },
+  { x: 368, y: 134, r: 26, dx: '68px', dy: '-62px', spin: '-86deg', sc: 0.82, d: 0.03 },
+  { x: 386, y: 170, r: 58, dx: '88px', dy: '-14px', spin: '92deg', sc: 0.9, d: 0.06 },
+  { x: 366, y: 208, r: 108, dx: '66px', dy: '42px', spin: '-74deg', sc: 0.78, d: 0.09 },
+  { x: 324, y: 222, r: 164, dx: '8px', dy: '62px', spin: '84deg', sc: 0.8, d: 0.05 },
+  { x: 274, y: 206, r: -124, dx: '-64px', dy: '44px', spin: '-88deg', sc: 0.84, d: 0.08 },
+  { x: 254, y: 170, r: -68, dx: '-86px', dy: '-12px', spin: '94deg', sc: 0.88, d: 0.04 },
+  { x: 272, y: 132, r: -30, dx: '-68px', dy: '-64px', spin: '-80deg', sc: 0.82, d: 0.07 },
+  { x: 346, y: 152, r: 42, dx: '96px', dy: '-44px', spin: '104deg', sc: 0.72, d: 0.11 },
+  { x: 294, y: 150, r: -44, dx: '-94px', dy: '-48px', spin: '-98deg', sc: 0.74, d: 0.12 },
+  { x: 350, y: 192, r: 126, dx: '86px', dy: '26px', spin: '82deg', sc: 0.72, d: 0.1 },
+  { x: 290, y: 192, r: -132, dx: '-84px', dy: '28px', spin: '-82deg', sc: 0.74, d: 0.13 },
+];
+
+const PEACH_SPARKS = [
+  { x: 320, y: 130, r: 2.8, dx: '12px', dy: '-72px', gold: false, d: 0.02 },
+  { x: 360, y: 146, r: 2.4, dx: '72px', dy: '-54px', gold: true, d: 0.05 },
+  { x: 378, y: 174, r: 2.9, dx: '84px', dy: '-8px', gold: false, d: 0.07 },
+  { x: 356, y: 204, r: 2.3, dx: '64px', dy: '38px', gold: false, d: 0.1 },
+  { x: 316, y: 214, r: 2.5, dx: '-10px', dy: '56px', gold: true, d: 0.04 },
+  { x: 280, y: 198, r: 2.7, dx: '-66px', dy: '36px', gold: false, d: 0.09 },
+  { x: 264, y: 168, r: 2.4, dx: '-82px', dy: '-14px', gold: false, d: 0.06 },
+  { x: 284, y: 142, r: 2.6, dx: '-68px', dy: '-58px', gold: true, d: 0.03 },
+  { x: 338, y: 166, r: 2.2, dx: '56px', dy: '-26px', gold: false, d: 0.12 },
+  { x: 300, y: 166, r: 2.3, dx: '-54px', dy: '-30px', gold: true, d: 0.11 },
+];
 
 export default function SkinVfxOverlay() {
   const skinVfx = useStore((s) => s.skinVfx);
@@ -23,9 +83,9 @@ export default function SkinVfxOverlay() {
   const roleTable = myRoleId ? getRoleSkinId(myRoleId, skins) : undefined;
   const domTable = typeof document !== 'undefined' ? document.documentElement.dataset.table : undefined;
   const activeTable =
-    domTable && FMVP_TABLES.has(domTable)
+    domTable && SKIN_VFX_TABLES.has(domTable)
       ? domTable
-      : roleTable && FMVP_TABLES.has(roleTable)
+      : roleTable && SKIN_VFX_TABLES.has(roleTable)
         ? roleTable
         : '';
 
@@ -576,6 +636,169 @@ export default function SkinVfxOverlay() {
             <circle cx="436" cy="128" r="2.4" fill="#f3bfd0" opacity="0.85" />
             <circle cx="256" cy="236" r="2" fill="#eae4e0" opacity="0.8" />
           </g>
+        </svg>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════
+          6. 兰登·费夫《樱吹雪》—— 冷调樱粉 + 月白碎光随风斜向飘散、微旋下落
+          ═══════════════════════════════════════════════════════════════ */}
+      {activeTable === 'ying-chuixue' && (
+        <svg className="skin-vfx-svg" viewBox="0 0 640 340" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <radialGradient id="ycAuraGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.68" />
+              <stop offset="46%" stopColor="#F8C3D4" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#E8CEDC" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="ycPetalFill" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFF9FC" />
+              <stop offset="58%" stopColor="#F8C3D4" />
+              <stop offset="100%" stopColor="#E7C2D5" />
+            </linearGradient>
+            <path
+              id="ycNotchedPetal"
+              d="M 0,0 C -4.6,-4.2 -7.4,-11.5 -5.8,-17.8 C -4.8,-21.4 -2.2,-22.2 -0.6,-19.2 L 0,-17.8 L 0.6,-19.2 C 2.2,-22.2 4.8,-21.4 5.8,-17.8 C 7.4,-11.5 4.6,-4.2 0,0 Z"
+            />
+          </defs>
+
+          {/* 柔和冷雾丝绸光晕 */}
+          <circle
+            cx="320"
+            cy="170"
+            r={isEpic ? 150 : 118}
+            fill="url(#ycAuraGrad)"
+            stroke="#E8CEDC"
+            strokeOpacity="0.6"
+            strokeWidth="1"
+            className="vfx-yc-aura"
+          />
+
+          {/* 随风斜向微旋飘落的冷粉樱瓣 */}
+          {SAKURA_PETALS.map((pt, idx) => (
+            <g key={idx} transform={`translate(${pt.x} ${pt.y})`}>
+              <g
+                className="vfx-yc-petal"
+                style={
+                  {
+                    '--dx': pt.dx,
+                    '--dy': pt.dy,
+                    '--sway': pt.sway,
+                    '--spin': pt.spin,
+                    animationDelay: `${pt.d}s`,
+                  } as VfxVars
+                }
+              >
+                <use
+                  href="#ycNotchedPetal"
+                  transform={`rotate(${pt.r}) scale(${isEpic ? pt.sc * 1.1 : pt.sc})`}
+                  fill="url(#ycPetalFill)"
+                  stroke="#E4B8CC"
+                  strokeWidth="0.65"
+                />
+              </g>
+            </g>
+          ))}
+
+          {/* 月白碎光微粒（#FFFFFF / #F8C3D4） */}
+          {SAKURA_SPARKS.map((sp, idx) => (
+            <g key={idx} transform={`translate(${sp.x} ${sp.y})`}>
+              <circle
+                r={isEpic ? sp.r * 1.15 : sp.r}
+                fill={idx % 2 === 0 ? '#FFFFFF' : '#F8C3D4'}
+                className="vfx-yc-spark"
+                style={
+                  {
+                    '--dx': sp.dx,
+                    '--dy': sp.dy,
+                    '--sway': '6px',
+                    '--spin': '0deg',
+                    animationDelay: `${sp.d}s`,
+                  } as VfxVars
+                }
+              />
+            </g>
+          ))}
+        </svg>
+      )}
+
+      {/* ═══════════════════════════════════════════════════════════════
+          7. 界·柱神《桃花面》—— 暖调绯桃花瓣 + 绯桃/浅香槟金光尘轻盈向外舒展微升
+          ═══════════════════════════════════════════════════════════════ */}
+      {activeTable === 'tao-huamian' && (
+        <svg className="skin-vfx-svg" viewBox="0 0 640 340" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <radialGradient id="thAuraGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFAF9" stopOpacity="0.72" />
+              <stop offset="44%" stopColor="#F8C2C2" stopOpacity="0.34" />
+              <stop offset="70%" stopColor="#F3D39C" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#F4DADA" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="thPetalFill" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFBF9" />
+              <stop offset="56%" stopColor="#FAD0CD" />
+              <stop offset="100%" stopColor="#F4A6A0" />
+            </linearGradient>
+            <path
+              id="thPeachPetal"
+              d="M 0,0 C -5.2,-4.0 -7.6,-11.4 -5.2,-17.6 C -3.6,-21.2 -1.2,-22.4 0,-22.8 C 1.2,-22.4 3.6,-21.2 5.2,-17.6 C 7.6,-11.4 5.2,-4.0 0,0 Z"
+            />
+          </defs>
+
+          {/* 柔和暖桃丝绸光晕 */}
+          <circle
+            cx="320"
+            cy="170"
+            r={isEpic ? 152 : 120}
+            fill="url(#thAuraGrad)"
+            stroke="#F2C2BE"
+            strokeOpacity="0.62"
+            strokeWidth="1"
+            className="vfx-th-aura"
+          />
+
+          {/* 绕中心轻盈向外舒展微升的绯桃花瓣 */}
+          {PEACH_PETALS.map((pt, idx) => (
+            <g key={idx} transform={`translate(${pt.x} ${pt.y})`}>
+              <g
+                className="vfx-th-petal"
+                style={
+                  {
+                    '--dx': pt.dx,
+                    '--dy': pt.dy,
+                    '--spin': pt.spin,
+                    animationDelay: `${pt.d}s`,
+                  } as VfxVars
+                }
+              >
+                <use
+                  href="#thPeachPetal"
+                  transform={`rotate(${pt.r}) scale(${isEpic ? pt.sc * 1.1 : pt.sc})`}
+                  fill="url(#thPetalFill)"
+                  stroke="#E7B3A4"
+                  strokeWidth="0.65"
+                />
+              </g>
+            </g>
+          ))}
+
+          {/* 绯桃柔粉与浅香槟金光尘 */}
+          {PEACH_SPARKS.map((sp, idx) => (
+            <g key={idx} transform={`translate(${sp.x} ${sp.y})`}>
+              <circle
+                r={isEpic ? sp.r * 1.15 : sp.r}
+                fill={sp.gold ? '#F5DBAA' : '#F9C4C2'}
+                className="vfx-th-spark"
+                style={
+                  {
+                    '--dx': sp.dx,
+                    '--dy': sp.dy,
+                    '--spin': '0deg',
+                    animationDelay: `${sp.d}s`,
+                  } as VfxVars
+                }
+              />
+            </g>
+          ))}
         </svg>
       )}
     </div>

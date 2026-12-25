@@ -1,0 +1,1821 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>干瞪眼 · 内测限定皮肤预览 — 樱吹雪 &amp; 桃花面</title>
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════════
+       1. 总体基础变量 & 通用复位
+       ═══════════════════════════════════════════════════════════════════════ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --card-w: 224px;
+      --card-h: 320px;
+      --card-radius: 13px;
+      --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html, body {
+      height: 100%;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background: #f6eff2;
+      color: #54464e;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       2. 两套皮肤核心 CSS 变量（完全共用同一套 DOM / SVG 模板，仅切类名）
+       ═══════════════════════════════════════════════════════════════════════ */
+
+    /* ── 【樱吹雪 .skin-sakura】冷调樱雾粉白 × 淡银紫 / 灰藕金 ── */
+    .skin-sakura {
+      /* 桌布底色：中心 #FFF9FB → 边缘 #EEE0E8 */
+      --table-center: #FFF9FB;
+      --table-mid: #F8EEF3;
+      --table-edge: #EEE0E8;
+      --table-silk-sheen: rgba(255, 255, 255, 0.52);
+      --table-silk-fold: rgba(226, 206, 220, 0.22);
+      --table-lace-stroke: rgba(196, 176, 194, 0.34);
+
+      /* 四角藤蔓水印（冷灰紫，opacity: 0.25） */
+      --vine-opacity: 0.25;
+      --vine-stem: #A691A6;
+      --vine-leaf: #B7A4B9;
+      --vine-flower: #D4B9CC;
+      --vine-flower-center: #EFE3EC;
+
+      /* 牌背渐变底色：#FFF7FA → #F5DCE6 → #E8CEDC */
+      --card-bg-1: #FFF7FA;
+      --card-bg-2: #F5DCE6;
+      --card-bg-3: #E8CEDC;
+      --card-outer-border: #C8B3C4;
+      --card-shadow: rgba(150, 120, 144, 0.18);
+      --card-shadow-hover: rgba(146, 114, 140, 0.28);
+
+      /* 牌背边框与纹章主色：淡银紫 / 灰藕金 */
+      --frame-main: #BCA5B5;
+      --frame-soft: #C8B3C4;
+      --frame-pearl: #FBF4F8;
+      --medallion-halo: rgba(255, 251, 253, 0.62);
+      --medallion-inner-fill: rgba(255, 248, 251, 0.50);
+      --medallion-stroke: #BCA5B5;
+      --medallion-accent: #C8B3C4;
+
+      /* 牌背花枝色彩 */
+      --twig-stroke: #AE97A9;
+      --petal-light: #FFF8FB;
+      --petal-mid: #F4D3E1;
+      --petal-deep: #E5BACD;
+      --petal-stroke: #BFA7B8;
+      --stamen-color: #C7AABF;
+
+      /* 悬停微光泽（冷调月白银紫微光） */
+      --sheen-sweep: rgba(255, 255, 255, 0.56);
+      --sheen-tint: rgba(248, 195, 212, 0.24);
+      --hover-ring: rgba(200, 179, 196, 0.55);
+
+      /* 文案与「内测限定」标签配色（和谐冷调银紫藕粉） */
+      --ink-title: #5D4B59;
+      --ink-sub: #8A7686;
+      --ink-muted: #9E8B9B;
+      --badge-bg: linear-gradient(135deg, #8F768D 0%, #AD93AA 54%, #9A8198 100%);
+      --badge-text: #FFF8FB;
+      --badge-border: rgba(235, 214, 228, 0.85);
+      --badge-shadow: rgba(130, 102, 128, 0.22);
+      --chip-bg: linear-gradient(135deg, rgba(255, 248, 251, 0.92) 0%, rgba(242, 224, 234, 0.88) 100%);
+      --chip-border: #C8B3C4;
+      --chip-dot: linear-gradient(145deg, #FFF7FA 0%, #F2D0DF 55%, #C8B3C4 100%);
+      --btn-bg: rgba(255, 250, 252, 0.78);
+      --btn-bg-hover: rgba(255, 252, 254, 0.96);
+      --btn-border: rgba(188, 165, 181, 0.62);
+      --btn-text: #6B5667;
+
+      /* 技能特效预留配色：冷调樱粉 + 月白碎光 */
+      --vfx-primary: #F8C3D4;
+      --vfx-secondary: #FFFFFF;
+      --vfx-glow: rgba(248, 195, 212, 0.45);
+      --vfx-ring: rgba(232, 206, 220, 0.72);
+    }
+
+    /* ── 【桃花面 .skin-peach】暖调桃粉白为主 × 暖玫瑰金微点缀 ── */
+    .skin-peach {
+      /* 桌布底色：暖调极浅桃粉白（去黄偏粉，仍保持与左侧冷紫粉的冷暖区分） */
+      --table-center: #FFF9F8;
+      --table-mid: #FCEEEB;
+      --table-edge: #F4DADA;
+      --table-silk-sheen: rgba(255, 252, 251, 0.58);
+      --table-silk-fold: rgba(238, 204, 206, 0.24);
+      --table-lace-stroke: rgba(216, 178, 176, 0.36);
+
+      /* 四角藤蔓水印（柔桃粉 + 浅玫瑰金枝 + 柔绿叶，opacity: 0.25） */
+      --vine-opacity: 0.25;
+      --vine-stem: #C79F9A;
+      --vine-leaf: #9BB48E;
+      --vine-flower: #E7B2B2;
+      --vine-flower-center: #F7E5D8;
+
+      /* 牌背渐变底色：暖调柔桃粉白（以粉色为主调） */
+      --card-bg-1: #FFF8F7;
+      --card-bg-2: #FADBD9;
+      --card-bg-3: #F0C6C5;
+      --card-outer-border: #DAB3AD;
+      --card-shadow: rgba(172, 122, 122, 0.18);
+      --card-shadow-hover: rgba(168, 114, 116, 0.28);
+
+      /* 牌背边框与纹章主色：暖玫瑰金 / 柔桃金（降黄提粉，保留温润金属光泽） */
+      --frame-main: #CEA29C;
+      --frame-soft: #DCB8B1;
+      --frame-pearl: #FFF9F8;
+      --medallion-halo: rgba(255, 250, 249, 0.64);
+      --medallion-inner-fill: rgba(255, 247, 246, 0.54);
+      --medallion-stroke: #CEA29C;
+      --medallion-accent: #DCB8B1;
+
+      /* 牌背花枝色彩（暖粉桃花为主 + 嫩绿小叶点缀 + 极淡金蕊） */
+      --twig-stroke: #BC948E;
+      --petal-light: #FFF9F8;
+      --petal-mid: #F9CECB;
+      --petal-deep: #ECAAB0;
+      --petal-stroke: #CE9E9B;
+      --leaf-light: #C6D8B6;
+      --leaf-mid: #A8BF96;
+      --leaf-stroke: #94AC83;
+      --stamen-color: #DCBA97;
+
+      /* 悬停微光泽（暖桃粉珠光 + 极微香槟暖意） */
+      --sheen-sweep: rgba(255, 251, 250, 0.58);
+      --sheen-tint: rgba(246, 186, 184, 0.28);
+      --hover-ring: rgba(218, 179, 173, 0.60);
+
+      /* 文案与「内测限定」标签配色（低饱和暖桃玫瑰粉 + 浅香槟细边） */
+      --ink-title: #6C494A;
+      --ink-sub: #9A7474;
+      --ink-muted: #AE8A89;
+      --badge-bg: linear-gradient(135deg, #C0898B 0%, #D9A4A3 54%, #C99293 100%);
+      --badge-text: #FFF9F8;
+      --badge-border: rgba(247, 224, 214, 0.88);
+      --badge-shadow: rgba(162, 110, 112, 0.22);
+      --chip-bg: linear-gradient(135deg, rgba(255, 249, 248, 0.92) 0%, rgba(250, 226, 225, 0.88) 100%);
+      --chip-border: #DAB3AD;
+      --chip-dot: linear-gradient(145deg, #FFF8F7 0%, #F7C8C7 55%, #D9A5A0 100%);
+      --btn-bg: rgba(255, 250, 249, 0.80);
+      --btn-bg-hover: rgba(255, 252, 252, 0.97);
+      --btn-border: rgba(206, 162, 156, 0.64);
+      --btn-text: #755051;
+
+      /* 技能特效预留配色：暖调绯桃为主 + 香槟金微尘轻点缀 */
+      --vfx-primary: #F4A6A0;
+      --vfx-secondary: #F3D39C;
+      --vfx-glow: rgba(244, 166, 166, 0.44);
+      --vfx-ring: rgba(238, 194, 190, 0.72);
+    }
+
+    /* 仅通过类名切换中心纹章与对角花枝（严格共用同一组件结构） */
+    .skin-sakura .variant-peach { display: none; }
+    .skin-peach  .variant-sakura { display: none; }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       3. 顶部浮层控制栏（克制半透明丝绸条，不喧宾夺主）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .preview-bar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 252, 253, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(204, 184, 190, 0.46);
+      box-shadow: 0 8px 28px rgba(130, 105, 115, 0.10);
+      font-size: 12px;
+      color: #6b5a63;
+      white-space: nowrap;
+    }
+
+    .preview-bar-title {
+      font-family: var(--font-serif);
+      font-weight: 600;
+      letter-spacing: 0.10em;
+      color: #5c4b54;
+      padding-right: 4px;
+    }
+
+    .preview-bar-sep {
+      width: 1px;
+      height: 14px;
+      background: rgba(190, 170, 176, 0.48);
+    }
+
+    .bar-btn {
+      appearance: none;
+      border: 1px solid rgba(194, 172, 180, 0.55);
+      background: rgba(255, 255, 255, 0.76);
+      color: #65525b;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 220ms var(--ease-silk);
+    }
+
+    .bar-btn:hover {
+      background: #ffffff;
+      border-color: rgba(182, 152, 166, 0.82);
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px rgba(140, 114, 126, 0.14);
+    }
+
+    .bar-btn.is-active {
+      background: linear-gradient(135deg, #9f8498 0%, #c4a08e 100%);
+      color: #fffbf9;
+      border-color: transparent;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       4. 左右并排对比舞台（共用 .skin-stage 桌布结构）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .split-showcase {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 100vh;
+      width: 100%;
+      position: relative;
+    }
+
+    /* 中间极细丝绸分割线 */
+    .split-showcase::after {
+      content: "";
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.35) 0%,
+        rgba(205, 186, 192, 0.52) 22%,
+        rgba(255, 255, 255, 0.92) 50%,
+        rgba(205, 186, 192, 0.52) 78%,
+        rgba(255, 255, 255, 0.35) 100%
+      );
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .skin-stage {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 76px 28px 34px;
+      /* 桌布第一层：极浅径向渐变 + 丝绸柔和斜向光泽 */
+      background:
+        radial-gradient(68% 58% at 50% 42%, var(--table-center) 0%, var(--table-mid) 56%, var(--table-edge) 100%);
+    }
+
+    /* 桌布第二层：极淡丝绸/纸面肌理（opacity: 0.04）+ 柔光折痕 */
+    .skin-stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(52% 40% at 24% 18%, var(--table-silk-sheen) 0%, transparent 72%),
+        radial-gradient(48% 36% at 78% 82%, var(--table-silk-sheen) 0%, transparent 74%),
+        linear-gradient(128deg, transparent 22%, var(--table-silk-fold) 46%, transparent 62%, var(--table-silk-fold) 84%, transparent 100%);
+    }
+
+    .table-grain {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.04;
+      background-image:
+        repeating-linear-gradient(
+          0deg,
+          rgba(120, 96, 104, 0.45) 0px,
+          rgba(120, 96, 104, 0.45) 1px,
+          transparent 1px,
+          transparent 4px
+        ),
+        repeating-linear-gradient(
+          90deg,
+          rgba(120, 96, 104, 0.32) 0px,
+          rgba(120, 96, 104, 0.32) 1px,
+          transparent 1px,
+          transparent 5px
+        );
+      mix-blend-mode: multiply;
+    }
+
+    .table-grain-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.04;
+    }
+
+    /* 桌布内缩细蕾丝/丝绸框边线（呼应参考图浅粉白桌布礼服感） */
+    .table-inner-border {
+      position: absolute;
+      inset: 16px;
+      z-index: 2;
+      pointer-events: none;
+      border: 1px solid var(--table-lace-stroke);
+      border-radius: 10px;
+    }
+
+    .table-inner-border::after {
+      content: "";
+      position: absolute;
+      inset: 4px;
+      border: 1px dashed var(--table-lace-stroke);
+      border-radius: 7px;
+      opacity: 0.55;
+    }
+
+    /* 桌布第三层：四角透明藤蔓水印（opacity: 0.25） */
+    .table-vines {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: var(--vine-opacity);
+    }
+
+    .vine-corner {
+      position: absolute;
+      width: min(280px, 42%);
+      aspect-ratio: 1 / 1;
+      height: auto;
+      overflow: visible;
+    }
+
+    /* 确保 SVG 共享组件内 currentColor 与柔和线端在所有浏览器一致生效 */
+    .card-frame {
+      color: var(--frame-main);
+    }
+    .skin-peach .card-medallion {
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .vine-corner.tl { top: 10px; left: 10px; }
+    .vine-corner.tr { top: 10px; right: 10px; transform: scaleX(-1); }
+    .vine-corner.bl { bottom: 10px; left: 10px; transform: scaleY(-1); }
+    .vine-corner.br { bottom: 10px; right: 10px; transform: scale(-1, -1); }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       5. 皮肤标题区 & 新版「内测限定」标签预览
+       ═══════════════════════════════════════════════════════════════════════ */
+    .stage-header {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .stage-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--ink-sub);
+    }
+
+    /* 新版「内测限定」品质徽章（替代旧版冷蓝 S1限定） */
+    .skin-tier-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2.5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      border: 1px solid var(--badge-border);
+      box-shadow: 0 2px 8px var(--badge-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+      overflow: hidden;
+    }
+
+    .skin-tier-badge::before {
+      content: "✦";
+      font-size: 8px;
+      opacity: 0.86;
+    }
+
+    .stage-title {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.24em;
+      padding-left: 0.24em;
+      color: var(--ink-title);
+      line-height: 1.2;
+    }
+
+    .stage-subtitle {
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    /* 模拟选将界面内的皮肤 Chip（确认内测限定标签颜色） */
+    .ui-chip-preview {
+      margin-top: 2px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px 5px 8px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      border: 1px solid var(--chip-border);
+      box-shadow: 0 2px 10px var(--card-shadow);
+      font-size: 12px;
+      color: var(--ink-title);
+    }
+
+    .ui-chip-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--chip-dot);
+      border: 1px solid var(--frame-main);
+      flex-shrink: 0;
+    }
+
+    .ui-chip-tier {
+      font-style: normal;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      padding: 1.5px 6px;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      border: 1px solid var(--badge-border);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       6. 共用牌背组件（.gdys-cardback）— 两套皮肤 100% 同结构同比例
+       ═══════════════════════════════════════════════════════════════════════ */
+    .stage-center {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      margin: 18px 0;
+    }
+
+    .card-showcase-wrap {
+      perspective: 900px;
+      position: relative;
+    }
+
+    .gdys-cardback {
+      --mx: 50%;
+      --my: 30%;
+      --rx: 0deg;
+      --ry: 0deg;
+
+      position: relative;
+      width: var(--card-w);
+      height: var(--card-h);
+      border-radius: var(--card-radius);
+      cursor: pointer;
+      user-select: none;
+
+      /* 层级 1：微质感渐变底色层 */
+      background:
+        radial-gradient(86% 62% at 50% 24%, rgba(255, 255, 255, 0.56) 0%, transparent 66%),
+        linear-gradient(156deg, var(--card-bg-1) 0%, var(--card-bg-2) 54%, var(--card-bg-3) 100%);
+
+      /* 层级 2：外框细描边（1px） */
+      border: 1px solid var(--card-outer-border);
+      box-shadow:
+        0 16px 36px -10px var(--card-shadow),
+        0 4px 12px -2px var(--card-shadow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+
+      transform: rotateX(var(--rx)) rotateY(var(--ry)) translateZ(0);
+      transition:
+        transform 380ms var(--ease-silk),
+        box-shadow 380ms var(--ease-silk),
+        border-color 320ms var(--ease-silk);
+      overflow: hidden;
+      isolation: isolate;
+    }
+
+    /* 丝绸微质感底纹层（极淡，防止平涂塑料感） */
+    .gdys-cardback::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      opacity: 0.34;
+      background:
+        radial-gradient(120% 80% at 18% 12%, rgba(255, 255, 255, 0.55) 0%, transparent 56%),
+        repeating-linear-gradient(
+          135deg,
+          rgba(255, 255, 255, 0.22) 0px,
+          rgba(255, 255, 255, 0.22) 1px,
+          transparent 1px,
+          transparent 6px
+        );
+    }
+
+    /* 层级 3~5：内缩 5px 的内联 SVG（装饰细框 + 正中菱形纹章 + 对角写意花枝） */
+    .gdys-cardback-svg {
+      position: absolute;
+      inset: 5px;
+      width: calc(100% - 10px);
+      height: calc(100% - 10px);
+      z-index: 2;
+      pointer-events: none;
+      display: block;
+    }
+
+    /* 悬停微光泽层 A：指针跟随丝绸珠光 */
+    .card-luster-spot {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      border-radius: inherit;
+      opacity: 0;
+      background:
+        radial-gradient(
+          68% 58% at var(--mx) var(--my),
+          var(--sheen-sweep) 0%,
+          var(--sheen-tint) 38%,
+          transparent 72%
+        );
+      mix-blend-mode: soft-light;
+      transition: opacity 320ms var(--ease-silk);
+    }
+
+    /* 悬停微光泽层 B：柔和斜向丝绸扫光 */
+    .card-luster-sweep {
+      position: absolute;
+      inset: -20%;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(
+        118deg,
+        transparent 34%,
+        rgba(255, 255, 255, 0.08) 43%,
+        var(--sheen-sweep) 50%,
+        rgba(255, 255, 255, 0.08) 57%,
+        transparent 66%
+      );
+      transform: translateX(-75%) rotate(0.01deg);
+      transition: opacity 260ms ease;
+    }
+
+    .gdys-cardback:hover,
+    .gdys-cardback.is-demo-hover {
+      transform: rotateX(var(--rx)) rotateY(var(--ry)) translateY(-7px) scale(1.018);
+      border-color: var(--frame-main);
+      box-shadow:
+        0 26px 46px -14px var(--card-shadow-hover),
+        0 8px 18px -4px var(--card-shadow),
+        0 0 0 1px var(--hover-ring),
+        inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+
+    .gdys-cardback:hover .card-luster-spot,
+    .gdys-cardback.is-demo-hover .card-luster-spot {
+      opacity: 0.95;
+    }
+
+    .gdys-cardback:hover .card-luster-sweep,
+    .gdys-cardback.is-demo-hover .card-luster-sweep {
+      opacity: 0.85;
+      animation: card-silk-sweep 1.85s var(--ease-silk) forwards;
+    }
+
+    .gdys-cardback.is-demo-hover .card-luster-sweep {
+      animation: card-silk-sweep-loop 3.6s var(--ease-silk) infinite;
+    }
+
+    @keyframes card-silk-sweep {
+      0%   { transform: translateX(-78%); }
+      100% { transform: translateX(78%); }
+    }
+
+    @keyframes card-silk-sweep-loop {
+      0%   { transform: translateX(-82%); opacity: 0; }
+      12%  { opacity: 0.82; }
+      52%  { transform: translateX(82%); opacity: 0.72; }
+      62%  { opacity: 0; }
+      100% { transform: translateX(82%); opacity: 0; }
+    }
+
+    /* ── 实机小尺寸手牌/牌堆缩略对比（验证 74×106px 清晰度） ── */
+    .mini-stack-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .mini-stack {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 112px;
+      padding: 0 24px;
+    }
+
+    .mini-stack .gdys-cardback {
+      --card-w: 74px;
+      --card-h: 106px;
+      --card-radius: 7px;
+      margin: 0 -16px;
+      box-shadow: 0 6px 14px -4px var(--card-shadow);
+    }
+
+    .mini-stack .gdys-cardback:nth-child(1) { transform: rotate(-9deg) translateY(5px); }
+    .mini-stack .gdys-cardback:nth-child(2) { transform: translateY(-2px); z-index: 2; }
+    .mini-stack .gdys-cardback:nth-child(3) { transform: rotate(9deg) translateY(5px); }
+
+    .mini-stack .gdys-cardback:hover {
+      z-index: 5;
+      transform: translateY(-8px) scale(1.06);
+    }
+
+    .mini-stack .gdys-cardback-svg {
+      inset: 3px;
+      width: calc(100% - 6px);
+      height: calc(100% - 6px);
+    }
+
+    .mini-caption {
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       7. 底部色板信息 & 局内技能特效触发区
+       ═══════════════════════════════════════════════════════════════════════ */
+    .stage-footer {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 390px;
+    }
+
+    .vfx-trigger-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 240ms var(--ease-silk);
+      box-shadow: 0 4px 14px var(--card-shadow);
+    }
+
+    .vfx-trigger-btn:hover {
+      background: var(--btn-bg-hover);
+      transform: translateY(-1.5px);
+      box-shadow: 0 7px 20px var(--card-shadow-hover);
+    }
+
+    .vfx-trigger-btn:active {
+      transform: translateY(0);
+    }
+
+    .palette-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .swatch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px 3px 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.52);
+      border: 1px solid rgba(200, 180, 184, 0.34);
+    }
+
+    .swatch-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(130, 110, 116, 0.24);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       8. 局内技能特效预留接口（.skin-vfx-layer）
+          - .skin-sakura：冷调樱粉 + 月白碎光，随风斜向飘散、微旋下落
+          - .skin-peach：暖调绯桃 + 香槟金微尘，向外柔和绽放、微弱金粉拖尾
+       ═══════════════════════════════════════════════════════════════════════ */
+    .skin-vfx-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* 触发瞬间的柔和丝绸光晕波纹 */
+    .vfx-aura {
+      position: absolute;
+      left: 50%;
+      top: 47%;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(0.45);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .skin-sakura .vfx-aura {
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.65) 0%, var(--vfx-glow) 46%, transparent 74%);
+      box-shadow: 0 0 0 1px var(--vfx-ring);
+      animation: sakura-aura-wave 1.5s var(--ease-silk) forwards;
+    }
+
+    .skin-peach .vfx-aura {
+      background: radial-gradient(
+        circle,
+        rgba(255, 250, 249, 0.72) 0%,
+        rgba(248, 194, 194, 0.36) 44%,
+        rgba(243, 211, 156, 0.14) 68%,
+        transparent 80%
+      );
+      box-shadow: 0 0 0 1px rgba(242, 194, 190, 0.62);
+      animation: peach-aura-bloom 1.65s var(--ease-silk) forwards;
+    }
+
+    @keyframes sakura-aura-wave {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.55) skewX(-6deg); }
+      22%  { opacity: 0.78; }
+      100% { opacity: 0; transform: translate(-42%, -46%) scale(2.45) skewX(-10deg); }
+    }
+
+    @keyframes peach-aura-bloom {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.52); }
+      24%  { opacity: 0.80; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.35); }
+    }
+
+    /* 樱吹雪：随风斜向飘散、微旋下落的花瓣与月白碎光 */
+    .vfx-sakura-petal {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: sakura-wind-drift var(--dur, 2.4s) cubic-bezier(0.25, 0.62, 0.35, 1) var(--delay, 0ms) forwards;
+    }
+
+    @keyframes sakura-wind-drift {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)) scale(0.55);
+      }
+      14% {
+        opacity: var(--max-op, 0.92);
+      }
+      55% {
+        opacity: var(--max-op, 0.86);
+        transform: translate3d(calc(var(--dx) * 0.55), calc(var(--dy) * 0.5 + var(--sway, 18px)), 0)
+                   rotate(calc(var(--r0, 0deg) + var(--spin, 140deg) * 0.55))
+                   scale(var(--sc, 1));
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--dx), var(--dy), 0)
+                   rotate(calc(var(--r0, 0deg) + var(--spin, 140deg)))
+                   scale(calc(var(--sc, 1) * 0.78));
+      }
+    }
+
+    .vfx-sakura-spark {
+      position: absolute;
+      width: var(--sz, 5px);
+      height: var(--sz, 5px);
+      border-radius: 50%;
+      background: radial-gradient(circle, #FFFFFF 0%, #F8C3D4 65%, transparent 100%);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.92), 0 0 12px rgba(248, 195, 212, 0.65);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: sakura-wind-drift var(--dur, 2.1s) ease-out var(--delay, 0ms) forwards;
+    }
+
+    /* 桃花面：绕牌面柔和向外舒展浮散的绯桃花瓣（与左侧斜风飘落形成一落一舒的诗意对照） */
+    .vfx-peach-petal {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: peach-soft-bloom var(--dur, 2.3s) cubic-bezier(0.22, 0.68, 0.35, 1) var(--delay, 0ms) forwards;
+    }
+
+    @keyframes peach-soft-bloom {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)) scale(0.55);
+      }
+      18% {
+        opacity: var(--max-op, 0.90);
+      }
+      60% {
+        opacity: calc(var(--max-op, 0.88) * 0.85);
+        transform: translate3d(calc(var(--dx) * 0.6), calc(var(--dy) * 0.6 - 10px), 0)
+                   rotate(calc(var(--r0, 0deg) + var(--spin, 90deg) * 0.55))
+                   scale(var(--sc, 1));
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--dx), var(--dy), 0)
+                   rotate(calc(var(--r0, 0deg) + var(--spin, 90deg)))
+                   scale(calc(var(--sc, 1) * 0.82));
+      }
+    }
+
+    /* 桃花面：干净柔和的绯桃粉 & 浅香槟金光尘（与左侧月白碎光同级克制质感） */
+    .vfx-peach-spark {
+      position: absolute;
+      width: var(--sz, 5px);
+      height: var(--sz, 5px);
+      border-radius: 50%;
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: peach-soft-bloom var(--dur, 2.0s) ease-out var(--delay, 0ms) forwards;
+    }
+
+    .vfx-peach-spark.is-rose {
+      background: radial-gradient(circle, #FFFDFC 0%, #F7BCBA 62%, transparent 100%);
+      box-shadow: 0 0 8px rgba(255, 244, 244, 0.92), 0 0 13px rgba(244, 166, 160, 0.58);
+    }
+
+    .vfx-peach-spark.is-gold {
+      background: radial-gradient(circle, #FFFDF8 0%, #F5DBAA 64%, transparent 100%);
+      box-shadow: 0 0 7px rgba(255, 250, 238, 0.92), 0 0 12px rgba(243, 211, 156, 0.52);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       9. 响应式布局（窄屏改为上下堆叠对比）
+       ═══════════════════════════════════════════════════════════════════════ */
+    @media (max-width: 860px) {
+      .split-showcase {
+        grid-template-columns: 1fr;
+      }
+      .split-showcase::after {
+        display: none;
+      }
+      .skin-stage {
+        min-height: 92vh;
+        padding-top: 82px;
+      }
+      .preview-bar {
+        max-width: calc(100vw - 20px);
+        overflow-x: auto;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .gdys-cardback,
+      .card-luster-sweep,
+      .vfx-aura,
+      .vfx-sakura-petal,
+      .vfx-sakura-spark,
+      .vfx-peach-petal,
+      .vfx-peach-spark {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       全局共享 SVG <defs>（两套皮肤共用几何与各自色调渐变，无重复 ID 冲突）
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;">
+    <defs>
+      <!-- 丝绸/纸面细腻肌理滤镜（用于桌布 opacity: 0.04 肌理层） -->
+      <filter id="silk-paper-grain" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" result="noise" />
+        <feColorMatrix type="saturate" values="0" in="noise" result="gray" />
+      </filter>
+
+      <!-- 樱吹雪渐变 -->
+      <linearGradient id="sakura-petal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FFF9FC" />
+        <stop offset="58%" stop-color="#F6D8E6" />
+        <stop offset="100%" stop-color="#E7C2D5" />
+      </linearGradient>
+      <radialGradient id="sakura-emblem-grad" cx="50%" cy="45%" r="58%">
+        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+        <stop offset="60%" stop-color="#F7DEE9" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#E6C5D6" stop-opacity="0.58" />
+      </radialGradient>
+
+      <!-- 桃花面渐变（暖调柔桃粉为主） -->
+      <linearGradient id="peach-petal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FFFBF9" />
+        <stop offset="56%" stop-color="#FAD0CD" />
+        <stop offset="100%" stop-color="#EDAAB0" />
+      </linearGradient>
+      <radialGradient id="peach-emblem-grad" cx="50%" cy="45%" r="58%">
+        <stop offset="0%" stop-color="#FFFDFB" stop-opacity="0.94" />
+        <stop offset="62%" stop-color="#FAD4D1" stop-opacity="0.78" />
+        <stop offset="100%" stop-color="#EEB6B4" stop-opacity="0.64" />
+      </radialGradient>
+      <linearGradient id="peach-leaf-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#CFE0C0" />
+        <stop offset="100%" stop-color="#9EB58D" />
+      </linearGradient>
+
+      <!-- 共享：牌背四角卷草花纹（用于四个角镜像复用，严格对称） -->
+      <g id="card-corner-filigree" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <!-- 外角折线与柔弧 -->
+        <path d="M 3,24 L 3,7 Q 3,3 7,3 L 24,3" stroke-width="0.9" />
+        <!-- 内角内凹花窗圆弧（与内细框 6.5/26 无缝衔接） -->
+        <path d="M 6.5,26 C 6.5,16.5 16.5,6.5 26,6.5" stroke-width="0.82" />
+        <!-- 精细巴洛克卷草嫩枝 -->
+        <path d="M 6,16 C 6,10 10,6 16,6" stroke-width="0.7" opacity="0.82" />
+        <path d="M 8.5,21 C 11,18.5 11.5,14 9.5,12 C 13,12.5 16.5,10 19.5,7.8" stroke-width="0.72" />
+        <path d="M 11,11 C 13.5,11 15.5,13 15.5,15.5 C 13.5,15 11.5,13.5 11,11 Z" stroke-width="0.68" opacity="0.88" />
+        <!-- 沿边延伸细卷须 -->
+        <path d="M 24,3 C 28,3 31,5.2 34,5.2" stroke-width="0.68" opacity="0.78" />
+        <path d="M 3,24 C 3,28 5.2,31 5.2,34" stroke-width="0.68" opacity="0.78" />
+        <!-- 角落珍珠圆点 -->
+        <circle cx="8.2" cy="8.2" r="1.25" fill="currentColor" stroke="none" opacity="0.72" />
+        <circle cx="19.5" cy="12.5" r="0.75" fill="currentColor" stroke="none" opacity="0.58" />
+        <circle cx="12.5" cy="19.5" r="0.75" fill="currentColor" stroke="none" opacity="0.58" />
+      </g>
+
+      <!-- 共享：五瓣樱花花瓣（尖端带微缺口） -->
+      <path id="sakura-single-petal"
+            d="M 0,0 C -4.6,-4.2 -7.4,-11.5 -5.8,-17.8 C -4.8,-21.4 -2.2,-22.2 -0.6,-19.2 L 0,-17.8 L 0.6,-19.2 C 2.2,-22.2 4.8,-21.4 5.8,-17.8 C 7.4,-11.5 4.6,-4.2 0,0 Z" />
+
+      <!-- 共享：圆润桃花花瓣（柔润微尖、无缺口） -->
+      <path id="peach-single-petal"
+            d="M 0,0 C -5.2,-4.0 -7.6,-11.4 -5.2,-17.6 C -3.6,-21.2 -1.2,-22.4 0,-22.8 C 1.2,-22.4 3.6,-21.2 5.2,-17.6 C 7.6,-11.4 5.2,-4.0 0,0 Z" />
+    </defs>
+  </svg>
+
+  <!-- 顶部控制条 -->
+  <header class="preview-bar" aria-label="预览控制">
+    <span class="preview-bar-title">内测限定 · 皮肤对比预览</span>
+    <span class="preview-bar-sep"></span>
+    <button type="button" class="bar-btn" id="btn-both-vfx">双侧同步触发光效</button>
+    <button type="button" class="bar-btn" id="btn-auto-sheen">常驻微光泽演示</button>
+  </header>
+
+  <!-- 左右并排对比舞台 -->
+  <main class="split-showcase">
+    <!-- ═══════════════════════════════════════════════════════════════════
+         左侧：兰登·费夫 R.F「樱吹雪」(.skin-sakura)
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="skin-stage skin-sakura" data-skin="sakura" aria-label="樱吹雪 皮肤预览">
+      <svg class="table-grain-svg" aria-hidden="true">
+        <rect width="100%" height="100%" filter="url(#silk-paper-grain)" />
+      </svg>
+      <div class="table-grain" aria-hidden="true"></div>
+      <div class="table-inner-border" aria-hidden="true"></div>
+
+      <!-- 四角透明藤蔓水印（由共享模板挂载） -->
+      <div class="table-vines" data-mount="vines" aria-hidden="true"></div>
+
+      <!-- 技能粒子/光效预留图层 -->
+      <div class="skin-vfx-layer" data-mount="vfx" aria-hidden="true"></div>
+
+      <!-- 标题与新版「内测限定」标签 -->
+      <div class="stage-header">
+        <div class="stage-eyebrow">
+          <span>兰登·费夫 R.F</span>
+          <span class="skin-tier-badge">内测限定</span>
+        </div>
+        <h1 class="stage-title">樱吹雪</h1>
+        <p class="stage-subtitle">冷调樱雾粉白 · 淡银紫纹章 · 五瓣微缺樱花</p>
+        <div class="ui-chip-preview" title="选将面板皮肤标签颜色预览">
+          <span class="ui-chip-dot"></span>
+          <span>樱吹雪</span>
+          <em class="ui-chip-tier">内测限定</em>
+        </div>
+      </div>
+
+      <!-- 主牌背 + 实机小牌堆缩略预览（100% 共享组件模板挂载） -->
+      <div class="stage-center">
+        <div class="card-showcase-wrap" data-mount="hero-card"></div>
+
+        <div class="mini-stack-wrap">
+          <div class="mini-stack" data-mount="mini-cards"></div>
+          <span class="mini-caption">局内小尺寸牌背比例参考（悬停牌面可查看丝绸微光泽）</span>
+        </div>
+      </div>
+
+      <!-- 底部操作与色值标注 -->
+      <footer class="stage-footer">
+        <button type="button" class="vfx-trigger-btn" data-trigger-vfx="sakura">
+          <span>✦</span>
+          <span>预览技能光效 · 樱雪斜飘</span>
+        </button>
+        <div class="palette-row">
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#FFF7FA"></i>#FFF7FA</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#F5DCE6"></i>#F5DCE6</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#E8CEDC"></i>#E8CEDC</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#C8B3C4"></i>#C8B3C4</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#F8C3D4"></i>光效 #F8C3D4</span>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         右侧：界·柱神「桃花面」(.skin-peach)
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="skin-stage skin-peach" data-skin="peach" aria-label="桃花面 皮肤预览">
+      <svg class="table-grain-svg" aria-hidden="true">
+        <rect width="100%" height="100%" filter="url(#silk-paper-grain)" />
+      </svg>
+      <div class="table-grain" aria-hidden="true"></div>
+      <div class="table-inner-border" aria-hidden="true"></div>
+
+      <!-- 四角透明藤蔓水印（与左侧完全同一模板） -->
+      <div class="table-vines" data-mount="vines" aria-hidden="true"></div>
+
+      <!-- 技能粒子/光效预留图层 -->
+      <div class="skin-vfx-layer" data-mount="vfx" aria-hidden="true"></div>
+
+      <!-- 标题与新版「内测限定」标签 -->
+      <div class="stage-header">
+        <div class="stage-eyebrow">
+          <span>界·柱神</span>
+          <span class="skin-tier-badge">内测限定</span>
+        </div>
+        <h1 class="stage-title">桃花面</h1>
+        <p class="stage-subtitle">暖调柔桃粉白 · 暖玫瑰金纹章 · 双层桃花与嫩叶</p>
+        <div class="ui-chip-preview" title="选将面板皮肤标签颜色预览">
+          <span class="ui-chip-dot"></span>
+          <span>桃花面</span>
+          <em class="ui-chip-tier">内测限定</em>
+        </div>
+      </div>
+
+      <!-- 主牌背 + 实机小牌堆缩略预览（与左侧 100% 同一模板） -->
+      <div class="stage-center">
+        <div class="card-showcase-wrap" data-mount="hero-card"></div>
+
+        <div class="mini-stack-wrap">
+          <div class="mini-stack" data-mount="mini-cards"></div>
+          <span class="mini-caption">局内小尺寸牌背比例参考（悬停牌面可查看丝绸微光泽）</span>
+        </div>
+      </div>
+
+      <!-- 底部操作与色值标注 -->
+      <footer class="stage-footer">
+        <button type="button" class="vfx-trigger-btn" data-trigger-vfx="peach">
+          <span>✦</span>
+          <span>预览技能光效 · 绯桃金尘</span>
+        </button>
+        <div class="palette-row">
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#FFF8F7"></i>#FFF8F7</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#FADBD9"></i>#FADBD9</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#F0C6C5"></i>#F0C6C5</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#DAB3AD"></i>#DAB3AD</span>
+          <span class="swatch-pill"><i class="swatch-dot" style="background:#F4A6A0"></i>绯桃 #F4A6A0</span>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════════════════════
+       一、共享模板组件（两套皮肤 100% 同一结构，仅靠外层 .skin-sakura / .skin-peach 切换）
+       ═══════════════════════════════════════════════════════════════════════ */
+
+    /**
+     * 共享牌背组件模板：
+     * - 外框 1px 由 .gdys-cardback 提供
+     * - 内缩 5px SVG（viewBox 0 0 190 276，中心 95,138）
+     * - 四角卷草装饰细框（stroke-width 0.75~1px）
+     * - 正中对称菱形花窗纹章（内嵌 .variant-sakura / .variant-peach）
+     * - 左上与右下对角写意花枝（中间大面积留白）
+     */
+    function createSharedCardBackHTML(ariaLabel) {
+      return `
+        <div class="gdys-cardback" role="img" aria-label="${ariaLabel}">
+          <svg class="gdys-cardback-svg" viewBox="0 0 190 276" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- ── 1. 内缩 5px 花纹装饰细框（两套完全共用骨架） ── -->
+            <g class="card-frame" stroke="var(--frame-main)">
+              <!-- 外细框 -->
+              <rect x="1" y="1" width="188" height="274" rx="7.5" stroke-width="0.9" opacity="0.88" />
+              <!-- 内细线（带柔和转角间距） -->
+              <path d="M 26,6.5 L 164,6.5 M 26,269.5 L 164,269.5 M 6.5,26 L 6.5,250 M 183.5,26 L 183.5,250"
+                    stroke="var(--frame-soft)" stroke-width="0.75" opacity="0.86" />
+              <!-- 极细虚点珍珠内衬线 -->
+              <rect x="9.5" y="9.5" width="171" height="257" rx="4.5"
+                    stroke="var(--frame-soft)" stroke-width="0.55" stroke-dasharray="1.2 4.2" opacity="0.55" />
+
+              <!-- 四角对称卷草花窗 -->
+              <use href="#card-corner-filigree" />
+              <use href="#card-corner-filigree" transform="translate(190,0) scale(-1,1)" />
+              <use href="#card-corner-filigree" transform="translate(0,276) scale(1,-1)" />
+              <use href="#card-corner-filigree" transform="translate(190,276) scale(-1,-1)" />
+
+              <!-- 四边正中极细蕾丝点缀（上下左右对称） -->
+              <g stroke="var(--frame-main)" stroke-width="0.75" opacity="0.82">
+                <!-- 上中 -->
+                <path d="M 81,6.5 Q 88,3 95,9.5 Q 102,3 109,6.5" />
+                <circle cx="95" cy="5.2" r="1.15" fill="var(--frame-pearl)" />
+                <!-- 下中 -->
+                <path d="M 81,269.5 Q 88,273 95,266.5 Q 102,273 109,269.5" />
+                <circle cx="95" cy="270.8" r="1.15" fill="var(--frame-pearl)" />
+                <!-- 左中 -->
+                <path d="M 6.5,126 Q 3.2,132 9.5,138 Q 3.2,144 6.5,150" />
+                <circle cx="5.2" cy="138" r="1.1" fill="var(--frame-pearl)" />
+                <!-- 右中 -->
+                <path d="M 183.5,126 Q 186.8,132 180.5,138 Q 186.8,144 183.5,150" />
+                <circle cx="184.8" cy="138" r="1.1" fill="var(--frame-pearl)" />
+              </g>
+            </g>
+
+            <!-- ── 2. 正中对称菱形花窗纹章（共用菱形花窗几何 + 差异化花芯） ── -->
+            <g class="card-medallion" transform="translate(95, 138)">
+              <!-- 柔和丝绸雾面光晕底 -->
+              <path d="M 0,-60 C 12,-42 30,-20 44,0 C 30,20 12,42 0,60 C -12,42 -30,20 -44,0 C -30,-20 -12,-42 0,-60 Z"
+                    fill="var(--medallion-halo)" />
+
+              <!-- 外层菱形蕾丝弧框（四向完全对称） -->
+              <path d="M 0,-62 C 11,-44 29,-22 46,0 C 29,22 11,44 0,62 C -11,44 -29,22 -46,0 C -29,-22 -11,-44 0,-62 Z"
+                    stroke="var(--medallion-stroke)" stroke-width="0.9" fill="none" />
+
+              <!-- 外框伴生卷草细丝（四向对称） -->
+              <g stroke="var(--medallion-accent)" stroke-width="0.72" fill="none" opacity="0.88">
+                <path d="M 0,-68 C 3.5,-63 3.5,-59 0,-56 C -3.5,-59 -3.5,-63 0,-68 Z" fill="var(--frame-pearl)" />
+                <path d="M 0,68 C 3.5,63 3.5,59 0,56 C -3.5,59 -3.5,63 0,68 Z" fill="var(--frame-pearl)" />
+                <path d="M -51,0 C -47,-2.8 -44,-2.8 -41.5,0 C -44,2.8 -47,2.8 -51,0 Z" fill="var(--frame-pearl)" />
+                <path d="M 51,0 C 47,-2.8 44,-2.8 41.5,0 C 44,2.8 47,2.8 51,0 Z" fill="var(--frame-pearl)" />
+                <!-- 四隅蕾丝小卷 -->
+                <path d="M -21,-35 C -26,-35 -28,-30 -25,-26 M 21,-35 C 26,-35 28,-30 25,-26 M -21,35 C -26,35 -28,30 -25,26 M 21,35 C 26,35 28,30 25,26" />
+              </g>
+
+              <!-- 内层花窗菱形细框 -->
+              <path d="M 0,-52 C 10,-36 24,-18 37,0 C 24,18 10,36 0,52 C -10,36 -24,18 -37,0 C -24,-18 -10,-36 0,-52 Z"
+                    fill="var(--medallion-inner-fill)" stroke="var(--medallion-stroke)" stroke-width="0.8" />
+              <path d="M 0,-46.5 C 9,-32 21,-16 32.5,0 C 21,16 9,32 0,46.5 C -9,32 -21,16 -32.5,0 C -21,-16 -9,-32 0,-46.5 Z"
+                    fill="none" stroke="var(--medallion-accent)" stroke-width="0.62" stroke-dasharray="1.4 3.2" opacity="0.85" />
+
+              <!-- 菱形框四极珍珠点 -->
+              <circle cx="0" cy="-57" r="1.15" fill="var(--medallion-stroke)" opacity="0.72" />
+              <circle cx="0" cy="57" r="1.15" fill="var(--medallion-stroke)" opacity="0.72" />
+              <circle cx="-41.5" cy="0" r="1.05" fill="var(--medallion-stroke)" opacity="0.72" />
+              <circle cx="41.5" cy="0" r="1.05" fill="var(--medallion-stroke)" opacity="0.72" />
+
+              <!-- 【差异化纹章 A：樱吹雪】极浅五瓣樱花剪影（花瓣尖端带微缺口） -->
+              <g class="variant-sakura">
+                <g fill="url(#sakura-emblem-grad)" stroke="var(--medallion-stroke)" stroke-width="0.78" stroke-linejoin="round">
+                  <use href="#sakura-single-petal" transform="scale(1.04) rotate(0)" />
+                  <use href="#sakura-single-petal" transform="scale(1.04) rotate(72)" />
+                  <use href="#sakura-single-petal" transform="scale(1.04) rotate(144)" />
+                  <use href="#sakura-single-petal" transform="scale(1.04) rotate(216)" />
+                  <use href="#sakura-single-petal" transform="scale(1.04) rotate(288)" />
+                </g>
+                <!-- 花瓣极细脉络 -->
+                <g stroke="var(--medallion-accent)" stroke-width="0.52" opacity="0.65" stroke-linecap="round">
+                  <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(0)" />
+                  <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(72)" />
+                  <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(144)" />
+                  <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(216)" />
+                  <line x1="0" y1="-4.5" x2="0" y2="-13.5" transform="rotate(288)" />
+                </g>
+                <!-- 樱花花蕊 -->
+                <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="var(--medallion-stroke)" stroke-width="0.72" />
+                <g fill="var(--medallion-stroke)" opacity="0.78">
+                  <circle cx="0" cy="-6.2" r="0.72" transform="rotate(36)" />
+                  <circle cx="0" cy="-6.2" r="0.72" transform="rotate(108)" />
+                  <circle cx="0" cy="-6.2" r="0.72" transform="rotate(180)" />
+                  <circle cx="0" cy="-6.2" r="0.72" transform="rotate(252)" />
+                  <circle cx="0" cy="-6.2" r="0.72" transform="rotate(324)" />
+                </g>
+              </g>
+
+              <!-- 【差异化纹章 B：桃花面】双层柔和暖调桃花 / 菱形花心（线条更圆润柔和） -->
+              <g class="variant-peach">
+                <!-- 外层柔和圆润五瓣桃花（低饱和丝光底） -->
+                <g fill="url(#peach-emblem-grad)" stroke="var(--medallion-accent)" stroke-width="0.72" opacity="0.88">
+                  <use href="#peach-single-petal" transform="scale(1.06) rotate(0)" />
+                  <use href="#peach-single-petal" transform="scale(1.06) rotate(72)" />
+                  <use href="#peach-single-petal" transform="scale(1.06) rotate(144)" />
+                  <use href="#peach-single-petal" transform="scale(1.06) rotate(216)" />
+                  <use href="#peach-single-petal" transform="scale(1.06) rotate(288)" />
+                </g>
+                <!-- 内层叠瓣（错位 36° 形成双层丰润桃花感） -->
+                <g fill="#FFFDF9" fill-opacity="0.72" stroke="var(--medallion-stroke)" stroke-width="0.74">
+                  <use href="#peach-single-petal" transform="scale(0.64) rotate(36)" />
+                  <use href="#peach-single-petal" transform="scale(0.64) rotate(108)" />
+                  <use href="#peach-single-petal" transform="scale(0.64) rotate(180)" />
+                  <use href="#peach-single-petal" transform="scale(0.64) rotate(252)" />
+                  <use href="#peach-single-petal" transform="scale(0.64) rotate(324)" />
+                </g>
+                <!-- 正中菱形花心纹饰（呼应参考图右侧牌背的菱形花心） -->
+                <path d="M 0,-9.5 C 3.4,-4.6 4.6,-3.4 9.5,0 C 4.6,3.4 3.4,4.6 0,9.5 C -3.4,4.6 -4.6,3.4 -9.5,0 C -4.6,-3.4 -3.4,-4.6 0,-9.5 Z"
+                      fill="#FFFBF7" stroke="var(--medallion-stroke)" stroke-width="0.82" />
+                <circle cx="0" cy="0" r="2.6" fill="#F3D39C" fill-opacity="0.58" stroke="var(--medallion-stroke)" stroke-width="0.68" />
+                <circle cx="0" cy="-5.2" r="0.68" fill="var(--medallion-stroke)" opacity="0.75" />
+                <circle cx="0" cy="5.2" r="0.68" fill="var(--medallion-stroke)" opacity="0.75" />
+                <circle cx="-5.2" cy="0" r="0.68" fill="var(--medallion-stroke)" opacity="0.75" />
+                <circle cx="5.2" cy="0" r="0.68" fill="var(--medallion-stroke)" opacity="0.75" />
+              </g>
+            </g>
+
+            <!-- ── 3. 左上角与右下角对角写意花枝（中间保持大面积清透留白） ── -->
+
+            <!-- 【对角花枝 A：樱吹雪】冷粉樱花小枝 + 零星飘落细碎花瓣 -->
+            <g class="variant-sakura">
+              <!-- 左上樱花枝 -->
+              <g>
+                <!-- 写意细枝 -->
+                <path d="M 8,44 C 20,38 30,30 42,20 C 50,13 58,10 66,8"
+                      stroke="var(--twig-stroke)" stroke-width="1.05" stroke-linecap="round" fill="none" />
+                <path d="M 24,35 C 23,46 19,58 14,70"
+                      stroke="var(--twig-stroke)" stroke-width="0.82" stroke-linecap="round" fill="none" opacity="0.85" />
+                <path d="M 38,23 C 45,25 53,24 60,20"
+                      stroke="var(--twig-stroke)" stroke-width="0.72" stroke-linecap="round" fill="none" opacity="0.8" />
+
+                <!-- 樱花主花（左上） -->
+                <g transform="translate(30, 31) scale(0.56) rotate(-14)">
+                  <g fill="url(#sakura-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.15">
+                    <use href="#sakura-single-petal" transform="rotate(0)" />
+                    <use href="#sakura-single-petal" transform="rotate(72)" />
+                    <use href="#sakura-single-petal" transform="rotate(144)" />
+                    <use href="#sakura-single-petal" transform="rotate(216)" />
+                    <use href="#sakura-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="var(--stamen-color)" stroke-width="1.0" />
+                </g>
+
+                <!-- 樱花次花（偏右上方） -->
+                <g transform="translate(50, 17) scale(0.42) rotate(22)">
+                  <g fill="url(#sakura-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.25">
+                    <use href="#sakura-single-petal" transform="rotate(0)" />
+                    <use href="#sakura-single-petal" transform="rotate(72)" />
+                    <use href="#sakura-single-petal" transform="rotate(144)" />
+                    <use href="#sakura-single-petal" transform="rotate(216)" />
+                    <use href="#sakura-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.2" fill="#FFF9FC" stroke="var(--stamen-color)" stroke-width="1.1" />
+                </g>
+
+                <!-- 樱花小花（左侧下垂枝） -->
+                <g transform="translate(18, 56) scale(0.36) rotate(-32)">
+                  <g fill="url(#sakura-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.35">
+                    <use href="#sakura-single-petal" transform="rotate(0)" />
+                    <use href="#sakura-single-petal" transform="rotate(72)" />
+                    <use href="#sakura-single-petal" transform="rotate(144)" />
+                    <use href="#sakura-single-petal" transform="rotate(216)" />
+                    <use href="#sakura-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.0" fill="#FFF9FC" />
+                </g>
+
+                <!-- 含苞小蕾 -->
+                <ellipse cx="64" cy="11" rx="3.2" ry="2.1" transform="rotate(-18 64 11)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+                <ellipse cx="14" cy="72" rx="2.6" ry="1.8" transform="rotate(64 14 72)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+
+                <!-- 零星飘落细碎花瓣（左上向中飘散） -->
+                <path d="M 48,46 C 46,43 49,40 52,42 C 51,45 49.5,46.5 48,46 Z"
+                      fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.55" opacity="0.88" />
+                <path d="M 32,76 C 30,73.5 32.5,71 35,72.8 C 34.2,75 33,76.5 32,76 Z"
+                      fill="var(--petal-light)" stroke="var(--petal-stroke)" stroke-width="0.52" opacity="0.82" />
+                <path d="M 68,30 C 66.5,28 69,26 71.2,27.5 C 70.6,29.4 69.2,30.5 68,30 Z"
+                      fill="var(--petal-deep)" stroke="var(--petal-stroke)" stroke-width="0.5" opacity="0.72" />
+              </g>
+
+              <!-- 右下樱花枝（对角呼应） -->
+              <g transform="translate(190, 276) rotate(180)">
+                <path d="M 8,42 C 21,36 32,28 45,18 C 54,12 62,9 70,8"
+                      stroke="var(--twig-stroke)" stroke-width="1.05" stroke-linecap="round" fill="none" />
+                <path d="M 27,32 C 26,44 21,57 15,68"
+                      stroke="var(--twig-stroke)" stroke-width="0.82" stroke-linecap="round" fill="none" opacity="0.85" />
+
+                <g transform="translate(33, 29) scale(0.54) rotate(10)">
+                  <g fill="url(#sakura-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.15">
+                    <use href="#sakura-single-petal" transform="rotate(0)" />
+                    <use href="#sakura-single-petal" transform="rotate(72)" />
+                    <use href="#sakura-single-petal" transform="rotate(144)" />
+                    <use href="#sakura-single-petal" transform="rotate(216)" />
+                    <use href="#sakura-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.4" fill="#FFF9FC" stroke="var(--stamen-color)" stroke-width="1.0" />
+                </g>
+
+                <g transform="translate(54, 16) scale(0.39) rotate(-18)">
+                  <g fill="url(#sakura-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.25">
+                    <use href="#sakura-single-petal" transform="rotate(0)" />
+                    <use href="#sakura-single-petal" transform="rotate(72)" />
+                    <use href="#sakura-single-petal" transform="rotate(144)" />
+                    <use href="#sakura-single-petal" transform="rotate(216)" />
+                    <use href="#sakura-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.0" fill="#FFF9FC" />
+                </g>
+
+                <ellipse cx="19" cy="56" rx="3.0" ry="2.0" transform="rotate(52 19 56)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+
+                <!-- 飘落花瓣 -->
+                <path d="M 52,44 C 50,41 53,38.5 56,40.5 C 55,43.2 53.5,44.8 52,44 Z"
+                      fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.55" opacity="0.84" />
+                <path d="M 28,74 C 26.5,71.5 29,69.5 31.2,71.2 C 30.5,73.5 29.2,74.5 28,74 Z"
+                      fill="var(--petal-light)" stroke="var(--petal-stroke)" stroke-width="0.52" opacity="0.78" />
+              </g>
+            </g>
+
+            <!-- 【对角花枝 B：桃花面】暖粉桃花小枝 + 嫩绿小叶点缀（生机感） -->
+            <g class="variant-peach">
+              <!-- 左上桃花枝 -->
+              <g>
+                <path d="M 8,44 C 20,38 30,30 42,20 C 50,13 58,10 66,8"
+                      stroke="var(--twig-stroke)" stroke-width="1.05" stroke-linecap="round" fill="none" />
+                <path d="M 24,35 C 23,46 19,58 14,70"
+                      stroke="var(--twig-stroke)" stroke-width="0.82" stroke-linecap="round" fill="none" opacity="0.85" />
+                <path d="M 38,23 C 45,25 53,24 60,20"
+                      stroke="var(--twig-stroke)" stroke-width="0.72" stroke-linecap="round" fill="none" opacity="0.8" />
+
+                <!-- 嫩绿小叶点缀（生机感） -->
+                <g fill="url(#peach-leaf-grad)" stroke="var(--leaf-stroke)" stroke-width="0.62">
+                  <path d="M 38,25 C 43,19 52,18 56,22 C 50,26 42,27 38,25 Z" />
+                  <path d="M 21,42 C 13,44 9,50 11,54 C 17,52 21,47 21,42 Z" />
+                  <path d="M 25,22 C 20,14 21,9 26,8 C 29,13 28,18 25,22 Z" />
+                  <path d="M 49,13 C 54,8 61,8 64,12 C 59,15 53,15 49,13 Z" />
+                </g>
+                <!-- 叶脉细线 -->
+                <g stroke="var(--leaf-stroke)" stroke-width="0.45" opacity="0.75">
+                  <path d="M 40,24.5 L 52,22" />
+                  <path d="M 19,44 L 12.5,51.5" />
+                </g>
+
+                <!-- 桃花主花（圆润柔和） -->
+                <g transform="translate(30, 31) scale(0.56) rotate(-10)">
+                  <g fill="url(#peach-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.12">
+                    <use href="#peach-single-petal" transform="rotate(0)" />
+                    <use href="#peach-single-petal" transform="rotate(72)" />
+                    <use href="#peach-single-petal" transform="rotate(144)" />
+                    <use href="#peach-single-petal" transform="rotate(216)" />
+                    <use href="#peach-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.6" fill="#FFFDF8" stroke="var(--stamen-color)" stroke-width="1.05" />
+                  <circle cx="0" cy="0" r="1.4" fill="#E6C28F" />
+                </g>
+
+                <!-- 桃花次花 -->
+                <g transform="translate(50, 17) scale(0.41) rotate(18)">
+                  <g fill="url(#peach-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.22">
+                    <use href="#peach-single-petal" transform="rotate(0)" />
+                    <use href="#peach-single-petal" transform="rotate(72)" />
+                    <use href="#peach-single-petal" transform="rotate(144)" />
+                    <use href="#peach-single-petal" transform="rotate(216)" />
+                    <use href="#peach-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.2" fill="#FFFDF8" stroke="var(--stamen-color)" stroke-width="1.1" />
+                </g>
+
+                <!-- 桃花小花 -->
+                <g transform="translate(18, 56) scale(0.35) rotate(-26)">
+                  <g fill="url(#peach-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.3">
+                    <use href="#peach-single-petal" transform="rotate(0)" />
+                    <use href="#peach-single-petal" transform="rotate(72)" />
+                    <use href="#peach-single-petal" transform="rotate(144)" />
+                    <use href="#peach-single-petal" transform="rotate(216)" />
+                    <use href="#peach-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.0" fill="#FFFDF8" />
+                </g>
+
+                <!-- 桃蕾与微尘金点 -->
+                <ellipse cx="64" cy="11" rx="3.1" ry="2.2" transform="rotate(-15 64 11)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+                <ellipse cx="14" cy="72" rx="2.6" ry="1.9" transform="rotate(64 14 72)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+                <circle cx="48" cy="39" r="1.1" fill="#E8C68E" opacity="0.72" />
+                <circle cx="31" cy="70" r="0.95" fill="#E8C68E" opacity="0.65" />
+              </g>
+
+              <!-- 右下桃花枝（对角呼应） -->
+              <g transform="translate(190, 276) rotate(180)">
+                <path d="M 8,42 C 21,36 32,28 45,18 C 54,12 62,9 70,8"
+                      stroke="var(--twig-stroke)" stroke-width="1.05" stroke-linecap="round" fill="none" />
+                <path d="M 27,32 C 26,44 21,57 15,68"
+                      stroke="var(--twig-stroke)" stroke-width="0.82" stroke-linecap="round" fill="none" opacity="0.85" />
+
+                <!-- 嫩绿小叶点缀 -->
+                <g fill="url(#peach-leaf-grad)" stroke="var(--leaf-stroke)" stroke-width="0.62">
+                  <path d="M 41,22 C 47,16 56,16 60,20 C 54,24 46,24 41,22 Z" />
+                  <path d="M 24,41 C 16,43 12,49 14,53 C 20,51 24,46 24,41 Z" />
+                  <path d="M 27,20 C 23,12 25,8 30,8 C 32,12 31,17 27,20 Z" />
+                </g>
+
+                <g transform="translate(33, 29) scale(0.54) rotate(12)">
+                  <g fill="url(#peach-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.12">
+                    <use href="#peach-single-petal" transform="rotate(0)" />
+                    <use href="#peach-single-petal" transform="rotate(72)" />
+                    <use href="#peach-single-petal" transform="rotate(144)" />
+                    <use href="#peach-single-petal" transform="rotate(216)" />
+                    <use href="#peach-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.6" fill="#FFFDF8" stroke="var(--stamen-color)" stroke-width="1.05" />
+                  <circle cx="0" cy="0" r="1.4" fill="#E6C28F" />
+                </g>
+
+                <g transform="translate(54, 16) scale(0.39) rotate(-14)">
+                  <g fill="url(#peach-petal-grad)" stroke="var(--petal-stroke)" stroke-width="1.22">
+                    <use href="#peach-single-petal" transform="rotate(0)" />
+                    <use href="#peach-single-petal" transform="rotate(72)" />
+                    <use href="#peach-single-petal" transform="rotate(144)" />
+                    <use href="#peach-single-petal" transform="rotate(216)" />
+                    <use href="#peach-single-petal" transform="rotate(288)" />
+                  </g>
+                  <circle cx="0" cy="0" r="3.0" fill="#FFFDF8" />
+                </g>
+
+                <ellipse cx="19" cy="56" rx="3.0" ry="2.1" transform="rotate(50 19 56)"
+                         fill="var(--petal-mid)" stroke="var(--petal-stroke)" stroke-width="0.65" />
+                <circle cx="51" cy="39" r="1.1" fill="#E8C68E" opacity="0.72" />
+              </g>
+            </g>
+          </svg>
+
+          <!-- 悬停丝绸微光泽层 -->
+          <div class="card-luster-spot" aria-hidden="true"></div>
+          <div class="card-luster-sweep" aria-hidden="true"></div>
+        </div>
+      `;
+    }
+
+    /**
+     * 共享桌布四角透明藤蔓水印模板（opacity: 0.25）
+     * 通过 CSS 变量 --vine-stem / --vine-leaf / --vine-flower 区分冷灰紫 vs 浅金柔绿
+     */
+    function createTableVinesHTML() {
+      const singleCornerSVG = `
+        <svg viewBox="0 0 260 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- 主藤蔓双弧曲线 -->
+          <path d="M 16,216 C 14,152 24,104 48,66 C 72,30 122,18 214,16"
+                stroke="var(--vine-stem)" stroke-width="1.35" stroke-linecap="round" />
+          <path d="M 32,168 C 46,144 48,118 38,94"
+                stroke="var(--vine-stem)" stroke-width="0.95" stroke-linecap="round" />
+          <path d="M 74,46 C 98,54 128,50 156,34"
+                stroke="var(--vine-stem)" stroke-width="0.95" stroke-linecap="round" />
+          <path d="M 22,124 C 12,102 18,76 34,58"
+                stroke="var(--vine-stem)" stroke-width="0.85" stroke-linecap="round" opacity="0.8" />
+          <path d="M 122,26 C 146,12 174,14 196,28"
+                stroke="var(--vine-stem)" stroke-width="0.85" stroke-linecap="round" opacity="0.8" />
+
+          <!-- 细叶群（樱吹雪呈冷灰紫，桃花面呈柔绿） -->
+          <g fill="var(--vine-leaf)" stroke="var(--vine-stem)" stroke-width="0.65">
+            <path d="M 24,174 C 10,168 8,154 18,148 C 26,156 27,166 24,174 Z" />
+            <path d="M 30,136 C 42,128 50,118 44,108 C 34,114 28,125 30,136 Z" />
+            <path d="M 42,96 C 28,88 26,74 36,68 C 44,76 45,88 42,96 Z" />
+            <path d="M 78,42 C 74,26 84,18 96,24 C 92,34 86,40 78,42 Z" />
+            <path d="M 118,34 C 124,48 138,52 146,42 C 138,34 128,32 118,34 Z" />
+            <path d="M 164,22 C 174,10 190,12 194,22 C 184,26 172,26 164,22 Z" />
+          </g>
+
+          <!-- 角落主花（共用花型随皮肤切换五瓣缺口樱 / 圆润桃花） -->
+          <g transform="translate(46, 46) scale(0.95) rotate(-12)">
+            <g class="variant-sakura" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="0.9">
+              <use href="#sakura-single-petal" transform="rotate(0)" />
+              <use href="#sakura-single-petal" transform="rotate(72)" />
+              <use href="#sakura-single-petal" transform="rotate(144)" />
+              <use href="#sakura-single-petal" transform="rotate(216)" />
+              <use href="#sakura-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="4" fill="var(--vine-flower-center)" />
+            </g>
+            <g class="variant-peach" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="0.9">
+              <use href="#peach-single-petal" transform="rotate(0)" />
+              <use href="#peach-single-petal" transform="rotate(72)" />
+              <use href="#peach-single-petal" transform="rotate(144)" />
+              <use href="#peach-single-petal" transform="rotate(216)" />
+              <use href="#peach-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="4.2" fill="var(--vine-flower-center)" />
+            </g>
+          </g>
+
+          <!-- 侧翼小花 1 -->
+          <g transform="translate(114, 34) scale(0.54) rotate(24)">
+            <g class="variant-sakura" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="1.05">
+              <use href="#sakura-single-petal" transform="rotate(0)" />
+              <use href="#sakura-single-petal" transform="rotate(72)" />
+              <use href="#sakura-single-petal" transform="rotate(144)" />
+              <use href="#sakura-single-petal" transform="rotate(216)" />
+              <use href="#sakura-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="3.6" fill="var(--vine-flower-center)" />
+            </g>
+            <g class="variant-peach" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="1.05">
+              <use href="#peach-single-petal" transform="rotate(0)" />
+              <use href="#peach-single-petal" transform="rotate(72)" />
+              <use href="#peach-single-petal" transform="rotate(144)" />
+              <use href="#peach-single-petal" transform="rotate(216)" />
+              <use href="#peach-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="3.6" fill="var(--vine-flower-center)" />
+            </g>
+          </g>
+
+          <!-- 侧翼小花 2 -->
+          <g transform="translate(34, 114) scale(0.52) rotate(-28)">
+            <g class="variant-sakura" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="1.05">
+              <use href="#sakura-single-petal" transform="rotate(0)" />
+              <use href="#sakura-single-petal" transform="rotate(72)" />
+              <use href="#sakura-single-petal" transform="rotate(144)" />
+              <use href="#sakura-single-petal" transform="rotate(216)" />
+              <use href="#sakura-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="3.6" fill="var(--vine-flower-center)" />
+            </g>
+            <g class="variant-peach" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="1.05">
+              <use href="#peach-single-petal" transform="rotate(0)" />
+              <use href="#peach-single-petal" transform="rotate(72)" />
+              <use href="#peach-single-petal" transform="rotate(144)" />
+              <use href="#peach-single-petal" transform="rotate(216)" />
+              <use href="#peach-single-petal" transform="rotate(288)" />
+              <circle cx="0" cy="0" r="3.6" fill="var(--vine-flower-center)" />
+            </g>
+          </g>
+
+          <!-- 尾端小蕾与珍珠点 -->
+          <circle cx="192" cy="18" r="3.2" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="0.7" />
+          <circle cx="18" cy="192" r="3.2" fill="var(--vine-flower)" stroke="var(--vine-stem)" stroke-width="0.7" />
+          <circle cx="148" cy="48" r="1.6" fill="var(--vine-stem)" opacity="0.6" />
+          <circle cx="48" cy="148" r="1.6" fill="var(--vine-stem)" opacity="0.6" />
+        </svg>
+      `;
+
+      return `
+        <div class="vine-corner tl">${singleCornerSVG}</div>
+        <div class="vine-corner tr">${singleCornerSVG}</div>
+        <div class="vine-corner bl">${singleCornerSVG}</div>
+        <div class="vine-corner br">${singleCornerSVG}</div>
+      `;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       二、挂载左右两套舞台（完全相同模板，纯靠 .skin-sakura / .skin-peach 区分）
+       ═══════════════════════════════════════════════════════════════════════ */
+    document.querySelectorAll('.skin-stage').forEach((stage) => {
+      const isSakura = stage.classList.contains('skin-sakura');
+      const label = isSakura ? '樱吹雪牌背' : '桃花面牌背';
+
+      stage.querySelector('[data-mount="vines"]').innerHTML = createTableVinesHTML();
+      stage.querySelector('[data-mount="hero-card"]').innerHTML = createSharedCardBackHTML(label);
+      stage.querySelector('[data-mount="mini-cards"]').innerHTML =
+        createSharedCardBackHTML(label) +
+        createSharedCardBackHTML(label) +
+        createSharedCardBackHTML(label);
+    });
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       三、悬停微光泽 + 极克制丝绸 3D 微倾交互
+       ═══════════════════════════════════════════════════════════════════════ */
+    document.querySelectorAll('.card-showcase-wrap .gdys-cardback').forEach((card) => {
+      card.addEventListener('pointermove', (e) => {
+        const rect = card.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width;
+        const py = (e.clientY - rect.top) / rect.height;
+        const ry = (px - 0.5) * 11;
+        const rx = (0.5 - py) * 9;
+        card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+        card.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
+        card.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
+      });
+
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--mx', '50%');
+        card.style.setProperty('--my', '30%');
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+
+      // 点击主牌背也可直接触发对应皮肤技能光效
+      card.addEventListener('click', () => {
+        const stage = card.closest('.skin-stage');
+        if (stage) triggerSkinSkillVfx(stage);
+      });
+    });
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       四、局内技能特效预留接口实现（可直接迁移至 SkinVfxOverlay）
+          - .skin-sakura：冷调樱粉 (#F8C3D4) + 月白碎光 (#FFFFFF)，随风斜飘、微旋下落
+          - .skin-peach ：暖调绯桃 (#F4A6A0) + 香槟金微尘 (#F3D39C)，向外柔和绽放 + 微弱金粉拖尾
+       ═══════════════════════════════════════════════════════════════════════ */
+    function makePetalSVG(kind, size) {
+      if (kind === 'sakura') {
+        return `<svg width="${size}" height="${size}" viewBox="-9 -24 18 26" fill="none">
+          <path d="M 0,0 C -4.6,-4.2 -7.4,-11.5 -5.8,-17.8 C -4.8,-21.4 -2.2,-22.2 -0.6,-19.2 L 0,-17.8 L 0.6,-19.2 C 2.2,-22.2 4.8,-21.4 5.8,-17.8 C 7.4,-11.5 4.6,-4.2 0,0 Z"
+                fill="url(#sakura-petal-grad)" stroke="#E4B8CC" stroke-width="0.7" />
+        </svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="-9 -24 18 26" fill="none">
+        <path d="M 0,0 C -5.2,-4.0 -7.6,-11.4 -5.2,-17.6 C -3.6,-21.2 -1.2,-22.4 0,-22.8 C 1.2,-22.4 3.6,-21.2 5.2,-17.6 C 7.6,-11.4 5.2,-4.0 0,0 Z"
+              fill="url(#peach-petal-grad)" stroke="#E7B3A4" stroke-width="0.7" />
+      </svg>`;
+    }
+
+    function triggerSkinSkillVfx(stageEl) {
+      const layer = stageEl.querySelector('[data-mount="vfx"]');
+      if (!layer) return;
+
+      const isSakura = stageEl.classList.contains('skin-sakura');
+      const rect = stageEl.getBoundingClientRect();
+      const batch = document.createElement('div');
+      batch.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+
+      // 柔和底光波纹
+      const aura = document.createElement('div');
+      aura.className = 'vfx-aura';
+      batch.appendChild(aura);
+
+      if (isSakura) {
+        // 樱吹雪：18 片冷粉樱花瓣从左上方/牌面附近随风斜向飘散、微旋下落
+        for (let i = 0; i < 18; i++) {
+          const p = document.createElement('div');
+          p.className = 'vfx-sakura-petal';
+          const size = 12 + Math.random() * 11;
+          p.innerHTML = makePetalSVG('sakura', size.toFixed(1));
+          const startX = rect.width * (0.08 + Math.random() * 0.66);
+          const startY = rect.height * (0.12 + Math.random() * 0.44);
+          const dx = 110 + Math.random() * 170;
+          const dy = 130 + Math.random() * 180;
+          const sway = (Math.random() - 0.5) * 44;
+          p.style.left = `${startX.toFixed(1)}px`;
+          p.style.top = `${startY.toFixed(1)}px`;
+          p.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+          p.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+          p.style.setProperty('--sway', `${sway.toFixed(1)}px`);
+          p.style.setProperty('--r0', `${(Math.random() * 120 - 60).toFixed(0)}deg`);
+          p.style.setProperty('--spin', `${(110 + Math.random() * 160).toFixed(0)}deg`);
+          p.style.setProperty('--sc', (0.8 + Math.random() * 0.42).toFixed(2));
+          p.style.setProperty('--dur', `${(1.8 + Math.random() * 1.1).toFixed(2)}s`);
+          p.style.setProperty('--delay', `${Math.round(Math.random() * 340)}ms`);
+          p.style.setProperty('--max-op', (0.76 + Math.random() * 0.22).toFixed(2));
+          batch.appendChild(p);
+        }
+
+        // 月白碎光微粒（#FFFFFF / #F8C3D4）
+        for (let i = 0; i < 20; i++) {
+          const s = document.createElement('div');
+          s.className = 'vfx-sakura-spark';
+          const startX = rect.width * (0.16 + Math.random() * 0.64);
+          const startY = rect.height * (0.20 + Math.random() * 0.46);
+          s.style.left = `${startX.toFixed(1)}px`;
+          s.style.top = `${startY.toFixed(1)}px`;
+          s.style.setProperty('--sz', `${(3.5 + Math.random() * 4.5).toFixed(1)}px`);
+          s.style.setProperty('--dx', `${(85 + Math.random() * 150).toFixed(1)}px`);
+          s.style.setProperty('--dy', `${(75 + Math.random() * 135).toFixed(1)}px`);
+          s.style.setProperty('--sway', `${((Math.random() - 0.5) * 26).toFixed(1)}px`);
+          s.style.setProperty('--dur', `${(1.4 + Math.random() * 0.95).toFixed(2)}s`);
+          s.style.setProperty('--delay', `${Math.round(Math.random() * 280)}ms`);
+          s.style.setProperty('--max-op', (0.68 + Math.random() * 0.28).toFixed(2));
+          batch.appendChild(s);
+        }
+      } else {
+        // 桃花面：18 片暖调绯桃花瓣从牌面周围轻盈向外舒展、微升飘散（简洁清透，无多余杂件）
+        const cx = rect.width * 0.5;
+        const cy = rect.height * 0.47;
+
+        for (let i = 0; i < 18; i++) {
+          const p = document.createElement('div');
+          p.className = 'vfx-peach-petal';
+          const size = 12 + Math.random() * 11;
+          p.innerHTML = makePetalSVG('peach', size.toFixed(1));
+
+          const ang = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.35;
+          const startR = 32 + Math.random() * 58;
+          const travel = 90 + Math.random() * 125;
+          const startX = cx + Math.cos(ang) * startR;
+          const startY = cy + Math.sin(ang) * startR * 1.15;
+          const dx = Math.cos(ang) * travel;
+          const dy = Math.sin(ang) * travel - 24; // 暖风微升的舒展感
+
+          p.style.left = `${startX.toFixed(1)}px`;
+          p.style.top = `${startY.toFixed(1)}px`;
+          p.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+          p.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+          p.style.setProperty('--r0', `${(Math.random() * 140 - 70).toFixed(0)}deg`);
+          p.style.setProperty('--spin', `${((Math.random() > 0.5 ? 1 : -1) * (90 + Math.random() * 120)).toFixed(0)}deg`);
+          p.style.setProperty('--sc', (0.82 + Math.random() * 0.38).toFixed(2));
+          p.style.setProperty('--dur', `${(1.85 + Math.random() * 1.0).toFixed(2)}s`);
+          p.style.setProperty('--delay', `${Math.round(Math.random() * 320)}ms`);
+          p.style.setProperty('--max-op', (0.76 + Math.random() * 0.22).toFixed(2));
+          batch.appendChild(p);
+        }
+
+        // 22 颗绯桃柔粉 + 浅香槟金光尘，沿牌周轻柔向外浮散
+        for (let i = 0; i < 22; i++) {
+          const s = document.createElement('div');
+          const isGold = i % 3 === 0;
+          s.className = `vfx-peach-spark ${isGold ? 'is-gold' : 'is-rose'}`;
+
+          const ang = Math.random() * Math.PI * 2;
+          const startR = 24 + Math.random() * 76;
+          const travel = 75 + Math.random() * 115;
+          const startX = cx + Math.cos(ang) * startR;
+          const startY = cy + Math.sin(ang) * startR * 1.1;
+
+          s.style.left = `${startX.toFixed(1)}px`;
+          s.style.top = `${startY.toFixed(1)}px`;
+          s.style.setProperty('--sz', `${(3.5 + Math.random() * 4.5).toFixed(1)}px`);
+          s.style.setProperty('--dx', `${(Math.cos(ang) * travel).toFixed(1)}px`);
+          s.style.setProperty('--dy', `${(Math.sin(ang) * travel - 28).toFixed(1)}px`);
+          s.style.setProperty('--dur', `${(1.5 + Math.random() * 0.95).toFixed(2)}s`);
+          s.style.setProperty('--delay', `${Math.round(Math.random() * 280)}ms`);
+          s.style.setProperty('--max-op', (0.68 + Math.random() * 0.28).toFixed(2));
+          batch.appendChild(s);
+        }
+      }
+
+      layer.appendChild(batch);
+      setTimeout(() => batch.remove(), 3400);
+    }
+
+    // 单侧按钮绑定
+    document.querySelectorAll('[data-trigger-vfx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stage = btn.closest('.skin-stage');
+        if (stage) triggerSkinSkillVfx(stage);
+      });
+    });
+
+    // 顶部“双侧同步触发光效”按钮
+    document.getElementById('btn-both-vfx').addEventListener('click', () => {
+      document.querySelectorAll('.skin-stage').forEach((stage) => triggerSkinSkillVfx(stage));
+    });
+
+    // 顶部“常驻微光泽演示”开关（便于不移动鼠标直接对比光泽）
+    const sheenBtn = document.getElementById('btn-auto-sheen');
+    sheenBtn.addEventListener('click', () => {
+      const active = sheenBtn.classList.toggle('is-active');
+      document.querySelectorAll('.card-showcase-wrap .gdys-cardback').forEach((card) => {
+        card.classList.toggle('is-demo-hover', active);
+      });
+    });
+  </script>
+</body>
+</html>

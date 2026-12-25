@@ -136,6 +136,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(56% 52% at 48% 44%, rgba(234, 228, 224, 0.24) 0%, rgba(75, 70, 76, 0.45) 48%, transparent 74%), radial-gradient(44% 40% at 78% 26%, rgba(229, 155, 176, 0.34) 0%, transparent 68%), linear-gradient(160deg, #2d292f 0%, #161418 70%, #0e0c10 100%)',
   },
+  {
+    id: 'ying-chuixue',
+    slot: 'table',
+    name: '樱吹雪',
+    desc: '冷调樱雾粉白丝绸桌布，四角冷灰紫樱蔓水印',
+    preview:
+      'radial-gradient(66% 58% at 50% 44%, #FFF9FB 0%, #F8EEF3 56%, #EEE0E8 100%)',
+  },
+  {
+    id: 'tao-huamian',
+    slot: 'table',
+    name: '桃花面',
+    desc: '暖调柔桃粉白丝绸桌布，四角桃枝与柔绿藤蔓水印',
+    preview:
+      'radial-gradient(66% 58% at 50% 44%, #FFF9F8 0%, #FCEEEB 56%, #F4DADA 100%)',
+  },
 
   // ── 牌背样式 ──
   {
@@ -194,6 +210,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(50% 48% at 50% 32%, rgba(229, 155, 176, 0.42) 0%, transparent 64%), linear-gradient(155deg, #4b464c 0%, #242026 56%, #161418 100%)',
   },
+  {
+    id: 'ying-chuixue',
+    slot: 'cardBack',
+    name: '樱吹雪',
+    desc: '冷调樱雾丝绸牌背，淡银紫菱形花窗与五瓣微缺樱花',
+    preview:
+      'radial-gradient(60% 50% at 50% 24%, rgba(255, 255, 255, 0.62) 0%, transparent 66%), linear-gradient(156deg, #FFF7FA 0%, #F5DCE6 54%, #E8CEDC 100%)',
+  },
+  {
+    id: 'tao-huamian',
+    slot: 'cardBack',
+    name: '桃花面',
+    desc: '暖调柔桃丝绸牌背，暖玫瑰金菱形花窗与双层桃花嫩叶',
+    preview:
+      'radial-gradient(60% 50% at 50% 24%, rgba(255, 255, 255, 0.62) 0%, transparent 66%), linear-gradient(156deg, #FFF8F7 0%, #FADBD9 54%, #F0C6C5 100%)',
+  },
 
   // ── 牌面纸质 ──
   {
@@ -248,6 +280,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'linear-gradient(158deg, #f6f2ef 0%, #e9e2de 58%, #f4dfe5 100%)',
   },
+  {
+    id: 'ying-chuixue',
+    slot: 'cardFace',
+    name: '樱雾丝面',
+    desc: '极浅冷调樱白丝绸牌面配淡银紫细边，选中泛樱粉月白柔光',
+    preview:
+      'linear-gradient(158deg, #fffbfd 0%, #faf0f5 58%, #f3e2ec 100%)',
+  },
+  {
+    id: 'tao-huamian',
+    slot: 'cardFace',
+    name: '桃粉丝面',
+    desc: '极浅暖调桃白丝绸牌面配暖玫瑰金细边，选中泛绯桃柔光',
+    preview:
+      'linear-gradient(158deg, #fffbfa 0%, #fcf0ef 58%, #f8e2e1 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -259,7 +307,7 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
   },
 ];
 
-export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom' | 's1' | 'festival';
+export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom' | 'sakura' | 'peach' | 'festival';
 
 export interface RoleSkinDef {
   id: string;
@@ -350,24 +398,32 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     cardFace: 'huanyu-shengfang',
   },
   {
-    id: 's1-limited',
+    id: 'tao-huamian',
     roleId: 'elmy',
     roleName: '界·柱神',
-    name: '待定皮肤',
-    tier: 'S1限定',
-    tierTone: 's1',
-    desc: 'S1 赛季限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
-    preview: 'linear-gradient(145deg, #4b6cb7 0%, #2b3f6b 58%, #18233c 100%)',
+    name: '桃花面',
+    tier: '内测限定',
+    tierTone: 'peach',
+    desc: '暖调柔桃粉白丝绸高定、暖玫瑰金菱形花窗与嫩叶桃枝。选用界·柱神出战时切换专属桌布、牌背、牌面与绯桃金尘光效。',
+    preview:
+      'radial-gradient(58% 54% at 30% 24%, rgba(255, 252, 250, 0.85) 0%, transparent 58%), radial-gradient(50% 46% at 76% 76%, rgba(244, 166, 160, 0.44) 0%, transparent 66%), linear-gradient(152deg, #FFF8F7 0%, #FADBD9 54%, #E8B9B6 100%)',
+    table: 'tao-huamian',
+    cardBack: 'tao-huamian',
+    cardFace: 'tao-huamian',
   },
   {
-    id: 's1-limited',
+    id: 'ying-chuixue',
     roleId: 'rf',
     roleName: '兰登·费夫 R.F',
-    name: '待定皮肤',
-    tier: 'S1限定',
-    tierTone: 's1',
-    desc: 'S1 赛季限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
-    preview: 'linear-gradient(145deg, #4b6cb7 0%, #2b3f6b 58%, #18233c 100%)',
+    name: '樱吹雪',
+    tier: '内测限定',
+    tierTone: 'sakura',
+    desc: '冷调樱雾粉白丝绸高定、淡银紫菱形花窗与五瓣微缺樱花。选用兰登·费夫出战时切换专属桌布、牌背、牌面与樱雪斜飘光效。',
+    preview:
+      'radial-gradient(58% 54% at 30% 24%, rgba(255, 255, 255, 0.86) 0%, transparent 58%), radial-gradient(50% 46% at 76% 76%, rgba(248, 195, 212, 0.45) 0%, transparent 66%), linear-gradient(152deg, #FFF7FA 0%, #F5DCE6 54%, #DEC3D3 100%)',
+    table: 'ying-chuixue',
+    cardBack: 'ying-chuixue',
+    cardFace: 'ying-chuixue',
   },
   {
     id: 'art-festival',
@@ -410,7 +466,13 @@ function sanitizeLoadout(raw: Partial<SkinLoadout> | null | undefined): SkinLoad
   const roleSkins: Record<string, string> = {};
   if (raw?.roleSkins && typeof raw.roleSkins === 'object') {
     for (const [k, v] of Object.entries(raw.roleSkins)) {
-      if (typeof v === 'string' && v.trim()) roleSkins[k] = v.trim();
+      if (typeof v === 'string' && v.trim()) {
+        const trimmed = v.trim();
+        // 兼容旧版 s1-limited 占位本地存档，无缝迁移至正式内测限定皮肤 ID
+        if (trimmed === 's1-limited' && k === 'rf') roleSkins[k] = 'ying-chuixue';
+        else if (trimmed === 's1-limited' && k === 'elmy') roleSkins[k] = 'tao-huamian';
+        else roleSkins[k] = trimmed;
+      }
     }
   }
   return {

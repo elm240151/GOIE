@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- 桃花面桌布：极浅暖调柔桃粉白径向渐变（中心 #FFF9F8 → 边缘 #F4DADA） -->
+    <radialGradient id="pcTableBase" cx="50%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#FFF9F8"/>
+      <stop offset="56%" stop-color="#FCEEEB"/>
+      <stop offset="100%" stop-color="#F4DADA"/>
+    </radialGradient>
+    <radialGradient id="pcSilkLight1" cx="22%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#FFFCFB" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#FFFCFB" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pcSilkLight2" cx="78%" cy="82%" r="46%">
+      <stop offset="0%" stop-color="#FFFCFB" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#FFFCFB" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pcSilkFold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="22%" stop-color="#EECCCE" stop-opacity="0"/>
+      <stop offset="46%" stop-color="#EECCCE" stop-opacity="0.24"/>
+      <stop offset="62%" stop-color="#EECCCE" stop-opacity="0"/>
+      <stop offset="84%" stop-color="#EECCCE" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#EECCCE" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 极淡丝绸/纸面肌理（opacity: 0.04） -->
+    <pattern id="pcTableGrain" width="6" height="6" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="6" y2="0" stroke="#785E60" stroke-width="0.6" stroke-opacity="0.45"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#785E60" stroke-width="0.5" stroke-opacity="0.32"/>
+    </pattern>
+
+    <!-- 圆润桃花瓣 -->
+    <path id="pcVinePetal" d="M 0,0 C -5.2,-4.0 -7.6,-11.4 -5.2,-17.6 C -3.6,-21.2 -1.2,-22.4 0,-22.8 C 1.2,-22.4 3.6,-21.2 5.2,-17.6 C 7.6,-11.4 5.2,-4.0 0,0 Z"/>
+    <g id="pcVineFlower" fill="#E7B2B2" stroke="#C79F9A" stroke-width="0.9">
+      <use href="#pcVinePetal" transform="rotate(0)"/>
+      <use href="#pcVinePetal" transform="rotate(72)"/>
+      <use href="#pcVinePetal" transform="rotate(144)"/>
+      <use href="#pcVinePetal" transform="rotate(216)"/>
+      <use href="#pcVinePetal" transform="rotate(288)"/>
+      <circle cx="0" cy="0" r="4.2" fill="#F7E5D8"/>
+    </g>
+
+    <!-- 与樱吹雪完全同构的四角藤蔓水印单元（柔桃粉 + 浅玫瑰金枝 + 柔绿叶，opacity: 0.25） -->
+    <g id="pcCornerVine" fill="none">
+      <path d="M 20,276 C 18,194 31,132 62,84 C 92,38 156,22 276,20" stroke="#C79F9A" stroke-width="1.65" stroke-linecap="round"/>
+      <path d="M 42,214 C 60,184 62,150 48,120" stroke="#C79F9A" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M 94,58 C 126,68 164,64 200,44" stroke="#C79F9A" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M 28,158 C 16,130 22,96 44,74" stroke="#C79F9A" stroke-width="1.05" stroke-linecap="round" opacity="0.8"/>
+      <path d="M 156,34 C 188,16 224,18 252,36" stroke="#C79F9A" stroke-width="1.05" stroke-linecap="round" opacity="0.8"/>
+
+      <g fill="#9BB48E" stroke="#8FA882" stroke-width="0.8">
+        <path d="M 30,222 C 12,214 10,196 22,188 C 33,198 35,212 30,222 Z"/>
+        <path d="M 38,174 C 54,164 64,150 56,138 C 44,146 36,160 38,174 Z"/>
+        <path d="M 54,122 C 36,112 34,94 46,86 C 56,96 58,112 54,122 Z"/>
+        <path d="M 100,54 C 95,34 108,24 123,31 C 118,44 110,52 100,54 Z"/>
+        <path d="M 152,44 C 160,62 178,66 188,54 C 178,44 165,41 152,44 Z"/>
+        <path d="M 210,28 C 224,13 244,16 250,28 C 236,34 221,34 210,28 Z"/>
+      </g>
+
+      <use href="#pcVineFlower" transform="translate(58, 58) scale(1.22) rotate(-12)"/>
+      <use href="#pcVineFlower" transform="translate(146, 44) scale(0.70) rotate(24)"/>
+      <use href="#pcVineFlower" transform="translate(44, 146) scale(0.68) rotate(-28)"/>
+
+      <circle cx="248" cy="24" r="4" fill="#E7B2B2" stroke="#C79F9A" stroke-width="0.85"/>
+      <circle cx="24" cy="248" r="4" fill="#E7B2B2" stroke="#C79F9A" stroke-width="0.85"/>
+      <circle cx="190" cy="62" r="2" fill="#C79F9A" opacity="0.6"/>
+      <circle cx="62" cy="190" r="2" fill="#C79F9A" opacity="0.6"/>
+    </g>
+  </defs>
+
+  <!-- 丝绸底色与柔光折痕 -->
+  <rect width="1600" height="900" fill="url(#pcTableBase)"/>
+  <rect width="1600" height="900" fill="url(#pcSilkLight1)"/>
+  <rect width="1600" height="900" fill="url(#pcSilkLight2)"/>
+  <rect width="1600" height="900" fill="url(#pcSilkFold)"/>
+  <rect width="1600" height="900" fill="url(#pcTableGrain)" opacity="0.04"/>
+
+  <!-- 内缩细蕾丝丝绸桌布边框 -->
+  <rect x="24" y="24" width="1552" height="852" rx="18" fill="none" stroke="#D8B2B0" stroke-opacity="0.36" stroke-width="1.2"/>
+  <rect x="32" y="32" width="1536" height="836" rx="14" fill="none" stroke="#D8B2B0" stroke-opacity="0.22" stroke-width="0.9" stroke-dasharray="4 6"/>
+
+  <!-- 四角柔桃粉与柔绿藤蔓水印（opacity: 0.25） -->
+  <g opacity="0.25">
+    <use href="#pcCornerVine" transform="translate(18, 18)"/>
+    <use href="#pcCornerVine" transform="translate(1582, 18) scale(-1, 1)"/>
+    <use href="#pcCornerVine" transform="translate(18, 882) scale(1, -1)"/>
+    <use href="#pcCornerVine" transform="translate(1582, 882) scale(-1, -1)"/>
+  </g>
+</svg>

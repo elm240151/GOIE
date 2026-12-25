@@ -1044,6 +1044,204 @@ html[data-cardface='huanyu-shengfang'] .card-selected {
   }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   内测限定双生丝绸皮肤（共用布局变量，仅按 data-table / data-cardback / data-cardface 切换冷暖）
+   - 兰登·费夫「樱吹雪」ying-chuixue：冷调樱雾粉白 × 淡银紫
+   - 界·柱神「桃花面」tao-huamian：暖调柔桃粉白 × 暖玫瑰金
+   ═══════════════════════════════════════════════════════════════════════ */
+html[data-table='ying-chuixue'] {
+  --silk-bar-bg: rgba(255, 250, 253, 0.84);
+  --silk-bar-border: rgba(200, 179, 196, 0.48);
+  --silk-ink: #5d4b59;
+  --silk-ink-muted: rgba(114, 92, 110, 0.72);
+  --silk-pill-bg: rgba(245, 220, 230, 0.56);
+  --silk-pill-border: rgba(188, 165, 181, 0.52);
+  --silk-accent: #b796b2;
+  --silk-glow: rgba(248, 195, 212, 0.42);
+  --silk-toast-bg: linear-gradient(135deg, rgba(255, 249, 252, 0.96), rgba(244, 224, 235, 0.95));
+  --silk-toast-border: #c8b3c4;
+  --silk-ambient-a: rgba(255, 255, 255, 0.46);
+  --silk-ambient-b: rgba(248, 195, 212, 0.24);
+  --skin-table-bg:
+    url('/skins/tables/ying-chuixue.svg') center / cover no-repeat,
+    radial-gradient(68% 58% at 50% 44%, #fff9fb 0%, #f8eef3 56%, #eee0e8 100%);
+}
+
+html[data-table='tao-huamian'] {
+  --silk-bar-bg: rgba(255, 250, 249, 0.84);
+  --silk-bar-border: rgba(218, 179, 173, 0.50);
+  --silk-ink: #6c494a;
+  --silk-ink-muted: rgba(132, 94, 94, 0.72);
+  --silk-pill-bg: rgba(250, 219, 217, 0.56);
+  --silk-pill-border: rgba(206, 162, 156, 0.54);
+  --silk-accent: #ce9a97;
+  --silk-glow: rgba(244, 166, 160, 0.40);
+  --silk-toast-bg: linear-gradient(135deg, rgba(255, 249, 248, 0.96), rgba(249, 224, 222, 0.95));
+  --silk-toast-border: #dab3ad;
+  --silk-ambient-a: rgba(255, 252, 250, 0.48);
+  --silk-ambient-b: rgba(244, 166, 160, 0.24);
+  --skin-table-bg:
+    url('/skins/tables/tao-huamian.svg') center / cover no-repeat,
+    radial-gradient(68% 58% at 50% 44%, #fff9f8 0%, #fceeeb 56%, #f4dada 100%);
+}
+
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game {
+  position: relative;
+  isolation: isolate;
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) :is(.game-top, .game-opponents, .game-table, .game-bottom) {
+  position: relative;
+  z-index: 1;
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(50% 38% at 24% 18%, var(--silk-ambient-a) 0%, transparent 72%),
+    radial-gradient(46% 36% at 78% 78%, var(--silk-ambient-b) 0%, transparent 74%);
+  animation: nanming-ink-breathe 10s ease-in-out infinite;
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game-top {
+  background: var(--silk-bar-bg);
+  border-bottom: 1px solid var(--silk-bar-border);
+  color: var(--silk-ink);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) :is(.game-top .btn-ghost, .game-code) {
+  color: var(--silk-ink);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) :is(.game-counts em, .deck-count) {
+  color: var(--silk-ink);
+  background: var(--silk-pill-bg);
+  border: 1px solid var(--silk-pill-border);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .table-empty {
+  color: var(--silk-ink-muted);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game-bottom {
+  background: var(--silk-bar-bg);
+  border-top: 1px solid var(--silk-bar-border);
+  color: var(--silk-ink);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game-bottom-myturn {
+  border-top-color: var(--silk-accent);
+  box-shadow: 0 -8px 24px var(--silk-glow);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .my-bar {
+  color: var(--silk-ink);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) :is(.toast-skill, .banner-skill) {
+  background: var(--silk-toast-bg);
+  border-color: var(--silk-toast-border);
+  color: var(--silk-ink);
+  box-shadow: 0 6px 22px rgba(145, 110, 126, 0.18), 0 0 14px var(--silk-glow);
+}
+html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .skill-actions .btn.skill-ready {
+  border-color: var(--silk-accent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65), 0 0 14px var(--silk-glow);
+}
+
+/* ── 内测限定双生牌背（樱吹雪 / 桃花面 共用丝绸微光泽层） ── */
+html[data-cardback='ying-chuixue'] {
+  --skin-cardback-a: #fff7fa;
+  --skin-cardback-b: #e8cedc;
+  --skin-cardback-border: #c8b3c4;
+  --skin-cardback-mark: #bca5b5;
+  --silk-card-sheen: rgba(248, 195, 212, 0.30);
+  --silk-seat-bg: linear-gradient(156deg, #fff7fa 0%, #f5dce6 54%, #e8cedc 100%);
+  --skin-cardback-bg:
+    url('/skins/cardbacks/ying-chuixue.svg') center / cover no-repeat,
+    linear-gradient(156deg, #fff7fa 0%, #f5dce6 54%, #e8cedc 100%);
+}
+html[data-cardback='tao-huamian'] {
+  --skin-cardback-a: #fff8f7;
+  --skin-cardback-b: #f0c6c5;
+  --skin-cardback-border: #dab3ad;
+  --skin-cardback-mark: #cea29c;
+  --silk-card-sheen: rgba(244, 166, 160, 0.30);
+  --silk-seat-bg: linear-gradient(156deg, #fff8f7 0%, #fadbd9 54%, #f0c6c5 100%);
+  --skin-cardback-bg:
+    url('/skins/cardbacks/tao-huamian.svg') center / cover no-repeat,
+    linear-gradient(156deg, #fff8f7 0%, #fadbd9 54%, #f0c6c5 100%);
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) .card-back-mark {
+  opacity: 0;
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) .deck-back::after {
+  display: none;
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) .seat-cardback {
+  background: var(--silk-seat-bg);
+  border-color: var(--skin-cardback-border);
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) .card-back {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--skin-cardback-border);
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) .deck-back-top {
+  overflow: hidden;
+  border-color: var(--skin-cardback-border);
+}
+html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) :is(.card-back, .deck-back-top)::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 46%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.52) 48%, var(--silk-card-sheen) 60%, transparent 100%);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: qiyang-card-sheen 6.6s ease-in-out infinite;
+}
+
+/* ── 内测限定双生牌面（清透浅丝绸纸面） ── */
+html[data-cardface='ying-chuixue'] {
+  --skin-cardface-bg: linear-gradient(162deg, #fffdfd 0%, #fbf3f7 100%);
+  --skin-cardface-border: #cbb6c7;
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #fffdfd 0%, #f8eaf1 56%, #efdbe7 100%);
+  --silk-face-hover: #c39ebc;
+  --silk-face-glow: rgba(248, 195, 212, 0.50);
+}
+html[data-cardface='tao-huamian'] {
+  --skin-cardface-bg: linear-gradient(162deg, #fffdfc 0%, #fcf2f1 100%);
+  --skin-cardface-border: #dab6b0;
+  --skin-joker-bg: radial-gradient(circle at 50% 28%, #fffdfc 0%, #fbe9e8 56%, #f4d8d7 100%);
+  --silk-face-hover: #d19b97;
+  --silk-face-glow: rgba(244, 166, 160, 0.48);
+}
+html:is([data-cardface='ying-chuixue'], [data-cardface='tao-huamian']) .card:not(.card-back) {
+  box-shadow:
+    0 2px 7px rgba(140, 108, 120, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+@media (hover: hover) {
+  html:is([data-cardface='ying-chuixue'], [data-cardface='tao-huamian']) .card:not(:disabled):not(.card-selected):not(.card-back):hover {
+    border-color: var(--silk-face-hover);
+    box-shadow:
+      0 9px 22px rgba(145, 110, 124, 0.18),
+      0 0 0 1.5px var(--silk-face-hover),
+      0 0 16px var(--silk-face-glow);
+  }
+}
+html:is([data-cardface='ying-chuixue'], [data-cardface='tao-huamian']) .card-selected {
+  border-color: var(--silk-face-hover);
+  box-shadow:
+    0 0 0 2px var(--silk-face-hover),
+    0 0 18px var(--silk-face-glow),
+    0 10px 22px rgba(145, 110, 124, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:is([data-table='ying-chuixue'], [data-table='tao-huamian']) .game::before,
+  html:is([data-cardback='ying-chuixue'], [data-cardback='tao-huamian']) :is(.card-back, .deck-back-top)::before {
+    animation: none;
+  }
+}
+
 /* ── 头像框预留（默认柔边；未来可扩展金色/流光框） ── */
 [data-avatar-frame='default'] {
   border: var(--skin-avatar-frame-border);
