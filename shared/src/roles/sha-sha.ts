@@ -255,10 +255,7 @@ const shaSha: RoleDef = {
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return;
       const prev = ctx.game.prevTable();
       if (!prev || prev.cards.length <= 1) return;
-      if (beater === ctx.self.id) return;
-      if (ctx.game.eliminated(beater)) return; // 防御
-      if (ctx.game.bpProtected(beater)) return; // 血压（硝烟）全挡：技能不能对压牌者生效
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, beater)) return;
+      if (!ctx.game.canSkillAffect(ctx.self.id, beater)) return;
       // 障目门控（目标锁定压牌者）→ 选择询问
       st.gate = 'zhi-bo';
       st.gateTarget = beater;

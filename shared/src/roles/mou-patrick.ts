@@ -96,9 +96,7 @@ const mouPatrick: RoleDef = {
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       const prev = ctx.game.prevTable();
       const targetId = ctx.game.prevTableOwnerId();
-      if (!prev || !targetId || targetId === ctx.self.id) return;
-      if (ctx.game.eliminated(targetId) || ctx.game.bpProtected(targetId)) return;
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, targetId)) return;
+      if (!prev || !targetId || !ctx.game.canSkillAffect(ctx.self.id, targetId)) return;
 
       if (!ctx.answer) {
         const playedSuits = [...allSuitsOf(played.cards)];

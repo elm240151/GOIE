@@ -31,7 +31,7 @@ const shadowEnvoy: RoleDef = {
       locked: true,
       timing: SKILL_TIMING.PLAY_PHASE,
       description:
-        '锁定技（免疫永久失技，可被临时封技）。失去正常游戏规则：起牌时自动从牌堆顶翻 1 张作为起始单牌（若接不上先询问他人，全员接不上再由神阿毛续摸）；面对单牌按同花色、同点数或打王响应，点过牌先摸 1 张且摸完仍可继续出牌，再点过才结束回合（自己单牌全员过回到自己时可无限续摸直至接上），面对非单牌过牌免摸；只剩 1 张手牌时须在 3.5 秒内点击常驻【AH！NO！】按钮，否则罚摸 2 张，且最后一张不能留王（留王时点完【AH！NO！】强制摸 1 张，不能以单王收尾）。单 J 跨轮反转出牌顺序；单 Q 跳过下家一次响应且期间禁技；单 K 下家摸 2 张且本回合禁出；单王下家摸 4 张、本回合禁出，并指定此王花色（按指定花色接牌；他人单王按颜色算花色）。',
+        '锁定技。失去正常游戏规则：起牌时自动从牌堆顶翻 1 张作为起始单牌（若接不上先询问他人，全员接不上再由神阿毛续摸）；面对单牌按同花色、同点数或打王响应，点过牌先摸 1 张且摸完仍可继续出牌，再点过才结束回合（自己单牌全员过回到自己时可无限续摸直至接上），面对非单牌过牌免摸；只剩 1 张手牌时须在 3.5 秒内点击常驻【AH！NO！】按钮，否则罚摸 2 张，且最后一张不能留王（留王时点完【AH！NO！】强制摸 1 张，不能以单王收尾）。单 J 跨轮反转出牌顺序；单 Q 跳过下家一次响应且期间禁技；单 K 下家摸 2 张且本回合禁出；单王下家摸 4 张、本回合禁出，并指定此王花色（按指定花色接牌；他人单王按颜色算花色）。',
     },
     {
       id: 'yong-zhe',
@@ -103,7 +103,7 @@ const shadowEnvoy: RoleDef = {
         const suitIdx = SUITS.indexOf((ctx.answer?.choice ?? '♠') as (typeof SUITS)[number]);
         const chosenSuit = suitIdx >= 0 ? suitIdx : 0;
         ctx.game.setTableUnoSuit(chosenSuit);
-        if (!ctx.game.eliminated(targetId) && !ctx.game.bpProtected(targetId)) {
+        if (ctx.game.canSkillAffect(ctx.self.id, targetId)) {
           ctx.game.draw(targetId, 4);
           if (!ctx.game.eliminated(targetId)) {
             ctx.game.banPlayOnlyThisRound(targetId, {
@@ -178,7 +178,7 @@ const shadowEnvoy: RoleDef = {
             },
           };
         }
-        if (a.choice === '令对方摸一张牌' && targetId && !ctx.game.eliminated(targetId) && !ctx.game.bpProtected(targetId)) {
+        if (a.choice === '令对方摸一张牌' && targetId && ctx.game.canSkillAffect(ctx.self.id, targetId)) {
           st.buQuStage = 'idle';
           st.buQuTargetId = null;
           st.buQuGateTarget = targetId;
@@ -246,7 +246,7 @@ const shadowEnvoy: RoleDef = {
         }
         if (card.rank === 12) {
           const nextId = ctx.game.nextSeatOf(ctx.self.id);
-          if (nextId !== ctx.self.id && !ctx.game.eliminated(nextId) && !ctx.game.bpProtected(nextId)) {
+          if (ctx.game.canSkillAffect(ctx.self.id, nextId)) {
             ctx.game.skipNextResponse(nextId, {
               roleId: 'shadow-envoy',
               skillId: 'ah-no',
@@ -264,7 +264,7 @@ const shadowEnvoy: RoleDef = {
         }
         if (card.rank === 13) {
           const nextId = ctx.game.nextSeatOf(ctx.self.id);
-          if (nextId !== ctx.self.id && !ctx.game.eliminated(nextId) && !ctx.game.bpProtected(nextId)) {
+          if (ctx.game.canSkillAffect(ctx.self.id, nextId)) {
             ctx.game.draw(nextId, 2);
             if (!ctx.game.eliminated(nextId)) {
               ctx.game.banPlayOnlyThisRound(nextId, {
@@ -284,8 +284,7 @@ const shadowEnvoy: RoleDef = {
         return;
       }
 
-      // 5. 他人出牌 → 【不屈】（手牌 >10 且手牌无王且花色与打出牌全不相交；永久失技后不触发）
-      if (ctx.game.skillsLost(ctx.self.id)) return;
+      // 5. 他人出牌 → 【不屈】（手牌 >10 且手牌无王且花色与打出牌全不相交）
       const hand = ctx.game.handOf(ctx.self.id);
       if (hand.length <= 10) return;
       if (hand.some((c) => isJoker(c))) return;
@@ -296,7 +295,7 @@ const shadowEnvoy: RoleDef = {
       }
 
       const options = ['弃置一张牌'];
-      if (!ctx.game.eliminated(physicalId) && !ctx.game.bpProtected(physicalId)) {
+      if (ctx.game.canSkillAffect(ctx.self.id, physicalId)) {
         options.push('令对方摸一张牌');
       }
       st.buQuStage = 'choice';

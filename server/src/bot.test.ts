@@ -1,7 +1,15 @@
 // 人机策略单测（server/src/bot.ts）：手牌估价、死局识别、保牌/激进/过牌决策。
 import { describe, expect, it } from 'vitest';
 import { defaultRules, parseCombo, type Card, type CardRank, type Combo } from '@gdys/shared';
-import { botBallotVote, BotMemoryTracker, evaluateHand, estimateMoves, planBotTurn, type BotView } from './bot';
+import {
+  botBallotVote,
+  BotMemoryTracker,
+  evaluateHand,
+  estimateMoves,
+  findNextOpponentId,
+  planBotTurn,
+  type BotView,
+} from './bot';
 
 let seq = 1;
 function card(rank: CardRank): Card {
@@ -211,6 +219,61 @@ describe('planBotTurn：出牌决策', () => {
     );
     expect(plan.plays[0]!.type).toBe('single');
     expect(plan.plays[0]!.rank).toBe(5);
+  });
+
+  it('对手手牌健康时：不为了管普通单 5 而拆掉手中的 666 炸弹', () => {
+    const plan = planBotTurn(
+      view(hand(6, 6, 6, 3, 9), {
+        table: single(5),
+        tableOwnerId: 'a',
+        opponents: [
+          { id: 'a', handCount: 6, eliminated: false },
+          { id: 'b', handCount: 7, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.pass).toBe(true);
+  });
+
+  it('对手手牌健康时：不无脑交单 2 管普通小单张，稳健过牌保留王牌', () => {
+    const plan = planBotTurn(
+      view(hand(3, 9, 15), {
+        table: single(7),
+        tableOwnerId: 'a',
+        opponents: [
+          { id: 'a', handCount: 6, eliminated: false },
+          { id: 'b', handCount: 6, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.pass).toBe(true);
+  });
+
+  it('下家手牌 ≤ 2 时提高压制优先级：敢用单 2 主动截断不让下家顺走', () => {
+    const plan = planBotTurn(
+      view(hand(3, 9, 15), {
+        table: single(7),
+        tableOwnerId: 'a',
+        nextOpponentId: 'b',
+        opponents: [
+          { id: 'a', handCount: 6, eliminated: false },
+          { id: 'b', handCount: 1, eliminated: false },
+        ],
+      })
+    );
+    expect(plan.pass).toBe(false);
+    expect(plan.plays[0]!.rank).toBe(15);
+  });
+
+  it('findNextOpponentId：支持顺时针/逆时针并跳过已淘汰座位', () => {
+    const seats = [
+      { id: 'p0', eliminated: false },
+      { id: 'p1', eliminated: true },
+      { id: 'p2', eliminated: false },
+      { id: 'p3', eliminated: false },
+    ];
+    expect(findNextOpponentId(seats, 'p0', 1)).toBe('p2');
+    expect(findNextOpponentId(seats, 'p0', -1)).toBe('p3');
   });
 });
 

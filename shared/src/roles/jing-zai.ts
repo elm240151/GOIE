@@ -102,10 +102,10 @@ const jingZai: RoleDef = {
         };
       }
       if (ctx.answer.choice !== 'yes') return;
-      // 全场重铸：先记下每人的张数（弃牌后再读会变），再弃光、摸回 n + 1 张（跳过血压保护与石化）
+      // 全场重铸：先记下每人的张数（弃牌后再读会变），再弃光、摸回 n + 1 张（统一跳过石化/血压/定向禁技/眠龙/见习/淑瑶庇护）
       const refill = ctx.game
         .players()
-        .filter((p) => !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isPetrified(p.id))
+        .filter((p) => ctx.game.canSkillAffect(ctx.self.id, p.id, { includeSelf: true }))
         .map((p) => ({ id: p.id, n: ctx.game.handOf(p.id).length, ids: ctx.game.handOf(p.id).map((c) => c.id) }));
       for (const { id, ids } of refill) {
         if (ctx.game.phase() !== 'playing') break;

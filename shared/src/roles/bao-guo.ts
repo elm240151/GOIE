@@ -390,7 +390,7 @@ const baoGuo: RoleDef = {
       const st = ctx.state as BaoGuoState;
       const a = ctx.answer;
       const player = ctx.game.roundLastPlayerId()!;
-      if (ctx.game.bpProtected(player)) return; // 血压（硝烟）全挡：技能不能对出牌者生效（含增益）
+      if (!ctx.game.canSkillAffect(ctx.self.id, player, { includeSelf: true })) return; // 血压/定向禁技/不可指定统一拦截
       const name = nameOf(ctx, player);
       // 压腿适用性：别人（不含自己）打炸弹，且牌堆/弃牌堆至少一边有牌可翻
       const ytApplies =

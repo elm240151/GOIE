@@ -161,7 +161,7 @@ const xiaoHua: RoleDef = {
           { banner: true }
         );
         for (const p of ctx.game.players()) {
-          if (p.id === ctx.self.id || ctx.game.eliminated(p.id) || ctx.game.isPetrified(p.id) || ctx.game.bpProtected(p.id)) continue;
+          if (!ctx.game.canSkillAffect(ctx.self.id, p.id)) continue;
           if (ctx.game.phase() !== 'playing') break;
           ctx.game.draw(p.id, k);
         }

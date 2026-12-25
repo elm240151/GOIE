@@ -100,9 +100,7 @@ const kingNan: RoleDef = {
     onPlayInterrupt(ctx, _played) {
       const owner = ctx.game.roundLastPlayerId()!;
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return; // 只对压我牌的人
-      if (ctx.game.eliminated(owner)) return; // 防御：目标已不在场则不判定
-      if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对压牌者生效（含增益）
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
+      if (!ctx.game.canSkillAffect(ctx.self.id, owner)) return; // 离场/血压/定向禁技/不可指定统一拦截
       const st = ctx.state as KingNanState;
       // 障目再入（旺旺猜牌/摸牌答案）：门控通过后照常判定
       if (st.gate?.skillId === 'wang-wang') {
@@ -153,10 +151,7 @@ const kingNan: RoleDef = {
       // 压牌 = 本手出牌前桌面有归属者且不是自己（起牌不触发）
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       const target = ctx.game.prevTableOwnerId();
-      if (target == null || target === ctx.self.id) return;
-      if (ctx.game.eliminated(target) || ctx.game.isPetrified(target)) return;
-      if (ctx.game.bpProtected(target)) return; // 血压（硝烟）全挡：技能不能对被压者生效（含增益）
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, target)) return;
+      if (target == null || !ctx.game.canSkillAffect(ctx.self.id, target)) return;
       const prev = ctx.game.prevTable();
       if (!prev) return;
       const st = ctx.state as KingNanState;

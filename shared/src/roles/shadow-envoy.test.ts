@@ -335,6 +335,83 @@ describe('弥诺陶洛斯之勇：暗影之使 / 神阿毛（AH！NO + 勇者 + 
     expect(eAwake.playCards('p0', [p0_6s.id]).ok).toBe(true);
     expect(eAwake.currentAsk('p0')).toBeNull();
   });
+
+  it('【AH！NO】不再免疫永久失技：失去技能后恢复正常出牌/过牌规则，单 J/Q/K/王与报单窗口均不再生效', () => {
+    const stripRole: RoleDef = {
+      id: 'test-strip-skills',
+      name: '剥夺桩',
+      skills: [{ id: 'strip', name: '剥夺', description: '令目标永久失去所有技能' }],
+      skillActions: [{ skillId: 'strip', when: 'myTurn', anyTime: true, label: '剥夺' }],
+      hooks: {
+        onSkillAction(ctx) {
+          ctx.game.loseAllSkills('p0', '测试剥夺 p0 所有技能');
+          return { ok: true };
+        },
+      },
+    };
+
+    const p0_3s = pick(3, 0, 0), p0_Js = pick(11, 0, 0), p0_8s = pick(8, 0, 0), p0_8h = pick(8, 1, 0);
+    const p1_7s = pick(7, 0, 0), p1_10c = pick(10, 2, 0), p1_12c = pick(12, 2, 0);
+    const p2_13c = pick(13, 2, 0), p2_14c = pick(14, 2, 0);
+
+    const engine = makeGame(
+      {
+        p0: [p0_3s, p0_Js, p0_8s, p0_8h],
+        p1: [p1_7s, p1_10c, p1_12c],
+        p2: [p2_13c, p2_14c],
+      },
+      'p1',
+      { p1: stripRole },
+    );
+
+    // 剥夺 p0 全部技能（含一技能 AH！NO）
+    expect(engine.useSkillAction('p1', { skillId: 'strip' }).ok).toBe(true);
+    expect(engine.snapshotFor('p0').skillsLostIds).toContain('p0');
+
+    // 1. p1 打 ♠7，p2 过 → 轮到 p0：不能再用同花色小单牌 ♠3 响应（UNO 规则已失效）
+    expect(engine.playCards('p1', [p1_7s.id]).ok).toBe(true);
+    expect(engine.pass('p2').ok).toBe(true);
+    expect(engine.playCards('p0', [p0_3s.id]).ok).toBe(false);
+
+    // 2. p0 过单牌不再摸牌，直接正常结束回合；且 p1 拿到牌权新轮起牌
+    const handBeforePass = engine.snapshotFor('p0').players[0]!.handCount;
+    expect(engine.pass('p0').ok).toBe(true);
+    expect(engine.snapshotFor('p0').players[0]!.handCount).toBe(handBeforePass);
+
+    // 3. p0 失去技能后点击【AH！NO！】主动技直接被拒绝
+    const ahRes = engine.useSkillAction('p0', { skillId: 'ah-no' });
+    expect(ahRes.ok).toBe(false);
+
+    // 4. 令 p0 正常起牌：桌面为空（不再自动翻起始单牌），可直接出对 8，也可单出 ♠J 且不再反转方向
+    const engine2 = makeGame(
+      {
+        p0: [p0_Js, p0_8s, p0_8h],
+        p1: [p1_10c, p1_12c],
+        p2: [p2_13c, p2_14c],
+      },
+      'p1',
+      { p1: stripRole },
+    );
+    expect(engine2.useSkillAction('p1', { skillId: 'strip' }).ok).toBe(true);
+    // p1 出 ♣10 → p2 过 → p0 出 ♠J（正常大一级压 10）：不触发单 J 反转方向
+    expect(engine2.playCards('p1', [p1_10c.id]).ok).toBe(true);
+    expect(engine2.pass('p2').ok).toBe(true);
+    expect(engine2.playCards('p0', [p0_Js.id]).ok).toBe(true);
+    expect(engine2.snapshotFor('p0').turnDirection).toBe(1);
+    expect(engine2.snapshotFor('p0').turnPlayerId).toBe('p1');
+
+    // p1、p2 全过 → 正常收轮由 p0 摸牌起牌（不再无限续摸、也不再自动翻起始牌），并可直接打出对 8
+    expect(engine2.pass('p1').ok).toBe(true);
+    expect(engine2.pass('p2').ok).toBe(true);
+    expect(engine2.snapshotFor('p0').turnPlayerId).toBe('p0');
+    expect(engine2.snapshotFor('p0').table).toBeNull();
+    expect(engine2.playCards('p0', [p0_8s.id, p0_8h.id]).ok).toBe(true);
+    // 打完对 8 后剩 1 张手牌（刚摸的 1 张）：不再触发报单 3.5s 窗口或罚摸
+    const handLeft = engine2.snapshotFor('p0').players[0]!.handCount;
+    expect(handLeft).toBe(1);
+    engine2.expireUnoCall('p0');
+    expect(engine2.snapshotFor('p0').players[0]!.handCount).toBe(1);
+  });
 });
 
 function isJoker(c: Card): boolean {

@@ -939,8 +939,8 @@ export class GameEngine {
     if (this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) {
       return fail('【AH！NO】单 Q 效果生效中，本次跳过期间不得使用技能');
     }
-    // 星枢（嘟嘟可）或滚出去（古董）：失去所有技能时不能使用主动技（神阿毛【AH！NO】免永久失技，仅受临时封技影响）
-    if (!isAhNoBtn && this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
+    // 失去所有技能或被封技时不能使用主动技
+    if (this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
     let role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
     let action = role?.skillActions?.find((a) => a.skillId === req.skillId);
     let stateOwnerId: string | undefined;
@@ -2114,15 +2114,10 @@ export class GameEngine {
     return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.exactMatchResponse;
   }
 
-  /** 神阿毛【AH！NO】：免疫永久失技（skillsLost），但受临时封技（滚出去/纳什零世记念/屿昕两面）影响 */
+  /** 神阿毛【AH！NO】：是否处于生效状态（受永久失技与各类封技影响） */
   private unoActiveFor(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
-    if (!p || !this.roles.get(p.roleId)?.unoRules) return false;
-    const tempDisabled =
-      this.roundSkillsDisabled.has(playerId) ||
-      this.globalSkillsDisabledRounds > 0 ||
-      (this.sealedSkills.get(playerId)?.roundsLeft ?? 0) > 0;
-    return !tempDisabled;
+    return !!p && !this.hasSkillsDisabled(playerId) && !!this.roles.get(p.roleId)?.unoRules;
   }
 
   /** 神阿毛【AH！NO】：当前桌面是否为神阿毛自己打出的三张及以上手牌（可用同花色单牌衔接） */
@@ -2162,6 +2157,7 @@ export class GameEngine {
   expireUnoCall(playerId: string): ActionResult {
     if (this.phase !== 'playing' || !this.unoCallPending.has(playerId)) return this.ok();
     this.unoCallPending.delete(playerId);
+    if (!this.unoActiveFor(playerId)) return this.ok();
     if (this.eliminated.has(playerId) || (this.hands.get(playerId)?.length ?? 0) !== 1) return this.ok();
     const drew = this.rawDraw(playerId, 2);
     if (drew > 0) this.emit({ type: 'cards:drawn', playerId, count: drew });
@@ -3390,8 +3386,7 @@ export class GameEngine {
         (this.hasRoleFlag(ownerId, 'canCutIn') || this.hasGrantedSkill(ownerId, 'wu-ming')) &&
         x > 0 &&
         this.phase === 'playing' &&
-        !this.eliminated.has(victimId) &&
-        !this.bpProtected(victimId) // 血压（硝烟）：技能（含增益）不能对其生效
+        this.canSkillAffectFor(ownerId, victimId)
       ) {
         // 障目（辛歼）：指向性技能以辛歼为目标（被响应者）须先猜手牌数；猜错跳过加牌但必须推进轮次
         this.zhangMuGateRun(
@@ -3414,8 +3409,7 @@ export class GameEngine {
     if (
       !this.lastPlayWasCutIn &&
       this.prevTableOwnerId != null &&
-      !this.eliminated.has(this.prevTableOwnerId) &&
-      !this.bpProtected(this.prevTableOwnerId) && // 血压（硝烟）：技能（含增益）不能对其生效
+      this.canSkillAffectFor(ownerId, this.prevTableOwnerId) &&
       this.tableCombo
     ) {
       const owner = this.players.find((p) => p.id === ownerId);
@@ -4937,8 +4931,7 @@ export class GameEngine {
     if (this.isPetrified(entry.playerId)) return false;
     const bypass = name === 'onRoundStart' && entry.role.bypassSkillDisableOnRoundStart === true;
     const isPersistent = !!entry.role.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
-    const isUnoAfterPlay = name === 'afterPlay' && !!entry.role.unoRules && this.unoActiveFor(entry.playerId);
-    if (!bypass && !isPersistent && !isUnoAfterPlay && this.hasSkillsDisabled(entry.playerId)) return false;
+    if (!bypass && !isPersistent && this.hasSkillsDisabled(entry.playerId)) return false;
     return true;
   }
 
@@ -4951,8 +4944,7 @@ export class GameEngine {
       const bypass = name === 'onRoundStart' && role?.bypassSkillDisableOnRoundStart === true;
       // 持恒技（裸阳【灼痕】）：免疫个人失技/封技，但不免疫纳什零世【记念】全局封技
       const isPersistent = !!role?.persistentHooks?.includes(name) && this.globalSkillsDisabledRounds === 0;
-      const isUnoAfterPlay = name === 'afterPlay' && !!role?.unoRules && this.unoActiveFor(p.id);
-      if (!bypass && !isPersistent && !isUnoAfterPlay && this.hasSkillsDisabled(p.id)) continue; // 星枢/滚出去/两面封技/记念
+      if (!bypass && !isPersistent && this.hasSkillsDisabled(p.id)) continue; // 星枢/滚出去/两面封技/记念
       const hook = role?.hooks?.[name];
       if (hook) entries.push({ playerId: p.id, role, priority: role.priority ?? 0, hook: hook as never });
       if (!this.hasSkillsDisabled(p.id)) {
@@ -5205,7 +5197,7 @@ export class GameEngine {
       },
       turnDirection: () => engine.turnDirectionVal,
       skipNextResponse: (targetId, origin) => {
-        if (!engine.eliminated.has(targetId) && !engine.bpProtected(targetId)) {
+        if (engine.canSkillAffectFor(playerId, targetId)) {
           engine.skipNextResponseIds.set(targetId, origin ?? { skillName: 'AH！NO' });
         }
       },
@@ -5377,6 +5369,7 @@ export class GameEngine {
       grantedSkillsOf: (id) => [...(engine.grantedSkills.get(id) ?? [])],
       eligibleTargets: (casterId, qOpts) => engine.eligibleTargetsFor(casterId, qOpts),
       canTarget: (casterId, targetId, qOpts) => engine.canTargetFor(casterId, targetId, qOpts),
+      canSkillAffect: (casterId, targetId, qOpts) => engine.canSkillAffectFor(casterId, targetId, qOpts),
       usage: {
         canUse: (skillId, limit?: SkillUsageLimit) => engine.usage.canUse(usageOwner, skillId, limit),
         remaining: (skillId, limit?: SkillUsageLimit) => engine.usage.remaining(usageOwner, skillId, limit),
@@ -5388,18 +5381,67 @@ export class GameEngine {
     };
   }
 
-  private canTargetFor(casterId: string, targetId: string, opts?: TargetQueryOpts): boolean {
-    if (!opts?.includeSelf && targetId === casterId) return false;
-    if (opts?.excludeIds?.includes(targetId)) return false;
-    const p = this.players.find((pl) => pl.id === targetId);
-    if (!p) return false;
-    if (this.eliminated.has(targetId) || this.isPetrified(targetId)) return false;
-    if (!opts?.ignoreProtection) {
-      if (this.isAsleep(targetId)) return false;
-      if (this.roundBanned.has(targetId)) return false;
-      if (this.bpProtected(targetId)) return false;
-      if (this.isTargetBlockedByShuYao(casterId, targetId)) return false;
+  /**
+   * Layer 1（不可被他人技能指定/影响，2026-12-25 定稿：全场 AOE 亦跳过）：
+   * 眠龙睡眠 / 见习罚站 / 淑瑶受茕莜庇护（茕莜本人与淑瑶自己除外）。
+   */
+  private isUntargetableByOther(casterId: string, targetId: string): boolean {
+    if (casterId === targetId) return false;
+    if (this.isAsleep(targetId)) return true;
+    if (this.roundBanned.has(targetId)) return true;
+    const { targetId: syId, masterId } = this.shuYao;
+    if (syId && masterId && targetId === syId && casterId !== masterId) return true;
+    return false;
+  }
+
+  /**
+   * Layer 2（定向禁止 A 对 B 发动/使用任何技能，含被动触发与全场 AOE）：
+   * 淑瑶不得对茕莜用技能 / 房导未结业普通学员不得对房导发动技能（血压保护者豁免）。
+   */
+  private isCastBlockedAgainst(casterId: string, targetId: string): boolean {
+    if (casterId === targetId) return false;
+    const { targetId: syId, masterId } = this.shuYao;
+    if (syId && masterId && casterId === syId && targetId === masterId) return true;
+    const stu = this.directorStudents.get(casterId);
+    if (
+      stu &&
+      stu.shouYe &&
+      !stu.honorary &&
+      stu.directorId === targetId &&
+      !this.eliminated.has(stu.directorId) &&
+      !this.hasSkillsDisabled(stu.directorId) &&
+      !this.bpProtected(casterId)
+    ) {
+      return true;
     }
+    return false;
+  }
+
+  /**
+   * 统一判定施法者的技能效果能否作用于目标（覆盖被动触发、锁定技与全场 AOE）：
+   * - Layer 0 离场（淘汰/石化）：永远不可作用；
+   * - targetId === casterId：仅校验 includeSelf，不受「其余人/他方技能」保护限制；
+   * - targetId !== casterId（未传 ignoreProtection）：依次校验 Layer 3 血压免疫 → Layer 2 定向禁技 → Layer 1 不可被他人技能影响。
+   */
+  private canSkillAffectFor(
+    casterId: string,
+    targetId: string,
+    opts?: { includeSelf?: boolean; ignoreProtection?: boolean }
+  ): boolean {
+    if (!opts?.includeSelf && targetId === casterId) return false;
+    const p = this.players.find((pl) => pl.id === targetId);
+    if (!p || this.eliminated.has(targetId) || this.isPetrified(targetId)) return false;
+    if (targetId !== casterId && !opts?.ignoreProtection) {
+      if (this.bpProtected(targetId)) return false;
+      if (this.isCastBlockedAgainst(casterId, targetId)) return false;
+      if (this.isUntargetableByOther(casterId, targetId)) return false;
+    }
+    return true;
+  }
+
+  private canTargetFor(casterId: string, targetId: string, opts?: TargetQueryOpts): boolean {
+    if (opts?.excludeIds?.includes(targetId)) return false;
+    if (!this.canSkillAffectFor(casterId, targetId, opts)) return false;
     const minHand = opts?.minHand ?? (opts?.requireHand ? 1 : 0);
     if (minHand > 0 && (this.hands.get(targetId)?.length ?? 0) < minHand) return false;
     return true;
@@ -5448,29 +5490,12 @@ export class GameEngine {
     return { card, color, eliminated };
   }
 
-  /** 诱瑶（茕莜）+ 受业（房导）：检查目标是否因淑瑶庇护或未结业学员受业限制被阻断 */
+  /** 诱瑶（茕莜）+ 受业（房导）：检查目标是否因淑瑶庇护或定向禁技（淑瑶→茕莜 / 未结业学员→房导）被阻断 */
   private isTargetBlockedByShuYao(casterId: string, targetId: string): boolean {
+    if (casterId === targetId) return false;
+    if (this.isCastBlockedAgainst(casterId, targetId)) return true;
     const { targetId: syId, masterId } = this.shuYao;
-    if (syId && masterId) {
-      // 淑瑶在茕莜庇护下不得被任何其他角色的技能指定（茕莜自己和淑瑶本人除外）
-      if (targetId === syId && casterId !== masterId && casterId !== syId) return true;
-      // 淑瑶不得对茕莜使用技能
-      if (casterId === syId && targetId === masterId) return true;
-    }
-    // 受业（房导）：未结业的普通学员不得对房导发动技能（房导存活未失技且学员未受血压保护）
-    const stu = this.directorStudents.get(casterId);
-    if (
-      stu &&
-      stu.shouYe &&
-      !stu.honorary &&
-      stu.directorId === targetId &&
-      !this.eliminated.has(stu.directorId) &&
-      !this.hasSkillsDisabled(stu.directorId) &&
-      !this.bpProtected(casterId)
-    ) {
-      return true;
-    }
-    return false;
+    return !!(syId && masterId && targetId === syId && casterId !== masterId);
   }
 
   /** 房导【传道】/【表彰】：设置学员或荣誉学员 */
@@ -5567,6 +5592,7 @@ export class GameEngine {
     if (this.skillsLost.has(playerId)) return;
     this.skillsLost.add(playerId);
     if (origin) this.skillsLostMeta.set(playerId, origin);
+    this.unoCallPending.delete(playerId);
     this.clearDirectorStudents(playerId);
     const name = this.players.find((p) => p.id === playerId)?.name ?? playerId;
     this.emit({ type: 'player:skillsLost', playerId, name, sourceSkillName: origin?.skillName });
@@ -5715,9 +5741,7 @@ export class GameEngine {
     if (redPool.length === 0) return { distributedCount: 0, won: false };
 
     const recipients = shuffle(
-      this.players.filter(
-        (p) => p.id !== playerId && !this.eliminated.has(p.id) && !this.isPetrified(p.id) && !this.isAsleep(p.id),
-      ),
+      this.players.filter((p) => this.canSkillAffectFor(playerId, p.id)),
       this.rng,
     );
     if (recipients.length === 0) {
@@ -5761,7 +5785,11 @@ export class GameEngine {
     const prev = this.lastHandCounts.get(playerId) ?? cur;
     this.lastHandCounts.set(playerId, cur);
     if (this.phase !== 'playing' || this.eliminated.has(playerId)) return;
-    // 神阿毛【AH！NO】报单 3.5s 喊牌窗口（免永久失技，受临时封技影响）
+    if (this.hasSkillsDisabled(playerId)) {
+      this.unoCallPending.delete(playerId);
+      return;
+    }
+    // 神阿毛【AH！NO】报单 3.5s 喊牌窗口
     const pUno = this.players.find((x) => x.id === playerId);
     if (pUno && this.roles.get(pUno.roleId)?.unoRules) {
       if (cur === 1 && prev !== 1 && this.unoActiveFor(playerId)) {
@@ -5770,9 +5798,6 @@ export class GameEngine {
       } else if (cur !== 1) {
         this.unoCallPending.delete(playerId);
       }
-    }
-    if (this.hasSkillsDisabled(playerId)) return;
-    if (pUno && this.roles.get(pUno.roleId)?.unoRules) {
       if (cur > 15 && !this.unoAwakenedIds.has(playerId)) {
         this.unoAwakenedIds.add(playerId);
         this.emit({
@@ -6331,18 +6356,10 @@ export class GameEngine {
   ): void {
     ask.askId = ask.askId ?? this.newAskId();
     ask.timeoutMs = ask.timeoutMs ?? this.cfg.timeout.skillAskMs;
-    // 见习（陈正）罚站：被罚站的玩家不能被任何技能选为目标（2026-10-05 用户确认：不得被技能响应）
-    // 血压（硝烟）：手牌 ≥8 的保护者同样不能被技能选为目标（2026-10-06 用户确认：全挡含增益）
-    // 诱瑶（茕莜）：淑瑶受茕莜庇护不被他方技能指定，且淑瑶不得对茕莜用技能
+    // 目标候选统一兜底过滤（淘汰/石化/血压/定向禁技/眠龙/见习/淑瑶庇护；允许选自己时不受他方限制）
     if (ask.targetCandidates) {
-      ask.targetCandidates = ask.targetCandidates.filter(
-        (id) =>
-          !this.eliminated.has(id) &&
-          !this.isPetrified(id) &&
-          !this.roundBanned.has(id) &&
-          !this.bpProtected(id) &&
-          !this.asleep.has(id) &&
-          !this.isTargetBlockedByShuYao(playerId, id),
+      ask.targetCandidates = ask.targetCandidates.filter((id) =>
+        this.canSkillAffectFor(playerId, id, { includeSelf: true }),
       );
     }
     let hiddenTokenMap: Map<number, number> | undefined;
@@ -6585,8 +6602,7 @@ export class GameEngine {
     if (this.phase !== 'playing') return null;
     if (!victimId || victimId === responderId) return null;
     if (this.eliminated.has(responderId) || this.isPetrified(responderId) || !this.isZouduActive(responderId)) return null;
-    if (this.eliminated.has(victimId) || this.isPetrified(victimId) || this.bpProtected(victimId)) return null;
-    if (this.isTargetBlockedByShuYao(responderId, victimId)) return null;
+    if (!this.canSkillAffectFor(responderId, victimId)) return null;
     const hand = this.hands.get(responderId);
     // 2026-12-23 用户确认：响应后只剩 1 张手牌（弃了就会空手）时整条效果不发动
     if (!hand || hand.length < 1 || this.handHeldTotal(responderId) < 2) return null;
@@ -6875,12 +6891,14 @@ export class GameEngine {
     return this.exciteOwnerExcept(playerId);
   }
 
-  /** 亢奋归属候选：惰戈中第一个未淘汰且不是 excludeId 的玩家（无则 null）。
+  /** 亢奋归属候选：惰戈中第一个未淘汰且技能可作用于 excludeId 的玩家（无则 null）。
    *  答疑改判归属（retagTable）复用同一候选逻辑。 */
   private exciteOwnerExcept(excludeId: string): string | null {
     for (const p of this.players) {
       if (p.id === excludeId || this.eliminated.has(p.id) || this.isPetrified(p.id) || this.hasSkillsDisabled(p.id)) continue;
-      if (this.exciteOwners.has(p.id) || this.hasRoleFlag(p.id, 'exciteOnPlay')) return p.id;
+      if (!(this.exciteOwners.has(p.id) || this.hasRoleFlag(p.id, 'exciteOnPlay'))) continue;
+      if (!this.canSkillAffectFor(p.id, excludeId)) continue;
+      return p.id;
     }
     return null;
   }
@@ -7108,11 +7126,7 @@ export class GameEngine {
             return;
           }
           const validSource =
-            sourcePlayerId &&
-            !this.eliminated.has(sourcePlayerId) &&
-            !this.isPetrified(sourcePlayerId) &&
-            !this.bpProtected(sourcePlayerId) &&
-            !this.isTargetBlockedByShuYao(playerId, sourcePlayerId);
+            !!sourcePlayerId && this.canSkillAffectFor(playerId, sourcePlayerId);
           if (!validSource) {
             const toDisc = this.bianCaiRemoved.splice(0);
             this.discardCards(toDisc);
@@ -7156,9 +7170,7 @@ export class GameEngine {
                 const toGive = this.bianCaiRemoved.splice(0);
                 if (
                   this.phase === 'playing' &&
-                  !this.eliminated.has(sourcePlayerId) &&
-                  !this.isPetrified(sourcePlayerId) &&
-                  !this.bpProtected(sourcePlayerId)
+                  this.canSkillAffectFor(playerId, sourcePlayerId)
                 ) {
                   const sHand = this.hands.get(sourcePlayerId);
                   if (sHand) {
@@ -7371,12 +7383,14 @@ export class GameEngine {
   // ---------- 血压（硝烟）与温柔（组长）守卫 ----------
 
   /** 血压（硝烟，2026-10-06 用户确认）：手牌 ≥8 的未淘汰硝烟——其余人的技能一律不能对其生效（含增益）。
-   *  禁打（诅咒/罚站）对其无效（动态：摸到 ≥8 立即解除）。 */
+   *  禁打（诅咒/罚站/单Q跳过）对其无效（动态：摸到 ≥8 立即解除）。 */
   private bpProtected(playerId: string): boolean {
     const p = this.players.find((x) => x.id === playerId);
     if (!p || this.eliminated.has(playerId)) return false;
-    if (this.hasSkillsDisabled(playerId)) return false;
-    if (!this.hasRoleFlag(playerId, 'bloodPressure')) return false;
+    if (this.hasBaseSkillsDisabled(playerId)) return false;
+    const ownBP = !!this.roles.get(p.roleId)?.bloodPressure;
+    const copiedBP = (this.copiedRoles.get(playerId) ?? []).some((rec) => !!this.roles.get(rec.roleId)?.bloodPressure);
+    if (!ownBP && !copiedBP) return false;
     return (this.hands.get(playerId)?.length ?? 0) >= 8;
   }
 
@@ -7386,14 +7400,22 @@ export class GameEngine {
     return this.activeBan.has(playerId) || this.roundBanned.has(playerId) || this.roundPlayOnlyBan.has(playerId);
   }
 
-  /** 该玩家当前是否失去所有技能（永久星枢空 或 本回合被滚出去封禁 或 记念全局封技） */
-  private hasSkillsDisabled(playerId: string): boolean {
+  /** 基础封技/失技（不含神阿毛单 Q，供 bpProtected 避免循环依赖） */
+  private hasBaseSkillsDisabled(playerId: string): boolean {
     return (
       this.skillsLost.has(playerId) ||
       this.roundSkillsDisabled.has(playerId) ||
       this.globalSkillsDisabledRounds > 0 ||
       (this.sealedSkills.get(playerId)?.roundsLeft ?? 0) > 0
     );
+  }
+
+  /** 该玩家当前是否失去/被封禁全部技能（永久失技、本回合封技、全局记念、两面封锁、神阿毛单 Q 跳过期间禁技） */
+  private hasSkillsDisabled(playerId: string): boolean {
+    if (this.hasBaseSkillsDisabled(playerId)) return true;
+    // 神阿毛【AH！NO】单 Q：跳过下一次响应机会期间禁止全部技能（含锁定技），血压保护者豁免
+    if (this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) return true;
+    return false;
   }
 
   private tickYuxinEffects(): void {
@@ -7425,7 +7447,7 @@ export class GameEngine {
 
   private copyTeacherSkills(playerId: string, sourcePlayerId: string, rounds: number): boolean {
     const src = this.players.find((p) => p.id === sourcePlayerId);
-    if (!src || this.eliminated.has(sourcePlayerId) || this.bpProtected(sourcePlayerId)) return false;
+    if (!src || !this.canSkillAffectFor(playerId, sourcePlayerId)) return false;
     const list = this.copiedRoles.get(playerId) ?? [];
     const existing = list.find((r) => r.sourcePlayerId === sourcePlayerId);
     if (existing) {
@@ -7438,7 +7460,7 @@ export class GameEngine {
   }
 
   private sealStudentSkills(byPlayerId: string, targetPlayerId: string, rounds: number): boolean {
-    if (this.eliminated.has(targetPlayerId) || this.bpProtected(targetPlayerId)) return false;
+    if (!this.canSkillAffectFor(byPlayerId, targetPlayerId)) return false;
     const cur = this.sealedSkills.get(targetPlayerId);
     if (cur) {
       cur.byPlayerId = byPlayerId;

@@ -96,9 +96,8 @@ const yingJiang: RoleDef = {
         targetId = phys;
       }
       if (!targetId) return;
-      if (ctx.game.eliminated(targetId)) return;
       if (ctx.game.isBeliever(targetId)) return;
-      if (ctx.game.bpProtected(targetId)) return;
+      if (!ctx.game.canSkillAffect(ctx.self.id, targetId)) return;
       if (ctx.game.hasParasiticBeliever(targetId)) return;
 
       const target = ctx.game.players().find((p) => p.id === targetId);

@@ -85,8 +85,7 @@ function finishJinBuAfterHeart(ctx: HookContext, prevId: string, suits: JinBuSui
   if (suits.includes('spade')) {
     if (
       !ctx.game.eliminated(ctx.self.id) &&
-      !ctx.game.eliminated(prevId) &&
-      !ctx.game.bpProtected(prevId)
+      ctx.game.canSkillAffect(ctx.self.id, prevId)
     ) {
       const swapped = ctx.game.randomSwapOneCard(ctx.self.id, prevId);
       if (swapped) {
@@ -374,8 +373,7 @@ const man: RoleDef = {
         }
         if (
           flow.suits.includes('heart') &&
-          !ctx.game.eliminated(flow.prevId) &&
-          !ctx.game.bpProtected(flow.prevId)
+          ctx.game.canSkillAffect(ctx.self.id, flow.prevId)
         ) {
           ctx.game.draw(flow.prevId, 2);
           const prevHand = ctx.game.handOf(flow.prevId);

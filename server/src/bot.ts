@@ -12,6 +12,7 @@
 // 6. 留 X 禁止收尾（正序 2 / 倒序 3）：只剩 1-2 张 X（或 X + 王）视为死局，重罚避免把自己打进去。
 import {
   defaultRules,
+  getRole,
   isJoker,
   isRank,
   JOKER_BIG,
@@ -34,12 +35,12 @@ const BOMB_MAX = 12;
 
 /** 死局罚分：只剩 1-2 张 2（倒序 3）或 2+王时永远无法收尾 */
 const STUCK_PENALTY = 1000;
-/** 用掉炸弹的代价（相对「出牌次数」，约等于一手牌） */
-const BOMB_PENALTY = 1.8;
+/** 用掉炸弹的代价（相对「出牌次数」，约等于一手强控制牌） */
+const BOMB_PENALTY = 2.2;
 /** 用掉 2（或倒序 3）当单张/对子的代价 */
-const FINISH_RANK_PENALTY = 0.7;
+const FINISH_RANK_PENALTY = 0.75;
 /** 用掉王的代价 */
-const JOKER_PENALTY = 0.45;
+const JOKER_PENALTY = 0.55;
 /** 主动过牌的固定代价（让出牌权、对手摸牌） */
 const PASS_BASE = 0.55;
 /** 对手只剩 1-2 张时的额外过牌代价（再让就输了） */
@@ -76,6 +77,10 @@ export interface BotView {
   /** 自己扣置（尖叫）的张数——计入获胜条件，不算手牌 */
   heldCount: number;
   opponents: BotOpponent[];
+  /** 当前行动方向上的下家 id（用于识别下家报单/报双压制优先级） */
+  nextOpponentId?: string | null;
+  /** 牌堆剩余张数（可选，供策略参考） */
+  deckCount?: number;
   /** 可选公牌记忆（记牌 + 对手过牌推断） */
   memory?: BotMemory;
 }
@@ -429,21 +434,75 @@ function straightDrawPotential(nextHand: readonly Card[], view: BotView, cfg: Ru
 
 // ---------- 决策 ----------
 
-/** 对手威胁度 0~1：越小说明别人离赢还远，可以省着打 */
-function threatLevel(opponents: readonly BotOpponent[]): number {
+/** 统计手牌中的优质完整结构（天然炸弹、顺子/连对覆盖张数、天然对子），用于避免无脑拆好牌型 */
+interface HandStructureProfile {
+  naturalBombs: number;
+  naturalPairs: number;
+  runCards: number;
+}
+
+function profileHandStructures(hand: readonly Card[], cfg: RuleConfig): HandStructureProfile {
+  const hc = countHand(hand);
+  let naturalBombs = 0;
+  let naturalPairs = 0;
+  for (const c of hc.counts.values()) {
+    if (c >= cfg.bomb.minSize) naturalBombs++;
+    else if (c === 2) naturalPairs++;
+  }
+  // 统计天然顺子（不含王）覆盖的最大点数数
+  let runCards = 0;
+  let streak = 0;
+  for (let r = RANK_LO; r <= STRAIGHT_MAX_END; r++) {
+    if ((hc.counts.get(r) ?? 0) >= 1) {
+      streak++;
+    } else {
+      if (streak >= cfg.straight.minLength) runCards += streak;
+      streak = 0;
+    }
+  }
+  if (streak >= cfg.straight.minLength) runCards += streak;
+  return { naturalBombs, naturalPairs, runCards };
+}
+
+/** 找出当前方向上的下一位未淘汰对手 */
+export function findNextOpponentId(
+  players: readonly { id: string; eliminated: boolean }[],
+  selfId: string,
+  turnDirection: 1 | -1 = 1,
+): string | null {
+  const n = players.length;
+  const selfIdx = players.findIndex((p) => p.id === selfId);
+  if (selfIdx < 0 || n <= 1) return null;
+  for (let step = 1; step < n; step++) {
+    const idx = (selfIdx + step * turnDirection + n * 4) % n;
+    const cand = players[idx];
+    if (cand && cand.id !== selfId && !cand.eliminated) return cand.id;
+  }
+  return null;
+}
+
+/** 对手威胁度 0~1：越小说明别人离赢还远，可以省着打；下家手牌少时额外提升压制紧迫度 */
+function threatLevel(opponents: readonly BotOpponent[], nextOpponentId?: string | null): number {
   let t = 0;
   for (const o of opponents) {
     if (o.eliminated || o.handCount < 0) continue;
+    const isNext = !!nextOpponentId && o.id === nextOpponentId;
     if (o.handCount <= 1) return 1;
-    if (o.handCount === 2) t = Math.max(t, 0.8);
-    else if (o.handCount === 3) t = Math.max(t, 0.55);
+    if (o.handCount === 2) t = Math.max(t, isNext ? 0.92 : 0.8);
+    else if (o.handCount === 3) t = Math.max(t, isNext ? 0.65 : 0.55);
     else if (o.handCount <= 5) t = Math.max(t, 0.3);
     else t = Math.max(t, 0.12);
   }
   return t;
 }
 
-function scorePlay(combo: Combo, view: BotView, cfg: RuleConfig, threat: number): number {
+function scorePlay(
+  combo: Combo,
+  view: BotView,
+  cfg: RuleConfig,
+  threat: number,
+  beforeProfile: HandStructureProfile,
+): number {
   const used = new Set(combo.cards.map((c) => c.id));
   const next = view.hand.filter((c) => !used.has(c.id));
   if (next.length === 0 && view.heldCount === 0) return -1000; // 直接获胜
@@ -453,15 +512,49 @@ function scorePlay(combo: Combo, view: BotView, cfg: RuleConfig, threat: number)
   const lockRank = rev ? 4 : RANK_A;
   const isLead = view.table === null;
 
-  let score = evaluateHand(next, cfg, rev, view.soloJoker, view.liu2Exempt);
+  const nextMoves = estimateMoves(next, cfg);
+  let score = nextMoves;
+  if (stuckWithFinishRank(next, rev, view.soloJoker, view.liu2Exempt)) score += STUCK_PENALTY;
+
   const relax = 1 - threat; // 对手越危险，越不心疼好牌
+  const aboutToWin = nextMoves <= 1 && !stuckWithFinishRank(next, rev, view.soloJoker, view.liu2Exempt);
+  const owner = view.opponents.find((o) => o.id === view.tableOwnerId);
+  const ownerHand = owner && owner.handCount >= 0 ? owner.handCount : 6;
+  const nextOpp = view.nextOpponentId
+    ? view.opponents.find((o) => o.id === view.nextOpponentId && !o.eliminated)
+    : undefined;
+
   if (combo.type === 'bomb') score += BOMB_PENALTY * relax;
 
-  let finishPenalty = FINISH_RANK_PENALTY * relax;
+  const finishPenalty = FINISH_RANK_PENALTY * relax;
   if ((combo.type === 'single' || combo.type === 'pair') && combo.rank === finishRank) {
     score += finishPenalty;
+    // 跟牌阶段且对手手牌健康、自身未临近收尾：不要无脑交 2（倒序 3）管小牌，留着控场
+    if (!isLead && !aboutToWin && threat <= 0.35 && ownerHand >= 4 && (view.table?.rank ?? 0) < 13) {
+      score += 0.9 * relax;
+    }
   }
-  if (combo.cards.some(isJoker)) score += JOKER_PENALTY * relax;
+  if (combo.cards.some(isJoker)) {
+    score += JOKER_PENALTY * relax;
+    // 跟牌阶段对手健康时尽量留大小王，不轻易用王补普通小牌型
+    if (!isLead && !aboutToWin && threat <= 0.35 && ownerHand >= 4 && combo.type !== 'bomb') {
+      score += 0.75 * relax;
+    }
+  }
+
+  // 结构保护：未临近收尾且局面不危急时，避免拆炸弹/拆顺子/拆天然对子打散牌
+  if (!aboutToWin && next.length >= 2) {
+    const afterProfile = profileHandStructures(next, cfg);
+    if (combo.type !== 'bomb' && afterProfile.naturalBombs < beforeProfile.naturalBombs) {
+      score += 1.65 * relax;
+    }
+    if ((combo.type === 'single' || combo.type === 'pair') && afterProfile.runCards < beforeProfile.runCards) {
+      score += 0.85 * relax;
+    }
+    if (!isLead && combo.type === 'single' && afterProfile.naturalPairs < beforeProfile.naturalPairs) {
+      score += 0.42 * relax;
+    }
+  }
 
   const oneCardOpps = view.opponents.filter((o) => !o.eliminated && o.handCount === 1);
   const twoCardOpps = view.opponents.filter((o) => !o.eliminated && o.handCount === 2);
@@ -513,6 +606,9 @@ function scorePlay(combo: Combo, view: BotView, cfg: RuleConfig, threat: number)
           allOpponentsMissing(twoCardOpps, nextRank, view.memory?.likelyMissingSingle)
         ) {
           score -= 0.22;
+        } else if (nextOpp && nextOpp.handCount >= 0 && nextOpp.handCount <= 2) {
+          // 下家报双时避免轻易放低单让下家顺过
+          score += 0.35;
         }
       }
     } else if (combo.type === 'single') {
@@ -524,7 +620,11 @@ function scorePlay(combo: Combo, view: BotView, cfg: RuleConfig, threat: number)
       }
     }
   } else {
-    // 跟牌阶段：若有对手报单且我们用 A/2/断张接住单张，额外加一点安全分防止送牌
+    // 跟牌阶段：下家手牌 ≤ 2 时积极顶牌压制，不白白把出牌机会让给下家
+    if (nextOpp && nextOpp.handCount >= 0 && nextOpp.handCount <= 2) {
+      score -= 0.4;
+    }
+    // 若有对手报单且我们用 A/2/断张接住单张，额外加一点安全分防止送牌
     if (oneCardOpps.length > 0 && combo.type === 'single') {
       if (combo.rank === lockRank || combo.rank === finishRank) {
         score -= 0.35;
@@ -554,6 +654,13 @@ function scorePass(view: BotView, cfg: RuleConfig, threat: number): number {
   const ownerHand = owner && owner.handCount >= 0 ? owner.handCount : 6;
   if (ownerHand <= 2) score += PASS_URGENT;
   else if (ownerHand <= 4) score += 0.7;
+  // 下家手牌极少时过牌风险极高（立刻轮到下家走牌或获权）
+  const nextOpp = view.nextOpponentId
+    ? view.opponents.find((o) => o.id === view.nextOpponentId && !o.eliminated)
+    : undefined;
+  if (nextOpp && nextOpp.handCount >= 0 && nextOpp.handCount <= 2) {
+    score += nextOpp.handCount <= 1 ? 1.4 : 0.85;
+  }
   score += threat * 0.8;
   return score;
 }
@@ -565,8 +672,12 @@ export function planBotTurn(view: BotView, cfg: RuleConfig = defaultRules): BotP
   const candidates = listPlayable(hand, view.table, cfg, rev, view.soloJoker, view.liu2Exempt);
   if (candidates.length === 0) return { plays: [], pass: true };
 
-  const threat = threatLevel(view.opponents);
-  const scored = candidates.map((combo) => ({ combo, score: scorePlay(combo, view, cfg, threat) }));
+  const threat = threatLevel(view.opponents, view.nextOpponentId);
+  const beforeProfile = profileHandStructures(hand, cfg);
+  const scored = candidates.map((combo) => ({
+    combo,
+    score: scorePlay(combo, view, cfg, threat, beforeProfile),
+  }));
   scored.sort(
     (a, b) =>
       a.score - b.score ||
@@ -586,6 +697,13 @@ export function viewFromSnapshot(
   opts: { soloJoker: boolean; liu2Exempt?: boolean; memory?: BotMemory }
 ): BotView {
   const me = snap.players.find((p) => p.id === selfId);
+  const myRole = me ? getRole(me.roleId) : undefined;
+  const skillsDisabled =
+    snap.skillsLostIds.includes(selfId) ||
+    (snap.roundSkillsDisabledIds?.includes(selfId) ?? false) ||
+    (snap.sealedSkillIds?.includes(selfId) ?? false) ||
+    (snap.globalSkillsDisabledRounds ?? 0) > 0;
+  const autoLiu2Exempt = !skillsDisabled && !!myRole?.mystic;
   return {
     selfId,
     hand: me?.hand ?? [],
@@ -593,11 +711,13 @@ export function viewFromSnapshot(
     tableOwnerId: snap.tableOwnerId || null,
     orderReversed: snap.orderReversed,
     soloJoker: opts.soloJoker,
-    liu2Exempt: opts.liu2Exempt ?? false,
+    liu2Exempt: opts.liu2Exempt ?? autoLiu2Exempt,
     heldCount: me?.heldCount ?? 0,
     opponents: snap.players
       .filter((p) => p.id !== selfId)
       .map((p) => ({ id: p.id, handCount: p.handCount, eliminated: p.eliminated })),
+    nextOpponentId: findNextOpponentId(snap.players, selfId, snap.turnDirection ?? 1),
+    deckCount: snap.deckCount,
     memory: opts.memory,
   };
 }

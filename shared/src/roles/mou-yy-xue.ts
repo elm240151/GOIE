@@ -82,9 +82,7 @@ const mouYyXue: RoleDef = {
       }
 
       const owner = ctx.game.roundLastPlayerId();
-      if (!owner || owner === ctx.self.id) return;
-      if (ctx.game.bpProtected(owner)) return;
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
+      if (!owner || !ctx.game.canSkillAffect(ctx.self.id, owner)) return;
 
       const ownerPlayer = ctx.game.players().find((p) => p.id === owner);
       const ownerName = ownerPlayer?.name ?? owner;
@@ -123,7 +121,7 @@ const mouYyXue: RoleDef = {
 
       const voters = ctx.game
         .players()
-        .filter((p) => !ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id) && !ctx.game.isAsleep(p.id))
+        .filter((p) => ctx.game.canSkillAffect(ctx.self.id, p.id, { includeSelf: true }))
         .map((p) => p.id);
       if (voters.length === 0) {
         ctx.game.revealPeekedToDiscard(ctx.self.id, '谋·巨石判定');

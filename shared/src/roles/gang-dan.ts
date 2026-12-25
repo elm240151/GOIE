@@ -44,7 +44,7 @@ const gangDan: RoleDef = {
       // 方向 A：钢蛋成功响应他人 → 翻牌，红牌给被响应者黄牌（两黄变一红踢出）
       if (physicalId === ctx.self.id) {
         const targetId = prevOwnerId;
-        if (ctx.game.eliminated(targetId) || ctx.game.bpProtected(targetId)) return;
+        if (!ctx.game.canSkillAffect(ctx.self.id, targetId)) return;
         const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
         const batch = ctx.game.revealTop(1, '染红翻牌');
         if (batch.length === 0) return;

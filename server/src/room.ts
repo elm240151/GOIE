@@ -899,6 +899,7 @@ export class Room {
     // 被问者或其操控者是人机：智能作答（超连续上限或失败时安全回退 decline，防止死循环）
     const askedSeat = this.seats.find((s) => s.id === controllerId);
     if (askedSeat?.isBot) {
+      const thinkDelay = this.botAskDelayMs(ask);
       this.botAskTimer = setTimeout(() => {
         this.botAskTimer = null;
         try {
@@ -917,7 +918,7 @@ export class Room {
         } catch (e) {
           this.abortGame(e);
         }
-      }, this.botAskMs);
+      }, thinkDelay);
       return;
     }
     // timeoutMs === 0：不限时（开局准备阶段类询问，如嘟嘟可星枢排序，2026-12-09 用户要求）
@@ -1124,6 +1125,33 @@ export class Room {
 
   // ---------- 人机 ----------
 
+  /** 真实对局中的轻量级真人思考节奏延迟（测试环境短延迟原样保留，不拖慢单测） */
+  private botTurnDelayMs(turnId: string, extraDelayMs: number): number {
+    let base = this.botTurnMs + extraDelayMs;
+    if (this.botTurnMs >= 300 && this.engine) {
+      const snap = this.engine.snapshotFor(turnId);
+      const myHandLen = snap.players.find((p) => p.id === turnId)?.hand?.length ?? 0;
+      // 手牌较多或起牌决策略多想一点，并叠加随机自然抖动（180~620ms）
+      const complexity = snap.table === null ? 160 : myHandLen >= 6 ? 220 : 80;
+      const jitter = Math.floor(Math.random() * 420) + 120;
+      base += complexity + jitter;
+    }
+    return Math.max(base, this.botEarliestActAtMs - Date.now());
+  }
+
+  private botAskDelayMs(ask: SkillAsk): number {
+    if (this.botAskMs < 200) return this.botAskMs;
+    // 抢先插队略快，复杂选牌/分配/确认略慢，模拟真人阅读提示并点击的节奏
+    const kindBase =
+      ask.kind === 'cutIn'
+        ? 220
+        : ask.kind === 'distribute' || ask.kind === 'pickCards' || ask.kind === 'order'
+          ? 520
+          : 340;
+    const jitter = Math.floor(Math.random() * 380);
+    return this.botAskMs + kindBase + jitter;
+  }
+
   /** 每次动作结算后：轮到人机（或其操控的信徒）则排定时器自动行动 */
   private scheduleBotTurn(extraDelayMs = 0): void {
     this.cancelBotTurn();
@@ -1132,7 +1160,7 @@ export class Room {
     if (!turnId) return;
     const seat = this.seats.find((s) => s.id === this.engine!.controllerOf(turnId));
     if (!seat?.isBot) return;
-    const delayMs = Math.max(this.botTurnMs + extraDelayMs, this.botEarliestActAtMs - Date.now());
+    const delayMs = this.botTurnDelayMs(turnId, extraDelayMs);
     this.botTimer = setTimeout(() => {
       this.botTimer = null;
       try {

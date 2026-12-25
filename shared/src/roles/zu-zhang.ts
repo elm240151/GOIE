@@ -115,9 +115,7 @@ const zuZhang: RoleDef = {
       // 触发 = 有人压组长的牌（插队也算；归属改写后视作压的是组长的牌同样触发）
       const owner = ctx.game.roundLastPlayerId()!;
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return;
-      if (ctx.game.eliminated(owner)) return; // 防御：目标已不在场则不询问
-      if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对压牌者生效
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
+      if (!ctx.game.canSkillAffect(ctx.self.id, owner)) return;
       const x = ctx.game.realPlayerCount();
       const options = ['检讨：压牌者摸 2 张手牌'];
       // 2026-10-07 用户反馈：次数类选项补剩余次数（本局还可休学 N 次）

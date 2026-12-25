@@ -62,7 +62,7 @@ const doggie: RoleDef = {
       // 只对 对/顺子/连对/炸：单张与王类牌型（单王/对王）无点数可改，翻面接（端庄）无单一判定点数，不触发（与技能描述一致）
       if (played.type === 'single' || played.type === 'singleJoker' || played.type === 'jokerPair' || played.type === 'gap') return;
       const owner = ctx.game.roundLastPlayerId()!;
-      if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对打出者生效（含改判）
+      if (!ctx.game.canSkillAffect(ctx.self.id, owner, { includeSelf: true })) return; // 血压/定向禁技(淑瑶·受业)/不可指定统一拦截
       const st = ctx.state as DoggieState;
       // 障目再入（答疑猜牌/摸牌答案）：门控通过后照常改判
       if (st.gate?.skillId === 'da-yi') {

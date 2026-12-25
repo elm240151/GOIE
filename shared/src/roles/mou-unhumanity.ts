@@ -29,8 +29,8 @@ const mouUnhumanity: RoleDef = {
     onRoundEnd(ctx, lastPlayerId) {
       const st = ctx.state as MouUnhumanityState;
 
-      // 若牌权拥有者受血压或淑瑶保护，跳过不触发（不能剥夺其摸牌或塞牌）
-      if (ctx.game.bpProtected(lastPlayerId) || ctx.game.isTargetBlockedByShuYao(ctx.self.id, lastPlayerId)) return;
+      // 若牌权拥有者受血压/定向禁技/不可指定保护，跳过不触发（不能剥夺其摸牌或塞牌；自己起牌不受限制）
+      if (!ctx.game.canSkillAffect(ctx.self.id, lastPlayerId, { includeSelf: true })) return;
 
       // 阶段 3：选择红牌归属（放入弃牌堆 vs 交给牌权拥有者）
       if (st.redPending && ctx.answer) {

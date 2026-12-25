@@ -459,7 +459,9 @@ export default function GameTable() {
         const orderRev = snap?.orderReversed ?? false;
         const dragUnoActive =
           !!myRole?.unoRules &&
+          !(snap?.skillsLostIds?.includes(myId)) &&
           !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+          !(snap?.sealedSkillIds?.includes(myId)) &&
           (snap?.globalSkillsDisabledRounds ?? 0) === 0;
         const dragSoloJoker = effSoloJoker || dragUnoActive;
         const dragGuiCai = snap?.guiCaiArmedId === myId;
@@ -784,7 +786,12 @@ export default function GameTable() {
     }
     if (selected.length === 0) return { selected, combo: null, hint: null };
     const myGuiCaiArmed = snap?.guiCaiArmedId === myId;
-    const myUnoActive = !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0;
+    const myUnoActive =
+      !!myRole?.unoRules &&
+      !(snap?.skillsLostIds?.includes(myId)) &&
+      !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+      !(snap?.sealedSkillIds?.includes(myId)) &&
+      (snap?.globalSkillsDisabledRounds ?? 0) === 0;
     const myUnoAwakened = myUnoActive && (snap?.unoAwakenedIds?.includes(myId) ?? false);
     const myMouBoShiActive =
       !!myRole?.mouXiaoHuaBoShi &&
@@ -938,7 +945,7 @@ export default function GameTable() {
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -973,7 +980,12 @@ export default function GameTable() {
       myRole?.exactMatchResponse,
       snap?.guiCaiArmedId === myId,
       {
-        active: !!myRole?.unoRules && !(snap?.roundSkillsDisabledIds?.includes(myId)) && (snap?.globalSkillsDisabledRounds ?? 0) === 0,
+        active:
+          !!myRole?.unoRules &&
+          !(snap?.skillsLostIds?.includes(myId)) &&
+          !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+          !(snap?.sealedSkillIds?.includes(myId)) &&
+          (snap?.globalSkillsDisabledRounds ?? 0) === 0,
         awakened: snap?.unoAwakenedIds?.includes(myId) ?? false,
         tableUnoSuit: snap?.tableUnoSuit ?? null,
         allowMultiSuitMatch: snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3,
@@ -985,7 +997,7 @@ export default function GameTable() {
     );
     const minPlay = snap?.minPlayCards ?? 0;
     return (minPlay > 1 ? playableList.filter((c) => c.length >= minPlay) : playableList).length === 0;
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.roundSkillsDisabledIds, snap?.globalSkillsDisabledRounds, myId]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, myId]);
   const autoPassing = useRef(false);
   /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
   const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
@@ -1027,11 +1039,17 @@ export default function GameTable() {
       sourceRoleId?: string;
     }[] = [];
     const seen = new Set<string>();
+    const mySkillsDisabledNow =
+      (snap?.skillsLostIds?.includes(me.id) ?? false) ||
+      (snap?.roundSkillsDisabledIds?.includes(me.id) ?? false) ||
+      (snap?.sealedSkillIds?.includes(me.id) ?? false) ||
+      (snap?.globalSkillsDisabledRounds ?? 0) > 0;
     const collect = (roleId: string, state: unknown, remainingMap?: Record<string, number | null>, tag?: string) => {
       const roleDef = getRole(roleId);
       for (const a of roleDef?.skillActions ?? []) {
         if (seen.has(a.skillId)) continue;
         if (a.hidden) continue;
+        if (a.skillId === 'ah-no' && mySkillsDisabledNow) continue;
         if (a.visible && !a.visible(state, players.length)) continue;
         if (a.anyTime) {
           if (skillAsk && a.skillId !== 'ah-no') continue;
@@ -1059,7 +1077,7 @@ export default function GameTable() {
       collect(cr.roleId, srcPlayer?.roleState, srcPlayer?.skillRemaining, `${srcRoleName} ${cr.roundsLeft}轮`);
     }
     return entries;
-  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, snap?.copiedRoles, players, skillAsk]);
+  }, [me, finished, myTurn, snap?.table, snap?.roundLeaderId, snap?.copiedRoles, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, players, skillAsk]);
 
   // 我的技能说明（点开可读；当前可发动的高亮）
   const activeSkillIds = useMemo(() => new Set(skillActions.map((a) => a.skillId)), [skillActions]);
@@ -2045,7 +2063,9 @@ export default function GameTable() {
                 myTurn &&
                 !controlledBeliever &&
                 !!myRole?.unoRules &&
+                !(snap?.skillsLostIds?.includes(myId)) &&
                 !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+                !(snap?.sealedSkillIds?.includes(myId)) &&
                 (snap?.globalSkillsDisabledRounds ?? 0) === 0;
               const myUnoSingleTurn =
                 myUnoActiveNow && (snap?.table?.type === 'single' || snap?.table?.type === 'singleJoker');

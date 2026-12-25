@@ -133,8 +133,7 @@ const nashZero: RoleDef = {
         const leaderId = ctx.game.roundLeaderId();
         if (
           restIds.length > 0 &&
-          !ctx.game.eliminated(leaderId) &&
-          (leaderId === ctx.self.id || !ctx.game.bpProtected(leaderId))
+          ctx.game.canSkillAffect(ctx.self.id, leaderId, { includeSelf: true })
         ) {
           ctx.game.giveRevealed(leaderId, restIds);
         }
@@ -205,7 +204,7 @@ const nashZero: RoleDef = {
       if (ctx.game.roundLeaderId() === ctx.self.id && ctx.game.phase() === 'playing') {
         for (const p of ctx.game.players()) {
           if (ctx.game.phase() !== 'playing') break;
-          if (!ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isAsleep(p.id)) {
+          if (ctx.game.canSkillAffect(ctx.self.id, p.id, { includeSelf: true })) {
             ctx.game.discardRandomCard(p.id);
           }
         }

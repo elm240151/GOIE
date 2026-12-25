@@ -97,8 +97,7 @@ const guoTT: RoleDef = {
         return; // 防御
       }
       if (owner === ctx.self.id) return; // 仅他人（2026-10-03 与用户确认）
-      if (ctx.game.eliminated(owner)) return;
-      if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对打出者生效
+      if (!ctx.game.canSkillAffect(ctx.self.id, owner)) return; // 血压/定向禁技(淑瑶·受业)/不可指定统一拦截
       const a = ctx.answer;
       if (!a) {
         if (!ctx.game.usage.canUse('di-tan', DI_TAN_LIMIT)) return;

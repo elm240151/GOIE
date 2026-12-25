@@ -62,9 +62,7 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
   if (!physical) return;
   const groups = ctx.game.heldGroups();
   if (groups.length === 0) return;
-  if (ctx.game.eliminated(physical)) return;
-  if (ctx.game.bpProtected(physical)) return; // 血压全挡：技能不能对其生效（含增益摸牌）
-  if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, physical)) return;
+  if (!ctx.game.canSkillAffect(ctx.self.id, physical, { includeSelf: true })) return; // 血压/定向禁技/不可指定统一拦截
   const playedSuits = new Set<number>();
   for (const c of played.cards) {
     for (const s of jokerSuitsOf(c)) playedSuits.add(s);

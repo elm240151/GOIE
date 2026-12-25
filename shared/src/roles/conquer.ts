@@ -112,7 +112,7 @@ const conquer: RoleDef = {
       st.usedHeiZhou = true;
       const others = ctx.game
         .players()
-        .filter((p) => p.id !== ctx.self.id && !ctx.game.eliminated(p.id) && !ctx.game.bpProtected(p.id) && !ctx.game.isPetrified(p.id));
+        .filter((p) => ctx.game.canSkillAffect(ctx.self.id, p.id));
       const petrified: string[] = [];
       const reds: string[] = [];
       for (const p of others) {

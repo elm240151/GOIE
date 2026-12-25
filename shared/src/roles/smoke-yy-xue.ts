@@ -71,10 +71,7 @@ const smokeYyXue: RoleDef = {
     onPlayInterrupt(ctx, played) {
       const st = ctx.state as SmokeYyXueState;
       const owner = ctx.game.roundLastPlayerId();
-      if (!owner || owner === ctx.self.id) return;
-      if (ctx.game.eliminated(owner)) return;
-      if (ctx.game.bpProtected(owner)) return;
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return;
+      if (!owner || !ctx.game.canSkillAffect(ctx.self.id, owner)) return;
       if (st.skill2Remaining <= 0) return;
 
       const ownerPlayer = ctx.game.players().find((p) => p.id === owner);

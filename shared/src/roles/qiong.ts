@@ -258,12 +258,7 @@ const qiong: RoleDef = {
       let cur = ctx.self.id;
       while (!visited.has(cur)) {
         visited.add(cur);
-        if (
-          !ctx.game.eliminated(cur) &&
-          !ctx.game.isPetrified(cur) &&
-          !ctx.game.isAsleep(cur) &&
-          (cur === ctx.self.id || !ctx.game.bpProtected(cur))
-        ) {
+        if (ctx.game.canSkillAffect(ctx.self.id, cur, { includeSelf: true })) {
           order.push(cur);
         }
         cur = ctx.game.nextSeatOf(cur);

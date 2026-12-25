@@ -555,10 +555,22 @@ export interface EngineFacade {
   grantSkill(skillKey: GrantedSkillKey): boolean;
   /** 炽白（裸阳）：查询某玩家已获得的授予技能 key 列表 */
   grantedSkillsOf(playerId: string): GrantedSkillKey[];
-  /** 统一查询合法目标列表（自动过滤淘汰/石化/睡眠/罚站/血压/淑瑶等保护） */
+  /** 统一查询合法目标列表（自动过滤淘汰/石化/睡眠/罚站/血压/淑瑶/受业等保护；自选目标不受「他方限制」约束） */
   eligibleTargets(casterId: string, opts?: TargetQueryOpts): string[];
-  /** 统一校验单个目标是否合法 */
+  /** 统一校验单个目标是否可被指定（选人/单点指向技能用） */
   canTarget(casterId: string, targetId: string, opts?: TargetQueryOpts): boolean;
+  /**
+   * 统一校验施法者的技能效果能否作用于目标（被动触发对单人 & 全场 AOE 通用）：
+   * - 离场层（淘汰/石化）：永远不可作用；
+   * - 自己对自己（targetId === casterId）：需显式 includeSelf: true，不受他方免疫/定向禁技拦截；
+   * - 他人对目标（默认，ignoreProtection 可跳过）：校验效果免疫（血压）、定向禁技（淑瑶→茕莜/受业学员→房导）、
+   *   及不可被他人技能影响（眠龙睡眠/见习罚站/淑瑶庇护）。
+   */
+  canSkillAffect(
+    casterId: string,
+    targetId: string,
+    opts?: { includeSelf?: boolean; ignoreProtection?: boolean }
+  ): boolean;
   /** 通用技能次数追踪器门面（按角色实例绑定） */
   usage: SkillUsageFacade;
 }
@@ -859,7 +871,7 @@ export interface RoleDef {
    */
   fixedDrawToPlayerCount?: boolean;
   /**
-   * AH！NO（弥诺陶洛斯之勇：暗影之使 / 神阿毛，锁定技，免疫永久失技但可被临时封技）：
+   * AH！NO（弥诺陶洛斯之勇：暗影之使 / 神阿毛，锁定技）：
    * 失去正常游戏规则，采用 UNO 单牌规则、起牌翻起始牌、单牌过牌摸 1 / 非单牌免摸、
    * 自己打出的牌全员过回到自己时持续无限续摸、手牌 >15 觉醒【乱战】、恰好 20 张获普通接牌规则。
    */

@@ -140,8 +140,7 @@ const zouduZecheng: RoleDef = {
           st.minGanWildIds = st.minGanWildIds.filter((id) => !usedIds.includes(id));
           const drawN = usedIds.length;
           for (const p of ctx.game.players()) {
-            if (ctx.game.eliminated(p.id) || ctx.game.isPetrified(p.id)) continue;
-            if (p.id !== ctx.self.id && ctx.game.bpProtected(p.id)) continue;
+            if (!ctx.game.canSkillAffect(ctx.self.id, p.id, { includeSelf: true })) continue;
             ctx.game.draw(p.id, drawN);
           }
           ctx.game.announce(

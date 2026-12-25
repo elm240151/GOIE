@@ -70,8 +70,7 @@ const leshan: RoleDef = {
       }
 
       if (lastPlayerId === ctx.self.id || !ctx.game.usage.canUse('da-fo', LESHAN_DA_FO_LIMIT)) return;
-      if (ctx.game.eliminated(lastPlayerId) || ctx.game.bpProtected(lastPlayerId)) return;
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, lastPlayerId)) return;
+      if (!ctx.game.canSkillAffect(ctx.self.id, lastPlayerId)) return;
 
       const leaderName = ctx.game.players().find((p) => p.id === lastPlayerId)?.name ?? lastPlayerId;
       if (!ctx.answer) {
@@ -134,9 +133,7 @@ const leshan: RoleDef = {
       if (!ctx.game.usage.canUse('hei-zhou', LESHAN_HEI_ZHOU_LIMIT)) return;
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return;
       const attackerId = ctx.game.roundLastPlayerId();
-      if (!attackerId || attackerId === ctx.self.id) return;
-      if (ctx.game.eliminated(attackerId) || ctx.game.bpProtected(attackerId)) return;
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, attackerId)) return;
+      if (!attackerId || !ctx.game.canSkillAffect(ctx.self.id, attackerId)) return;
 
       const attackerName = ctx.game.players().find((p) => p.id === attackerId)?.name ?? attackerId;
       st.heiZhouPending = { attackerId };

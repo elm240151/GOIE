@@ -127,7 +127,7 @@ function dance(ctx: HookContext, st: QiuState): HookResult | void {
   st.danceDone = true;
   const alive = ctx.game
     .players()
-    .filter((p) => !ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id) && !ctx.game.bpProtected(p.id));
+    .filter((p) => ctx.game.canSkillAffect(ctx.self.id, p.id, { includeSelf: true }));
   // 均分池 = 各人真实手牌 + 算手牌的扣置牌（收回手里再一起洗）
   const pool: Card[] = [];
   for (const p of alive) {

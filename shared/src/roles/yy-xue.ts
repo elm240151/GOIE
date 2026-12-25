@@ -110,9 +110,7 @@ const yyXue: RoleDef = {
         if (choice === 'decline' || !(SUITS as readonly string[]).includes(choice)) return;
         return juShiJudge(ctx, st, targetId, choice);
       }
-      if (owner === ctx.self.id) return;
-      if (ctx.game.bpProtected(owner)) return; // 血压（硝烟）全挡：技能不能对打出者生效（含驱逐）
-      if (ctx.game.isTargetBlockedByShuYao(ctx.self.id, owner)) return; // 诱瑶（茕莜）：淑瑶受庇护或淑瑶不能对茕莜用技能
+      if (!ctx.game.canSkillAffect(ctx.self.id, owner)) return; // 血压/定向禁技(淑瑶·受业)/不可指定统一拦截
       const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
       const ownerRole = ctx.game.players().find((p) => p.id === owner)?.roleId;
       // 按实体牌判定：答疑（修勾）改点只改判定点数，不改变"打出的是 2"这一事实——
