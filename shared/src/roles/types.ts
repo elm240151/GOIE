@@ -296,8 +296,8 @@ export interface EngineFacade {
   /** 神阿毛【AH！NO】单 J：反转全局出牌方向（跨轮保持） */
   reverseTurnDirection(): 1 | -1;
   turnDirection(): 1 | -1;
-  /** 神阿毛【AH！NO】单 Q：令指定玩家跳过下一次响应机会且期间不得发动技能 */
-  skipNextResponse(targetId: string, origin?: SkillOriginMeta): void;
+  /** 神阿毛【AH！NO】单 Q / 单 K / 单王：令指定玩家跳过下一次响应机会（disableSkills 默认 true：单 Q 跳过期间禁技；单 K/单王传 false 仅跳过一次出牌） */
+  skipNextResponse(targetId: string, origin?: SkillOriginMeta, opts?: { disableSkills?: boolean }): void;
   /** 神阿毛【AH！NO】单王：指定当前桌面单王的花色（0=♠,1=♥,2=♣,3=♦） */
   setTableUnoSuit(suit: number | null): void;
   /** 神阿毛【勇者】：查询是否已觉醒【乱战】 */

@@ -126,7 +126,7 @@ describe('弥诺陶洛斯之勇：暗影之使 / 神阿毛（AH！NO + 勇者 + 
     expect(eUno.snapshotFor('p0').players[0]!.handCount).toBe(hBefore + 1);
   });
 
-  it('单 J 跨轮反转方向、单 Q 跳一次响应、单 K 摸 2 且本回合禁出、单王摸 4 且本回合禁出并按指定花色接牌（他人单王按颜色算）', () => {
+  it('单 J 跨轮反转方向、单 Q 跳一次响应、单 K 摸 2 且仅跳过一次出牌、单王摸 4 且仅跳过一次出牌并按指定花色接牌（他人单王按颜色算）', () => {
     // 校验：他人打出的单王（未指定花色）按颜色匹配，不视作任意花色
     const smallTable = parseCombo([jokerSmall], defaultRules, false, true)!;
     const bigTable = parseCombo([jokerBig], defaultRules, false, true)!;
@@ -166,21 +166,22 @@ describe('弥诺陶洛斯之勇：暗影之使 / 神阿毛（AH！NO + 勇者 + 
     expect(engine.playCards('p0', [p0_Qs.id]).ok).toBe(true);
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
 
-    // p1 过 → 回到 p0，p0 出 ♠K → 逆时针下家 p2 摸 2 张且本回合禁出，自动跳过 p2 轮到 p1！
+    // p1 过 → 回到 p0，p0 出 ♠K → 逆时针下家 p2 摸 2 张且仅跳过这一次响应，直接轮到 p1（不是整回合禁出！）
     const p2Before = engine.snapshotFor('p0').players[2]!.handCount;
     expect(engine.pass('p1').ok).toBe(true);
     expect(engine.playCards('p0', [p0_Ks.id]).ok).toBe(true);
     expect(engine.snapshotFor('p0').players[2]!.handCount).toBe(p2Before + 2);
-    expect(engine.snapshotFor('p0').roundPlayOnlyBannedIds).toContain('p2');
+    expect(engine.snapshotFor('p0').roundPlayOnlyBannedIds).not.toContain('p2');
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
 
-    // p1 过 → 回到 p0，p0 出 ♠2 → 无转色询问（削弱生效），p2 因本回合禁出继续自动过、直接轮到 p1
+    // p1 过 → 回到 p0，p0 出 ♠2 → 无转色询问（削弱生效），且 p2 的单 K 跳过已消费，正常轮到 p2 行动！
     expect(engine.pass('p1').ok).toBe(true);
     expect(engine.playCards('p0', [p0_2s.id]).ok).toBe(true);
     expect(engine.currentAsk('p0')).toBeNull();
-    expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
+    expect(engine.snapshotFor('p0').turnPlayerId).toBe('p2');
 
-    // p1 过 → 回到 p0，p0 出单王 → 问花色（选 ♥），p2 摸 4 张且本回合禁出、tableUnoSuit 设为 ♥，自动跳过 p2 轮到 p1
+    // p2、p1 过 → 回到 p0，p0 出单王 → 问花色（选 ♥），p2 摸 4 张且仅跳过这一次响应、tableUnoSuit 设为 ♥，自动跳过 p2 轮到 p1
+    expect(engine.pass('p2').ok).toBe(true);
     expect(engine.pass('p1').ok).toBe(true);
     expect(engine.playCards('p0', [jokerSmall.id]).ok).toBe(true);
     const suitAsk = engine.currentAsk('p0')!;
@@ -188,16 +189,18 @@ describe('弥诺陶洛斯之勇：暗影之使 / 神阿毛（AH！NO + 勇者 + 
     const p2Before4 = engine.snapshotFor('p0').players[2]!.handCount;
     expect(engine.resolveAsk('p0', { askId: suitAsk.askId!, choice: '♥' }).ok).toBe(true);
     expect(engine.snapshotFor('p0').players[2]!.handCount).toBe(p2Before4 + 4);
-    expect(engine.snapshotFor('p0').roundPlayOnlyBannedIds).toContain('p2');
+    expect(engine.snapshotFor('p0').roundPlayOnlyBannedIds).not.toContain('p2');
     expect(engine.snapshotFor('p0').tableUnoSuit).toBe(1);
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
 
-    // p1 过 → 回到 p0：桌面单王指定花色为 ♥，p0 出 ♣8 被拒，出 ♥9 合法通过！
+    // p1 过 → 回到 p0：桌面单王指定花色为 ♥，p0 出 ♣8 被拒，出 ♥9 合法通过，且下一手正常轮到 p2（可响应 ♥10）！
     expect(engine.pass('p1').ok).toBe(true);
     expect(engine.snapshotFor('p0').turnPlayerId).toBe('p0');
     expect(engine.playCards('p0', [p0_8c.id]).ok).toBe(false);
     expect(engine.playCards('p0', [p0_9h.id]).ok).toBe(true);
     expect(engine.snapshotFor('p0').tableUnoSuit).toBeNull();
+    expect(engine.snapshotFor('p0').turnPlayerId).toBe('p2');
+    expect(engine.playCards('p2', [p2_10h.id]).ok).toBe(true);
   });
 
   it('常驻【AH！NO！】按钮：平时点提示仅 UNO 时点；报单点中免罚；超时未点罚摸 2 张', () => {

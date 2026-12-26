@@ -31,7 +31,7 @@ const shadowEnvoy: RoleDef = {
       locked: true,
       timing: SKILL_TIMING.PLAY_PHASE,
       description:
-        '锁定技。失去正常游戏规则：起牌时自动从牌堆顶翻 1 张作为起始单牌（若接不上先询问他人，全员接不上再由神阿毛续摸）；面对单牌按同花色、同点数或打王响应，点过牌先摸 1 张且摸完仍可继续出牌，再点过才结束回合（自己单牌全员过回到自己时可无限续摸直至接上），面对非单牌过牌免摸；只剩 1 张手牌时须在 3.5 秒内点击常驻【AH！NO！】按钮，否则罚摸 2 张，且最后一张不能留王（留王时点完【AH！NO！】强制摸 1 张，不能以单王收尾）。单 J 跨轮反转出牌顺序；单 Q 跳过下家一次响应且期间禁技；单 K 下家摸 2 张且本回合禁出；单王下家摸 4 张、本回合禁出，并指定此王花色（按指定花色接牌；他人单王按颜色算花色）。',
+        '锁定技。失去正常游戏规则：起牌时自动从牌堆顶翻 1 张作为起始单牌（若接不上先询问他人，全员接不上再由神阿毛续摸）；面对单牌按同花色、同点数或打王响应，点过牌先摸 1 张且摸完仍可继续出牌，再点过才结束回合（自己单牌全员过回到自己时可无限续摸直至接上），面对非单牌过牌免摸；只剩 1 张手牌时须在 3.5 秒内点击常驻【AH！NO！】按钮，否则罚摸 2 张，且最后一张不能留王（留王时点完【AH！NO！】强制摸 1 张，不能以单王收尾）。单 J 跨轮反转出牌顺序；单 Q 跳过下家一次响应且期间禁技；单 K 下家摸 2 张且跳过一次出牌；单王下家摸 4 张、跳过一次出牌，并指定此王花色（按指定花色接牌；他人单王按颜色算花色）。',
     },
     {
       id: 'yong-zhe',
@@ -96,7 +96,7 @@ const shadowEnvoy: RoleDef = {
     afterPlay(ctx, played) {
       const st = ctx.state as ShadowEnvoyState;
 
-      // 1. 单王指定花色续跑（下家摸 4 且本回合禁出，同时设定此单王的指定花色）
+      // 1. 单王指定花色续跑（下家摸 4 并跳过下一次出牌，同时设定此单王的指定花色）
       if (st.jokerTargetId) {
         const targetId = st.jokerTargetId;
         st.jokerTargetId = null;
@@ -106,21 +106,24 @@ const shadowEnvoy: RoleDef = {
         if (ctx.game.canSkillAffect(ctx.self.id, targetId)) {
           ctx.game.draw(targetId, 4);
           if (!ctx.game.eliminated(targetId)) {
-            ctx.game.banPlayOnlyThisRound(targetId, {
-              roleId: 'shadow-envoy',
-              skillId: 'ah-no',
-              skillName: 'AH！NO',
-              badgeLabel: 'AH！NO 禁出',
-              blockReason: '【AH！NO】单王效果：本回合不得出牌',
-              casterId: ctx.self.id,
-            });
+            ctx.game.skipNextResponse(
+              targetId,
+              {
+                roleId: 'shadow-envoy',
+                skillId: 'ah-no',
+                skillName: 'AH！NO',
+                blockReason: '【AH！NO】单王效果：跳过本次出牌',
+                casterId: ctx.self.id,
+              },
+              { disableSkills: false }
+            );
           }
         }
         const tName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
         ctx.game.announce(
           'shadow-envoy',
           'ah-no',
-          `${ctx.self.name} 打出单王！${tName} 摸 4 张且本回合不得出牌，指定花色为 ${SUITS[chosenSuit]}`,
+          `${ctx.self.name} 打出单王！${tName} 摸 4 张并跳过下一次出牌，指定花色为 ${SUITS[chosenSuit]}`,
           { banner: true }
         );
         return { ok: true };
@@ -228,7 +231,7 @@ const shadowEnvoy: RoleDef = {
             ok: true,
             ask: {
               kind: 'suit',
-              prompt: `【AH！NO】单王令 ${nextName} 摸 4 张并本回合禁出，请指定此单王的花色`,
+              prompt: `【AH！NO】单王令 ${nextName} 摸 4 张并跳过下一次出牌，请指定此单王的花色`,
               options: [...SUITS],
               declineAllowed: false,
             },
@@ -267,17 +270,20 @@ const shadowEnvoy: RoleDef = {
           if (ctx.game.canSkillAffect(ctx.self.id, nextId)) {
             ctx.game.draw(nextId, 2);
             if (!ctx.game.eliminated(nextId)) {
-              ctx.game.banPlayOnlyThisRound(nextId, {
-                roleId: 'shadow-envoy',
-                skillId: 'ah-no',
-                skillName: 'AH！NO',
-                badgeLabel: 'AH！NO 禁出',
-                blockReason: '【AH！NO】单 K 效果：本回合不得出牌',
-                casterId: ctx.self.id,
-              });
+              ctx.game.skipNextResponse(
+                nextId,
+                {
+                  roleId: 'shadow-envoy',
+                  skillId: 'ah-no',
+                  skillName: 'AH！NO',
+                  blockReason: '【AH！NO】单 K 效果：跳过本次出牌',
+                  casterId: ctx.self.id,
+                },
+                { disableSkills: false }
+              );
             }
             const nextName = ctx.game.players().find((p) => p.id === nextId)?.name ?? nextId;
-            ctx.game.announce('shadow-envoy', 'ah-no', `${ctx.self.name} 打出单 K，令 ${nextName} 摸 2 张牌且本回合不得出牌`);
+            ctx.game.announce('shadow-envoy', 'ah-no', `${ctx.self.name} 打出单 K，令 ${nextName} 摸 2 张牌并跳过下一次出牌`);
           }
           return { ok: true };
         }

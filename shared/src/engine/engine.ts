@@ -327,8 +327,8 @@ export class GameEngine {
   private guiCaiArmedId: string | null = null;
   /** 神阿毛【AH！NO】单 J：全局出牌方向（1 = 顺时针，-1 = 逆时针，跨轮保持） */
   private turnDirectionVal: 1 | -1 = 1;
-  /** 神阿毛【AH！NO】单 Q：跳过下一次响应机会并禁用技能的玩家集合 */
-  private skipNextResponseIds = new Map<string, SkillOriginMeta>();
+  /** 神阿毛【AH！NO】单 Q / 单 K / 单王：跳过下一次响应机会的玩家集合（disableSkills !== false 时跳过期间同步禁技） */
+  private skipNextResponseIds = new Map<string, SkillOriginMeta & { disableSkills?: boolean }>();
   /** 神阿毛【AH！NO】单王：当前桌面单王指定的花色（0=♠,1=♥,2=♣,3=♦；有新牌打出或收轮清除） */
   private tableUnoSuit: number | null = null;
   /** 神阿毛【AH！NO】：当前回合是否已通过过牌摸过 1 张（摸完仍可继续出牌，再点过牌才真正结束回合） */
@@ -935,8 +935,9 @@ export class GameEngine {
     if (this.eliminated.has(playerId)) return fail('已淘汰，无法发动技能');
     // 石化（幻·乐山）：被石化的人无法使用技能
     if (this.isPetrified(playerId)) return fail('【石化】被石化，无法使用技能');
-    // 神阿毛单 Q：跳过下一次响应机会期间不得使用技能
-    if (this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) {
+    // 神阿毛单 Q：跳过下一次响应机会期间不得使用技能（单 K/单王 disableSkills === false 不禁技）
+    const skipMetaForAction = this.skipNextResponseIds.get(playerId);
+    if (skipMetaForAction && skipMetaForAction.disableSkills !== false && !this.bpProtected(playerId)) {
       return fail('【AH！NO】单 Q 效果生效中，本次跳过期间不得使用技能');
     }
     // 失去所有技能或被封技时不能使用主动技
@@ -2617,7 +2618,7 @@ export class GameEngine {
         return;
       }
     }
-    // 神阿毛单 Q：跳过下一次响应机会（仅当桌面有牌且未受血压保护时生效，消费一次即清除）
+    // 神阿毛单 Q / 单 K / 单王：跳过下一次响应机会（仅当桌面有牌且未受血压保护时生效，消费一次即清除）
     if (this.tableCombo && this.skipNextResponseIds.has(id)) {
       this.skipNextResponseIds.delete(id);
       if (!this.bpProtected(id)) {
@@ -5197,9 +5198,12 @@ export class GameEngine {
         return engine.turnDirectionVal;
       },
       turnDirection: () => engine.turnDirectionVal,
-      skipNextResponse: (targetId, origin) => {
+      skipNextResponse: (targetId, origin, opts) => {
         if (engine.canSkillAffectFor(playerId, targetId)) {
-          engine.skipNextResponseIds.set(targetId, origin ?? { skillName: 'AH！NO' });
+          engine.skipNextResponseIds.set(targetId, {
+            ...(origin ?? { skillName: 'AH！NO' }),
+            ...(opts?.disableSkills !== undefined ? { disableSkills: opts.disableSkills } : {}),
+          });
         }
       },
       setTableUnoSuit: (suit) => {
@@ -7414,8 +7418,9 @@ export class GameEngine {
   /** 该玩家当前是否失去/被封禁全部技能（永久失技、本回合封技、全局记念、两面封锁、神阿毛单 Q 跳过期间禁技） */
   private hasSkillsDisabled(playerId: string): boolean {
     if (this.hasBaseSkillsDisabled(playerId)) return true;
-    // 神阿毛【AH！NO】单 Q：跳过下一次响应机会期间禁止全部技能（含锁定技），血压保护者豁免
-    if (this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) return true;
+    // 神阿毛【AH！NO】单 Q：跳过下一次响应机会期间禁止全部技能（含锁定技），血压保护者豁免；单 K/单王仅跳出牌不禁技
+    const skipMeta = this.skipNextResponseIds.get(playerId);
+    if (skipMeta && skipMeta.disableSkills !== false && !this.bpProtected(playerId)) return true;
     return false;
   }
 
@@ -7873,6 +7878,11 @@ export class GameEngine {
     }
     if (this.isAsleep(playerId)) return '【眠龙】睡眠中无法出牌';
     if (this.playBanned(playerId)) return this.banReason(playerId);
+    // 神阿毛单 Q / 单 K / 单王：被标记跳过下一次响应时，消费前不得通过吃饼/插队/出牌绕过本次跳过（血压保护豁免）
+    if (this.tableCombo && this.skipNextResponseIds.has(playerId) && !this.bpProtected(playerId)) {
+      const meta = this.skipNextResponseIds.get(playerId);
+      return meta?.blockReason ?? `【${meta?.skillName ?? 'AH！NO'}】跳过本次出牌`;
+    }
     if (this.tableCombo && this.tableResponderRestrict && playerId !== this.tableResponderRestrict) {
       const d = this.players.find((p) => p.id === this.tableResponderRestrict);
       return `【抽你】本回合只能由 ${d?.name ?? '指定玩家'} 响应`;
