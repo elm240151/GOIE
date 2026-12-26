@@ -1,0 +1,3383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>修勾 · 无双限定《枫夜辞》视觉与特效预览</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html, body {
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: #edf3fa;
+      background:
+        radial-gradient(56% 44% at 16% 10%, rgba(78, 168, 222, 0.14) 0%, transparent 66%),
+        radial-gradient(56% 44% at 86% 16%, rgba(214, 40, 40, 0.13) 0%, transparent 66%),
+        #050811;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       一、动态「无双限定」角标 & 蓝白—枫红流光 ID
+       ═══════════════════════════════════════════════════════════════════════ */
+    .ws-tier-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      background: linear-gradient(120deg, #0b1c36 0%, #2a6ea8 30%, #9b2226 68%, #d97a38 100%);
+      background-size: 220% 220%;
+      border: 1px solid rgba(255, 228, 198, 0.56);
+      box-shadow:
+        0 0 12px rgba(78, 168, 222, 0.28),
+        0 0 14px rgba(214, 40, 40, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      overflow: hidden;
+      animation: wsBadgeShift 6s ease-in-out infinite;
+    }
+
+    .ws-tier-badge::before {
+      content: "❖";
+      font-size: 9px;
+      color: #ffe8c2;
+    }
+
+    .ws-tier-badge::after {
+      content: "";
+      position: absolute;
+      inset: -40% -60%;
+      background: linear-gradient(108deg, transparent 38%, rgba(255, 255, 255, 0.62) 50%, transparent 62%);
+      transform: translateX(-75%);
+      animation: wsBadgeSheen 3.6s var(--ease-silk) infinite;
+      pointer-events: none;
+    }
+
+    @keyframes wsBadgeShift {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    @keyframes wsBadgeSheen {
+      0% { transform: translateX(-75%); }
+      50%, 100% { transform: translateX(85%); }
+    }
+
+    .ws-id-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ws-flow-name {
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      background: linear-gradient(96deg, #e2f5ff 0%, #4ea8de 24%, #ffffff 48%, #f4a261 74%, #e63946 92%, #e2f5ff 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: wsTextFlow 4.6s linear infinite;
+    }
+
+    @keyframes wsTextFlow {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 240% 50%; }
+    }
+
+    .ws-serial-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.06em;
+      color: #ffebd2;
+      background: linear-gradient(125deg, rgba(16, 38, 70, 0.88), rgba(102, 24, 24, 0.88));
+      border: 1px solid rgba(244, 162, 97, 0.48);
+    }
+
+    .ws-serial-pill i {
+      font-style: normal;
+      color: #8fd2f8;
+      font-size: 9px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       二、顶部精简控制台
+       ═══════════════════════════════════════════════════════════════════════ */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 11px 24px;
+      background: rgba(6, 10, 20, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(154, 188, 224, 0.16);
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #f6f9ff;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid rgba(164, 196, 226, 0.28);
+      background: rgba(16, 24, 42, 0.76);
+      color: #e4eefb;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 240ms var(--ease-silk);
+    }
+
+    .ctrl-btn:hover {
+      border-color: rgba(224, 242, 255, 0.68);
+      background: rgba(28, 42, 68, 0.92);
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn.is-blue {
+      border-color: rgba(78, 168, 222, 0.56);
+      background: linear-gradient(135deg, rgba(14, 40, 74, 0.9), rgba(32, 92, 142, 0.72));
+      color: #e6f6ff;
+    }
+
+    .ctrl-btn.is-red {
+      border-color: rgba(244, 162, 97, 0.58);
+      background: linear-gradient(135deg, rgba(84, 20, 20, 0.92), rgba(166, 44, 34, 0.78));
+      color: #fff2e6;
+    }
+
+    .ctrl-btn.is-active {
+      border-color: rgba(255, 228, 192, 0.82);
+      box-shadow: 0 0 12px rgba(78, 168, 222, 0.28), 0 0 12px rgba(214, 40, 40, 0.24);
+    }
+
+    .serial-input {
+      width: 74px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(244, 162, 97, 0.42);
+      background: rgba(10, 16, 28, 0.85);
+      color: #ffebd2;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       三、主体双栏布局
+       ═══════════════════════════════════════════════════════════════════════ */
+    .workspace {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 22px 54px;
+      display: grid;
+      grid-template-columns: minmax(310px, 390px) minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .panel {
+      position: relative;
+      border-radius: 20px;
+      background: linear-gradient(168deg, rgba(12, 18, 32, 0.86) 0%, rgba(8, 11, 20, 0.92) 100%);
+      border: 1px solid rgba(154, 188, 220, 0.14);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+      padding: 18px;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-family: var(--font-serif);
+      font-size: 15.5px;
+      letter-spacing: 0.12em;
+      color: #f3f7ff;
+    }
+
+    .panel-hint {
+      font-size: 11.5px;
+      color: rgba(196, 214, 236, 0.60);
+      margin-top: 2px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       四、3D 视差全息闪卡 + 局部避面反光 + 「秋风卷叶 / 星雨垂幕」转场
+       ═══════════════════════════════════════════════════════════════════════ */
+    .holo-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .holo-card-shell {
+      perspective: 800px;
+      width: min(330px, 100%);
+    }
+
+    .holo-card {
+      --rx: 0deg;
+      --ry: 0deg;
+      --mx: 50%;
+      --my: 40%;
+      --foil-x: 50%;
+      --foil-y: 50%;
+
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4.45;
+      border-radius: 18px;
+      overflow: hidden;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      transform: perspective(800px) rotateX(var(--rx)) rotateY(var(--ry));
+      transition: transform 420ms var(--ease-silk), box-shadow 420ms ease, border-color 420ms ease;
+      border: 1px solid rgba(146, 206, 245, 0.45);
+      box-shadow: 0 26px 54px rgba(0, 0, 0, 0.65), 0 0 32px rgba(78, 168, 222, 0.20);
+      background: #050b16;
+      isolation: isolate;
+    }
+
+    .holo-card[data-form="B"] {
+      border-color: rgba(244, 178, 120, 0.52);
+      box-shadow: 0 26px 54px rgba(0, 0, 0, 0.65), 0 0 34px rgba(214, 40, 40, 0.24);
+      background: #1b0a09;
+    }
+
+    .holo-card.is-tilting {
+      transition: box-shadow 260ms ease, border-color 260ms ease;
+    }
+
+    .holo-poster-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .holo-poster-layer.is-back { z-index: 1; }
+    .holo-poster-layer.is-front { z-index: 2; }
+
+    .holo-poster-layer.wipe-a-to-b {
+      animation: wipeAutumnWind 0.72s cubic-bezier(0.24, 0.82, 0.28, 1) forwards;
+    }
+
+    @keyframes wipeAutumnWind {
+      0% { clip-path: polygon(-25% 0%, -5% 0%, -35% 100%, -55% 100%); }
+      100% { clip-path: polygon(-25% 0%, 145% 0%, 115% 100%, -55% 100%); }
+    }
+
+    .holo-poster-layer.wipe-b-to-a {
+      animation: wipeStarCurtain 0.72s cubic-bezier(0.22, 0.84, 0.32, 1) forwards;
+    }
+
+    @keyframes wipeStarCurtain {
+      0% { clip-path: inset(0% 0% 100% 0%); }
+      100% { clip-path: inset(0% 0% 0% 0%); }
+    }
+
+    .holo-transition-fx {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .wind-front-streak {
+      position: absolute;
+      top: -20%;
+      bottom: -20%;
+      left: -30%;
+      width: 34%;
+      background: linear-gradient(90deg, transparent 0%, rgba(214, 40, 40, 0.24) 36%, rgba(244, 162, 97, 0.56) 62%, rgba(255, 236, 200, 0.68) 76%, transparent 100%);
+      transform: skewX(-18deg);
+      filter: blur(8px);
+      animation: windFrontMove 0.72s cubic-bezier(0.24, 0.82, 0.28, 1) forwards;
+    }
+
+    @keyframes windFrontMove {
+      0% { transform: translateX(-20%) skewX(-18deg); opacity: 0.15; }
+      22% { opacity: 0.95; }
+      85% { opacity: 0.8; }
+      100% { transform: translateX(430%) skewX(-18deg); opacity: 0; }
+    }
+
+    .star-curtain-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -20%;
+      height: 24%;
+      background: linear-gradient(180deg, transparent 0%, rgba(78, 168, 222, 0.28) 45%, rgba(226, 246, 255, 0.72) 78%, transparent 100%);
+      filter: blur(8px);
+      animation: starCurtainMove 0.72s cubic-bezier(0.22, 0.84, 0.32, 1) forwards;
+    }
+
+    @keyframes starCurtainMove {
+      0% { transform: translateY(0%); opacity: 0.15; }
+      22% { opacity: 0.95; }
+      100% { transform: translateY(580%); opacity: 0; }
+    }
+
+    .trans-leaf {
+      position: absolute;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 6px rgba(214, 40, 40, 0.45));
+      animation: transLeafFly 0.76s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+    }
+
+    @keyframes transLeafFly {
+      0% { transform: translate(0, 0) rotate(var(--r0)) scale(0.55); opacity: 0; }
+      20% { opacity: 0.95; }
+      100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r1)) scale(1.08); opacity: 0; }
+    }
+
+    .trans-star-streak {
+      position: absolute;
+      width: 1.5px;
+      height: var(--len, 48px);
+      border-radius: 999px;
+      background: linear-gradient(180deg, transparent 0%, rgba(114, 198, 248, 0.7) 52%, #ffffff 100%);
+      box-shadow: 0 0 8px rgba(217, 242, 255, 0.8);
+      animation: transStarFall 0.72s ease-in forwards;
+    }
+
+    @keyframes transStarFall {
+      0% { transform: translateY(-60px); opacity: 0; }
+      20% { opacity: 0.92; }
+      100% { transform: translateY(520px); opacity: 0; }
+    }
+
+    .holo-foil {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      mix-blend-mode: color-dodge;
+      opacity: 0.56;
+      background-image: repeating-linear-gradient(
+        122deg,
+        rgba(78, 168, 222, 0.52) 0%,
+        rgba(176, 232, 255, 0.62) 14%,
+        rgba(255, 220, 166, 0.54) 28%,
+        rgba(232, 92, 92, 0.48) 42%,
+        rgba(182, 146, 255, 0.50) 56%,
+        rgba(78, 168, 222, 0.52) 70%
+      );
+      background-size: 260% 260%;
+      background-position: var(--foil-x) var(--foil-y);
+      -webkit-mask-image: var(--holo-mask);
+      mask-image: var(--holo-mask);
+      -webkit-mask-size: 100% 100%;
+      mask-size: 100% 100%;
+      -webkit-mask-mode: luminance;
+      mask-mode: luminance;
+      transition: opacity 280ms ease;
+    }
+
+    .holo-card:not(.is-tilting) .holo-foil {
+      animation: holoIdleSweep 6.8s ease-in-out infinite;
+    }
+
+    @keyframes holoIdleSweep {
+      0%, 100% { background-position: 15% 20%; opacity: 0.42; }
+      50% { background-position: 85% 80%; opacity: 0.66; }
+    }
+
+    .holo-glare {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background: radial-gradient(
+        circle 165px at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.30) 0%,
+        rgba(217, 242, 255, 0.10) 42%,
+        transparent 72%
+      );
+      opacity: 0.4;
+      transition: opacity 280ms ease;
+    }
+
+    .holo-card.is-tilting .holo-glare { opacity: 0.88; }
+
+    .holo-mask-debug {
+      position: absolute;
+      inset: 0;
+      z-index: 7;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 240ms ease;
+      background: rgba(0, 0, 0, 0.56);
+    }
+
+    .holo-card.show-mask-debug .holo-mask-debug { opacity: 1; }
+
+    .holo-caption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      padding: 28px 16px 14px;
+      background: linear-gradient(180deg, transparent 0%, rgba(5, 9, 17, 0.86) 80%);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .holo-caption-name {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #ffffff;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72);
+    }
+
+    .holo-caption-form {
+      font-size: 11px;
+      margin-top: 3px;
+      color: #b7dcf6;
+      letter-spacing: 0.1em;
+    }
+
+    .holo-card[data-form="B"] .holo-caption-form { color: #ffd4a6; }
+
+    .cycle-bar {
+      width: min(330px, 100%);
+      height: 2.5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+
+    .cycle-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4ea8de, #e0f5ff, #f4a261, #d62828);
+      transition: width 120ms linear;
+    }
+
+    .holo-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       五、电影级双形态牌桌舞台（高定东方光影 × 景深散景 × 丝绸边框）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .arena-stage {
+      position: relative;
+      min-height: 580px;
+      border-radius: 18px;
+      overflow: hidden;
+      padding: 24px 20px 22px;
+      background: #040812;
+      border: 1px solid rgba(132, 192, 236, 0.34);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      isolation: isolate;
+      transition: border-color 800ms var(--ease-silk), box-shadow 800ms var(--ease-silk);
+    }
+
+    .arena-stage[data-form="A"] {
+      border-color: rgba(118, 194, 240, 0.38);
+      box-shadow: inset 0 0 80px rgba(32, 92, 152, 0.22);
+    }
+
+    .arena-stage[data-form="B"] {
+      border-color: rgba(196, 174, 152, 0.24);
+      box-shadow: inset 0 0 96px rgba(132, 32, 42, 0.22);
+    }
+
+    /* 牌桌双形态底幕：A 幽夜雾湖 / B 霜夜枫潭（墨夜暗紫黑 + 霜月冷光 + 晚霞绯红侧逆光 + 虚化前景枫枝 + 寒潭暗纹） */
+    .table-scene {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      transition: opacity 850ms var(--ease-silk), transform 850ms var(--ease-silk);
+    }
+
+    .table-scene.scene-a {
+      opacity: 1;
+      transform: scale(1);
+      background:
+        radial-gradient(56% 42% at 50% 8%, rgba(196, 236, 255, 0.14) 0%, transparent 66%),
+        url('client/public/assets/skins/doggie_fengyeci/table-a.jpg') center / cover no-repeat,
+        #050d1e;
+    }
+
+    .table-scene.scene-b {
+      opacity: 0;
+      transform: scale(1.02);
+      overflow: hidden;
+      background:
+        linear-gradient(218deg, rgba(188, 214, 240, 0.08) 0%, transparent 48%),
+        radial-gradient(50% 42% at 82% 14%, rgba(196, 48, 56, 0.14) 0%, transparent 72%),
+        url('client/public/assets/skins/doggie_fengyeci/table-b.jpg?v=3') center / cover no-repeat,
+        #09070a;
+    }
+
+    /* 极缓慢横向流动的冷灰秋霜薄雾 */
+    .scene-b-frost-mist {
+      position: absolute;
+      inset: -10% -35%;
+      pointer-events: none;
+      opacity: 0.65;
+      background:
+        radial-gradient(36% 24% at 24% 56%, rgba(196, 208, 224, 0.08) 0%, transparent 72%),
+        radial-gradient(42% 26% at 68% 40%, rgba(184, 198, 218, 0.07) 0%, transparent 72%),
+        radial-gradient(34% 22% at 50% 76%, rgba(212, 148, 152, 0.05) 0%, transparent 70%);
+      animation: frostMistDrift 26s ease-in-out infinite alternate;
+    }
+
+    @keyframes frostMistDrift {
+      0% { transform: translate3d(-4%, 0, 0); }
+      100% { transform: translate3d(5%, -1.5%, 0); }
+    }
+
+    /* 寒潭出牌区：霜金水波同心暗纹（平时几乎隐没于实绘寒潭，落牌/放技能时泛微光呼应） */
+    .scene-b-pond-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      opacity: 0.18;
+      mix-blend-mode: screen;
+      transition: opacity 420ms ease, filter 420ms ease;
+    }
+
+    .arena-stage.is-pond-glint .scene-b-pond-svg {
+      opacity: 0.88;
+      filter: drop-shadow(0 0 10px rgba(233, 196, 106, 0.45));
+    }
+
+    .arena-stage[data-form="B"] .table-scene.scene-a { opacity: 0; transform: scale(0.985); }
+    .arena-stage[data-form="B"] .table-scene.scene-b { opacity: 1; transform: scale(1); }
+
+    /* 全桌景深环境粒子 Canvas */
+    .arena-ambient-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* 技能释放瞬间的聚光暗角（压暗非目标区 28%~34%，0.15s 渐入，结束后平滑淡出） */
+    .arena-spotlight-dim {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(ellipse 46% 38% at 50% 60%, rgba(0, 0, 0, 0.04) 0%, rgba(3, 4, 10, 0.24) 58%, rgba(2, 3, 8, 0.36) 100%);
+      transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .arena-spotlight-dim.is-active {
+      opacity: 1;
+    }
+
+    .arena-spotlight-dim.is-releasing {
+      opacity: 0;
+      transition: opacity 420ms ease-out;
+    }
+
+    /* 形态切换瞬间的柔光晕染（CSS screen 叠亮） */
+    .arena-morph-veil {
+      position: absolute;
+      inset: 0;
+      z-index: 18;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      opacity: 0;
+    }
+
+    .arena-morph-veil.flash-to-b {
+      background:
+        radial-gradient(88% 76% at 88% 12%, rgba(255, 224, 168, 0.22) 0%, rgba(196, 46, 54, 0.26) 46%, transparent 78%);
+      box-shadow: inset 0 0 80px rgba(176, 38, 46, 0.44);
+      animation: morphVeilFade 1.05s var(--ease-silk) forwards;
+    }
+
+    .arena-morph-veil.flash-to-a {
+      background:
+        radial-gradient(88% 76% at 50% 0%, rgba(224, 246, 255, 0.28) 0%, rgba(78, 168, 222, 0.24) 48%, transparent 78%);
+      box-shadow: inset 0 0 80px rgba(78, 168, 222, 0.44);
+      animation: morphVeilFade 1.05s var(--ease-silk) forwards;
+    }
+
+    @keyframes morphVeilFade {
+      0% { opacity: 0; }
+      18% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* 仅包裹牌桌内容层（座位+出牌区）的微震容器，严禁晃动底部按钮或产生滚动条 */
+    .arena-shake-body {
+      position: relative;
+      z-index: 6;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      will-change: transform;
+    }
+
+    .arena-shake-body.is-impact-shake {
+      animation: arenaDampedShake 185ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes arenaDampedShake {
+      0%   { transform: translate3d(0, 0, 0); }
+      18%  { transform: translate3d(0, 4.5px, 0); }
+      38%  { transform: translate3d(-3.5px, -2.5px, 0); }
+      60%  { transform: translate3d(2.5px, 2px, 0); }
+      82%  { transform: translate3d(-1px, -0.8px, 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+
+    /* ── 修勾座位（通透玻璃光座 + 破框立绘头像） ── */
+    .seat-showcase-row {
+      display: flex;
+      justify-content: center;
+      padding-top: 14px;
+      z-index: 5;
+    }
+
+    .doggie-seat {
+      position: relative;
+      width: 274px;
+      padding: 16px 18px 14px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      overflow: visible;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: background 600ms ease, border-color 600ms ease, box-shadow 600ms ease;
+    }
+
+    .doggie-seat[data-form="A"] {
+      background: linear-gradient(170deg, rgba(12, 32, 62, 0.72) 0%, rgba(6, 14, 28, 0.84) 100%);
+      border: 1px solid rgba(124, 198, 245, 0.48);
+      box-shadow:
+        0 14px 36px rgba(2, 10, 24, 0.62),
+        0 16px 34px -10px rgba(78, 168, 222, 0.45),
+        inset 0 1px 0 rgba(217, 242, 255, 0.32);
+    }
+
+    .doggie-seat[data-form="B"] {
+      background: linear-gradient(170deg, rgba(36, 19, 15, 0.84) 0%, rgba(20, 12, 10, 0.92) 100%);
+      border: 1px solid rgba(233, 196, 106, 0.34);
+      box-shadow:
+        0 14px 36px rgba(10, 5, 4, 0.72),
+        0 14px 30px -10px rgba(158, 42, 43, 0.42),
+        inset 0 1px 0 rgba(233, 196, 106, 0.22);
+    }
+
+    .seat-pedestal-glow {
+      position: absolute;
+      left: 50%;
+      bottom: -14px;
+      width: 116%;
+      height: 32px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      pointer-events: none;
+      filter: blur(15px);
+      z-index: -1;
+      transition: background 600ms ease;
+    }
+
+    .doggie-seat[data-form="A"] .seat-pedestal-glow {
+      background: radial-gradient(ellipse, rgba(78, 168, 222, 0.58) 0%, transparent 72%);
+    }
+
+    .doggie-seat[data-form="B"] .seat-pedestal-glow {
+      background: radial-gradient(ellipse, rgba(158, 42, 43, 0.64) 0%, rgba(233, 196, 106, 0.22) 48%, transparent 74%);
+    }
+
+    /* 破框立绘头像（overflow: visible，光环与逆光剪影向上/两侧自然溢出 ~18%） */
+    .breakout-avatar-zone {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: -6px;
+      z-index: 5;
+    }
+
+    .breakout-avatar {
+      position: relative;
+      width: 76px;
+      height: 76px;
+      overflow: visible;
+    }
+
+    .breakout-frame {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      padding: 2px;
+      background: conic-gradient(from 0deg, #4ea8de, #e2f6ff, #15365e, #4ea8de, #b4e4ff, #4ea8de);
+      animation: frameSpin 7s linear infinite;
+      box-shadow: 0 0 18px rgba(78, 168, 222, 0.48);
+      transition: box-shadow 500ms ease;
+    }
+
+    .doggie-seat[data-form="B"] .breakout-frame {
+      background: conic-gradient(from 0deg, #d62828, #ffe0ad, #541010, #f4a261, #ff7058, #d62828);
+      box-shadow: 0 0 22px rgba(214, 40, 40, 0.60), 0 0 12px rgba(244, 162, 97, 0.42);
+    }
+
+    .breakout-frame-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 30%, #15365e 0%, #050c18 80%);
+      transition: background 500ms ease;
+    }
+
+    .doggie-seat[data-form="B"] .breakout-frame-inner {
+      background: radial-gradient(circle at 50% 30%, #581612 0%, #180707 80%);
+    }
+
+    @keyframes frameSpin { to { transform: rotate(360deg); } }
+
+    .breakout-portrait {
+      position: absolute;
+      left: -18%;
+      right: -18%;
+      top: -22%;
+      bottom: -4%;
+      z-index: 3;
+      pointer-events: none;
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.52));
+    }
+
+    .breakout-avatar.is-halo-flare .breakout-frame {
+      box-shadow: 0 0 36px rgba(186, 234, 255, 0.96), 0 0 60px rgba(78, 168, 222, 0.65);
+    }
+
+    .doggie-seat[data-form="B"] .breakout-avatar.is-halo-flare .breakout-frame {
+      box-shadow: 0 0 36px rgba(255, 214, 152, 0.96), 0 0 60px rgba(214, 40, 40, 0.70);
+    }
+
+    .form-switch-btn {
+      position: absolute;
+      right: -40px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 29px;
+      height: 29px;
+      border-radius: 50%;
+      border: 1px solid rgba(217, 242, 255, 0.48);
+      background: rgba(10, 22, 42, 0.85);
+      color: #d9f2ff;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 6;
+      transition: all 220ms var(--ease-silk);
+    }
+
+    .doggie-seat[data-form="B"] .form-switch-btn {
+      border-color: rgba(255, 215, 154, 0.56);
+      background: rgba(54, 14, 14, 0.88);
+      color: #ffd79a;
+    }
+
+    .form-switch-btn:hover:not(:disabled) { transform: translateY(-50%) scale(1.1); }
+    .form-switch-btn:disabled { cursor: not-allowed; opacity: 0.74; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .turn-timer-track {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .turn-timer-fill {
+      height: 100%;
+      width: 78%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #163d6e 0%, #4ea8de 62%, #e6f6ff 100%);
+      background-size: 180% 100%;
+      box-shadow: 0 0 10px rgba(78, 168, 222, 0.62);
+      animation: timerFlow 2.6s linear infinite, timerDemo 14s linear infinite;
+      transition: background 500ms ease, box-shadow 500ms ease;
+    }
+
+    .doggie-seat[data-form="B"] .turn-timer-fill {
+      background: linear-gradient(90deg, #3c1010 0%, #9e2a2b 48%, #d49a52 82%, #f4dfb0 100%);
+      background-size: 180% 100%;
+      box-shadow: 0 0 10px rgba(233, 196, 106, 0.45), 0 0 8px rgba(158, 42, 43, 0.56);
+    }
+
+    @keyframes timerFlow { 0% { background-position: 0% 50%; } 100% { background-position: 180% 50%; } }
+    @keyframes timerDemo { 0% { width: 100%; } 100% { width: 18%; } }
+
+    /* ── 出牌区 ── */
+    .table-pile-zone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 14px 10px;
+      z-index: 6;
+    }
+
+    .table-cards-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 112px;
+    }
+
+    .mock-card {
+      width: 68px;
+      height: 98px;
+      border-radius: 10px;
+      background: linear-gradient(165deg, #ffffff 0%, #eef2f8 100%);
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #1e293b;
+      font-weight: 800;
+      position: relative;
+      overflow: hidden;
+      transition: transform 280ms var(--ease-silk), box-shadow 280ms ease;
+    }
+
+    /* 改点瞬间斜向高光扫过（mix-blend-mode: screen） */
+    .mock-card::after {
+      content: "";
+      position: absolute;
+      inset: -35%;
+      pointer-events: none;
+      opacity: 0;
+      mix-blend-mode: screen;
+      transform: translate3d(-120%, 0, 0) skewX(-24deg);
+      background: linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, 0.85) 50%, transparent 78%);
+    }
+
+    .mock-card.is-sheen-a::after {
+      background: linear-gradient(90deg, transparent 18%, rgba(164, 226, 255, 0.55) 42%, rgba(255, 255, 255, 0.96) 50%, rgba(164, 226, 255, 0.55) 58%, transparent 82%);
+      animation: cardGlossSweep 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .mock-card.is-sheen-b::after {
+      background: linear-gradient(90deg, transparent 18%, rgba(233, 196, 106, 0.62) 42%, rgba(255, 246, 224, 0.98) 50%, rgba(214, 58, 58, 0.50) 58%, transparent 82%);
+      animation: cardGlossSweep 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes cardGlossSweep {
+      0%   { opacity: 0; transform: translate3d(-115%, 0, 0) skewX(-24deg); }
+      22%  { opacity: 1; }
+      100% { opacity: 0; transform: translate3d(130%, 0, 0) skewX(-24deg); }
+    }
+
+    .mock-card.is-red { color: #c92a2a; }
+    .mock-card .rank {
+      font-size: 24px;
+      line-height: 1;
+      display: inline-block;
+      transition: opacity 200ms ease, transform 220ms ease, filter 220ms ease;
+    }
+    .mock-card .suit { font-size: 16px; margin-top: 4px; }
+
+    /* 【答疑】形态 A：液态清冷微光 + 改点瞬间清脆上浮弹跳 (1 -> 1.08 -> 1) */
+    .mock-card.is-retagged-a {
+      border-color: #bfeaff;
+      box-shadow: 0 0 0 2px rgba(112, 206, 255, 0.85), 0 0 32px rgba(176, 232, 255, 0.65);
+    }
+
+    .mock-card.is-lock-bounce-a {
+      animation: cardLockBounceA 440ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mock-card .rank.is-dissolve-a {
+      opacity: 0;
+      transform: translateY(-7px) scale(0.84);
+      filter: blur(4px);
+    }
+
+    .mock-card .rank.is-emerge-a {
+      animation: rankLockPopA 400ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* 【答疑】形态 B：干脆劲风掀翻 + 改点清脆上浮锁死感 */
+    .mock-card.is-retagged-b {
+      border-color: #ffe7ad;
+      box-shadow: 0 0 0 2px rgba(196, 48, 52, 0.85), 0 0 30px rgba(233, 196, 106, 0.56);
+      animation: cardWindGustLiftB 340ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mock-card.is-lock-bounce-b {
+      animation: cardLockBounceB 420ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mock-card .rank.is-scatter-b {
+      opacity: 0;
+      transform: translate(12px, -9px) skewX(-16deg) scale(0.78);
+      filter: blur(3px);
+    }
+
+    .mock-card .rank.is-brand-b {
+      animation: rankLockPopB 380ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* 【狂吠】压制牌：撞击后极亮白金/冰蓝闪边 + 重力压落感 */
+    .mock-card.is-crushed-a {
+      border-color: #ffffff;
+      box-shadow:
+        0 0 0 2.5px rgba(230, 248, 255, 0.96),
+        0 0 26px rgba(96, 196, 255, 0.92),
+        0 14px 28px rgba(4, 16, 36, 0.70);
+      animation: cardMeteorLandA 460ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mock-card.is-crushed-b {
+      border-color: #fff6dc;
+      box-shadow:
+        0 0 0 2.5px rgba(255, 240, 198, 0.96),
+        0 0 28px rgba(214, 52, 54, 0.88),
+        0 14px 28px rgba(14, 5, 6, 0.76);
+      animation: cardSlashLandB 440ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mock-card.is-shattering-b {
+      animation: cardOldShatterB 210ms ease-in forwards;
+    }
+
+    @keyframes cardLockBounceA {
+      0%   { transform: translateY(0) scale(1); filter: brightness(1); }
+      32%  { transform: translateY(-9px) scale(1.08); filter: brightness(1.32); }
+      68%  { transform: translateY(1px) scale(0.985); filter: brightness(1.06); }
+      100% { transform: translateY(0) scale(1); filter: brightness(1); }
+    }
+
+    @keyframes cardLockBounceB {
+      0%   { transform: translateY(0) scale(1); filter: brightness(1); }
+      30%  { transform: translateY(-10px) scale(1.085); filter: brightness(1.34); }
+      66%  { transform: translateY(1.5px) scale(0.98); filter: brightness(1.08); }
+      100% { transform: translateY(0) scale(1); filter: brightness(1); }
+    }
+
+    @keyframes rankLockPopA {
+      0%   { opacity: 0; transform: scale(1.48); filter: blur(2px) drop-shadow(0 0 12px rgba(214, 244, 255, 1)); }
+      52%  { opacity: 1; transform: scale(0.93); filter: blur(0) drop-shadow(0 0 6px rgba(116, 206, 255, 0.85)); }
+      100% { opacity: 1; transform: scale(1); filter: none; }
+    }
+
+    @keyframes cardWindGustLiftB {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) skewX(0deg); }
+      45%  { transform: translate3d(6px, -11px, 0) rotate(5.4deg) skewX(-6deg) scale(1.05); filter: brightness(1.22); }
+      100% { transform: translate3d(0, 0, 0) rotate(0deg) skewX(0deg) scale(1); filter: brightness(1); }
+    }
+
+    @keyframes rankLockPopB {
+      0%   { opacity: 0; transform: scale(1.54); filter: drop-shadow(0 0 12px rgba(214, 48, 48, 1)); }
+      50%  { opacity: 1; transform: scale(0.92); filter: drop-shadow(0 0 8px rgba(255, 224, 152, 0.96)); }
+      100% { opacity: 1; transform: scale(1); filter: none; }
+    }
+
+    @keyframes cardMeteorLandA {
+      0%   { opacity: 0; transform: translateY(-34px) scale(1.22); filter: brightness(1.55); box-shadow: 0 0 0 4px #ffffff, 0 0 42px rgba(126, 214, 255, 1); }
+      46%  { opacity: 1; transform: translateY(3px) scale(0.95); filter: brightness(1.18); box-shadow: 0 0 0 3px #e8f8ff, 0 0 30px rgba(96, 196, 255, 0.92); }
+      100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+    }
+
+    @keyframes cardSlashLandB {
+      0%   { opacity: 0; transform: translate3d(26px, 12px, 0) rotate(7deg) scale(1.18); filter: brightness(1.55); box-shadow: 0 0 0 4px #fff8e4, 0 0 42px rgba(244, 168, 92, 1); }
+      46%  { opacity: 1; transform: translate3d(-2px, 1px, 0) rotate(-1.5deg) scale(0.96); filter: brightness(1.18); box-shadow: 0 0 0 3px #fff0c8, 0 0 30px rgba(214, 52, 54, 0.88); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); filter: brightness(1); }
+    }
+
+    @keyframes cardOldShatterB {
+      0%   { opacity: 1; transform: scale(1); filter: brightness(1); }
+      40%  { opacity: 0.95; transform: scale(1.04); filter: brightness(1.55) sepia(0.45); }
+      100% { opacity: 0; transform: translate3d(-14px, -12px, 0) scale(0.86); filter: blur(3px); }
+    }
+
+    .table-combo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 13px;
+      border-radius: 999px;
+      background: rgba(8, 14, 26, 0.68);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(176, 206, 234, 0.28);
+      font-size: 12px;
+      color: #e6f0fc;
+    }
+
+    .table-combo-pill .retag-new { color: #b4e8ff; font-weight: 700; }
+    .table-combo-pill .crush-new { color: #ffd49e; font-weight: 700; }
+
+    /* 技能特效 Canvas（严格 pointer-events: none，零文字） */
+    .arena-vfx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .arena-bottom-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 7;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       六、1.5 秒入场流光横幅（极简高定）
+       ═══════════════════════════════════════════════════════════════════════ */
+    .entrance-banner {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      z-index: 60;
+      width: min(410px, calc(100vw - 28px));
+      padding: 9px 22px 9px 12px;
+      border-radius: 999px;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: linear-gradient(100deg, rgba(10, 30, 62, 0.92) 0%, rgba(30, 84, 138, 0.84) 38%, rgba(128, 28, 32, 0.84) 72%, rgba(52, 16, 14, 0.94) 100%);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 228, 198, 0.46);
+      box-shadow:
+        0 16px 42px rgba(0, 0, 0, 0.56),
+        -22px 0 38px rgba(78, 168, 222, 0.28),
+        22px 0 38px rgba(214, 40, 40, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.30);
+      transform: translate(-50%, -18px) scale(0.95);
+      opacity: 0;
+    }
+
+    .entrance-banner.is-show {
+      animation: entranceBannerLife 1.5s var(--ease-silk) forwards;
+    }
+
+    @keyframes entranceBannerLife {
+      0% { opacity: 0; transform: translate(-50%, -18px) scale(0.94); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+    }
+
+    .entrance-bust {
+      width: 56px;
+      height: 56px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      overflow: visible;
+      position: relative;
+      background: radial-gradient(circle, rgba(78, 168, 222, 0.34), rgba(8, 15, 28, 0.92));
+      border: 1.5px solid rgba(255, 232, 200, 0.58);
+    }
+
+    .entrance-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .entrance-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .entrance-title {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .entrance-role-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      color: rgba(235, 242, 252, 0.78);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       七、专属胜利 / MVP 结算弹窗
+       ═══════════════════════════════════════════════════════════════════════ */
+    .finish-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(4, 7, 14, 0.74);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .finish-overlay.is-open { display: flex; }
+
+    .finish-modal {
+      position: relative;
+      width: min(560px, 100%);
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 224, 186, 0.52);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+      isolation: isolate;
+    }
+
+    .finish-poster-bg { position: absolute; inset: 0; z-index: 0; opacity: 0.88; }
+    .finish-poster-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(180deg, rgba(6, 10, 20, 0.28) 0%, rgba(6, 10, 20, 0.72) 48%, rgba(6, 10, 18, 0.90) 100%);
+    }
+    .finish-content { position: relative; z-index: 3; padding: 26px 24px 22px; display: flex; flex-direction: column; gap: 16px; }
+    .finish-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .finish-mvp-title { font-family: var(--font-serif); font-size: 24px; letter-spacing: 0.14em; color: #ffffff; }
+    .finish-table { width: 100%; border-collapse: collapse; border-radius: 12px; overflow: hidden; background: rgba(8, 14, 26, 0.62); backdrop-filter: blur(8px); font-size: 13px; }
+    .finish-table th, .finish-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    .finish-table th { color: rgba(204, 220, 240, 0.72); font-weight: 600; font-size: 11.5px; }
+    .finish-table tr.is-winner { background: linear-gradient(90deg, rgba(78, 168, 222, 0.18), rgba(214, 40, 40, 0.22)); }
+    .finish-foot { display: flex; justify-content: flex-end; gap: 10px; }
+
+    @media (max-width: 920px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="ws-tier-badge">无双限定</span>
+      <div class="topbar-title">修勾 · 《枫夜辞》</div>
+    </div>
+
+    <div class="topbar-actions">
+      <label style="font-size:12px;color:rgba(208,224,244,0.75);display:inline-flex;align-items:center;gap:6px;">
+        编号
+        <input type="text" class="serial-input" id="serial-input" value="No.001" maxlength="10" />
+      </label>
+      <button type="button" class="ctrl-btn is-blue" id="btn-entrance">触发 1.5s 入场横幅</button>
+      <button type="button" class="ctrl-btn is-red" id="btn-finish-modal">预览专属结算页</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 左栏：3D 全息闪卡 -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">展示层 · 3D 全息闪卡</h2>
+          <p class="panel-hint">±12° 视差倾斜 · 局部避面反光 · 7s 自动轮播</p>
+        </div>
+        <span class="ws-tier-badge">无双限定</span>
+      </div>
+
+      <div class="holo-stage">
+        <div class="holo-card-shell">
+          <div class="holo-card" id="holo-card" data-form="A">
+            <div class="holo-poster-layer is-back" id="holo-back"></div>
+            <div class="holo-poster-layer is-front" id="holo-front"></div>
+            <div class="holo-foil" id="holo-foil"></div>
+            <div class="holo-glare" id="holo-glare"></div>
+            <div class="holo-transition-fx" id="holo-trans-fx"></div>
+            <div class="holo-mask-debug" id="holo-mask-debug"></div>
+            <div class="holo-caption">
+              <div>
+                <div class="holo-caption-name">枫夜辞</div>
+                <div class="holo-caption-form" id="holo-form-label">形态 A · 幽夜微光</div>
+              </div>
+              <span class="ws-tier-badge">无双限定</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cycle-bar">
+          <div class="cycle-bar-fill" id="cycle-bar-fill"></div>
+        </div>
+
+        <div class="holo-controls">
+          <button type="button" class="ctrl-btn is-blue" id="btn-card-a">形态 A · 幽夜微光</button>
+          <button type="button" class="ctrl-btn is-red" id="btn-card-b">形态 B · 晚枫秋霜</button>
+          <button type="button" class="ctrl-btn is-active" id="btn-auto-cycle">7s 自动轮播：开</button>
+          <button type="button" class="ctrl-btn" id="btn-mask-debug">避面遮罩</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右栏：电影级双形态牌桌 + 破框立绘 + 四套写意光效 -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">局内层 · 双形态牌桌与双技能光效</h2>
+          <p class="panel-hint">每次发动【狂吠】交替切形态 A↔B 并同步切换整张牌桌；全程无浮字</p>
+        </div>
+        <div class="ws-id-wrap">
+          <span class="ws-flow-name">修勾玩家</span>
+          <span class="ws-serial-pill"><i>❖</i><span data-serial-text>No.001</span></span>
+        </div>
+      </div>
+
+      <div class="arena-stage" id="arena-stage" data-form="A">
+        <div class="table-scene scene-a" aria-hidden="true"></div>
+        <div class="table-scene scene-b" aria-hidden="true">
+          <!-- 极缓慢横向流动的冷灰秋霜薄雾 -->
+          <div class="scene-b-frost-mist"></div>
+
+          <!-- 中央寒潭出牌区：霜金水波同心暗纹（平时近乎隐没于实绘寒潭，落牌/放技能时微微反光） -->
+          <svg class="scene-b-pond-svg" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="pondReflection" cx="50%" cy="60%" r="36%">
+                <stop offset="0%" stop-color="#e9c46a" stop-opacity="0.16"/>
+                <stop offset="45%" stop-color="#b8383f" stop-opacity="0.08"/>
+                <stop offset="100%" stop-color="#09070a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="480" cy="364" rx="285" ry="118" fill="url(#pondReflection)"/>
+            <g fill="none" stroke="#e9c46a" stroke-linecap="round">
+              <ellipse cx="480" cy="364" rx="96" ry="34" stroke-opacity="0.22" stroke-width="0.95" stroke-dasharray="48 16 24 12"/>
+              <ellipse cx="480" cy="364" rx="154" ry="54" stroke-opacity="0.15" stroke-width="0.85" stroke-dasharray="76 22 36 18"/>
+              <ellipse cx="480" cy="364" rx="218" ry="76" stroke-opacity="0.10" stroke-width="0.75" stroke-dasharray="98 28 44 26"/>
+              <ellipse cx="480" cy="364" rx="284" ry="100" stroke-opacity="0.06" stroke-width="0.7" stroke-dasharray="116 38"/>
+            </g>
+          </svg>
+        </div>
+
+        <canvas class="arena-ambient-canvas" id="arena-ambient-canvas"></canvas>
+        <div class="arena-spotlight-dim" id="arena-spotlight-dim" aria-hidden="true"></div>
+        <div class="arena-morph-veil" id="arena-morph-veil"></div>
+        <canvas class="arena-vfx-canvas" id="arena-vfx-canvas"></canvas>
+
+        <!-- 仅作用于牌桌内容层的微震容器（不晃动底部操作按钮） -->
+        <div class="arena-shake-body" id="arena-shake-body">
+          <!-- 座位区 -->
+          <div class="seat-showcase-row">
+            <div class="doggie-seat" id="doggie-seat" data-form="A">
+              <div class="seat-pedestal-glow"></div>
+              <div class="breakout-avatar-zone">
+                <div class="breakout-avatar" id="breakout-avatar">
+                  <div class="breakout-frame">
+                    <div class="breakout-frame-inner"></div>
+                  </div>
+                  <div class="breakout-portrait" id="breakout-portrait"></div>
+                </div>
+                <button type="button" class="form-switch-btn" id="btn-manual-switch" title="手动切换形态（5 秒防刷屏冷却）">⇄</button>
+              </div>
+
+              <div class="ws-id-wrap">
+                <span class="ws-flow-name" style="font-size:15px;">修勾 · 枫夜辞</span>
+                <span class="ws-serial-pill"><i>❖</i><span data-serial-text>No.001</span></span>
+              </div>
+
+              <div style="font-size:11px;color:rgba(220,234,248,0.68);" id="seat-form-desc">
+                形态 A · 幽夜微光
+              </div>
+
+              <div class="turn-timer-track">
+                <div class="turn-timer-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 出牌区 -->
+          <div class="table-pile-zone">
+            <div class="table-cards-row" id="table-cards-row">
+              <div class="mock-card" data-card><span class="rank">7</span><span class="suit">♠</span></div>
+              <div class="mock-card is-red" data-card><span class="rank">7</span><span class="suit">♥</span></div>
+            </div>
+            <div class="table-combo-pill" id="table-combo-pill">
+              <span>当前桌面牌型：<strong>对 7</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 触发控制 -->
+        <div class="arena-bottom-actions">
+          <button type="button" class="ctrl-btn is-blue" id="btn-skill-dayi">✦ 发动【答疑】</button>
+          <button type="button" class="ctrl-btn is-red" id="btn-skill-kuangfei">❖ 发动【狂吠】（切换形态 A↔B）</button>
+          <button type="button" class="ctrl-btn" id="btn-reset-arena">重置</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 1.5s 极简入场横幅 -->
+  <div class="entrance-banner" id="entrance-banner" aria-hidden="true">
+    <div class="entrance-bust" id="entrance-bust"></div>
+    <div class="entrance-meta">
+      <div class="entrance-top">
+        <span class="entrance-title">枫夜辞</span>
+        <span class="ws-tier-badge">无双限定</span>
+      </div>
+      <div class="entrance-role-line">
+        <span>修勾</span>
+        <span class="ws-serial-pill"><i>❖</i><span data-serial-text>No.001</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 专属胜利 / MVP 结算弹窗 -->
+  <div class="finish-overlay" id="finish-overlay" role="dialog" aria-modal="true" aria-label="专属胜利结算预览">
+    <div class="finish-modal">
+      <div class="finish-poster-bg" id="finish-poster-bg"></div>
+      <div class="finish-poster-scrim"></div>
+      <div class="finish-content">
+        <div class="finish-head">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span class="ws-tier-badge">无双限定</span>
+              <span class="ws-serial-pill"><i>❖</i><span data-serial-text>No.001</span></span>
+            </div>
+            <h2 class="finish-mvp-title">修勾 获胜 · 枫夜辞</h2>
+          </div>
+          <button type="button" class="ctrl-btn" id="btn-close-finish">关闭</button>
+        </div>
+
+        <table class="finish-table">
+          <thead>
+            <tr><th>玩家</th><th>使用角色</th><th>本局</th><th>累计</th></tr>
+          </thead>
+          <tbody>
+            <tr class="is-winner">
+              <td>
+                <span class="ws-id-wrap">
+                  <span class="ws-flow-name">修勾玩家</span>
+                  <span class="ws-serial-pill"><i>❖</i><span data-serial-text>No.001</span></span>
+                </span>
+              </td>
+              <td>修勾 · 枫夜辞</td>
+              <td style="color:#ffd39b;font-weight:700;">+6</td>
+              <td style="font-weight:700;">+18</td>
+            </tr>
+            <tr><td>对手甲</td><td>海棠</td><td style="color:#f08a8a;">-3</td><td>-5</td></tr>
+            <tr><td>对手乙</td><td>兰登·费夫 R.F</td><td style="color:#f08a8a;">-3</td><td>-13</td></tr>
+          </tbody>
+        </table>
+
+        <div class="finish-foot">
+          <button type="button" class="ctrl-btn is-red" id="btn-finish-switch">切换海报形态</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════════════════════
+       一、数据驱动皮肤配置
+       ═══════════════════════════════════════════════════════════════════════ */
+    const FENG_YE_CI_CONFIG = {
+      id: 'feng-ye-ci',
+      roleId: 'doggie',
+      name: '枫夜辞',
+      tier: '无双限定',
+      autoCycleMs: 7000,
+      transitionMs: 720,
+      manualCooldownMs: 5000,
+      forms: {
+        A: { label: '形态 A · 幽夜微光', desc: '形态 A · 幽夜微光' },
+        B: { label: '形态 B · 晚枫秋霜', desc: '形态 B · 晚枫秋霜' },
+      },
+    };
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       二、高级意象占位海报 & 破框立绘（无卡通丑头，待美术图就位直接替换）
+       ═══════════════════════════════════════════════════════════════════════ */
+    const HOLO_MASK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 445">
+      <rect width="300" height="445" fill="#181818"/>
+      <ellipse cx="150" cy="108" rx="82" ry="24" fill="none" stroke="#ffffff" stroke-width="20"/>
+      <path d="M 76,170 C 60,235 58,310 74,380 M 224,170 C 240,235 242,310 226,380" stroke="#e8e8e8" stroke-width="24" fill="none" stroke-linecap="round"/>
+      <rect x="8" y="8" width="284" height="429" rx="16" fill="none" stroke="#dcdcdc" stroke-width="26"/>
+      <ellipse cx="150" cy="186" rx="44" ry="54" fill="#000000"/>
+    </svg>`;
+    const HOLO_MASK_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(HOLO_MASK_SVG)}")`;
+
+    const MAPLE_BEZIER = `M 0,12 C 0.5,8 0.7,4.5 1.1,2.2 C 4,4.6 8.4,5.8 11.4,4.6 C 8.4,2.8 6.8,1 6,-0.4 C 10.6,-0.7 15.2,-3.2 17.5,-6.4 C 13.4,-6 9.8,-5 7.2,-3.8 C 10,-8.4 11.8,-13.6 11.4,-18 C 8.2,-14.8 5.6,-11.2 3.8,-8.4 C 3.6,-14.2 2.1,-20 0,-23.5 C -2.1,-20 -3.6,-14.2 -3.8,-8.4 C -5.6,-11.2 -8.2,-14.8 -11.4,-18 C -11.8,-13.6 -10,-8.4 -7.2,-3.8 C -9.8,-5 -13.4,-6 -17.5,-6.4 C -15.2,-3.2 -10.6,-0.7 -6,-0.4 C -6.8,1 -8.4,2.8 -11.4,4.6 C -8.4,5.8 -4,4.6 -1.1,2.2 C -0.7,4.5 -0.5,8 0,12 Z`;
+
+    function buildPosterSVG(form) {
+      const bgImg = form === 'A'
+        ? 'client/public/assets/skins/doggie_fengyeci/table-a.jpg'
+        : 'client/public/assets/skins/doggie_fengyeci/table-b.jpg?v=3';
+      const rim = form === 'A' ? '#c8ecff' : '#ffe2b4';
+      const sub = form === 'A' ? '#4ea8de' : '#f4a261';
+      return `<div style="position:relative;width:100%;height:100%;background:url('${bgImg}') center / cover no-repeat;">
+        <svg viewBox="0 0 300 445" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+          <defs>
+            <radialGradient id="pHalo${form}" cx="50%" cy="32%" r="44%">
+              <stop offset="0%" stop-color="${rim}" stop-opacity="0.42"/>
+              <stop offset="50%" stop-color="${sub}" stop-opacity="0.14"/>
+              <stop offset="100%" stop-color="${sub}" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="300" height="445" fill="url(#pHalo${form})"/>
+          <ellipse cx="150" cy="112" rx="82" ry="18" fill="none" stroke="${rim}" stroke-width="1.5" opacity="0.72"/>
+          <ellipse cx="150" cy="112" rx="94" ry="22" fill="none" stroke="${sub}" stroke-width="0.8" opacity="0.42"/>
+          <rect x="10" y="10" width="280" height="425" rx="12" fill="none" stroke="${rim}" stroke-opacity="0.28" stroke-width="0.9"/>
+        </svg>
+      </div>`;
+    }
+
+    function buildBreakoutPortraitSVG(form) {
+      const isA = form === 'A';
+      return isA
+        ? `<svg viewBox="0 0 120 124" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="avGlowA" cx="50%" cy="38%" r="48%">
+                <stop offset="0%" stop-color="#e4f7ff" stop-opacity="0.85"/>
+                <stop offset="52%" stop-color="#4ea8de" stop-opacity="0.32"/>
+                <stop offset="100%" stop-color="#4ea8de" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <!-- 溢出边框顶部的星夜逆光环 -->
+            <ellipse cx="60" cy="18" rx="34" ry="8" fill="none" stroke="#e4f7ff" stroke-width="2.1"/>
+            <ellipse cx="60" cy="18" rx="42" ry="10.5" fill="none" stroke="#4ea8de" stroke-width="0.9" opacity="0.72"/>
+            <circle cx="60" cy="56" r="38" fill="url(#avGlowA)"/>
+            <!-- 溢出两侧的星光发丝/耳尖剪影（待透明 PNG 替换） -->
+            <path d="M 30,62 L 22,22 L 44,40 C 53,34 67,34 76,40 L 98,22 L 90,62 C 98,80 96,100 84,112 L 36,112 C 24,100 22,80 30,62 Z"
+                  fill="#0a1a34" stroke="#9ad8fa" stroke-width="1.6"/>
+            <path d="M 48,54 A 14,14 0 1 0 72,70 A 11,11 0 1 1 48,54 Z" fill="#e4f7ff" opacity="0.88"/>
+            <line x1="16" y1="8" x2="16" y2="28" stroke="#d9f2ff" stroke-width="1.2" opacity="0.85"/>
+            <line x1="104" y1="12" x2="104" y2="34" stroke="#4ea8de" stroke-width="1.2" opacity="0.85"/>
+          </svg>`
+        : `<svg viewBox="0 0 120 124" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="avGlowB" cx="50%" cy="38%" r="48%">
+                <stop offset="0%" stop-color="#ffe7be" stop-opacity="0.88"/>
+                <stop offset="52%" stop-color="#d62828" stop-opacity="0.38"/>
+                <stop offset="100%" stop-color="#d62828" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <ellipse cx="60" cy="18" rx="34" ry="8" fill="none" stroke="#ffe4b8" stroke-width="2.2"/>
+            <ellipse cx="60" cy="18" rx="42" ry="10.5" fill="none" stroke="#f4a261" stroke-width="0.95" opacity="0.76"/>
+            <circle cx="60" cy="56" r="38" fill="url(#avGlowB)"/>
+            <path d="M 30,62 L 22,22 L 44,40 C 53,34 67,34 76,40 L 98,22 L 90,62 C 98,80 96,100 84,112 L 36,112 C 24,100 22,80 30,62 Z"
+                  fill="#290b0b" stroke="#f4b27c" stroke-width="1.6"/>
+            <path transform="translate(60, 66) scale(0.82)" fill="#e84a38" stroke="#ffe2b4" stroke-width="0.6" d="${MAPLE_BEZIER}"/>
+            <path transform="translate(15, 24) scale(0.55) rotate(-28)" fill="#d62828" stroke="#ffd8a4" stroke-width="0.5" d="${MAPLE_BEZIER}"/>
+            <path transform="translate(105, 30) scale(0.58) rotate(24)" fill="#f4a261" stroke="#ffe2b4" stroke-width="0.5" d="${MAPLE_BEZIER}"/>
+          </svg>`;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       三、3D 视差全息闪卡与双海报动态转场
+       ═══════════════════════════════════════════════════════════════════════ */
+    const holoCard = document.getElementById('holo-card');
+    const holoBack = document.getElementById('holo-back');
+    const holoFront = document.getElementById('holo-front');
+    const holoFoil = document.getElementById('holo-foil');
+    const holoTransFx = document.getElementById('holo-trans-fx');
+    const holoMaskDebug = document.getElementById('holo-mask-debug');
+    const holoFormLabel = document.getElementById('holo-form-label');
+    const cycleBarFill = document.getElementById('cycle-bar-fill');
+
+    holoFoil.style.setProperty('--holo-mask', HOLO_MASK_URL);
+    holoMaskDebug.innerHTML = HOLO_MASK_SVG;
+    holoFront.innerHTML = buildPosterSVG('A');
+    holoBack.innerHTML = buildPosterSVG('A');
+
+    let cardForm = 'A';
+    let cardTransitioning = false;
+    let autoCycleEnabled = true;
+    let cycleElapsed = 0;
+
+    function transitionCardTo(nextForm) {
+      if (cardTransitioning || nextForm === cardForm) return;
+      cardTransitioning = true;
+      cycleElapsed = 0;
+      const fromForm = cardForm;
+      cardForm = nextForm;
+
+      holoBack.innerHTML = buildPosterSVG(fromForm);
+      holoFront.className = 'holo-poster-layer is-front';
+      holoFront.innerHTML = buildPosterSVG(nextForm);
+      void holoFront.offsetWidth;
+
+      holoTransFx.innerHTML = '';
+      if (fromForm === 'A' && nextForm === 'B') {
+        holoFront.classList.add('wipe-a-to-b');
+        const wind = document.createElement('div');
+        wind.className = 'wind-front-streak';
+        holoTransFx.appendChild(wind);
+        for (let i = 0; i < 12; i++) {
+          const leaf = document.createElement('div');
+          leaf.className = 'trans-leaf';
+          const sz = 16 + Math.random() * 14;
+          leaf.innerHTML = `<svg width="${sz}" height="${sz}" viewBox="-20 -26 40 42"><path fill="${i % 3 === 0 ? '#f4a261' : '#d62828'}" stroke="#ffe0a8" stroke-width="0.6" d="${MAPLE_BEZIER}"/></svg>`;
+          leaf.style.left = `${-20 + Math.random() * 55}px`;
+          leaf.style.top = `${Math.random() * 90}%`;
+          leaf.style.setProperty('--dx', `${300 + Math.random() * 120}px`);
+          leaf.style.setProperty('--dy', `${-36 + Math.random() * 100}px`);
+          leaf.style.setProperty('--r0', `${(Math.random() * 110 - 55).toFixed(0)}deg`);
+          leaf.style.setProperty('--r1', `${(160 + Math.random() * 160).toFixed(0)}deg`);
+          leaf.style.animationDelay = `${Math.round(Math.random() * 160)}ms`;
+          holoTransFx.appendChild(leaf);
+        }
+      } else {
+        holoFront.classList.add('wipe-b-to-a');
+        const curtain = document.createElement('div');
+        curtain.className = 'star-curtain-bar';
+        holoTransFx.appendChild(curtain);
+        for (let i = 0; i < 18; i++) {
+          const st = document.createElement('div');
+          st.className = 'trans-star-streak';
+          st.style.left = `${4 + Math.random() * 92}%`;
+          st.style.top = `${-30 - Math.random() * 60}px`;
+          st.style.setProperty('--len', `${32 + Math.random() * 54}px`);
+          st.style.animationDelay = `${Math.round(Math.random() * 180)}ms`;
+          holoTransFx.appendChild(st);
+        }
+      }
+
+      holoCard.dataset.form = nextForm;
+      holoFormLabel.textContent = FENG_YE_CI_CONFIG.forms[nextForm].label;
+
+      setTimeout(() => {
+        holoBack.innerHTML = buildPosterSVG(nextForm);
+        holoFront.className = 'holo-poster-layer is-front';
+        holoTransFx.innerHTML = '';
+        cardTransitioning = false;
+      }, FENG_YE_CI_CONFIG.transitionMs + 60);
+    }
+
+    holoCard.addEventListener('pointermove', (e) => {
+      const rect = holoCard.getBoundingClientRect();
+      const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      holoCard.classList.add('is-tilting');
+      holoCard.style.setProperty('--rx', `${((0.5 - py) * 24).toFixed(2)}deg`);
+      holoCard.style.setProperty('--ry', `${((px - 0.5) * 24).toFixed(2)}deg`);
+      holoCard.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+      holoCard.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+      holoCard.style.setProperty('--foil-x', `${(px * 100).toFixed(1)}%`);
+      holoCard.style.setProperty('--foil-y', `${(py * 100).toFixed(1)}%`);
+    });
+
+    holoCard.addEventListener('pointerleave', () => {
+      holoCard.classList.remove('is-tilting');
+      holoCard.style.setProperty('--rx', '0deg');
+      holoCard.style.setProperty('--ry', '0deg');
+      holoCard.style.setProperty('--mx', '50%');
+      holoCard.style.setProperty('--my', '40%');
+    });
+
+    holoCard.addEventListener('click', () => transitionCardTo(cardForm === 'A' ? 'B' : 'A'));
+
+    setInterval(() => {
+      if (!autoCycleEnabled || cardTransitioning) return;
+      cycleElapsed += 100;
+      cycleBarFill.style.width = `${Math.min(100, (cycleElapsed / FENG_YE_CI_CONFIG.autoCycleMs) * 100).toFixed(1)}%`;
+      if (cycleElapsed >= FENG_YE_CI_CONFIG.autoCycleMs) {
+        transitionCardTo(cardForm === 'A' ? 'B' : 'A');
+        if (finishOverlay.classList.contains('is-open')) setFinishForm(finishForm === 'A' ? 'B' : 'A');
+      }
+    }, 100);
+
+    document.getElementById('btn-card-a').addEventListener('click', () => transitionCardTo('A'));
+    document.getElementById('btn-card-b').addEventListener('click', () => transitionCardTo('B'));
+    const autoBtn = document.getElementById('btn-auto-cycle');
+    autoBtn.addEventListener('click', () => {
+      autoCycleEnabled = !autoCycleEnabled;
+      autoBtn.classList.toggle('is-active', autoCycleEnabled);
+      autoBtn.textContent = `7s 自动轮播：${autoCycleEnabled ? '开' : '关'}`;
+      if (!autoCycleEnabled) cycleBarFill.style.width = '0%';
+    });
+    const maskBtn = document.getElementById('btn-mask-debug');
+    maskBtn.addEventListener('click', () => {
+      const on = holoCard.classList.toggle('show-mask-debug');
+      maskBtn.classList.toggle('is-active', on);
+    });
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       四、共享绘叶器（平滑贝塞尔有机秋枫，含渐层通透叶脉）& 景深全桌环境粒子
+       ═══════════════════════════════════════════════════════════════════════ */
+    const arenaStage = document.getElementById('arena-stage');
+    const arenaShakeBody = document.getElementById('arena-shake-body');
+    const arenaSpotlightDim = document.getElementById('arena-spotlight-dim');
+    const doggieSeat = document.getElementById('doggie-seat');
+    const breakoutAvatar = document.getElementById('breakout-avatar');
+    const breakoutPortrait = document.getElementById('breakout-portrait');
+    const seatFormDesc = document.getElementById('seat-form-desc');
+    const manualSwitchBtn = document.getElementById('btn-manual-switch');
+    const arenaAmbientCanvas = document.getElementById('arena-ambient-canvas');
+    const ambientCtx = arenaAmbientCanvas.getContext('2d');
+    const arenaVfxCanvas = document.getElementById('arena-vfx-canvas');
+    const vfxCtx = arenaVfxCanvas.getContext('2d');
+    const arenaMorphVeil = document.getElementById('arena-morph-veil');
+    const tableCardsRow = document.getElementById('table-cards-row');
+    const tableComboPill = document.getElementById('table-combo-pill');
+
+    const maplePath2D = new Path2D(MAPLE_BEZIER);
+
+    /** 绘制透光红枫叶（双轴 3D 翻转摆动 scaleX/scaleY，绝非纸片平转） */
+    function drawFrostedMaple(ctx, x, y, scale, rot, tiltX, tone, alpha, burning = false, tiltY = null) {
+      if (alpha <= 0.01) return;
+      const sx = 0.34 + 0.66 * Math.abs(Math.cos(tiltX));
+      const sy = 0.28 + 0.72 * Math.abs(Math.cos(tiltY ?? (tiltX * 0.73 + 1.1)));
+      const flipSign = Math.cos(tiltX) < 0 ? -1 : 1;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale * sx * flipSign, scale * sy);
+
+      if (burning) {
+        ctx.shadowColor = 'rgba(255, 224, 152, 0.88)';
+        ctx.shadowBlur = 12;
+      } else {
+        ctx.shadowColor = 'rgba(186, 42, 52, 0.38)';
+        ctx.shadowBlur = 5;
+      }
+
+      const g = ctx.createLinearGradient(0, -23, 0, 12);
+      if (burning) {
+        g.addColorStop(0, '#fff4dc');
+        g.addColorStop(0.28, '#f0a656');
+        g.addColorStop(0.65, '#c42c34');
+        g.addColorStop(1, '#4c0f14');
+      } else if (tone === 'frost') {
+        g.addColorStop(0, '#dc5b52');
+        g.addColorStop(0.45, '#a82832');
+        g.addColorStop(1, '#481218');
+      } else {
+        g.addColorStop(0, '#c2343c');
+        g.addColorStop(0.5, '#861c24');
+        g.addColorStop(1, '#360d12');
+      }
+      ctx.fillStyle = g;
+      ctx.fill(maplePath2D);
+
+      // 侧逆光透边高光
+      ctx.strokeStyle = burning ? 'rgba(255, 244, 212, 0.90)' : 'rgba(248, 224, 198, 0.44)';
+      ctx.lineWidth = burning ? 1.05 : 0.7;
+      ctx.stroke(maplePath2D);
+
+      // 细微透光叶脉
+      ctx.strokeStyle = burning ? 'rgba(255, 240, 200, 0.65)' : 'rgba(246, 206, 154, 0.28)';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, -15);
+      ctx.moveTo(0, -1);
+      ctx.lineTo(7, -10);
+      ctx.moveTo(0, -1);
+      ctx.lineTo(-7, -10);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 暗茶秋霜冷烟 / 柔和微尘云团（用于蓄势冷烟与余烬微光） */
+    function drawSmokeWisp(ctx, x, y, r, inner, outer, alpha, composite = 'source-over') {
+      if (alpha <= 0.01 || r <= 0.5) return;
+      ctx.save();
+      ctx.globalCompositeOperation = composite;
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, inner);
+      g.addColorStop(0.45, outer);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 锐利碎冰晶碎片（用于【狂吠·形态 A】寒星尾迹与中层碎星冲击波） */
+    function drawIceShard(ctx, x, y, size, rot, alpha) {
+      if (alpha <= 0.01 || size <= 0.6) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      const g = ctx.createLinearGradient(-size, 0, size, 0);
+      g.addColorStop(0, 'rgba(116, 194, 240, 0.25)');
+      g.addColorStop(0.5, 'rgba(218, 244, 255, 0.92)');
+      g.addColorStop(1, '#ffffff');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(size * 1.35, 0);
+      ctx.lineTo(0, size * 0.36);
+      ctx.lineTo(-size * 0.95, 0);
+      ctx.lineTo(0, -size * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 极克制光学窄闪（居中精准、克制不过曝） */
+    function drawRestrainedFlare(ctx, x, y, rx, ry, coreColor, tintColor, alpha, rot = 0) {
+      if (alpha <= 0.01 || rx <= 1 || ry <= 0.5) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      if (rot) ctx.rotate(rot);
+
+      ctx.save();
+      ctx.scale(1, ry / rx);
+      const g1 = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g1.addColorStop(0, coreColor);
+      g1.addColorStop(0.24, tintColor);
+      g1.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g1;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.scale(1, Math.max(1.2, ry * 0.22) / (rx * 0.8));
+      const g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * 0.8);
+      g2.addColorStop(0, '#ffffff');
+      g2.addColorStop(0.32, coreColor);
+      g2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+    }
+
+    /** 锐利四角星芒 / 银蓝十字星芒 */
+    function drawCrispStar4(ctx, x, y, r, rot, coreColor, glowColor, alpha, stretchX = 1) {
+      if (alpha <= 0.01 || r <= 0.5) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      if (rot) ctx.rotate(rot);
+
+      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.85);
+      halo.addColorStop(0, glowColor);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      const rx = r * stretchX;
+      const w = r * 0.095;
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.quadraticCurveTo(w * 0.45, -w * 0.45, rx, 0);
+      ctx.quadraticCurveTo(w * 0.45, w * 0.45, 0, r);
+      ctx.quadraticCurveTo(-w * 0.45, w * 0.45, -rx, 0);
+      ctx.quadraticCurveTo(-w * 0.45, -w * 0.45, 0, -r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 双层渲染笔触：高饱和主色外晕 + 极亮近白细芯（两头尖、中段实，彻底告别发灰发暗与死板均匀线） */
+    function drawRazorSlashArc(ctx, pts, maxWidth, outerColor, edgeColor, alpha, whiteCore = '#ffffff') {
+      if (!pts || pts.length < 3 || alpha <= 0.01) return;
+      const n = pts.length;
+      const glowOuter = [];
+      const glowInner = [];
+      const outerSide = [];
+      const innerSide = [];
+      const coreOuter = [];
+      const coreInner = [];
+
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1);
+        const prev = pts[Math.max(0, i - 1)];
+        const next = pts[Math.min(n - 1, i + 1)];
+        const dx = next.x - prev.x;
+        const dy = next.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        // 两头尖、中段实的笔触包络
+        const blade = Math.sin(Math.pow(u, 0.76) * Math.PI);
+        const wBack = maxWidth * blade;
+        const wFront = maxWidth * 0.26 * blade;
+        const wGlow = maxWidth * 1.85 * blade;
+        const wCore = Math.max(1.1, maxWidth * 0.22) * blade;
+        glowOuter.push({ x: pts[i].x + nx * (wGlow * 0.52), y: pts[i].y + ny * (wGlow * 0.52) });
+        glowInner.push({ x: pts[i].x - nx * wGlow, y: pts[i].y - ny * wGlow });
+        outerSide.push({ x: pts[i].x + nx * wFront, y: pts[i].y + ny * wFront });
+        innerSide.push({ x: pts[i].x - nx * wBack, y: pts[i].y - ny * wBack });
+        coreOuter.push({ x: pts[i].x + nx * wCore, y: pts[i].y + ny * wCore });
+        coreInner.push({ x: pts[i].x - nx * (wCore * 0.75), y: pts[i].y - ny * (wCore * 0.75) });
+      }
+
+      const p0 = pts[0];
+      const p1 = pts[n - 1];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 第 1 层：高饱和外晕光雾
+      ctx.globalAlpha = alpha * 0.42;
+      const gHalo = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+      gHalo.addColorStop(0, 'rgba(0,0,0,0)');
+      gHalo.addColorStop(0.28, outerColor);
+      gHalo.addColorStop(0.76, outerColor);
+      gHalo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gHalo;
+      ctx.beginPath();
+      ctx.moveTo(glowOuter[0].x, glowOuter[0].y);
+      for (let i = 1; i < n; i++) ctx.lineTo(glowOuter[i].x, glowOuter[i].y);
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(glowInner[i].x, glowInner[i].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 第 2 层：高饱和主色刀身
+      ctx.globalAlpha = alpha * 0.86;
+      const gBack = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+      gBack.addColorStop(0, 'rgba(0,0,0,0)');
+      gBack.addColorStop(0.24, outerColor);
+      gBack.addColorStop(0.78, edgeColor);
+      gBack.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gBack;
+      ctx.beginPath();
+      ctx.moveTo(outerSide[0].x, outerSide[0].y);
+      for (let i = 1; i < n; i++) ctx.lineTo(outerSide[i].x, outerSide[i].y);
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(innerSide[i].x, innerSide[i].y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 第 3 层：极亮近白细芯（#ffffff / #fff4e0）
+      ctx.globalAlpha = alpha;
+      const gCore = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+      gCore.addColorStop(0, 'rgba(0,0,0,0)');
+      gCore.addColorStop(0.22, edgeColor);
+      gCore.addColorStop(0.68, whiteCore);
+      gCore.addColorStop(0.90, '#ffffff');
+      gCore.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gCore;
+      ctx.beginPath();
+      ctx.moveTo(coreOuter[0].x, coreOuter[0].y);
+      for (let i = 1; i < n; i++) ctx.lineTo(coreOuter[i].x, coreOuter[i].y);
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(coreInner[i].x, coreInner[i].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 形态 A【狂吠】高速旋转寒星牌影 */
+    function drawSpinningFrostStar(ctx, x, y, rot, scale, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+
+      // 外寒光晕
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 26);
+      g.addColorStop(0, 'rgba(230, 248, 255, 0.92)');
+      g.addColorStop(0.35, 'rgba(116, 198, 246, 0.44)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 旋转菱晶牌核 + 四道尖锐冰棱
+      ctx.fillStyle = '#edf8ff';
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        const b = a + Math.PI / 4;
+        const ox = Math.cos(a) * 19;
+        const oy = Math.sin(a) * 19;
+        const ix = Math.cos(b) * 5.2;
+        const iy = Math.sin(b) * 5.2;
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        ctx.lineTo(ix, iy);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(142, 202, 230, 0.85)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 形态 B【狂吠】燃烧暗火的红金飞刃牌影 */
+    function drawEmberBlade(ctx, x, y, angle, scale, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      // 暗红热焰尾晕
+      const gGlow = ctx.createRadialGradient(-4, 0, 0, -4, 0, 28);
+      gGlow.addColorStop(0, 'rgba(233, 196, 106, 0.65)');
+      gGlow.addColorStop(0.45, 'rgba(158, 42, 43, 0.42)');
+      gGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gGlow;
+      ctx.beginPath();
+      ctx.arc(-4, 0, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 暗黑红金飞刃轮廓（锋利狭长菱刃，非钝块）
+      const bladeGrad = ctx.createLinearGradient(-22, 0, 24, 0);
+      bladeGrad.addColorStop(0, '#2a0c0c');
+      bladeGrad.addColorStop(0.48, '#9e2a2b');
+      bladeGrad.addColorStop(0.84, '#e9c46a');
+      bladeGrad.addColorStop(1, '#fff6dc');
+      ctx.fillStyle = bladeGrad;
+      ctx.beginPath();
+      ctx.moveTo(25, 0);
+      ctx.lineTo(4, 7.5);
+      ctx.lineTo(-22, 2.2);
+      ctx.lineTo(-14, 0);
+      ctx.lineTo(-22, -2.2);
+      ctx.lineTo(4, -7.5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(246, 218, 152, 0.88)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 双层清澈水波纹（外层高饱和主色辉晕 + 内层高亮近白细芯） */
+    function drawWaterRipple(ctx, x, y, rx, ry, glowColor, alpha, lineWidth = 1.6, coreColor = '#ffffff') {
+      if (alpha <= 0.01 || rx <= 2) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(x, y);
+
+      // 外层主色光晕
+      ctx.globalAlpha = alpha * 0.62;
+      ctx.strokeStyle = glowColor;
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = lineWidth * 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 内层极亮近白细芯
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = alpha * 0.96;
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = Math.max(0.85, lineWidth * 0.72);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 落点地面余光残影（0.6s-1.0s 缓慢消散：冰蓝水痕 / 灼热红金焦痕） */
+    function drawGroundResidue(ctx, x, y, rx, ry, isA, alpha) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      if (isA) {
+        g.addColorStop(0, 'rgba(220, 248, 255, 0.36)');
+        g.addColorStop(0.35, 'rgba(78, 174, 236, 0.24)');
+        g.addColorStop(0.75, 'rgba(42, 118, 186, 0.08)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+      } else {
+        g.addColorStop(0, 'rgba(255, 238, 198, 0.34)');
+        g.addColorStop(0.32, 'rgba(214, 52, 54, 0.26)');
+        g.addColorStop(0.72, 'rgba(136, 26, 30, 0.10)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 破碎裂纹线（用于【狂吠·形态 B】旧牌被压制瞬间的金红裂纹闪影） */
+    function drawCrackOverlay(ctx, cx, cy, alpha) {
+      if (alpha <= 0.01) return;
+      const branches = [
+        [[-46, 26], [-18, 8], [12, -6], [48, -28]],
+        [[-18, 8], [-28, -24], [-10, -40]],
+        [[12, -6], [26, 22], [44, 34]],
+        [[0, 0], [-36, 4], [-56, -12]],
+      ];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const b of branches) {
+        ctx.strokeStyle = 'rgba(158, 42, 43, 0.85)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        b.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(244, 214, 140, 0.95)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    let seatForm = 'A';
+    let manualCooldownUntil = 0;
+    let cooldownTimer = null;
+
+    function applySeatForm(nextForm) {
+      seatForm = nextForm;
+      doggieSeat.dataset.form = nextForm;
+      arenaStage.dataset.form = nextForm;
+      breakoutPortrait.innerHTML = buildBreakoutPortraitSVG(nextForm);
+      seatFormDesc.textContent = FENG_YE_CI_CONFIG.forms[nextForm].desc;
+    }
+    applySeatForm('A');
+
+    function startManualCooldown() {
+      manualCooldownUntil = Date.now() + FENG_YE_CI_CONFIG.manualCooldownMs;
+      const tick = () => {
+        const left = Math.ceil((manualCooldownUntil - Date.now()) / 1000);
+        if (left > 0) {
+          manualSwitchBtn.disabled = true;
+          manualSwitchBtn.textContent = `${left}s`;
+          cooldownTimer = setTimeout(tick, 250);
+        } else {
+          manualSwitchBtn.disabled = false;
+          manualSwitchBtn.textContent = '⇄';
+          cooldownTimer = null;
+        }
+      };
+      if (cooldownTimer) clearTimeout(cooldownTimer);
+      tick();
+    }
+
+    manualSwitchBtn.addEventListener('click', () => {
+      if (Date.now() < manualCooldownUntil) return;
+      clearAllVfx();
+      const next = seatForm === 'A' ? 'B' : 'A';
+      applySeatForm(next);
+      arenaMorphVeil.className = 'arena-morph-veil';
+      void arenaMorphVeil.offsetWidth;
+      arenaMorphVeil.classList.add(next === 'B' ? 'flash-to-b' : 'flash-to-a');
+      startManualCooldown();
+    });
+
+    // 环境粒子分层：形态 A 垂直飘落的闪烁四角星芒 + 细碎星雨 / 形态 B 远景暖金余烬升腾 + 中景 3D 双轴翻转透光红枫斜落
+    const ambientPool = Array.from({ length: 36 }, (_, idx) => ({
+      x: Math.random(),
+      y: Math.random(),
+      depth: idx < 11 ? 0.62 + (idx % 4) * 0.24 : 0.48 + Math.random() * 0.62,
+      v: 0.34 + Math.random() * 0.58,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.015,
+      tiltX: Math.random() * Math.PI * 2,
+      vtiltX: 0.024 + Math.random() * 0.026,
+      tiltY: Math.random() * Math.PI * 2,
+      vtiltY: 0.016 + Math.random() * 0.022,
+      phase: Math.random() * Math.PI * 2,
+      isLeaf: idx < 10,
+      tone: idx % 2 === 0 ? 'frost' : 'dark',
+    }));
+
+    function renderAmbient(now) {
+      const rect = arenaAmbientCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(10, Math.round(rect.width));
+      const h = Math.max(10, Math.round(rect.height));
+      if (arenaAmbientCanvas.width !== w * dpr || arenaAmbientCanvas.height !== h * dpr) {
+        arenaAmbientCanvas.width = w * dpr;
+        arenaAmbientCanvas.height = h * dpr;
+      }
+      ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ambientCtx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < ambientPool.length; i++) {
+        const p = ambientPool[i];
+        const twinkle = 0.45 + 0.55 * Math.sin(now * 0.0028 + p.phase);
+        if (seatForm === 'A') {
+          p.y += 0.0017 * p.v * p.depth;
+          if (p.y > 1.06) { p.y = -0.06; p.x = Math.random(); }
+          const px = p.x * w;
+          const py = p.y * h;
+          if (i % 3 === 0) {
+            // 垂直飘落的清透星雨丝（带亮白星头）
+            const len = 28 * p.depth;
+            ambientCtx.save();
+            ambientCtx.globalCompositeOperation = 'lighter';
+            const g = ambientCtx.createLinearGradient(px, py - len, px, py);
+            g.addColorStop(0, 'rgba(78, 168, 222, 0)');
+            g.addColorStop(0.68, `rgba(148, 220, 255, ${(0.42 * twinkle).toFixed(3)})`);
+            g.addColorStop(1, `rgba(255, 255, 255, ${(0.82 * twinkle).toFixed(3)})`);
+            ambientCtx.strokeStyle = g;
+            ambientCtx.lineWidth = 1.05;
+            ambientCtx.lineCap = 'round';
+            ambientCtx.beginPath();
+            ambientCtx.moveTo(px, py - len);
+            ambientCtx.lineTo(px, py);
+            ambientCtx.stroke();
+            ambientCtx.restore();
+            drawSmokeWisp(ambientCtx, px, py, 2.6 * p.depth, '#ffffff', 'rgba(130, 214, 255, 0.55)', 0.72 * twinkle, 'lighter');
+          } else if (i % 3 === 1) {
+            // 缓缓下坠并呼吸闪烁的冰白四角星芒
+            drawCrispStar4(
+              ambientCtx,
+              px,
+              py,
+              5.4 * p.depth,
+              0,
+              '#ffffff',
+              'rgba(104, 198, 252, 0.62)',
+              0.78 * twinkle,
+              1.15
+            );
+          } else {
+            // 细碎蓝白星尘微粒缓缓降落
+            drawSmokeWisp(ambientCtx, px, py, 2.8 * p.depth, '#ffffff', 'rgba(116, 198, 246, 0.52)', 0.62 * twinkle, 'lighter');
+          }
+        } else {
+          if (p.isLeaf) {
+            // 中景：大小不一、带 3D 双轴翻转摆动的透光红枫斜落
+            p.x += 0.00062 * p.v * p.depth;
+            p.y += 0.00084 * p.v * p.depth;
+            p.rot += p.vr + Math.sin(now * 0.0014 + p.phase) * 0.004;
+            p.tiltX += p.vtiltX;
+            p.tiltY += p.vtiltY;
+            if (p.y > 1.06 || p.x > 1.06) {
+              p.y = -0.06;
+              p.x = Math.random() * 0.90 - 0.14;
+            }
+            const sway = Math.sin(now * 0.0011 + p.phase) * (10 * p.depth);
+            const px = p.x * w + sway;
+            const py = p.y * h;
+            drawFrostedMaple(ambientCtx, px, py, 0.36 * p.depth, p.rot, p.tiltX, p.tone, 0.64, false, p.tiltY);
+          } else {
+            // 远景：极小、缓慢自下而上升腾的暖金火星光点
+            p.y -= 0.00046 * p.v * p.depth;
+            p.x += Math.sin(now * 0.0012 + p.phase) * 0.00018;
+            if (p.y < -0.04) {
+              p.y = 1.04;
+              p.x = 0.06 + Math.random() * 0.88;
+            }
+            const px = p.x * w;
+            const py = p.y * h;
+            const edgeFade = Math.min(1, (1.02 - p.y) * 3) * Math.min(1, p.y * 2.4);
+            drawSmokeWisp(
+              ambientCtx,
+              px,
+              py,
+              2.2 * p.depth,
+              '#fff6de',
+              'rgba(233, 196, 106, 0.52)',
+              0.54 * twinkle * Math.max(0, edgeFade),
+              'lighter'
+            );
+          }
+        }
+      }
+      requestAnimationFrame(renderAmbient);
+    }
+    requestAnimationFrame(renderAmbient);
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       五、东方秋夜四套技能特效（蓄势 → 极速爆发 → 余韵消散；严格清理定时器与粒子）
+       ═══════════════════════════════════════════════════════════════════════ */
+    function getRelCenter(el) {
+      const base = arenaStage.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
+    }
+
+    function getCardCenters() {
+      const base = arenaStage.getBoundingClientRect();
+      return Array.from(tableCardsRow.querySelectorAll('[data-card]')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
+      });
+    }
+
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
+    function easeInExpo(t) { return t <= 0 ? 0 : Math.pow(2, 10 * t - 10); }
+    function easeInOutQuart(t) { return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; }
+    function quadPt(p0, p1, p2, t) {
+      const u = 1 - t;
+      return { x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y };
+    }
+    function cubicPt(p0, p1, p2, p3, t) {
+      const u = 1 - t;
+      return {
+        x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+        y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+      };
+    }
+
+    const activeEffects = [];
+    const fxParticles = [];
+    const pendingVfxTimers = new Set();
+    let vfxRafId = null;
+    let lastVfxTs = 0;
+
+    function scheduleVfx(fn, delay) {
+      const id = setTimeout(() => {
+        pendingVfxTimers.delete(id);
+        fn();
+      }, delay);
+      pendingVfxTimers.add(id);
+      return id;
+    }
+
+    /** 聚光暗角：0.15s 压暗非目标区 28%~34%，结束后平滑淡出 */
+    function triggerSpotlight(holdMs) {
+      arenaSpotlightDim.classList.remove('is-releasing', 'is-active');
+      void arenaSpotlightDim.offsetWidth;
+      arenaSpotlightDim.classList.add('is-active');
+      scheduleVfx(() => {
+        arenaSpotlightDim.classList.remove('is-active');
+        arenaSpotlightDim.classList.add('is-releasing');
+      }, holdMs);
+    }
+
+    /** 中央寒潭水面微光反光反馈（落牌/放技能时触发） */
+    function triggerPondGlint(durMs = 950) {
+      arenaStage.classList.add('is-pond-glint');
+      scheduleVfx(() => arenaStage.classList.remove('is-pond-glint'), durMs);
+    }
+
+    /** 仅作用于牌桌内容层的 3~5px 阻尼微震（约 185ms，绝不晃动按钮或产生滚动条） */
+    function triggerContentShake() {
+      arenaShakeBody.classList.remove('is-impact-shake');
+      void arenaShakeBody.offsetWidth;
+      arenaShakeBody.classList.add('is-impact-shake');
+    }
+
+    /** 切换形态或连续触发技能时清理所有旧定时器、特效实例与粒子，杜绝叠加卡顿和残影 */
+    function clearAllVfx() {
+      for (const id of pendingVfxTimers) clearTimeout(id);
+      pendingVfxTimers.clear();
+      activeEffects.length = 0;
+      fxParticles.length = 0;
+      if (vfxRafId !== null) {
+        cancelAnimationFrame(vfxRafId);
+        vfxRafId = null;
+      }
+      const rect = arenaVfxCanvas.getBoundingClientRect();
+      vfxCtx.clearRect(0, 0, Math.max(10, rect.width * 2), Math.max(10, rect.height * 2));
+      breakoutAvatar.classList.remove('is-halo-flare');
+      arenaShakeBody.classList.remove('is-impact-shake');
+      arenaStage.classList.remove('is-pond-glint');
+      arenaSpotlightDim.classList.remove('is-active', 'is-releasing');
+      tableCardsRow.querySelectorAll('[data-card]').forEach((c) => {
+        c.classList.remove(
+          'is-retagged-a', 'is-retagged-b', 'is-lock-bounce-a', 'is-lock-bounce-b',
+          'is-sheen-a', 'is-sheen-b', 'is-crushed-a', 'is-crushed-b', 'is-shattering-b'
+        );
+        const r = c.querySelector('.rank');
+        if (r) r.classList.remove('is-dissolve-a', 'is-emerge-a', 'is-scatter-b', 'is-brand-b');
+      });
+    }
+
+    function ensureVfxLoop() {
+      if (vfxRafId !== null) return;
+      lastVfxTs = performance.now();
+      vfxRafId = requestAnimationFrame(stepVfxLoop);
+    }
+
+    function spawnFx(p) {
+      fxParticles.push(p);
+      ensureVfxLoop();
+    }
+
+    function stepVfxLoop(now) {
+      const dt = Math.min(0.05, (now - lastVfxTs) / 1000);
+      lastVfxTs = now;
+      const rect = arenaVfxCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(10, Math.round(rect.width));
+      const h = Math.max(10, Math.round(rect.height));
+      if (arenaVfxCanvas.width !== w * dpr || arenaVfxCanvas.height !== h * dpr) {
+        arenaVfxCanvas.width = w * dpr;
+        arenaVfxCanvas.height = h * dpr;
+      }
+
+      vfxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      vfxCtx.clearRect(0, 0, w, h);
+
+      for (let i = activeEffects.length - 1; i >= 0; i--) {
+        const fx = activeEffects[i];
+        const age = now - fx.start;
+        if (age >= fx.dur) { activeEffects.splice(i, 1); continue; }
+        fx.draw(vfxCtx, age / fx.dur, age, w, h);
+      }
+
+      for (let i = fxParticles.length - 1; i >= 0; i--) {
+        const p = fxParticles[i];
+        p.age += dt;
+        if (p.age >= p.life) { fxParticles.splice(i, 1); continue; }
+        const t = p.age / p.life;
+        p.vx = p.vx * Math.pow(p.drag ?? 0.94, dt * 60) + (p.ax ?? 0) * dt;
+        p.vy = p.vy * Math.pow(p.drag ?? 0.94, dt * 60) + (p.ay ?? 0) * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot = (p.rot ?? 0) + (p.vr ?? 0) * dt;
+        p.tilt = (p.tilt ?? 0) + (p.vtilt ?? 0) * dt;
+        if (p.tiltY !== undefined) p.tiltY += (p.vtiltY ?? 2.4) * dt;
+
+        const alpha = Math.min(1, t / 0.14) * Math.pow(1 - t, 1.45) * (p.maxAlpha ?? 0.92);
+
+        if (p.kind === 'smoke') {
+          const grow = 1 + t * (p.grow ?? 0.6);
+          drawSmokeWisp(vfxCtx, p.x, p.y, p.size * grow, p.inner, p.outer, alpha, p.composite ?? 'source-over');
+        } else if (p.kind === 'stardust') {
+          drawSmokeWisp(vfxCtx, p.x, p.y, p.size * (1 - t * 0.35), p.core, p.glow, alpha, 'lighter');
+        } else if (p.kind === 'star4') {
+          drawCrispStar4(vfxCtx, p.x, p.y, p.size * (1 - t * 0.2), p.rot, p.core, p.glow, alpha);
+        } else if (p.kind === 'ice') {
+          drawIceShard(vfxCtx, p.x, p.y, p.size * (1 - t * 0.3), p.rot, alpha);
+        } else if (p.kind === 'spark') {
+          vfxCtx.save();
+          vfxCtx.globalCompositeOperation = 'lighter';
+          vfxCtx.globalAlpha = alpha;
+          const tail = p.tail ?? 0.045;
+          const g = vfxCtx.createLinearGradient(p.x - p.vx * tail, p.y - p.vy * tail, p.x, p.y);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.55, p.glow);
+          g.addColorStop(1, p.core);
+          vfxCtx.strokeStyle = g;
+          vfxCtx.lineWidth = p.size;
+          vfxCtx.lineCap = 'round';
+          vfxCtx.beginPath();
+          vfxCtx.moveTo(p.x - p.vx * tail, p.y - p.vy * tail);
+          vfxCtx.lineTo(p.x, p.y);
+          vfxCtx.stroke();
+          vfxCtx.restore();
+        } else if (p.kind === 'rain-thread') {
+          vfxCtx.save();
+          vfxCtx.globalCompositeOperation = 'lighter';
+          vfxCtx.globalAlpha = alpha;
+          const len = p.len ?? 34;
+          const g = vfxCtx.createLinearGradient(p.x, p.y - len, p.x, p.y);
+          g.addColorStop(0, 'rgba(116, 198, 246, 0)');
+          g.addColorStop(0.7, 'rgba(176, 228, 255, 0.62)');
+          g.addColorStop(1, '#ffffff');
+          vfxCtx.strokeStyle = g;
+          vfxCtx.lineWidth = p.size;
+          vfxCtx.lineCap = 'round';
+          vfxCtx.beginPath();
+          vfxCtx.moveTo(p.x, p.y - len);
+          vfxCtx.lineTo(p.x, p.y);
+          vfxCtx.stroke();
+          vfxCtx.restore();
+        } else if (p.kind === 'ash') {
+          vfxCtx.save();
+          vfxCtx.globalAlpha = alpha;
+          vfxCtx.translate(p.x, p.y);
+          vfxCtx.rotate(p.rot);
+          vfxCtx.fillStyle = p.color;
+          vfxCtx.fillRect(-p.size, -p.size * 0.5, p.size * 2, p.size);
+          vfxCtx.restore();
+        } else if (p.kind === 'maple') {
+          drawFrostedMaple(vfxCtx, p.x, p.y, p.size, p.rot, p.tilt, p.tone, alpha, p.burning, p.tiltY);
+        }
+      }
+
+      if (activeEffects.length > 0 || fxParticles.length > 0) {
+        vfxRafId = requestAnimationFrame(stepVfxLoop);
+      } else {
+        vfxCtx.clearRect(0, 0, w, h);
+        vfxRafId = null;
+      }
+    }
+
+    /* ─────────────────────────────────────────────────────────────────────────
+       1. [答疑] 形态 A（幽夜微光）· 宿命星轨（原动线强化：反向断点同心星轨 + 拉长水平星芒耀斑 + 锁死感弹跳高光）
+       ───────────────────────────────────────────────────────────────────────── */
+    function playDaYiA(from, to) {
+      triggerSpotlight(920);
+      triggerPondGlint(1150);
+      const cardPts = getCardCenters();
+      const ctrl1 = { x: from.x + 132, y: from.y + 38 };
+      const ctrl2 = { x: to.x + 150, y: to.y - 58 };
+      let lastSand = 0;
+
+      activeEffects.push({
+        start: performance.now(),
+        dur: 1620,
+        draw(ctx, p, age) {
+          // 1. 起手 (0~440ms)：头像光环双层水波纹扩散，牵引两头尖星砂星弧绕至目标牌组
+          if (age < 460) {
+            const rp = Math.min(1, age / 440);
+            const rEx = easeOutCubic(rp);
+            const rAlpha = Math.pow(1 - rp, 1.3);
+            drawWaterRipple(ctx, from.x, from.y, 32 + rEx * 56, 18 + rEx * 34, 'rgba(78, 178, 242, 0.92)', rAlpha, 1.5, '#ffffff');
+            drawWaterRipple(ctx, from.x, from.y, 24 + rEx * 36, 14 + rEx * 22, 'rgba(130, 214, 255, 0.72)', rAlpha * 0.8, 1.1, '#eef9ff');
+          }
+
+          // 双层渲染星砂弧（外层冰蓝光晕 + 内层极细白芯 + 沿弧离散星砂）
+          if (age >= 30 && age < 640) {
+            const headT = easeOutQuint(Math.min(1, (age - 30) / 310));
+            const tailT = easeInExpo(Math.max(0, (age - 170) / 450));
+            if (headT > tailT + 0.02) {
+              const pts = [];
+              for (let i = 0; i <= 26; i++) {
+                const t = tailT + ((headT - tailT) * i) / 26;
+                pts.push(cubicPt(from, ctrl1, ctrl2, to, Math.max(0, Math.min(1, t))));
+              }
+              const arcFade = age < 360 ? 1 : Math.pow(1 - (age - 360) / 280, 1.4);
+              drawRazorSlashArc(ctx, pts, 3.8, 'rgba(64, 168, 240, 0.76)', 'rgba(176, 232, 255, 0.95)', arcFade * 0.92, '#ffffff');
+
+              if (age < 350 && age - lastSand > 12) {
+                lastSand = age;
+                const tip = pts[pts.length - 1];
+                for (let k = 0; k < 4; k++) {
+                  spawnFx({
+                    kind: 'stardust',
+                    x: tip.x + (Math.random() - 0.5) * 20,
+                    y: tip.y + (Math.random() - 0.5) * 18,
+                    vx: (Math.random() - 0.5) * 32,
+                    vy: -12 + Math.random() * 24,
+                    size: 1.8 + Math.random() * 2.5,
+                    core: '#ffffff',
+                    glow: 'rgba(104, 198, 252, 0.80)',
+                    life: 0.48 + Math.random() * 0.28,
+                    age: 0,
+                    drag: 0.95,
+                    maxAlpha: 0.92,
+                  });
+                }
+              }
+            }
+          }
+
+          // 2. 改点爆发与余韵 (240~1580ms)：放大 32% 的双重反向慢速旋转断点刻度同心星轨环
+          if (age >= 240) {
+            const op = Math.min(1, (age - 240) / 1340);
+            const enter = easeOutQuint(Math.min(1, op / 0.14));
+            const exit = op < 0.52 ? 1 : Math.pow(1 - (op - 0.52) / 0.48, 1.45);
+            const alpha = enter * exit;
+            const rotCW = op * Math.PI * 1.15;
+            const rotCCW = -op * Math.PI * 0.95;
+
+            const drawSegmentedAstroRing = (rx, ry, tilt, spin, segs, lw) => {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.translate(to.x, to.y + 4);
+              ctx.rotate(tilt);
+              const s = 0.84 + 0.16 * enter;
+              const erx = rx * s;
+              const ery = ry * s;
+
+              // 分段断点星轨（外层冰蓝辉晕 + 内层纯白细芯）
+              const step = (Math.PI * 2) / segs;
+              for (let k = 0; k < segs; k++) {
+                const a0 = spin + k * step + 0.08;
+                const a1 = spin + (k + 1) * step - 0.16;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, erx, ery, 0, a0, a1);
+                ctx.strokeStyle = `rgba(74, 178, 244, ${(0.56 * alpha).toFixed(3)})`;
+                ctx.lineWidth = lw * 3.0;
+                ctx.stroke();
+
+                ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * alpha).toFixed(3)})`;
+                ctx.lineWidth = lw;
+                ctx.stroke();
+
+                // 断点刻度短针
+                const tx = Math.cos(a0) * erx;
+                const ty = Math.sin(a0) * ery;
+                ctx.beginPath();
+                ctx.moveTo(tx * 0.94, ty * 0.94);
+                ctx.lineTo(tx * 1.07, ty * 1.07);
+                ctx.strokeStyle = `rgba(220, 246, 255, ${(0.82 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 1.0;
+                ctx.stroke();
+              }
+
+              // 轨道亮星珠
+              const bx = Math.cos(spin * 1.35) * erx;
+              const by = Math.sin(spin * 1.35) * ery;
+              drawCrispStar4(ctx, bx, by, 10.5 * alpha, 0, '#ffffff', 'rgba(116, 208, 255, 0.82)', alpha, 1.5);
+              ctx.restore();
+            };
+
+            drawSegmentedAstroRing(142, 44, -0.18, rotCW, 4, 1.25);
+            drawSegmentedAstroRing(116, 36, 0.20, rotCCW, 6, 1.05);
+          }
+
+          // 3. 落牌双层幽蓝水波涟漪 + 地面 0.85s 冰蓝水痕余光
+          if (age >= 320 && age < 1460) {
+            cardPts.forEach((pt, idx) => {
+              const delayRp = (age - 320 - idx * 50) / 560;
+              if (delayRp > 0 && delayRp < 1) {
+                const ex = easeOutQuint(delayRp);
+                drawWaterRipple(ctx, pt.x, pt.y + 18, 16 + ex * 64, 7 + ex * 24, 'rgba(78, 184, 246, 0.88)', Math.pow(1 - delayRp, 1.35), 1.45, '#ffffff');
+              }
+            });
+
+            if (age >= 470) {
+              const gp = Math.min(1, (age - 470) / 860);
+              drawGroundResidue(ctx, to.x, to.y + 18, 138, 42, true, Math.pow(1 - gp, 1.55));
+            }
+
+            // 改点瞬间：拉长横向光针的耀斑级银白四角星芒
+            if (age >= 470 && age < 900) {
+              const sp = (age - 470) / 430;
+              const sFlash = Math.sin(Math.pow(sp, 0.65) * Math.PI);
+              cardPts.forEach((pt) => {
+                drawRestrainedFlare(ctx, pt.x, pt.y - 6, 92 + sp * 56, 5 + sFlash * 6, '#ffffff', 'rgba(78, 178, 246, 0.78)', sFlash * 0.96);
+                drawCrispStar4(ctx, pt.x, pt.y - 6, 24 + sFlash * 12, 0, '#ffffff', 'rgba(124, 214, 255, 0.84)', sFlash, 2.8);
+              });
+            }
+          }
+        },
+      });
+      ensureVfxLoop();
+
+      // 垂直夜雨星屑（更密更亮）
+      for (let i = 0; i < 20; i++) {
+        scheduleVfx(() => {
+          spawnFx({
+            kind: 'rain-thread',
+            x: to.x - 108 + Math.random() * 216,
+            y: to.y - 96 - Math.random() * 44,
+            vx: 0,
+            vy: 330 + Math.random() * 160,
+            size: 1.15 + Math.random() * 0.55,
+            len: 36 + Math.random() * 24,
+            life: 0.36 + Math.random() * 0.18,
+            age: 0,
+            drag: 0.99,
+            maxAlpha: 0.90,
+          });
+        }, 240 + i * 20);
+      }
+
+      const ranks = ['Q', 'K', 'A', '10'];
+      const nextRank = ranks[Math.floor(Math.random() * ranks.length)];
+      scheduleVfx(() => {
+        const cards = tableCardsRow.querySelectorAll('[data-card]');
+        cards.forEach((c, idx) => {
+          c.classList.add('is-retagged-a');
+          const r = c.querySelector('.rank');
+          if (r) r.classList.add('is-dissolve-a');
+          const pt = cardPts[idx] || to;
+          for (let k = 0; k < 14; k++) {
+            spawnFx({
+              kind: 'stardust',
+              x: pt.x + (Math.random() - 0.5) * 24,
+              y: pt.y - 8 + (Math.random() - 0.5) * 22,
+              vx: (Math.random() - 0.5) * 44,
+              vy: -28 - Math.random() * 54,
+              size: 2.0 + Math.random() * 2.6,
+              core: '#ffffff',
+              glow: 'rgba(112, 206, 255, 0.82)',
+              life: 0.65 + Math.random() * 0.35,
+              age: 0,
+              drag: 0.95,
+              maxAlpha: 0.94,
+            });
+          }
+        });
+      }, 330);
+
+      // 480ms 精准改点：轻微上浮弹跳 (1 -> 1.08 -> 1) + 斜向高光扫过 + 新点数回弹锁死
+      scheduleVfx(() => {
+        tableCardsRow.querySelectorAll('[data-card]').forEach((c) => {
+          c.classList.remove('is-lock-bounce-a', 'is-sheen-a');
+          void c.offsetWidth;
+          c.classList.add('is-lock-bounce-a', 'is-sheen-a');
+          const r = c.querySelector('.rank');
+          if (r) {
+            r.textContent = nextRank;
+            r.classList.remove('is-dissolve-a');
+            r.classList.add('is-emerge-a');
+          }
+        });
+        tableComboPill.innerHTML = `<span>【答疑】改判：<span class="retag-new">对 ${nextRank}</span></span>`;
+      }, 480);
+    }
+
+    /* ─────────────────────────────────────────────────────────────────────────
+       2. [答疑] 形态 B（晚枫秋霜）· 霜天枫卷（原动线强化：3 道错落交织白金红风刃丝 + 干脆翻掀锁死感 + 0.8s 焦金余光）
+       ───────────────────────────────────────────────────────────────────────── */
+    function playDaYiB(to) {
+      triggerSpotlight(900);
+      triggerPondGlint(1150);
+      const cardPts = getCardCenters();
+      const vortexOrigin = { x: to.x - 165, y: to.y + 56 };
+
+      // 蓄势阶段：左下角骤起秋霜冷烟与旋风
+      for (let i = 0; i < 10; i++) {
+        scheduleVfx(() => {
+          const ang = Math.random() * Math.PI * 2;
+          spawnFx({
+            kind: 'smoke',
+            x: vortexOrigin.x + Math.cos(ang) * 20,
+            y: vortexOrigin.y + Math.sin(ang) * 14,
+            vx: 30 + Math.random() * 38,
+            vy: -16 + (Math.random() - 0.5) * 28,
+            size: 28 + Math.random() * 24,
+            grow: 0.78,
+            inner: i % 3 === 0 ? 'rgba(220, 214, 210, 0.20)' : 'rgba(34, 16, 20, 0.56)',
+            outer: 'rgba(22, 12, 16, 0.24)',
+            life: 0.58 + Math.random() * 0.26,
+            age: 0,
+            drag: 0.94,
+            maxAlpha: 0.86,
+          });
+        }, i * 16);
+      }
+
+      activeEffects.push({
+        start: performance.now(),
+        dur: 1520,
+        draw(ctx, p, age) {
+          // 1. 蓄势 (0~240ms)：左下角冷霜旋风紧缩聚势
+          if (age < 260) {
+            const vp = Math.min(1, age / 230);
+            const vFade = Math.sin(vp * Math.PI);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.translate(vortexOrigin.x, vortexOrigin.y);
+            ctx.rotate(-vp * 3.4);
+            ctx.strokeStyle = `rgba(228, 224, 216, ${(0.56 * vFade).toFixed(3)})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 18 + vp * 28, 0, Math.PI * 1.4);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(214, 54, 58, ${(0.68 * vFade).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 10 + vp * 20, Math.PI * 0.55, Math.PI * 1.9);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 2. 极速爆发 (205~700ms)：3 道错落交织的锐利金红风刃丝（放大 32%、双层高饱和红晕 + #fff4e0 白金细芯）
+          if (age >= 200 && age < 740) {
+            const blades = [
+              { delay: 0,   oy: 10,  lift: 32,  w: 8.6, out: 'rgba(218, 44, 52, 0.90)', edge: 'rgba(248, 198, 108, 0.96)' },
+              { delay: 42,  oy: -22, lift: -18, w: 6.2, out: 'rgba(196, 36, 46, 0.84)', edge: 'rgba(255, 222, 146, 0.96)' },
+              { delay: 84,  oy: 32,  lift: 42,  w: 5.0, out: 'rgba(226, 62, 54, 0.80)', edge: 'rgba(255, 212, 128, 0.94)' },
+            ];
+            for (const b of blades) {
+              const localAge = age - 200 - b.delay;
+              if (localAge < 0 || localAge > 430) continue;
+              const sp = localAge / 430;
+              const headT = easeOutQuint(Math.min(1, sp * 1.55));
+              const tailT = easeInExpo(Math.max(0, (sp - 0.14) / 0.86));
+              const fade = Math.pow(1 - sp, 1.32);
+              if (headT <= tailT + 0.02) continue;
+
+              const s0 = { x: to.x - 218, y: to.y + 72 + b.oy };
+              const sc = { x: to.x, y: to.y + b.oy - b.lift };
+              const s1 = { x: to.x + 228, y: to.y - 72 + b.oy };
+              const pts = [];
+              for (let i = 0; i <= 26; i++) {
+                const t = tailT + ((headT - tailT) * i) / 26;
+                pts.push(quadPt(s0, sc, s1, Math.max(0, Math.min(1, t))));
+              }
+              drawRazorSlashArc(ctx, pts, b.w, b.out, b.edge, fade, '#fff4e0');
+            }
+          }
+
+          // 3. 改点烙印暖金白芯闪光 + 0.85s 地面暖金余光残影
+          if (age >= 400) {
+            const gp = Math.min(1, (age - 400) / 860);
+            drawGroundResidue(ctx, to.x, to.y + 18, 142, 44, false, Math.pow(1 - gp, 1.5));
+
+            if (age < 860) {
+              const bp = (age - 400) / 460;
+              const flash = Math.sin(Math.pow(bp, 0.65) * Math.PI);
+              const ringFade = Math.pow(1 - bp, 1.4);
+              cardPts.forEach((pt) => {
+                drawRestrainedFlare(ctx, pt.x, pt.y - 6, 86 + bp * 48, 7 + flash * 6, '#fff4e0', 'rgba(218, 48, 52, 0.78)', flash * 0.95, -0.26);
+                drawWaterRipple(ctx, pt.x, pt.y - 6, 18 + easeOutQuint(bp) * 42, 18 + easeOutQuint(bp) * 42, 'rgba(233, 196, 106, 0.85)', ringFade * 0.85, 1.35, '#fff4e0');
+              });
+            }
+          }
+        },
+      });
+      ensureVfxLoop();
+
+      // 爆发阶段：3D 翻飞红枫叶 + 炸开的细碎熔金火星
+      scheduleVfx(() => {
+        for (let i = 0; i < 11; i++) {
+          spawnFx({
+            kind: 'maple',
+            x: vortexOrigin.x + (Math.random() - 0.5) * 38,
+            y: vortexOrigin.y + (Math.random() - 0.5) * 42,
+            vx: 440 + Math.random() * 230,
+            vy: -155 - Math.random() * 82,
+            ax: -68,
+            ay: 42,
+            size: 0.46 + Math.random() * 0.30,
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 8.2,
+            tilt: Math.random() * Math.PI * 2,
+            vtilt: 5.6,
+            tiltY: Math.random() * Math.PI * 2,
+            vtiltY: 4.1,
+            tone: i % 2 === 0 ? 'frost' : 'dark',
+            burning: i < 4,
+            life: 0.88 + Math.random() * 0.36,
+            age: 0,
+            drag: 0.93,
+            maxAlpha: 0.95,
+          });
+        }
+        for (let i = 0; i < 32; i++) {
+          spawnFx({
+            kind: 'spark',
+            x: vortexOrigin.x + Math.random() * 140,
+            y: vortexOrigin.y - Math.random() * 68,
+            vx: 310 + Math.random() * 290,
+            vy: -115 - Math.random() * 115,
+            size: 1.5 + Math.random() * 1.1,
+            tail: 0.052,
+            core: '#fff4e0',
+            glow: 'rgba(244, 152, 74, 0.94)',
+            life: 0.54 + Math.random() * 0.36,
+            age: 0,
+            drag: 0.92,
+          });
+        }
+      }, 205);
+
+      const ranks = ['Q', 'K', 'A', '10'];
+      const nextRank = ranks[Math.floor(Math.random() * ranks.length)];
+      scheduleVfx(() => {
+        const cards = tableCardsRow.querySelectorAll('[data-card]');
+        cards.forEach((c, idx) => {
+          c.classList.add('is-retagged-b');
+          const r = c.querySelector('.rank');
+          if (r) r.classList.add('is-scatter-b');
+          const pt = cardPts[idx] || to;
+          for (let k = 0; k < 10; k++) {
+            spawnFx({
+              kind: 'spark',
+              x: pt.x + (Math.random() - 0.5) * 20,
+              y: pt.y - 6 + (Math.random() - 0.5) * 20,
+              vx: 160 + Math.random() * 180,
+              vy: -75 - Math.random() * 95,
+              size: 1.4 + Math.random() * 0.9,
+              tail: 0.048,
+              core: '#fff4e0',
+              glow: 'rgba(218, 48, 52, 0.88)',
+              life: 0.46 + Math.random() * 0.24,
+              age: 0,
+              drag: 0.92,
+            });
+          }
+        });
+      }, 265);
+
+      // 415ms 精准改点：清脆上浮弹跳 (1 -> 1.08 -> 1) + 斜向暖金高光扫过 + 新点数回弹锁死
+      scheduleVfx(() => {
+        tableCardsRow.querySelectorAll('[data-card]').forEach((c) => {
+          c.classList.remove('is-retagged-b', 'is-lock-bounce-b', 'is-sheen-b');
+          void c.offsetWidth;
+          c.classList.add('is-retagged-b', 'is-lock-bounce-b', 'is-sheen-b');
+          const r = c.querySelector('.rank');
+          if (r) {
+            r.textContent = nextRank;
+            r.classList.remove('is-scatter-b');
+            r.classList.add('is-brand-b');
+          }
+        });
+        tableComboPill.innerHTML = `<span>【答疑】改判：<span class="crush-new">对 ${nextRank}</span></span>`;
+      }, 415);
+    }
+
+    /* ─────────────────────────────────────────────────────────────────────────
+       3. [狂吠] 切入形态 A（星陨入夜）· 永夜坠星（保留原轨迹 + 0.1s 悬停蓄力缩光 + 45ms 顿帧 + 超大双层冰蓝涟漪与 0.9s 水痕余光）
+       ───────────────────────────────────────────────────────────────────────── */
+    function playKuangFeiToA(from, to) {
+      triggerSpotlight(1080);
+      triggerPondGlint(1350);
+      const hoverPt = { x: to.x, y: to.y - 108 };
+      const arcCtrl = { x: (from.x + hoverPt.x) / 2 - 54, y: (from.y + hoverPt.y) / 2 + 12 };
+      let lastTrail = 0;
+
+      // 节奏时间轴：0~100ms 蓄势 -> 100~310ms 低弧破空 -> 310~410ms (0.1s) 悬停蓄力缩光 -> 410~485ms 垂直瞬砸 -> 485~530ms (45ms 顿帧闪白) -> 530ms 震桌炸裂
+      activeEffects.push({
+        start: performance.now(),
+        dur: 1680,
+        draw(ctx, p, age) {
+          // 1. 蓄势 (0~110ms)
+          if (age < 110) {
+            const cp = age / 110;
+            const r = 46 * (1 - easeOutCubic(cp)) + 8;
+            drawWaterRipple(ctx, from.x, from.y, r, r * 0.65, 'rgba(78, 178, 246, 0.92)', 1 - cp * 0.2, 1.5, '#ffffff');
+          }
+
+          // 2. 低弧破空 (100~310ms) -> 0.1s 悬停蓄力缩光 (310~410ms) -> 瞬砸 (410~485ms)
+          if (age >= 100 && age < 495) {
+            let cur;
+            let spinSpeed = 20;
+            let starScale = 1.05;
+
+            if (age < 310) {
+              const t = easeOutQuint((age - 100) / 210);
+              cur = quadPt(from, arcCtrl, hoverPt, t);
+              const tailT = Math.max(0, t - 0.58);
+              const pts = [];
+              for (let i = 0; i <= 22; i++) pts.push(quadPt(from, arcCtrl, hoverPt, tailT + ((t - tailT) * i) / 22));
+              drawRazorSlashArc(ctx, pts, 7.6, 'rgba(56, 158, 238, 0.88)', 'rgba(168, 232, 255, 0.96)', 0.96, '#ffffff');
+            } else if (age < 410) {
+              // 0.1s 极短悬停蓄力缩光（外环急速向中心坍缩，核心压紧变亮！）
+              cur = hoverPt;
+              spinSpeed = 36;
+              const hp = (age - 310) / 100;
+              const shrink = 1 - easeInExpo(hp);
+              starScale = 1.28 - hp * 0.36;
+              drawWaterRipple(ctx, hoverPt.x, hoverPt.y, 10 + shrink * 54, 10 + shrink * 54, 'rgba(92, 194, 255, 0.95)', 0.35 + hp * 0.65, 1.8, '#ffffff');
+              drawCrispStar4(ctx, hoverPt.x, hoverPt.y, 18 + hp * 24, hp * 0.5, '#ffffff', 'rgba(116, 212, 255, 0.92)', 0.98, 1.8);
+            } else {
+              // 极速垂直瞬砸（两头尖白芯垂直陨光）
+              const dt = easeInExpo((age - 410) / 75);
+              cur = { x: to.x, y: hoverPt.y + (to.y - hoverPt.y) * dt };
+              const vPts = [];
+              for (let i = 0; i <= 14; i++) {
+                vPts.push({ x: to.x, y: hoverPt.y + ((cur.y - hoverPt.y) * i) / 14 });
+              }
+              drawRazorSlashArc(ctx, vPts, 9.5, 'rgba(64, 174, 248, 0.92)', 'rgba(196, 240, 255, 0.98)', 1, '#ffffff');
+              starScale = 1.32;
+            }
+
+            drawSpinningFrostStar(ctx, cur.x, cur.y, (age * spinSpeed) / 1000, starScale, 1);
+
+            if (age - lastTrail > 14 && age < 480) {
+              lastTrail = age;
+              spawnFx({
+                kind: 'ice',
+                x: cur.x + (Math.random() - 0.5) * 18,
+                y: cur.y + (Math.random() - 0.5) * 18,
+                vx: (Math.random() - 0.5) * 65,
+                vy: (Math.random() - 0.5) * 44,
+                size: 4.5 + Math.random() * 5.2,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 10,
+                life: 0.38 + Math.random() * 0.24,
+                age: 0,
+                drag: 0.93,
+              });
+              spawnFx({
+                kind: 'stardust',
+                x: cur.x + (Math.random() - 0.5) * 24,
+                y: cur.y + (Math.random() - 0.5) * 24,
+                vx: (Math.random() - 0.5) * 52,
+                vy: -14 + Math.random() * 32,
+                size: 2.5 + Math.random() * 3.0,
+                core: '#ffffff',
+                glow: 'rgba(108, 204, 255, 0.85)',
+                life: 0.46 + Math.random() * 0.24,
+                age: 0,
+                drag: 0.94,
+              });
+            }
+          }
+
+          // 3. 485~530ms：45ms 极短顿帧高光凝滞（打击瞬间的清脆冲击屏息感）
+          if (age >= 485 && age < 530) {
+            drawRestrainedFlare(ctx, to.x, to.y, 210, 22, '#ffffff', 'rgba(92, 194, 255, 0.94)', 1);
+            drawCrispStar4(ctx, to.x, to.y, 76, 0, '#ffffff', 'rgba(130, 218, 255, 0.95)', 1, 2.2);
+          }
+
+          // 4. 530~1660ms：超大范围 (+35%) 双层扩散冰蓝水纹涟漪 + 中层碎星环 + 0.95s 地面冰蓝水痕余光
+          if (age >= 525) {
+            const ip = Math.min(1, (age - 525) / 1120);
+            const ex = easeOutQuint(ip);
+            const fade = Math.pow(1 - ip, 1.42);
+            const starFlash = Math.pow(1 - Math.min(1, ip / 0.38), 1.75);
+
+            // 地面 0.95s 冰蓝水痕余光残影
+            drawGroundResidue(ctx, to.x, to.y + 14, 195, 66, true, Math.pow(1 - ip, 1.35));
+
+            // 底层：超大范围双层扩散冰蓝水纹涟漪（外晕+极亮白芯）
+            drawWaterRipple(ctx, to.x, to.y + 14, 34 + ex * 238, 12 + ex * 78, 'rgba(64, 178, 250, 0.96)', fade, 2.1, '#ffffff');
+            drawWaterRipple(ctx, to.x, to.y + 14, 20 + ex * 168, 8 + ex * 56, 'rgba(112, 208, 255, 0.84)', fade * 0.9, 1.5, '#eefaff');
+
+            // 中层：碎星冲击波亮环
+            if (ip < 0.44) {
+              const mp = ip / 0.44;
+              drawWaterRipple(ctx, to.x, to.y + 6, 44 + easeOutQuint(mp) * 168, 18 + easeOutQuint(mp) * 60, 'rgba(148, 224, 255, 0.96)', Math.pow(1 - mp, 1.45), 2.8 * (1 - mp) + 0.8, '#ffffff');
+            }
+
+            // 中央：拉长横向光针的锐利银蓝十字星芒
+            if (starFlash > 0.02) {
+              drawRestrainedFlare(ctx, to.x, to.y, 205 + ex * 125, 10 + starFlash * 14, '#ffffff', 'rgba(72, 178, 248, 0.86)', starFlash);
+              drawCrispStar4(ctx, to.x, to.y, 72 * starFlash + 14, 0, '#ffffff', 'rgba(130, 216, 255, 0.88)', starFlash, 2.15);
+            }
+          }
+        },
+      });
+      ensureVfxLoop();
+
+      // 530ms（经过 45ms 顿帧后）：牌桌内容层阻尼微震 + 新牌闪边重落 + 中层环状碎星冲击波 + 密集星雨垂落
+      scheduleVfx(() => {
+        triggerContentShake();
+
+        tableCardsRow.innerHTML = `
+          <div class="mock-card is-red is-crushed-a" data-card><span class="rank">A</span><span class="suit">♦</span></div>
+          <div class="mock-card is-crushed-a" data-card><span class="rank">A</span><span class="suit">♠</span></div>
+        `;
+        tableComboPill.innerHTML = `<span>【狂吠】切入形态 A：<span class="retag-new">对 A</span></span>`;
+
+        // 中层：高初速向外飞溅的环状碎星冲击波（26 枚锐利碎冰晶）
+        for (let i = 0; i < 26; i++) {
+          const ang = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.14;
+          const spd = 215 + Math.random() * 195;
+          spawnFx({
+            kind: 'ice',
+            x: to.x + Math.cos(ang) * 20,
+            y: to.y + Math.sin(ang) * 8,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd * 0.44 - 24,
+            ay: 68,
+            size: 5.5 + Math.random() * 5.2,
+            rot: ang,
+            vr: (Math.random() - 0.5) * 9,
+            life: 0.58 + Math.random() * 0.30,
+            age: 0,
+            drag: 0.90,
+          });
+        }
+
+        // 余韵：密集垂落星雨
+        for (let i = 0; i < 24; i++) {
+          scheduleVfx(() => {
+            spawnFx({
+              kind: 'rain-thread',
+              x: to.x - 185 + Math.random() * 370,
+              y: to.y - 120 - Math.random() * 68,
+              vx: 0,
+              vy: 350 + Math.random() * 190,
+              size: 1.15 + Math.random() * 0.65,
+              len: 42 + Math.random() * 32,
+              life: 0.44 + Math.random() * 0.24,
+              age: 0,
+              drag: 0.99,
+              maxAlpha: 0.92,
+            });
+          }, i * 18);
+        }
+      }, 530);
+    }
+
+    /* ─────────────────────────────────────────────────────────────────────────
+       4. [狂吠] 切入形态 B（晚枫秋霜）· 霜天风斩（保留原轨迹 + 发光红金桌面切痕 + 45ms 顿帧 + 加宽白金红残影新月风斩 + 0.95s 灼热余痕）
+       ───────────────────────────────────────────────────────────────────────── */
+    function playKuangFeiToB(from, to) {
+      triggerSpotlight(1120);
+      triggerPondGlint(1420);
+      const p0 = { x: from.x, y: from.y + 18 };
+      const c1 = { x: from.x - 116, y: (from.y + to.y) / 2 + 48 };
+      const c2 = { x: to.x + 96, y: to.y + 56 };
+      const impact = { x: to.x, y: to.y + 4 };
+      let lastTrail = 0;
+
+      // 自右下向左上扫出的加大加宽绯金新月风斩 (+35% 尺度)
+      const slashStart = { x: to.x + 214, y: to.y + 84 };
+      const slashCtrl = { x: to.x + 32, y: to.y - 72 };
+      const slashEnd = { x: to.x - 212, y: to.y - 74 };
+
+      // 时间轴：0~100ms 蓄势 -> 100~335ms 贴地横切留红金切痕 -> 335~380ms (45ms 顿帧裂纹闪白) -> 380ms 新月风斩爆发+震桌
+      activeEffects.push({
+        start: performance.now(),
+        dur: 1720,
+        draw(ctx, p, age) {
+          // 1. 蓄势 (0~105ms)
+          if (age < 105) {
+            const cp = age / 105;
+            drawSmokeWisp(ctx, p0.x, p0.y, 44 * (1 - cp * 0.55), 'rgba(255, 240, 200, 0.52)', 'rgba(214, 46, 52, 0.42)', 1 - cp * 0.2, 'lighter');
+          }
+
+          // 2. 贴地低空横切 (100~335ms) + 桌面短暂发光红金切痕留存 (100~1280ms，约 0.95s 余光消散)
+          if (age >= 100 && age < 1300) {
+            const headT = age < 335 ? easeOutQuint((age - 100) / 235) : 1;
+            const scarFade = age < 380 ? 1 : Math.pow(1 - (age - 380) / 920, 1.48);
+
+            // 两头尖、中段实的双层发光红金桌面切痕（血红外晕 + #fff4e0 炽热白金核心）
+            if (headT > 0.03 && scarFade > 0.01) {
+              const scarPts = [];
+              for (let i = 0; i <= 28; i++) scarPts.push(cubicPt(p0, c1, c2, impact, (headT * i) / 28));
+              drawRazorSlashArc(
+                ctx,
+                scarPts,
+                5.4 * scarFade + 1.4,
+                'rgba(216, 40, 48, 0.84)',
+                'rgba(248, 198, 108, 0.92)',
+                scarFade * 0.92,
+                '#fff4e0'
+              );
+            }
+
+            // 疾飞暗火红金飞刃本体 + 凌厉拖尾
+            if (age < 340) {
+              const tailT = Math.max(0, headT - 0.50);
+              const pts = [];
+              for (let i = 0; i <= 20; i++) pts.push(cubicPt(p0, c1, c2, impact, tailT + ((headT - tailT) * i) / 20));
+              drawRazorSlashArc(ctx, pts, 9.2, 'rgba(218, 42, 50, 0.92)', 'rgba(252, 204, 118, 0.98)', 1, '#fff4e0');
+
+              const cur = pts[pts.length - 1];
+              const prev = pts[pts.length - 2];
+              const ang = Math.atan2(cur.y - prev.y, cur.x - prev.x);
+              drawEmberBlade(ctx, cur.x, cur.y, ang, 1.05 + headT * 0.30, 1);
+
+              if (age - lastTrail > 13) {
+                lastTrail = age;
+                for (let k = 0; k < 2; k++) {
+                  spawnFx({
+                    kind: 'spark',
+                    x: cur.x + (Math.random() - 0.5) * 14,
+                    y: cur.y + (Math.random() - 0.5) * 14,
+                    vx: -Math.cos(ang) * (95 + Math.random() * 125) + (Math.random() - 0.5) * 75,
+                    vy: -Math.sin(ang) * (70 + Math.random() * 90) - 32,
+                    size: 1.5 + Math.random() * 1.1,
+                    tail: 0.048,
+                    core: '#fff4e0',
+                    glow: 'rgba(248, 162, 74, 0.94)',
+                    life: 0.44 + Math.random() * 0.26,
+                    age: 0,
+                    drag: 0.92,
+                  });
+                }
+                if (Math.random() > 0.4) {
+                  spawnFx({
+                    kind: 'maple',
+                    x: cur.x,
+                    y: cur.y,
+                    vx: (Math.random() - 0.5) * 85,
+                    vy: -24 + Math.random() * 44,
+                    size: 0.44 + Math.random() * 0.22,
+                    rot: Math.random() * 6,
+                    vr: 7.2,
+                    tilt: Math.random() * 6,
+                    vtilt: 5.2,
+                    tiltY: Math.random() * 6,
+                    vtiltY: 3.8,
+                    tone: 'dark',
+                    burning: true,
+                    life: 0.72 + Math.random() * 0.28,
+                    age: 0,
+                    drag: 0.93,
+                  });
+                }
+              }
+            }
+          }
+
+          // 3. 335~380ms：45ms 顿帧瞬间（白金裂纹闪白凝滞）
+          if (age >= 335 && age < 380) {
+            drawCrackOverlay(ctx, to.x, to.y, 1);
+            drawRestrainedFlare(ctx, to.x, to.y, 215, 22, '#fff4e0', 'rgba(218, 44, 50, 0.92)', 1, 0.34);
+          } else if (age >= 380 && age < 560) {
+            const cp = (age - 380) / 180;
+            drawCrackOverlay(ctx, to.x, to.y, Math.pow(1 - cp, 1.4));
+          }
+
+          // 4. 380~1480ms：落点爆发——加宽加亮「新月风斩」（白金刀锋内芯 + 血红残影外缘）+ 0.95s 地面灼热红金余痕
+          if (age >= 380) {
+            const gp = Math.min(1, (age - 380) / 1020);
+            drawGroundResidue(ctx, to.x, to.y + 16, 198, 66, false, Math.pow(1 - gp, 1.4));
+
+            if (age < 1040) {
+              const sp = (age - 380) / 660;
+              const headT = easeOutQuint(Math.min(1, sp * 2.2));
+              const tailT = easeInExpo(Math.max(0, (sp - 0.14) / 0.86));
+              const slashFade = Math.pow(1 - sp, 1.32);
+
+              if (headT > tailT + 0.02) {
+                const pts = [];
+                for (let i = 0; i <= 30; i++) {
+                  const t = tailT + ((headT - tailT) * i) / 30;
+                  pts.push(quadPt(slashStart, slashCtrl, slashEnd, Math.max(0, Math.min(1, t))));
+                }
+                // 主新月风斩（宽刃血红残影 + 极亮白金核心）
+                drawRazorSlashArc(ctx, pts, 24 * slashFade + 3.5, 'rgba(216, 32, 42, 0.96)', 'rgba(255, 206, 118, 0.98)', slashFade, '#fff4e0');
+                // 伴生次级细风丝增强刀锋层次
+                const subPts = pts.map((pt) => ({ x: pt.x + 8, y: pt.y + 14 }));
+                drawRazorSlashArc(ctx, subPts, 7.5 * slashFade + 1.2, 'rgba(186, 28, 38, 0.78)', 'rgba(255, 226, 152, 0.92)', slashFade * 0.82, '#ffffff');
+              }
+
+              if (sp < 0.48) {
+                const flash = Math.pow(1 - sp / 0.48, 1.7);
+                drawRestrainedFlare(ctx, to.x, to.y, 215 + sp * 125, 12 + flash * 14, '#fff4e0', 'rgba(218, 42, 48, 0.85)', flash, 0.34);
+                drawWaterRipple(ctx, to.x, to.y + 14, 38 + easeOutQuint(sp) * 210, 14 + easeOutQuint(sp) * 68, 'rgba(218, 46, 52, 0.88)', flash * 0.88, 1.8, '#fff4e0');
+              }
+            }
+          }
+        },
+      });
+      ensureVfxLoop();
+
+      // 335ms 撞击瞬间（顿帧起点）：旧牌裂纹碎散为暗烬
+      scheduleVfx(() => {
+        tableCardsRow.querySelectorAll('[data-card]').forEach((c) => c.classList.add('is-shattering-b'));
+        for (let i = 0; i < 20; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 110 + Math.random() * 195;
+          spawnFx({
+            kind: 'ash',
+            x: to.x + (Math.random() - 0.5) * 72,
+            y: to.y + (Math.random() - 0.5) * 48,
+            vx: Math.cos(ang) * spd - 45,
+            vy: Math.sin(ang) * spd * 0.55 - 38,
+            ay: -14,
+            size: 2.6 + Math.random() * 3.4,
+            rot: Math.random() * 6,
+            vr: (Math.random() - 0.5) * 9,
+            color: i % 3 === 0 ? 'rgba(196, 42, 48, 0.90)' : 'rgba(28, 16, 18, 0.92)',
+            life: 0.58 + Math.random() * 0.34,
+            age: 0,
+            drag: 0.91,
+          });
+        }
+      }, 335);
+
+      // 380ms（45ms 顿帧结束）：牌桌内容层阻尼微震 + 白金闪边新牌定格 + 高初速外溅红枫与高亮熔金火星
+      scheduleVfx(() => {
+        triggerContentShake();
+
+        tableCardsRow.innerHTML = `
+          <div class="mock-card is-red is-crushed-b" data-card><span class="rank">2</span><span class="suit">♦</span></div>
+          <div class="mock-card is-crushed-b" data-card><span class="rank">2</span><span class="suit">♠</span></div>
+        `;
+        tableComboPill.innerHTML = `<span>【狂吠】切入形态 B：<span class="crush-new">对 2</span></span>`;
+
+        // 15 片高初速向外飞溅 + 阻力衰减的 3D 翻滚深红燃烧枫叶
+        for (let i = 0; i < 15; i++) {
+          const ang = (Math.PI * 2 * i) / 15 + (Math.random() - 0.5) * 0.32;
+          const spd = 210 + Math.random() * 240;
+          spawnFx({
+            kind: 'maple',
+            x: to.x + Math.cos(ang) * 16,
+            y: to.y + Math.sin(ang) * 8,
+            vx: Math.cos(ang) * spd - 52,
+            vy: Math.sin(ang) * spd * 0.50 - 46,
+            ax: -12,
+            ay: 38,
+            size: 0.48 + Math.random() * 0.32,
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 7.6,
+            tilt: Math.random() * Math.PI * 2,
+            vtilt: 5.4,
+            tiltY: Math.random() * Math.PI * 2,
+            vtiltY: 3.8,
+            tone: i % 3 === 0 ? 'frost' : 'dark',
+            burning: i < 8,
+            life: 1.08 + Math.random() * 0.48,
+            age: 0,
+            drag: 0.89,
+            maxAlpha: 0.96,
+          });
+        }
+
+        // 36 粒高初速外溅 + 明显阻力衰减的高亮熔金火星
+        for (let i = 0; i < 36; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 195 + Math.random() * 310;
+          spawnFx({
+            kind: 'spark',
+            x: to.x,
+            y: to.y,
+            vx: Math.cos(ang) * spd - 36,
+            vy: Math.sin(ang) * spd * 0.52 - 52,
+            ay: -16,
+            size: 1.6 + Math.random() * 1.3,
+            tail: 0.055,
+            core: '#fff4e0',
+            glow: 'rgba(246, 148, 68, 0.96)',
+            life: 0.62 + Math.random() * 0.40,
+            age: 0,
+            drag: 0.88,
+          });
+        }
+      }, 380);
+    }
+
+    document.getElementById('btn-skill-dayi').addEventListener('click', () => {
+      clearAllVfx();
+      const from = getRelCenter(breakoutAvatar);
+      const to = getRelCenter(tableCardsRow);
+      breakoutAvatar.classList.add('is-halo-flare');
+      scheduleVfx(() => breakoutAvatar.classList.remove('is-halo-flare'), 760);
+      if (seatForm === 'A') playDaYiA(from, to);
+      else playDaYiB(to);
+    });
+
+    document.getElementById('btn-skill-kuangfei').addEventListener('click', () => {
+      clearAllVfx();
+      const nextForm = seatForm === 'A' ? 'B' : 'A';
+      applySeatForm(nextForm);
+      if (cardForm !== nextForm) transitionCardTo(nextForm);
+
+      arenaMorphVeil.className = 'arena-morph-veil';
+      void arenaMorphVeil.offsetWidth;
+      arenaMorphVeil.classList.add(nextForm === 'B' ? 'flash-to-b' : 'flash-to-a');
+
+      const from = getRelCenter(breakoutAvatar);
+      const to = getRelCenter(tableCardsRow);
+      if (nextForm === 'A') playKuangFeiToA(from, to);
+      else playKuangFeiToB(from, to);
+    });
+
+    document.getElementById('btn-reset-arena').addEventListener('click', () => {
+      clearAllVfx();
+      applySeatForm('A');
+      tableCardsRow.innerHTML = `
+        <div class="mock-card" data-card><span class="rank">7</span><span class="suit">♠</span></div>
+        <div class="mock-card is-red" data-card><span class="rank">7</span><span class="suit">♥</span></div>
+      `;
+      tableComboPill.innerHTML = `<span>当前桌面牌型：<strong>对 7</strong></span>`;
+    });
+
+    /* ═══════════════════════════════════════════════════════════════════════
+       六、排面层交互
+       ═══════════════════════════════════════════════════════════════════════ */
+    const entranceBanner = document.getElementById('entrance-banner');
+    const entranceBust = document.getElementById('entrance-bust');
+    entranceBust.innerHTML = buildBreakoutPortraitSVG('A');
+    let entranceTimer = null;
+
+    document.getElementById('btn-entrance').addEventListener('click', () => {
+      entranceBanner.classList.remove('is-show');
+      void entranceBanner.offsetWidth;
+      entranceBanner.classList.add('is-show');
+      if (entranceTimer) clearTimeout(entranceTimer);
+      entranceTimer = setTimeout(() => entranceBanner.classList.remove('is-show'), 1550);
+    });
+
+    const serialInput = document.getElementById('serial-input');
+    serialInput.addEventListener('input', () => {
+      const v = serialInput.value.trim() || 'No.001';
+      document.querySelectorAll('[data-serial-text]').forEach((el) => { el.textContent = v; });
+    });
+
+    const finishOverlay = document.getElementById('finish-overlay');
+    const finishPosterBg = document.getElementById('finish-poster-bg');
+    let finishForm = 'A';
+    function setFinishForm(f) {
+      finishForm = f;
+      finishPosterBg.innerHTML = buildPosterSVG(f);
+    }
+    setFinishForm('A');
+
+    document.getElementById('btn-finish-modal').addEventListener('click', () => {
+      setFinishForm(cardForm);
+      finishOverlay.classList.add('is-open');
+    });
+    document.getElementById('btn-close-finish').addEventListener('click', () => finishOverlay.classList.remove('is-open'));
+    finishOverlay.addEventListener('click', (e) => { if (e.target === e.currentTarget) finishOverlay.classList.remove('is-open'); });
+    document.getElementById('btn-finish-switch').addEventListener('click', () => setFinishForm(finishForm === 'A' ? 'B' : 'A'));
+  </script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import './tokens.css';
 import './styles.css';
 import './editorial.css';
 import './themes.css';
+import './styles/fengyeci.css';
 
 applySkins();
 

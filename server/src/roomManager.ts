@@ -165,6 +165,11 @@ export class RoomManager {
     room.setDevDraw(playerId, enabled);
   }
 
+  setRoleSkin(socketId: string, skinId: string, serial?: string, form?: 'A' | 'B'): void {
+    const { room, playerId } = this.locate(socketId);
+    room.setRoleSkin(playerId, skinId, serial, form);
+  }
+
   leave(socketId: string): void {
     const hit = this.route.get(socketId);
     if (!hit) return;

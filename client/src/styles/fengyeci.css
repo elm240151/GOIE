@@ -1,0 +1,1721 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   修勾（Doggie）「无双限定」双形态皮肤《枫夜辞》全流程样式
+   - 排面层：动态无双角标、蓝白↔枫红流光 ID + 编号、1.5s 极简入场横幅、专属胜利结算页
+   - 展示层：±12° 3D 视差全息闪卡、避面局部反光、秋风卷叶/星雨落幕动态转场
+   - 局内层：双形态实绘雾湖/霜夜枫潭牌桌、破框立绘头像、座位氛围与倒计时、四套技能反馈
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 动态「无双限定」品质角标（曜石黑金高定铭牌：极纯不脏、不素不花哨，压住全游最高品质） ── */
+.ws-tier-badge,
+.skin-tier-badge.is-tone-wushuang,
+.detail-skin-chip.is-tone-wushuang .detail-skin-chip-tier {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.14em;
+  color: #fbe9c0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  background: linear-gradient(135deg, #24293d 0%, #111420 52%, #241e2c 100%);
+  border: 1px solid #e6c684;
+  box-shadow:
+    0 2px 10px rgba(8, 10, 18, 0.36),
+    inset 0 1px 0 rgba(255, 240, 204, 0.34);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ws-tier-badge.is-compact,
+.skin-tier-badge.is-compact.is-tone-wushuang,
+.detail-skin-chip.is-tone-wushuang .detail-skin-chip-tier {
+  padding: 1px 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+}
+
+.ws-tier-badge::before,
+.skin-tier-badge.is-tone-wushuang::before {
+  content: '✦';
+  font-size: 9px;
+  color: #f4d38a;
+}
+
+.ws-tier-badge::after,
+.skin-tier-badge.is-tone-wushuang::after,
+.detail-skin-chip.is-tone-wushuang .detail-skin-chip-tier::after {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(108deg, transparent 36%, rgba(255, 244, 212, 0.52) 50%, transparent 64%);
+  transform: translateX(-130%);
+  animation: wsSheen 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes wsBadgeFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+
+@keyframes wsSheen {
+  0%, 44% { transform: translateX(-130%); }
+  76%, 100% { transform: translateX(135%); }
+}
+
+/* ── 1b. 局外选人详情页《枫夜辞》实绘双形态意境展台（直接以定稿雾湖/霜夜枫潭实景为幕，克制高级、零塑料渐变） ── */
+.detail-banner.has-skin.is-tone-wushuang {
+  position: relative;
+  overflow: hidden;
+  background-color: #091326;
+  background-image:
+    linear-gradient(180deg, rgba(6, 12, 26, 0.46) 0%, rgba(6, 12, 26, 0.24) 44%, rgba(6, 10, 22, 0.72) 100%),
+    url('/assets/skins/doggie_fengyeci/table-a.jpg');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  border-bottom: 1px solid rgba(230, 198, 132, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 218, 0.22);
+  color: #f4f7fc;
+  transition: border-color 550ms ease;
+}
+
+.detail-banner.has-skin.is-tone-wushuang[data-fyc-form='B'] {
+  background-color: #f0e8da;
+  background-image:
+    linear-gradient(180deg, rgba(247, 241, 230, 0.56) 0%, rgba(247, 241, 230, 0.14) 46%, rgba(240, 230, 214, 0.72) 100%),
+    url('/assets/skins/doggie_fengyeci/table-b.jpg?v=4');
+  border-bottom-color: rgba(186, 138, 92, 0.42);
+  color: #3d2a22;
+}
+
+.detail-banner.has-skin.is-tone-wushuang::before {
+  content: none;
+}
+
+.detail-banner.is-tone-wushuang .detail-name {
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.62);
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-name {
+  color: #422214;
+  text-shadow: 0 1px 0 rgba(255, 250, 240, 0.85);
+}
+
+.detail-banner.is-tone-wushuang .detail-seat-tag,
+.detail-banner.is-tone-wushuang .detail-gender-tag {
+  background: rgba(10, 16, 30, 0.56);
+  border-color: rgba(230, 198, 132, 0.36);
+  color: #f5e6c4;
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-seat-tag,
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-gender-tag {
+  background: rgba(255, 250, 240, 0.78);
+  border-color: rgba(210, 144, 78, 0.38);
+  color: #6a3820;
+}
+
+.detail-banner.is-tone-wushuang .detail-skin-heading {
+  background: rgba(12, 16, 28, 0.72);
+  border-color: rgba(230, 198, 132, 0.52);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 242, 210, 0.18);
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-heading {
+  background: rgba(255, 250, 242, 0.88);
+  border-color: rgba(214, 152, 82, 0.54);
+  box-shadow:
+    0 4px 14px rgba(176, 102, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.detail-banner.is-tone-wushuang .detail-skin-heading-name {
+  color: #fff6e0;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-heading-name {
+  color: #4c2516;
+}
+
+.detail-banner.is-tone-wushuang .detail-skin-bar {
+  border-top-color: rgba(255, 240, 210, 0.18);
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-bar {
+  border-top-color: rgba(196, 128, 64, 0.24);
+}
+
+.detail-banner.is-tone-wushuang .detail-skin-label {
+  color: rgba(236, 240, 248, 0.78);
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-label {
+  color: #7b4a2e;
+}
+
+.detail-skin-chip.is-tone-wushuang {
+  border-color: rgba(206, 174, 114, 0.54);
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f2436;
+}
+
+.detail-skin-chip.is-tone-wushuang:hover {
+  border-color: #e6c684;
+  box-shadow: 0 2px 10px rgba(230, 198, 132, 0.24);
+}
+
+.detail-skin-chip.is-tone-wushuang.is-active {
+  background: rgba(14, 18, 30, 0.84);
+  border-color: #e6c684;
+  color: #fff5dc;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 242, 210, 0.22);
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-chip.is-tone-wushuang.is-active {
+  background: rgba(255, 250, 240, 0.92);
+  border-color: #d89246;
+  color: #4a2314;
+  box-shadow:
+    0 4px 14px rgba(186, 108, 44, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* 皮肤芯片圆点随当前形态切换为高光冰蓝宝石珠 / 绯枫鎏金宝石珠（不再发黑） */
+.detail-skin-chip.is-tone-wushuang .detail-skin-dot {
+  background: radial-gradient(circle at 32% 28%, #eef9ff 0%, #38bdf8 48%, #2563eb 100%) !important;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+  transition: background 520ms ease, box-shadow 520ms ease;
+}
+
+.detail-banner[data-fyc-form='B'] .detail-skin-chip.is-tone-wushuang .detail-skin-dot {
+  background: radial-gradient(circle at 32% 28%, #fff6d0 0%, #fb923c 48%, #dc2626 100%) !important;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+}
+
+.detail-banner.is-tone-wushuang .detail-skin-chip:not(.is-active) {
+  background: rgba(14, 18, 30, 0.56);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #e4eaf6;
+}
+
+.detail-banner.is-tone-wushuang[data-fyc-form='B'] .detail-skin-chip:not(.is-active) {
+  background: rgba(255, 250, 242, 0.72);
+  border-color: rgba(196, 138, 84, 0.34);
+  color: #6b3f28;
+}
+
+/* SkinModal 内无双限定卡片外框精修 */
+.skin-card:has(.skin-tier-badge.is-tone-wushuang) {
+  border-color: rgba(214, 180, 116, 0.58);
+  background: linear-gradient(135deg, #f8f9fc 0%, #ffffff 55%, #fbf7f2 100%);
+}
+
+.skin-card.is-active:has(.skin-tier-badge.is-tone-wushuang) {
+  border-color: #d6ae62;
+  box-shadow:
+    0 4px 16px rgba(20, 24, 42, 0.14),
+    0 0 0 1px rgba(230, 198, 132, 0.46);
+}
+
+/* ── 2. 蓝白—枫红流光 ID + 收藏编号 ── */
+.ws-id-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  vertical-align: middle;
+  max-width: 100%;
+}
+
+.ws-flow-name {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: linear-gradient(92deg, #ffffff 0%, #9ad9ff 24%, #ffffff 48%, #e9c46a 72%, #d6454b 88%, #ffffff 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 4px rgba(10, 18, 32, 0.55));
+  animation: wsBadgeFlow 4.8s linear infinite;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 浅色背景（房间座位/战绩页）下提高流光文字对比度 */
+.screen.room-page .ws-flow-name,
+.screen.scoreboard-page .ws-flow-name {
+  background: linear-gradient(92deg, #1b4f8c 0%, #3a8ec9 28%, #9e2a2b 62%, #c98632 84%, #1b4f8c 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
+}
+
+.ws-serial-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  color: #fff2d6;
+  background: linear-gradient(125deg, rgba(22, 62, 114, 0.88), rgba(138, 30, 38, 0.88));
+  border: 1px solid rgba(244, 212, 152, 0.56);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ws-serial-pill i {
+  font-style: normal;
+  color: #ffd996;
+  font-size: 9px;
+}
+
+.ws-id-wrap.is-compact .ws-serial-pill {
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+
+/* ── 3. BP / 开局 1.5s 极简入场流光横幅 ── */
+.fyc-entrance-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  z-index: 95;
+  width: min(390px, calc(100vw - 24px));
+  padding: 8px 20px 8px 11px;
+  border-radius: 999px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  background: linear-gradient(
+    100deg,
+    rgba(10, 26, 54, 0.95) 0%,
+    rgba(24, 68, 114, 0.92) 38%,
+    rgba(116, 24, 32, 0.92) 72%,
+    rgba(36, 10, 14, 0.96) 100%
+  );
+  border: 1px solid rgba(255, 228, 198, 0.48);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    -18px 0 32px rgba(78, 168, 222, 0.28),
+    18px 0 32px rgba(196, 44, 52, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  animation: fycEntranceLife 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycEntranceLife {
+  0% { opacity: 0; transform: translate(-50%, -18px) scale(0.94); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+}
+
+.fyc-entrance-bust {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: visible;
+  position: relative;
+  background: radial-gradient(circle, rgba(78, 168, 222, 0.34), rgba(8, 15, 28, 0.92));
+  border: 1.5px solid rgba(255, 232, 200, 0.58);
+}
+
+.fyc-entrance-bust-img {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 22%;
+  pointer-events: none;
+}
+
+.fyc-entrance-bust .fyc-breakout-svg {
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  top: -18%;
+  bottom: -4%;
+  width: 128%;
+  height: 122%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.fyc-entrance-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fyc-entrance-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fyc-entrance-title {
+  font-family: 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #ffffff;
+  line-height: 1.1;
+}
+
+.fyc-entrance-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(235, 242, 252, 0.84);
+}
+
+.fyc-entrance-serial {
+  color: #ffd996;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 4. 3D 视差全息闪卡 & 双海报动态转场 ── */
+.fyc-holo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.fyc-holo-shell {
+  position: relative;
+  perspective: 800px;
+}
+
+.fyc-holo-shell .fyc-holo-burst {
+  inset: -5px;
+  border-radius: 22px;
+  border-color: rgba(154, 224, 255, 0.94);
+  box-shadow: 0 0 16px rgba(102, 196, 252, 0.62), 0 0 8px rgba(230, 198, 132, 0.45);
+}
+
+.fyc-holo-shell[data-form='B'] .fyc-holo-burst {
+  border-color: rgba(255, 214, 136, 0.94);
+  box-shadow: 0 0 16px rgba(242, 152, 74, 0.56), 0 0 10px rgba(214, 62, 54, 0.36);
+}
+
+.fyc-holo-shell .fyc-holo-aura {
+  inset: -8px;
+  border-radius: 23px;
+  background: radial-gradient(circle, rgba(114, 204, 255, 0.42) 0%, rgba(230, 198, 132, 0.16) 58%, transparent 78%);
+  box-shadow: 0 0 24px rgba(78, 168, 222, 0.38);
+}
+
+.fyc-holo-shell[data-form='B'] .fyc-holo-aura {
+  background: radial-gradient(circle, rgba(255, 206, 124, 0.44) 0%, rgba(224, 92, 68, 0.18) 58%, transparent 78%);
+  box-shadow: 0 0 24px rgba(238, 156, 76, 0.38);
+}
+
+.fyc-holo-select-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.82) 0%, rgba(164, 228, 255, 0.42) 48%, transparent 78%);
+  animation: fycSelectFlash 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-select-flash {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 252, 238, 0.84) 0%, rgba(255, 206, 126, 0.44) 48%, transparent 78%);
+}
+
+@keyframes fycSelectFlash {
+  0% { opacity: 0.95; transform: scale(0.92); }
+  40% { opacity: 0.72; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.14); }
+}
+
+.fyc-holo-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 40%;
+  --foil-x: 50%;
+  --foil-y: 50%;
+  position: relative;
+  z-index: 1;
+  width: 196px;
+  aspect-ratio: 1 / 1;
+  border-radius: 18px;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 400ms ease;
+  cursor: pointer;
+  overflow: hidden;
+  background: #0b1324;
+  border: 1px solid rgba(176, 224, 255, 0.62);
+  box-shadow:
+    0 14px 30px rgba(24, 52, 96, 0.26),
+    0 0 24px rgba(96, 184, 242, 0.30);
+  user-select: none;
+}
+
+.fyc-holo-wrap.is-compact .fyc-holo-card {
+  width: 144px;
+  border-radius: 18px;
+}
+
+.fyc-holo-card[data-form='B'] {
+  border-color: rgba(244, 212, 152, 0.68);
+  box-shadow:
+    0 16px 34px rgba(112, 54, 26, 0.26),
+    0 0 26px rgba(238, 172, 92, 0.34);
+}
+
+.fyc-holo-card.is-tilting {
+  transition: transform 70ms linear, box-shadow 200ms ease;
+}
+
+.fyc-holo-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fyc-holo-layer.is-back { z-index: 1; }
+.fyc-holo-layer.is-front { z-index: 2; }
+
+.fyc-poster-art {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.fyc-poster-fallback-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 炫彩全息棱镜层（冰月幻彩 / 鎏金秋光，羽化避面不糊脸） */
+.fyc-holo-foil {
+  position: absolute;
+  inset: -10%;
+  z-index: 4;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0.48;
+  background:
+    linear-gradient(
+      122deg,
+      transparent 8%,
+      rgba(110, 216, 255, 0.56) 24%,
+      rgba(196, 178, 255, 0.52) 38%,
+      rgba(255, 255, 255, 0.72) 48%,
+      rgba(138, 244, 224, 0.48) 60%,
+      rgba(255, 198, 232, 0.44) 74%,
+      transparent 90%
+    ),
+    radial-gradient(circle 130px at var(--foil-x) var(--foil-y), rgba(224, 248, 255, 0.58), transparent 64%);
+  background-size: 240% 240%, 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: fycIdleFoilSweep 5.8s ease-in-out infinite;
+  transition: opacity 240ms ease;
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-foil,
+.fyc-holo-backdrop[data-form='B'] .fyc-holo-foil {
+  mix-blend-mode: screen;
+  opacity: 0.52;
+  background:
+    linear-gradient(
+      122deg,
+      transparent 8%,
+      rgba(255, 214, 134, 0.58) 24%,
+      rgba(255, 246, 212, 0.74) 40%,
+      rgba(255, 184, 152, 0.52) 56%,
+      rgba(198, 234, 255, 0.40) 72%,
+      transparent 90%
+    ),
+    radial-gradient(circle 130px at var(--foil-x) var(--foil-y), rgba(255, 244, 214, 0.60), transparent 64%);
+  background-size: 240% 240%, 100% 100%;
+}
+
+.fyc-holo-card.is-tilting .fyc-holo-foil {
+  animation: none;
+  opacity: 0.68;
+  background-position: var(--foil-x) var(--foil-y), center;
+}
+
+.fyc-holo-card[data-form='B'].is-tilting .fyc-holo-foil {
+  opacity: 0.66;
+}
+
+@keyframes fycIdleFoilSweep {
+  0%, 100% { background-position: 8% 12%, center; }
+  50% { background-position: 92% 88%, center; }
+}
+
+/* 清亮镜面玻璃斜扫光束（一眼看出是高定炫彩闪卡） */
+.fyc-holo-sheen {
+  position: absolute;
+  inset: -20%;
+  z-index: 5;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    114deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.08) 44%,
+    rgba(255, 255, 255, 0.62) 50%,
+    rgba(255, 255, 255, 0.08) 56%,
+    transparent 62%
+  );
+  transform: translateX(-110%);
+  animation: fycCardSheenSweep 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fyc-holo-card.is-tilting .fyc-holo-sheen {
+  animation: none;
+  opacity: 0.55;
+  transform: translateX(calc((var(--mx) - 50%) * 1.3));
+  transition: transform 80ms linear;
+}
+
+@keyframes fycCardSheenSweep {
+  0%, 34% { transform: translateX(-115%); opacity: 0; }
+  42% { opacity: 0.95; }
+  74% { transform: translateX(115%); opacity: 0.9; }
+  84%, 100% { transform: translateX(125%); opacity: 0; }
+}
+
+/* 精细 4 角星芒碎钻闪点（避开中心面部，边缘错落呼吸闪耀） */
+.fyc-holo-sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.fyc-holo-sparkle {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(0.4);
+  color: #eaf8ff;
+  filter: drop-shadow(0 0 5px rgba(142, 220, 255, 0.95));
+  opacity: 0;
+  animation: fycSparkleTwinkle 2.8s ease-in-out infinite;
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-sparkle {
+  color: #fff6dc;
+  filter: drop-shadow(0 0 5px rgba(255, 206, 120, 0.95));
+}
+
+@keyframes fycSparkleTwinkle {
+  0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.35) rotate(0deg); }
+  45% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.08) rotate(24deg); }
+  62% { opacity: 0.35; transform: translate(-50%, -50%) scale(0.72) rotate(45deg); }
+}
+
+.fyc-holo-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle 128px at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.10) 44%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+  transition: opacity 220ms ease;
+}
+
+.fyc-holo-card.is-tilting .fyc-holo-glare {
+  opacity: 1;
+}
+
+/* 收藏级金属细内框 + 柔和微光压边 */
+.fyc-holo-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(212, 240, 255, 0.56),
+    inset 0 0 18px rgba(8, 20, 44, 0.32);
+}
+
+.fyc-holo-frame::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(210, 240, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-frame {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 224, 166, 0.68),
+    inset 0 0 16px rgba(64, 24, 12, 0.24);
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-frame::before {
+  border-color: rgba(255, 228, 174, 0.44);
+}
+
+.fyc-holo-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 22px 12px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(5, 8, 16, 0.88) 72%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fyc-holo-name {
+  font-family: 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+  line-height: 1.1;
+}
+
+.fyc-holo-wrap.is-compact .fyc-holo-name {
+  font-size: 13px;
+}
+
+.fyc-holo-form {
+  font-size: 10px;
+  color: rgba(217, 242, 255, 0.86);
+  margin-top: 2px;
+}
+
+.fyc-holo-card[data-form='B'] .fyc-holo-form {
+  color: #ffe2b4;
+}
+
+/* 转场动画：A -> B 秋风卷叶斜扫 / B -> A 星雨落幕 */
+.fyc-holo-layer.wipe-a-to-b {
+  animation: fycWipeAtoB 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fyc-holo-layer.wipe-b-to-a {
+  animation: fycWipeBtoA 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycWipeAtoB {
+  0% { clip-path: polygon(-40% 0%, -10% 0%, -45% 100%, -75% 100%); }
+  100% { clip-path: polygon(0% 0%, 145% 0%, 115% 100%, 0% 100%); }
+}
+
+@keyframes fycWipeBtoA {
+  0% { clip-path: inset(0 0 100% 0); }
+  100% { clip-path: inset(0 0 0% 0); }
+}
+
+.fyc-holo-trans-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fyc-wind-front-streak {
+  position: absolute;
+  inset: -25% -40%;
+  background: linear-gradient(
+    112deg,
+    transparent 34%,
+    rgba(216, 40, 48, 0.45) 46%,
+    rgba(255, 240, 200, 0.88) 50%,
+    rgba(233, 196, 106, 0.40) 54%,
+    transparent 66%
+  );
+  filter: blur(5px);
+  animation: fycWindStreak 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycWindStreak {
+  0% { transform: translateX(-64%) skewX(-16deg); opacity: 0.2; }
+  35% { opacity: 1; }
+  100% { transform: translateX(74%) skewX(-16deg); opacity: 0; }
+}
+
+.fyc-star-curtain-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  top: -44px;
+  background: linear-gradient(180deg, transparent, rgba(78, 168, 222, 0.52), rgba(242, 250, 255, 0.92), transparent);
+  filter: blur(4px);
+  animation: fycStarCurtain 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycStarCurtain {
+  0% { transform: translateY(0); opacity: 0.3; }
+  30% { opacity: 1; }
+  100% { transform: translateY(480px); opacity: 0; }
+}
+
+.fyc-trans-leaf {
+  position: absolute;
+  pointer-events: none;
+  animation: fycTransLeafFly 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycTransLeafFly {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)) scale(0.7); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--dx, 320px), var(--dy, 40px), 0) rotate(var(--r1, 220deg)) scale(1.08); }
+}
+
+.fyc-trans-star {
+  position: absolute;
+  width: 2px;
+  height: var(--len, 42px);
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(78, 168, 222, 0), #ffffff);
+  box-shadow: 0 0 8px rgba(176, 232, 255, 0.85);
+  animation: fycTransStarDrop 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycTransStarDrop {
+  0% { opacity: 0; transform: translateY(0); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(460px); }
+}
+
+/* 闪卡下方极简双形态光点切换（无冗余文字） */
+.fyc-holo-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding-top: 2px;
+}
+
+.fyc-form-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 200ms ease, width 220ms ease, opacity 180ms ease;
+  opacity: 0.56;
+}
+
+.fyc-form-dot.is-a {
+  background: #4ea8de;
+}
+
+.fyc-form-dot.is-b {
+  background: #c42c34;
+}
+
+.fyc-form-dot:hover {
+  opacity: 0.9;
+  transform: scale(1.15);
+}
+
+.fyc-form-dot.is-active {
+  width: 22px;
+  opacity: 1;
+  border-color: #fff6e0;
+}
+
+.fyc-form-dot.is-a.is-active {
+  background: linear-gradient(90deg, #2b6cb0, #8fd8ff);
+  box-shadow: 0 0 10px rgba(78, 168, 222, 0.85);
+}
+
+.fyc-form-dot.is-b.is-active {
+  background: linear-gradient(90deg, #9e2a2b, #e9c46a);
+  box-shadow: 0 0 10px rgba(214, 52, 56, 0.85);
+}
+
+/* 结算页全息双形态海报底板 */
+.fyc-holo-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fyc-holo-backdrop .fyc-poster-art {
+  background-position: center;
+}
+
+.fyc-holo-backdrop .fyc-holo-foil {
+  opacity: 0.22;
+}
+
+/* ── 5. 局内双形态牌桌（html/body 同步深色根底 + 常驻预解码双图 opacity 平滑过渡，零白屏闪烁） ── */
+html[data-table='feng-ye-ci-a'] {
+  --skin-table-bg: #050d1e;
+}
+
+html[data-table='feng-ye-ci-a'],
+html[data-table='feng-ye-ci-a'] body {
+  background: #050d1e;
+}
+
+html[data-table='feng-ye-ci-b'] {
+  --skin-table-bg: #f0e8da;
+}
+
+html[data-table='feng-ye-ci-b'],
+html[data-table='feng-ye-ci-b'] body {
+  background: #f0e8da;
+}
+
+.fyc-bg-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fyc-bg-scene.is-a {
+  opacity: 1;
+  background-image:
+    radial-gradient(56% 42% at 50% 8%, rgba(196, 236, 255, 0.14) 0%, transparent 66%),
+    url('/assets/skins/doggie_fengyeci/table-a.jpg');
+}
+
+.fyc-bg-scene.is-b {
+  opacity: 0;
+  visibility: hidden;
+  background-image:
+    radial-gradient(66% 58% at 50% 48%, rgba(247, 241, 230, 0.24) 0%, rgba(235, 223, 204, 0.14) 56%, rgba(122, 92, 66, 0.18) 100%),
+    url('/assets/skins/doggie_fengyeci/table-b.jpg?v=4');
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 650ms;
+}
+
+.fyc-table-ambient-layer.is-form-B .fyc-bg-scene.is-b {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+
+.game:has(.fyc-table-ambient-layer),
+html:is([data-table='feng-ye-ci-a'], [data-table='feng-ye-ci-b']) .game {
+  position: relative;
+  z-index: 0;
+}
+
+/* 形态 A 顶栏与底栏（幽夜微光冷蓝玻璃） */
+html[data-table='feng-ye-ci-a'] .game-top {
+  background: rgba(8, 20, 40, 0.78);
+  border-bottom: 1px solid rgba(126, 204, 248, 0.34);
+  color: #edf6ff;
+}
+
+html[data-table='feng-ye-ci-a'] .game-top .btn-ghost,
+html[data-table='feng-ye-ci-a'] .game-code {
+  color: #b8e4ff;
+}
+
+html[data-table='feng-ye-ci-a'] .game-counts em,
+html[data-table='feng-ye-ci-a'] .deck-count {
+  color: #e6f6ff;
+  background: rgba(78, 168, 222, 0.24);
+  border: 1px solid rgba(146, 214, 252, 0.40);
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom {
+  background: rgba(8, 18, 36, 0.80);
+  border-top: 1px solid rgba(126, 204, 248, 0.34);
+  color: #edf6ff;
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom-myturn {
+  border-top-color: rgba(146, 218, 255, 0.78);
+  box-shadow: 0 -10px 28px rgba(78, 168, 222, 0.26);
+}
+
+/* 形态 B 顶栏与底栏（新中式淡彩宣纸与淡墨朱砂，清雅克制） */
+html[data-table='feng-ye-ci-b'] .game-top {
+  background: rgba(247, 241, 230, 0.86);
+  border-bottom: 1px solid rgba(186, 142, 98, 0.38);
+  color: #3d2a22;
+}
+
+html[data-table='feng-ye-ci-b'] .game-top .btn-ghost,
+html[data-table='feng-ye-ci-b'] .game-code {
+  color: #6b3b28;
+}
+
+html[data-table='feng-ye-ci-b'] .game-counts em,
+html[data-table='feng-ye-ci-b'] .deck-count {
+  color: #5e3120;
+  background: rgba(206, 152, 102, 0.20);
+  border: 1px solid rgba(186, 134, 88, 0.40);
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom {
+  background: rgba(247, 241, 230, 0.88);
+  border-top: 1px solid rgba(186, 142, 98, 0.40);
+  color: #3d2a22;
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom-myturn {
+  border-top-color: rgba(188, 86, 68, 0.72);
+  box-shadow: 0 -8px 24px rgba(176, 112, 74, 0.18);
+}
+
+html[data-table='feng-ye-ci-b'] .table-empty {
+  color: rgba(114, 62, 34, 0.78);
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom :is(.my-name, .my-handcount, .preview-empty, .organize-hint, .my-skill-desc) {
+  color: #4c2618;
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom .my-handcount,
+html[data-table='feng-ye-ci-b'] .game-bottom .my-skill-chip,
+html[data-table='feng-ye-ci-b'] .game-bottom .my-self-summary {
+  color: #662e18;
+  background: rgba(242, 186, 118, 0.24);
+  border-color: rgba(214, 148, 78, 0.44);
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom .organize-bar .btn-ghost {
+  color: #5e2c18;
+  background: rgba(255, 248, 236, 0.82);
+  border: 1px solid rgba(214, 152, 82, 0.44);
+}
+
+html[data-table='feng-ye-ci-b'] .game-bottom .organize-bar .btn-ghost.organize-on {
+  background: rgba(226, 116, 56, 0.18);
+  border-color: rgba(218, 108, 48, 0.72);
+  color: #8c2c14;
+}
+
+html[data-table='feng-ye-ci-b'] .ws-flow-name {
+  background: linear-gradient(92deg, #a8321c 0%, #d97706 34%, #c42838 68%, #9a3412 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
+}
+
+/* 形态 A 深色牌桌高对比可读性 */
+html[data-table='feng-ye-ci-a'] .table-empty {
+  color: rgba(236, 242, 250, 0.74);
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom :is(.my-name, .my-handcount, .preview-empty, .organize-hint, .my-skill-desc) {
+  color: #f4f6fa;
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom .my-handcount,
+html[data-table='feng-ye-ci-a'] .game-bottom .my-skill-chip,
+html[data-table='feng-ye-ci-a'] .game-bottom .my-self-summary {
+  color: #f6f8fc;
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom .organize-bar .btn-ghost {
+  color: #f4f6fa;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+html[data-table='feng-ye-ci-a'] .game-bottom .organize-bar .btn-ghost.organize-on {
+  background: rgba(78, 168, 222, 0.28);
+  border-color: rgba(146, 214, 252, 0.72);
+  color: #ffffff;
+}
+
+/* 牌背样式：枫夜辞极简高定双形态牌背（形态 A 深月蓝 ↔ 形态 B 晴秋暖金丝绸） */
+html[data-cardback='feng-ye-ci'] {
+  --skin-cardback-a: #13294d;
+  --skin-cardback-b: #050b16;
+  --skin-cardback-border: rgba(154, 210, 248, 0.68);
+  --skin-cardback-mark: #e4f5ff;
+  --fyc-cardback-sheen: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 100%
+  );
+  --skin-cardback-bg:
+    url('/skins/cardbacks/feng-ye-ci-a.svg?v=3') center / cover no-repeat,
+    linear-gradient(155deg, #13294d 0%, #09152b 55%, #050b16 100%);
+}
+
+html[data-table='feng-ye-ci-b'][data-cardback='feng-ye-ci'] {
+  --skin-cardback-a: #fffaf0;
+  --skin-cardback-b: #efcca0;
+  --skin-cardback-border: rgba(214, 148, 82, 0.78);
+  --skin-cardback-mark: #c8643c;
+  --fyc-cardback-sheen: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.52) 50%,
+    transparent 100%
+  );
+  --skin-cardback-bg:
+    url('/skins/cardbacks/feng-ye-ci-b.svg?v=3') center / cover no-repeat,
+    linear-gradient(155deg, #fffaf0 0%, #f8e5c8 55%, #efcca0 100%);
+}
+
+html[data-cardback='feng-ye-ci'] .card-back-mark {
+  opacity: 0;
+}
+
+html[data-cardback='feng-ye-ci'] .deck-back::after {
+  display: none;
+}
+
+html[data-cardback='feng-ye-ci'] .card-back,
+html[data-cardback='feng-ye-ci'] .deck-back-top {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--skin-cardback-border);
+}
+
+html[data-cardback='feng-ye-ci'] :is(.card-back, .deck-back-top)::before {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -80%;
+  width: 38%;
+  background: var(--fyc-cardback-sheen);
+  transform: skewX(-20deg);
+  pointer-events: none;
+  animation: fycCardBackSheen 6.6s ease-in-out infinite;
+}
+
+@keyframes fycCardBackSheen {
+  0%, 56% { left: -80%; opacity: 0; }
+  64% { opacity: 0.85; }
+  88% { left: 130%; opacity: 0.75; }
+  94%, 100% { left: 140%; opacity: 0; }
+}
+
+html[data-cardback='feng-ye-ci'] .seat-cardback {
+  background: linear-gradient(155deg, #16325e 0%, #09152b 58%, #050b16 100%);
+  border-color: rgba(154, 210, 248, 0.62);
+}
+
+html[data-table='feng-ye-ci-b'][data-cardback='feng-ye-ci'] .seat-cardback {
+  background: linear-gradient(155deg, #fff9ee 0%, #f7e1c0 58%, #ecc696 100%);
+  border-color: rgba(212, 146, 82, 0.72);
+}
+
+/* 牌面样式：枫夜霜笺（注意属性名 data-cardface 无连字符；含双形态选牌流光边） */
+html[data-cardface='feng-ye-ci'] {
+  --skin-cardface-bg: linear-gradient(158deg, #ffffff 0%, #f4f8ff 64%, #faf4f4 100%);
+  --skin-cardface-border: rgba(168, 198, 232, 0.86);
+}
+
+html[data-table='feng-ye-ci-b'][data-cardface='feng-ye-ci'] {
+  --skin-cardface-border: rgba(232, 194, 136, 0.82);
+}
+
+html[data-cardface='feng-ye-ci'] .hand-card.sel,
+html[data-cardface='feng-ye-ci'] .card.sel {
+  border-color: #6cc8ff;
+  box-shadow:
+    0 0 0 2px rgba(108, 200, 255, 0.44),
+    0 8px 20px rgba(56, 156, 236, 0.34);
+}
+
+html[data-table='feng-ye-ci-b'][data-cardface='feng-ye-ci'] .hand-card.sel,
+html[data-table='feng-ye-ci-b'][data-cardface='feng-ye-ci'] .card.sel {
+  border-color: #f0b85e;
+  box-shadow:
+    0 0 0 2px rgba(240, 184, 94, 0.46),
+    0 8px 20px rgba(214, 62, 62, 0.34);
+}
+
+/* ── 6. 局内环境氛围（纯 CSS 合成器动画，零常驻 Canvas/mix-blend-mode）与技能/大牌特效层 ── */
+.fyc-table-ambient-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 形态 A：纯 CSS 合成器垂落星雨与闪烁微星 */
+.fyc-css-stars,
+.fyc-css-maples,
+.fyc-css-embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fyc-css-star {
+  position: absolute;
+  top: -48px;
+  pointer-events: none;
+  animation: fycStarFall linear infinite;
+}
+
+.fyc-css-star.is-streak {
+  width: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(78, 168, 222, 0) 0%, rgba(154, 224, 255, 0.56) 68%, rgba(255, 255, 255, 0.92) 100%);
+  box-shadow: 0 0 6px rgba(132, 214, 255, 0.55);
+}
+
+.fyc-css-star.is-star {
+  width: 5px;
+  height: 5px !important;
+  border-radius: 50%;
+  background: #eef9ff;
+  box-shadow: 0 0 8px 1px rgba(116, 204, 252, 0.82);
+}
+
+.fyc-css-star.is-dot {
+  width: 3px;
+  height: 3px !important;
+  border-radius: 50%;
+  background: rgba(214, 242, 255, 0.85);
+  box-shadow: 0 0 6px rgba(78, 168, 222, 0.68);
+}
+
+@keyframes fycStarFall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  10% { opacity: 0.88; }
+  88% { opacity: 0.82; }
+  100% { transform: translate3d(0, 108vh, 0); opacity: 0; }
+}
+
+/* 形态 B：纯 CSS 合成器翻转飘落红枫（中式工笔叶脉，清晰自然） + 缓缓升腾暖金光尘 */
+.fyc-css-maple {
+  position: absolute;
+  top: -58px;
+  pointer-events: none;
+  animation: fycMapleDrift linear infinite;
+}
+
+@keyframes fycMapleDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(var(--sc, 0.95)) rotate(0deg);
+    opacity: 0;
+  }
+  12% { opacity: 0.86; }
+  50% {
+    transform: translate3d(calc(var(--drift, 12vw) * 0.55), 54vh, 0) scaleX(calc(var(--sc, 0.95) * 0.52)) scaleY(var(--sc, 0.95)) rotate(150deg);
+    opacity: 0.82;
+  }
+  88% { opacity: 0.74; }
+  100% {
+    transform: translate3d(var(--drift, 12vw), 110vh, 0) scale(var(--sc, 0.95)) rotate(310deg);
+    opacity: 0;
+  }
+}
+
+.fyc-css-ember {
+  position: absolute;
+  bottom: -16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, rgba(246, 178, 72, 0.88) 54%, rgba(232, 118, 52, 0) 100%);
+  box-shadow: 0 0 6px rgba(244, 166, 68, 0.45);
+  pointer-events: none;
+  animation: fycEmberRise linear infinite;
+}
+
+@keyframes fycEmberRise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  18% { opacity: 0.62; }
+  82% { opacity: 0.45; }
+  100% { transform: translate3d(12px, -96vh, 0); opacity: 0; }
+}
+
+/* 新中式织锦宣纸细密布纹肌理 + 柔和桌面四周压边（赋予实绘背景真实的平铺桌布质感） */
+.fyc-silk-weave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(132, 102, 74, 0.032) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(132, 102, 74, 0.026) 0 1px, transparent 1px 4px),
+    radial-gradient(68% 60% at 50% 48%, rgba(255, 251, 244, 0.18) 0%, transparent 62%, rgba(96, 70, 48, 0.16) 100%);
+}
+
+.fyc-playmat-frame,
+.fyc-playmat-medallion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fyc-playmat-medallion {
+  inset: 8% 12%;
+  width: 76%;
+  height: 84%;
+  opacity: 0.92;
+  transition: opacity 420ms ease;
+}
+
+.fyc-table-ambient-layer.is-pond-glint .fyc-playmat-medallion {
+  opacity: 1;
+}
+
+/* 形态 B 中央牌桌区融合为丝绸宣纸桌布原生质感（去掉默认的冷蓝白玻璃块感） */
+html[data-table='feng-ye-ci-b'] .game-table {
+  background: radial-gradient(ellipse 76% 58% at 50% 46%, rgba(252, 247, 238, 0.34) 0%, rgba(244, 234, 218, 0.16) 66%, transparent 100%);
+  border-color: rgba(182, 140, 96, 0.28);
+  box-shadow:
+    inset 0 1px 12px rgba(154, 114, 74, 0.08),
+    inset 0 1px 0 rgba(255, 252, 245, 0.56);
+}
+
+.fyc-spotlight-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 46% 38% at 50% 48%,
+    rgba(0, 0, 0, 0.04) 0%,
+    rgba(3, 4, 10, 0.24) 58%,
+    rgba(2, 3, 8, 0.34) 100%
+  );
+  transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fyc-spotlight-dim.is-active {
+  opacity: 1;
+}
+
+.fyc-spotlight-dim.is-releasing {
+  opacity: 0;
+  transition: opacity 420ms ease-out;
+}
+
+.fyc-morph-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.fyc-morph-veil.flash-to-b {
+  background: radial-gradient(88% 76% at 88% 12%, rgba(255, 224, 168, 0.18) 0%, rgba(196, 46, 54, 0.20) 46%, transparent 78%);
+  box-shadow: inset 0 0 68px rgba(176, 38, 46, 0.34);
+  animation: fycMorphVeil 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fyc-morph-veil.flash-to-a {
+  background: radial-gradient(88% 76% at 50% 0%, rgba(224, 246, 255, 0.20) 0%, rgba(78, 168, 222, 0.18) 48%, transparent 78%);
+  box-shadow: inset 0 0 68px rgba(78, 168, 222, 0.34);
+  animation: fycMorphVeil 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fycMorphVeil {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.fyc-vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 42;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.fyc-vfx-canvas.is-active {
+  visibility: visible;
+}
+
+/* 技能落点出牌区阻尼微震 & 改点/压制牌物理反馈 */
+.fyc-pile-shake {
+  animation: fycPileShake 185ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fycPileShake {
+  0% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(0, 4px, 0); }
+  40% { transform: translate3d(-3px, -2px, 0); }
+  64% { transform: translate3d(2px, 1.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.fyc-card-lock-a {
+  animation: fycCardBounceA 440ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fyc-card-lock-b {
+  animation: fycCardBounceB 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fyc-card-crush-a {
+  animation: fycCardCrushA 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fyc-card-crush-b {
+  animation: fycCardCrushB 440ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fycCardBounceA {
+  0% { transform: translateY(0) scale(1); }
+  32% { transform: translateY(-8px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes fycCardBounceB {
+  0% { transform: translateY(0) scale(1); }
+  32% { transform: translateY(-9px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes fycCardCrushA {
+  0% { transform: translateY(-18px) scale(1.14); }
+  48% { transform: translateY(2px) scale(0.96); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes fycCardCrushB {
+  0% { transform: translate3d(16px, 6px, 0) rotate(4deg) scale(1.13); }
+  48% { transform: translate3d(-2px, 1px, 0) rotate(-1deg) scale(0.96); }
+  100% { transform: translate3d(0, 0, 0) rotate(0) scale(1); }
+}
+
+/* 局外角色图鉴 / 房间座位《枫夜辞》双形态同步交叉淡入淡出头像 */
+.role-avatar.is-fyc-preview {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(114, 194, 246, 0.78);
+  box-shadow: 0 2px 10px rgba(78, 168, 222, 0.30);
+  transition: border-color 520ms ease, box-shadow 520ms ease;
+}
+
+.role-avatar.is-fyc-preview.is-fyc-form-B {
+  border-color: rgba(233, 184, 106, 0.86);
+  box-shadow: 0 2px 10px rgba(214, 72, 62, 0.30);
+}
+
+.role-avatar.is-fyc-preview .fyc-preview-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0;
+  transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.role-avatar.is-fyc-preview .fyc-preview-layer.is-shown {
+  opacity: 1;
+}
+
+/* ── 7. 局内破框立绘头像（取消 overflow: hidden，光环/发梢自然溢出 15%-20%） ── */
+.role-avatar.is-fyc-breakout {
+  position: relative;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.seat-avatar:has(.role-avatar.is-fyc-breakout),
+.my-bar-avatar-btn:has(.role-avatar.is-fyc-breakout) {
+  overflow: visible !important;
+}
+
+.fyc-breakout-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2px;
+  box-shadow: 0 0 14px rgba(78, 168, 222, 0.56);
+}
+
+.fyc-breakout-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #4ea8de, #e2f6ff, #15365e, #4ea8de, #b4e4ff, #4ea8de);
+  animation: fycRingSpin 7s linear infinite;
+}
+
+.role-avatar.is-fyc-form-B .fyc-breakout-ring {
+  box-shadow: 0 0 14px rgba(236, 136, 56, 0.46), 0 0 8px rgba(220, 74, 58, 0.28);
+}
+
+.role-avatar.is-fyc-form-B .fyc-breakout-ring::before {
+  background: conic-gradient(from 0deg, #e86b3a, #fff6d6, #f5b452, #dc4a3a, #f8d486, #e86b3a);
+}
+
+@keyframes fycRingSpin {
+  to { transform: rotate(360deg); }
+}
+
+.fyc-breakout-ring-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #15365e 0%, #050c18 82%);
+}
+
+.role-avatar.is-fyc-form-B .fyc-breakout-ring-inner {
+  background: radial-gradient(circle at 50% 30%, #fff4dc 0%, #f0c28a 82%);
+}
+
+.fyc-breakout-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.fyc-breakout-accent {
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  top: -22%;
+  bottom: -6%;
+  width: 136%;
+  height: 128%;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(140, 214, 255, 0.55));
+}
+
+.role-avatar.is-fyc-form-B .fyc-breakout-accent {
+  filter: drop-shadow(0 0 5px rgba(244, 186, 108, 0.58));
+}
+
+/* ── 8. 座位底座光晕、倒计时流光条 & 极简手动形态切换图标（5s 冷却） ── */
+.seat.is-fyc-seat {
+  position: relative;
+  overflow: visible;
+}
+
+.seat.is-fyc-seat.is-fyc-form-A {
+  border-color: rgba(126, 206, 250, 0.52);
+  box-shadow:
+    0 10px 26px rgba(4, 12, 28, 0.56),
+    0 12px 24px -8px rgba(78, 168, 222, 0.52);
+}
+
+.seat.is-fyc-seat.is-fyc-form-B {
+  border-color: rgba(226, 146, 72, 0.64);
+  box-shadow:
+    0 8px 22px rgba(176, 102, 42, 0.18),
+    0 10px 22px -8px rgba(232, 118, 56, 0.36);
+}
+
+.fyc-seat-timer-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 3.5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
+.fyc-seat-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 280ms linear;
+}
+
+.fyc-seat-timer-fill.is-form-A {
+  background: linear-gradient(90deg, #163d6e 0%, #4ea8de 62%, #e6f6ff 100%);
+  box-shadow: 0 0 10px rgba(78, 168, 222, 0.72);
+}
+
+.fyc-seat-timer-fill.is-form-B {
+  background: linear-gradient(90deg, #dc4a3a 0%, #ef8a3a 56%, #f8d278 100%);
+  box-shadow: 0 0 8px rgba(236, 134, 56, 0.56);
+}
+
+.fyc-manual-switch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 232, 255, 0.52);
+  background: rgba(10, 24, 46, 0.86);
+  color: #d9f2ff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 180ms ease, background 260ms ease, border-color 260ms ease;
+}
+
+.fyc-manual-switch-btn.is-form-B {
+  border-color: rgba(218, 146, 74, 0.72);
+  background: rgba(255, 248, 234, 0.94);
+  color: #a83c1c;
+}
+
+.fyc-manual-switch-btn:hover:not(:disabled) {
+  transform: scale(1.1);
+}
+
+.fyc-manual-switch-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 9. 专属胜利 / MVP 结算弹窗 ── */
+.finish-modal.is-wushuang-victory {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #080a12 !important;
+  color: #f4f7fc;
+  border: 1px solid rgba(244, 212, 152, 0.52);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
+}
+
+.finish-modal.is-wushuang-victory::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(10, 12, 22, 0.52) 0%, rgba(10, 12, 22, 0.78) 46%, rgba(8, 10, 18, 0.92) 100%);
+  pointer-events: none;
+}
+
+.finish-modal.is-wushuang-victory > *:not(.fyc-holo-backdrop) {
+  position: relative;
+  z-index: 3;
+}
+
+.finish-modal.is-wushuang-victory .finish-win {
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+}
+
+.finish-modal.is-wushuang-victory .score-table {
+  background: rgba(8, 14, 26, 0.62);
+  backdrop-filter: blur(8px);
+  border-radius: 10px;
+  overflow: hidden;
+  color: #eef4fc;
+}
+
+.finish-modal.is-wushuang-victory .score-table th {
+  color: rgba(214, 228, 246, 0.78);
+}
+
+.finish-modal.is-wushuang-victory .score-row-winner {
+  background: linear-gradient(90deg, rgba(78, 168, 222, 0.24), rgba(196, 44, 52, 0.26));
+}
+
+.finish-wushuang-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+/* SkinModal 内收藏编号自定义输入框 */
+.fyc-serial-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: linear-gradient(120deg, rgba(16, 42, 78, 0.08), rgba(158, 42, 43, 0.08));
+  border: 1px solid rgba(158, 42, 43, 0.22);
+  font-size: 12px;
+}
+
+.fyc-serial-input {
+  width: 92px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(158, 42, 43, 0.35);
+  background: rgba(255, 255, 255, 0.9);
+  color: #1f2430;
+  font-weight: 700;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fyc-modal-showcase {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 6px;
+}

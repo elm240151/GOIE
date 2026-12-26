@@ -3916,6 +3916,7 @@ export class GameEngine {
       type: 'cards:played',
       playerId,
       combo: { ...combo, cards: [...combo.cards], resolved: [...combo.resolved] },
+      selfFollow: true,
     });
     if (effOwner) this.attributeTable(effOwner); // 亢奋/房导：狂吠连压归属
     if (dirPlay) this.runDirectorStudentPlayHook(dirPlay.directorId, playerId, dirPlay.nonSequential, dirPlay.honorary);

@@ -101,6 +101,10 @@ interface Seat {
   isBot: boolean;
   /** 自定义摸牌开关（仅开发者账号 Elm / 挂哥 可切） */
   devDraw: boolean;
+  /** 玩家为当前角色同步的皮肤 ID（仅视觉展示） */
+  roleSkinId?: string;
+  roleSkinSerial?: string;
+  roleSkinForm?: 'A' | 'B';
   secret: string;
   socketId: string | null;
 }
@@ -218,6 +222,9 @@ export class Room {
         isBot: s.isBot,
         isDev: DEV_NAMES.includes(s.name),
         devDraw: s.devDraw,
+        ...(s.roleSkinId !== undefined ? { roleSkinId: s.roleSkinId } : {}),
+        ...(s.roleSkinSerial !== undefined ? { roleSkinSerial: s.roleSkinSerial } : {}),
+        ...(s.roleSkinForm !== undefined ? { roleSkinForm: s.roleSkinForm } : {}),
       })),
       winnerId: this.lastWinnerId,
       scoreDeltas: this.lastDeltas,
@@ -315,6 +322,23 @@ export class Room {
     this.broadcastState();
   }
 
+  /** 同步玩家当前角色的皮肤 ID、收藏编号与双形态（纯展示，大厅与局内均可切换） */
+  setRoleSkin(playerId: string, skinId: string, serial?: string, form?: 'A' | 'B'): void {
+    const seat = this.seats.find((s) => s.id === playerId);
+    if (!seat) throw new Error('该座位不存在');
+    const clean = typeof skinId === 'string' && /^[a-z0-9-]{1,40}$/.test(skinId.trim()) ? skinId.trim() : 'default';
+    const cleanSerial =
+      typeof serial === 'string'
+        ? serial.trim().replace(/[^A-Za-z0-9.#_-]/g, '').slice(0, 12) || undefined
+        : seat.roleSkinSerial;
+    const cleanForm = form === 'A' || form === 'B' ? form : seat.roleSkinForm;
+    if (seat.roleSkinId === clean && seat.roleSkinSerial === cleanSerial && seat.roleSkinForm === cleanForm) return;
+    seat.roleSkinId = clean;
+    seat.roleSkinSerial = cleanSerial;
+    seat.roleSkinForm = cleanForm;
+    this.broadcastState();
+  }
+
   rejoin(playerId: string, secret: string, socket: RoomSocket): void {
     const seat = this.seats.find((s) => s.id === playerId);
     if (!seat) throw new Error('该房间没有这个座位');
@@ -375,6 +399,7 @@ export class Room {
     if (roleId === '') {
       if (!seat.isBot) throw new Error('角色不存在');
       seat.roleId = '';
+      seat.roleSkinId = undefined;
       this.broadcastState();
       return;
     }
@@ -385,6 +410,7 @@ export class Room {
       (s) => s.roleId && getRoleOriginId(s.roleId) === originId && s.id !== seat.id,
     ).length;
     if (taken >= (role.maxPerRoom ?? 1)) throw new Error('该角色（含衍生形态）已被别人选择');
+    if (seat.roleId !== roleId) seat.roleSkinId = undefined;
     seat.roleId = roleId;
     this.broadcastState();
   }
@@ -487,7 +513,9 @@ export class Room {
     const myUsed = this.usedOriginsByPlayer.get(playerId);
     if (myUsed?.has(originId)) throw new Error('你在本场比赛已使用过该系列角色（全局 BP）');
 
-    this.seatOf(playerId).roleId = roleId;
+    const seat = this.seatOf(playerId);
+    if (seat.roleId !== roleId) seat.roleSkinId = undefined;
+    seat.roleId = roleId;
     this.lastBpPickOrder.set(playerId, this.bp.actorIndex + 1);
     this.bp.actorIndex++;
 

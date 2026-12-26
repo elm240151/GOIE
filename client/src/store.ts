@@ -37,6 +37,14 @@ import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
 import { LS_IDENTITY, LS_NAME, STR } from './strings';
 import { flyDrawCards, sweepTableCards } from './utils/flyCard';
+import { loadSkins, resolvePlayerSkinId } from './skins';
+import {
+  FENG_YE_CI_CONFIG,
+  FENG_YE_CI_SKIN_ID,
+  isFengYeCiSkin,
+  loadWushuangSerial,
+  type FengYeCiForm,
+} from './skinConfigs/doggieFengYeCi';
 
 export type Screen = 'lobby' | 'room' | 'game' | 'scoreboard' | 'bp';
 
@@ -202,6 +210,22 @@ interface AppStore {
   } | null;
   /** 钢蛋【染红】足球黄牌 / 两黄变一红裁判举牌特效 */
   footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | null;
+  /** 修勾《枫夜辞》局内双形态状态机（playerId -> 'A' | 'B'，开局默认 'A'） */
+  doggieForms: Record<string, FengYeCiForm>;
+  /** 手动切换形态 5 秒防刷屏冷却截止时间（ms） */
+  doggieFormCooldownUntil: number;
+  /** 技能/变身动画期间禁止手动切形态（ms） */
+  doggieFormAnimLockUntil: number;
+  /** 修勾《枫夜辞》局内专属技能与双形态大牌特效触发信号 */
+  fengYeCiVfx: {
+    id: number;
+    actorId: string;
+    skill: 'da-yi' | 'kuang-fei' | 'big-play';
+    form: FengYeCiForm;
+    intensity?: 'normal' | 'epic';
+  } | null;
+  /** 修勾《枫夜辞》BP 锁定 / 开局 1.5 秒入场横幅 */
+  fengYeCiBanner: { id: number; playerName: string; serial: string } | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
   /** 石化入场/碎裂动画状态（playerId -> { phase, at }） */
@@ -228,6 +252,9 @@ interface AppStore {
   dismissSkillToast(): void;
   dismissBanner(): void;
   clearSkinVfx(): void;
+  clearFengYeCiVfx(): void;
+  clearFengYeCiBanner(): void;
+  toggleMyDoggieForm(): boolean;
   setScreen(screen: Screen): void;
 
   // 大厅/房间
@@ -244,6 +271,7 @@ interface AppStore {
   addBot(): Promise<void>;
   removeBot(playerId: string): Promise<void>;
   setDevDraw(enabled: boolean): Promise<void>;
+  syncRoleSkin(skinId: string, opts?: { serial?: string; form?: FengYeCiForm }): void;
   fetchScores(): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   clearSessions(): Promise<void>;
@@ -826,6 +854,11 @@ export const useStore = create<AppStore>((set, get) => ({
   banner: null,
   skinVfx: null,
   footballCardVfx: null,
+  doggieForms: {},
+  doggieFormCooldownUntil: 0,
+  doggieFormAnimLockUntil: 0,
+  fengYeCiVfx: null,
+  fengYeCiBanner: null,
   eliminatedAt: {},
   petrifyAnim: {},
   skillsLostAt: {},
@@ -966,6 +999,37 @@ export const useStore = create<AppStore>((set, get) => ({
   clearSkinVfx() {
     set({ skinVfx: null });
   },
+
+  clearFengYeCiVfx() {
+    set({ fengYeCiVfx: null });
+  },
+
+  clearFengYeCiBanner() {
+    set({ fengYeCiBanner: null });
+  },
+
+  toggleMyDoggieForm() {
+    const st = get();
+    const now = Date.now();
+    if (now < st.doggieFormCooldownUntil || now < st.doggieFormAnimLockUntil) return false;
+    const myId = st.myId;
+    if (!myId) return false;
+    const cur: FengYeCiForm = st.doggieForms[myId] ?? 'A';
+    const next: FengYeCiForm = cur === 'A' ? 'B' : 'A';
+    set({
+      doggieForms: { ...st.doggieForms, [myId]: next },
+      doggieFormCooldownUntil: now + FENG_YE_CI_CONFIG.manualCooldownMs,
+      doggieFormAnimLockUntil: now + FENG_YE_CI_CONFIG.transitionMs,
+    });
+    if (st.room) {
+      getSocket().emit(CLIENT_EVENTS.roomSetSkin, {
+        skinId: FENG_YE_CI_SKIN_ID,
+        serial: loadWushuangSerial(),
+        form: next,
+      });
+    }
+    return true;
+  },
   setScreen(screen) {
     set({ screen });
   },
@@ -1088,6 +1152,15 @@ export const useStore = create<AppStore>((set, get) => ({
   async setDevDraw(enabled) {
     const res = await emitAck(CLIENT_EVENTS.roomSetDevDraw, { enabled });
     if (!res.ok) get().toast('error', (res as { error: string }).error);
+  },
+
+  syncRoleSkin(skinId, opts) {
+    if (!get().room) return;
+    getSocket().emit(CLIENT_EVENTS.roomSetSkin, {
+      skinId,
+      ...(opts?.serial ? { serial: opts.serial } : {}),
+      ...(opts?.form ? { form: opts.form } : {}),
+    });
   },
 
   async fetchScores() {
@@ -1595,6 +1668,29 @@ export const useStore = create<AppStore>((set, get) => ({
       clearSkillToastQueue();
       clearDrawBusy();
       cancelRuChiClear();
+      const skinsNow = loadSkins();
+      const myIdNow = get().myId;
+      const fycPlayer = room.players.find((p) => {
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isFengYeCiSkin(p.roleId, sid);
+      });
+      const openingBanner = fycPlayer
+        ? {
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            playerName: fycPlayer.name,
+            serial: fycPlayer.id === myIdNow ? loadWushuangSerial() : (fycPlayer.roleSkinSerial ?? 'No.001'),
+          }
+        : null;
+      if (openingBanner) {
+        const bid = openingBanner.id;
+        setTimeout(() => {
+          if (get().fengYeCiBanner?.id === bid) set({ fengYeCiBanner: null });
+        }, FENG_YE_CI_CONFIG.entranceBannerMs);
+      }
       set({
         tablePlayerId: null,
         passedAt: {},
@@ -1607,6 +1703,11 @@ export const useStore = create<AppStore>((set, get) => ({
         curseBaselineLeader: '',
         banner: null,
         skinVfx: null,
+        doggieForms: {},
+        doggieFormCooldownUntil: 0,
+        doggieFormAnimLockUntil: 0,
+        fengYeCiVfx: null,
+        ...(openingBanner ? { fengYeCiBanner: openingBanner } : {}),
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1623,6 +1724,46 @@ export const useStore = create<AppStore>((set, get) => ({
         skillActorAt: {},
         skillHitAt: {},
       });
+    } else if (room.phase === 'bp' && prev) {
+      // BP 阶段锁定修勾《枫夜辞》时弹出 1.5s 入场播报横幅
+      const skinsNow = loadSkins();
+      const myIdNow = get().myId;
+      const newlyLockedFyc = room.players.find((p) => {
+        const prevRole = prev.players.find((op) => op.id === p.id)?.roleId ?? '';
+        if (prevRole === p.roleId || p.roleId !== 'doggie') return false;
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isFengYeCiSkin(p.roleId, sid);
+      });
+      if (newlyLockedFyc) {
+        const bid = Date.now() + Math.floor(Math.random() * 1000);
+        set({
+          fengYeCiBanner: {
+            id: bid,
+            playerName: newlyLockedFyc.name,
+            serial: newlyLockedFyc.id === myIdNow ? loadWushuangSerial() : (newlyLockedFyc.roleSkinSerial ?? 'No.001'),
+          },
+        });
+        setTimeout(() => {
+          if (get().fengYeCiBanner?.id === bid) set({ fengYeCiBanner: null });
+        }, FENG_YE_CI_CONFIG.entranceBannerMs);
+      }
+    } else if (room.phase === 'playing') {
+      // 同步其他玩家手动切换的《枫夜辞》形态（不覆盖本人本地即时状态）
+      const myIdNow = get().myId;
+      const curForms = get().doggieForms;
+      let changed = false;
+      const nextForms = { ...curForms };
+      for (const p of room.players) {
+        if (p.id !== myIdNow && (p.roleSkinForm === 'A' || p.roleSkinForm === 'B') && nextForms[p.id] !== p.roleSkinForm) {
+          nextForms[p.id] = p.roleSkinForm;
+          changed = true;
+        }
+      }
+      if (changed) set({ doggieForms: nextForms });
     }
     // 对局结束回到房间（再来一局全员投票通过）→ 清空对局状态，回房间重新选角色/准备
     if (prev && prev.phase === 'finished' && room.phase === 'lobby') {
@@ -1654,7 +1795,12 @@ export const useStore = create<AppStore>((set, get) => ({
         curseActiveIds: [],
         curseBaselineLeader: '',
         banner: null,
-  skinVfx: null,
+        skinVfx: null,
+        doggieForms: {},
+        doggieFormCooldownUntil: 0,
+        doggieFormAnimLockUntil: 0,
+        fengYeCiVfx: null,
+        fengYeCiBanner: null,
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1870,41 +2016,105 @@ export const useStore = create<AppStore>((set, get) => ({
         const wasRuChiPending = ruChiClearTimer !== null;
         cancelRuChiClear();
         const combo = e.combo as Combo;
+        const actorId = e.playerId as string;
+        const isSelfFollow = e.selfFollow === true;
         const rev = get().snap?.orderReversed ?? false;
         const isBigPlay =
-          isSelfOrBeliever(e.playerId as string) &&
+          isSelfOrBeliever(actorId) &&
           (combo.type === 'bomb' ||
             combo.type === 'straight' ||
             combo.type === 'consecutivePairs' ||
             combo.type === 'singleJoker' ||
             combo.type === 'jokerPair' ||
             ((combo.type === 'single' || combo.type === 'pair') && (combo.rank === 15 || (rev && combo.rank === 3))));
+
+        // 修勾《枫夜辞》【狂吠】与双形态大牌特效判定
+        const actorObj = playerObjOf(actorId);
+        const actorRoom = room?.players.find((rp) => rp.id === actorId);
+        const actorRoleId = actorObj?.roleId;
+        const skinsNow = loadSkins();
+        const actorSkin = actorRoleId
+          ? resolvePlayerSkinId(
+              actorRoleId,
+              { isMe: actorId === get().myId, isBot: actorRoom?.isBot ?? false, remoteSkinId: actorRoom?.roleSkinId },
+              skinsNow,
+            )
+          : undefined;
+        const actorIsFyc = Boolean(actorRoleId && isFengYeCiSkin(actorRoleId, actorSkin));
+        let kuangFeiNextForm: FengYeCiForm | null = null;
+        if (isSelfFollow && actorIsFyc) {
+          const curForm: FengYeCiForm = get().doggieForms[actorId] ?? 'A';
+          kuangFeiNextForm = curForm === 'A' ? 'B' : 'A';
+        }
+        const domTableNow = typeof document !== 'undefined' ? document.documentElement.dataset.table : undefined;
+        const isFycBigPlay =
+          isBigPlay &&
+          !kuangFeiNextForm &&
+          (actorIsFyc || domTableNow === 'feng-ye-ci-a' || domTableNow === 'feng-ye-ci-b');
+        const bigPlayFycForm: FengYeCiForm = actorIsFyc
+          ? (get().doggieForms[actorId] ?? 'A')
+          : domTableNow === 'feng-ye-ci-b'
+            ? 'B'
+            : 'A';
+        const bigPlayIntensity: 'normal' | 'epic' =
+          combo.type === 'bomb' || combo.type === 'jokerPair' ? 'epic' : 'normal';
+
+        const nowTs = Date.now();
         set((s) => {
           // 只撤销出牌者自己的「过」气泡；其他人的气泡按各自 2.6s 计时自然消失
           // （此前整体清空 passedAt 会让真正过牌的人闪一下就没，2026-12-06 用户反馈）
           const nextPassed = { ...s.passedAt };
-          delete nextPassed[e.playerId as string];
+          delete nextPassed[actorId];
           const baseLog = wasRuChiPending ? [] : s.roundPlayLog;
           return {
-            tablePlayerId: e.playerId as string,
+            tablePlayerId: actorId,
             passedAt: nextPassed,
             tableSideCards: [],
             ...(wasRuChiPending ? { judgedCards: [] } : {}),
-            lastPlayAt: Date.now(),
-            roundPlayLog: [...baseLog, { playerId: e.playerId as string, combo }],
-            ...(isBigPlay
+            lastPlayAt: nowTs,
+            roundPlayLog: [...baseLog, { playerId: actorId, combo }],
+            ...(kuangFeiNextForm
+              ? {
+                  doggieForms: { ...s.doggieForms, [actorId]: kuangFeiNextForm },
+                  doggieFormAnimLockUntil: actorId === s.myId ? nowTs + 1150 : s.doggieFormAnimLockUntil,
+                  fengYeCiVfx: {
+                    id: nowTs + Math.floor(Math.random() * 1000),
+                    actorId,
+                    skill: 'kuang-fei' as const,
+                    form: kuangFeiNextForm,
+                  },
+                }
+              : isFycBigPlay
+                ? {
+                    fengYeCiVfx: {
+                      id: nowTs + Math.floor(Math.random() * 1000),
+                      actorId,
+                      skill: 'big-play' as const,
+                      form: bigPlayFycForm,
+                      intensity: bigPlayIntensity,
+                    },
+                  }
+                : {}),
+            ...(isBigPlay && !kuangFeiNextForm && !isFycBigPlay
               ? {
                   skinVfx: {
-                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    id: nowTs + Math.floor(Math.random() * 1000),
                     kind: 'bigPlay' as const,
-                    intensity: (combo.type === 'bomb' || combo.type === 'jokerPair' ? 'epic' : 'normal') as 'normal' | 'epic',
+                    intensity: bigPlayIntensity,
                     label: combo.label,
-                    sub: playerNameOf(e.playerId as string),
+                    sub: playerNameOf(actorId),
                   },
                 }
               : {}),
           };
         });
+        if (kuangFeiNextForm && actorId === get().myId && get().room) {
+          getSocket().emit(CLIENT_EVENTS.roomSetSkin, {
+            skinId: FENG_YE_CI_SKIN_ID,
+            serial: loadWushuangSerial(),
+            form: kuangFeiNextForm,
+          });
+        }
         scheduleRevealClear(get().revealed?.cards.length ?? 0);
         break;
       }
@@ -2046,6 +2256,24 @@ export const useStore = create<AppStore>((set, get) => ({
             }, 2400);
           }
         }
+        // 修勾《枫夜辞》【答疑】：保持当前形态并触发对应形态专属光效
+        let daYiVfx: { id: number; actorId: string; skill: 'da-yi'; form: FengYeCiForm } | undefined;
+        if (e.roleId === 'doggie' && e.skillId === 'da-yi') {
+          const actorRoom = room?.players.find((rp) => rp.id === actorId);
+          const actorSkin = resolvePlayerSkinId(
+            'doggie',
+            { isMe: actorId === get().myId, isBot: actorRoom?.isBot ?? false, remoteSkinId: actorRoom?.roleSkinId },
+            loadSkins(),
+          );
+          if (isFengYeCiSkin('doggie', actorSkin)) {
+            daYiVfx = {
+              id: now + Math.floor(Math.random() * 1000),
+              actorId,
+              skill: 'da-yi',
+              form: get().doggieForms[actorId] ?? 'A',
+            };
+          }
+        }
         set((s) => {
           const nextHits = { ...s.skillHitAt };
           for (const tid of targetIds) nextHits[tid] = { at: now, tone };
@@ -2054,7 +2282,8 @@ export const useStore = create<AppStore>((set, get) => ({
             skillHitAt: nextHits,
             ...(e.banner ? { banner: { kind: 'skill' as const, text: item.formatted } } : {}),
             ...(footballCardVfx ? { footballCardVfx } : {}),
-            ...(triggerSkillVfx
+            ...(daYiVfx ? { fengYeCiVfx: daYiVfx } : {}),
+            ...(triggerSkillVfx && !daYiVfx
               ? {
                   skinVfx: {
                     id: now + Math.floor(Math.random() * 1000),

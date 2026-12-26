@@ -26,6 +26,7 @@ import {
   type RoomRemoveBotPayload,
   type RoomSetDevDrawPayload,
   type RoomSetModePayload,
+  type RoomSetSkinPayload,
   type ScoreDeleteAck,
   type ScoreDeletePayload,
   type ScoreListAck,
@@ -215,6 +216,17 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
     socket.on(CLIENT_EVENTS.roomSetDevDraw, (payload: RoomSetDevDrawPayload | undefined, ack?: (res: AckResult) => void) => {
       try {
         rooms.setDevDraw(socket.id, Boolean(payload?.enabled));
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
+    socket.on(CLIENT_EVENTS.roomSetSkin, (payload: RoomSetSkinPayload | undefined, ack?: (res: AckResult) => void) => {
+      try {
+        const form = payload?.form === 'A' || payload?.form === 'B' ? payload.form : undefined;
+        const serial = typeof payload?.serial === 'string' ? payload.serial : undefined;
+        rooms.setRoleSkin(socket.id, String(payload?.skinId ?? 'default'), serial, form);
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });

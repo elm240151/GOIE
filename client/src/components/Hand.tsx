@@ -101,15 +101,19 @@ interface Props {
   givenIds?: readonly number[];
   /** 技能选牌中不符合条件的牌（变暗、不可点/不可拖） */
   disabledIds?: readonly number[];
-  /** 拖拽分牌/拖牌提交模式（容器加 class：禁掉页面滚动与长按选择） */
+  /** 拖拽分牌模式（公主【大风】拖牌到座位：容器加 class 禁滚动并关闭滑动多选） */
   giveMode?: boolean;
+  /** 是否允许在手牌区横向滑动批量选牌（默认 !giveMode；单选提交/整理换位/拖牌给座位时为 false） */
+  swipeSelect?: boolean;
+  /** 本次最多可选张数（滑动批量选牌达到上限即停止，不传表示无上限） */
+  maxSelect?: number;
   /** 技能标记为「视作王」的牌 id（兰登伯爵【进步】♦） */
   wildIds?: readonly number[];
   /** 迷雾禁令下被禁出的牌 id（叠加雾化半透明 + 禁用斜纹角标） */
   fogBlockedIds?: readonly number[];
 }
 
-function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, wildIds, fogBlockedIds }: Props) {
+function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, swipeSelect, maxSelect, wildIds, fogBlockedIds }: Props) {
   const sorted = useMemo(
     () =>
       order
@@ -172,11 +176,12 @@ function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCar
   // - 用 latestRef 避免 selectedIds 变化时重建监听导致中途断流；
   // - 绑定到 .game-bottom 祖先（兜底 .hand），从左右/上下空白处滑进牌面也能直接选上；
   // - 禁止浏览器原生文字选择与拖拽，防止鼠标拖选时高亮牌面数字花色。
+  const allowSwipeSelect = swipeSelect ?? !giveMode;
   const handRef = useRef<HTMLDivElement | null>(null);
   const [isSwiping, setIsSwiping] = useState(false);
   const suppressClickUntil = useRef(0);
-  const latestRef = useRef({ sorted, selectedIds, onToggle, disabledSet, givenSet, giveMode });
-  latestRef.current = { sorted, selectedIds, onToggle, disabledSet, givenSet, giveMode };
+  const latestRef = useRef({ sorted, selectedIds, onToggle, disabledSet, givenSet, allowSwipeSelect, maxSelect });
+  latestRef.current = { sorted, selectedIds, onToggle, disabledSet, givenSet, allowSwipeSelect, maxSelect };
 
   useEffect(() => {
     const handEl = handRef.current;
@@ -185,13 +190,13 @@ function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCar
     let activeCleanup: (() => void) | null = null;
 
     const onPointerDown = (ev: PointerEvent) => {
-      const { sorted: curSorted, selectedIds: curSelected, onToggle: curToggle, disabledSet: curDisabled, givenSet: curGiven, giveMode: curGiveMode } = latestRef.current;
+      const { sorted: curSorted, selectedIds: curSelected, onToggle: curToggle, disabledSet: curDisabled, givenSet: curGiven, allowSwipeSelect: curSwipeSelect } = latestRef.current;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      if (!curToggle || curGiveMode) return;
+      if (!curToggle || !curSwipeSelect) return;
 
       const targetEl = ev.target as Element | null;
       // 不拦截非扑克牌控件（出牌/过/整理按钮、开关、输入框、询问面板）
-      if (targetEl?.closest('button:not(.card), input, label, select, textarea, .ask-panel')) return;
+      if (targetEl?.closest('button:not(.card), input, label, select, textarea, .ask-panel, .ask-dock')) return;
 
       const slotEl = targetEl?.closest?.('[data-hand-card-id]') as HTMLElement | null;
       const startCardId = slotEl?.dataset.handCardId ? Number(slotEl.dataset.handCardId) : null;
@@ -215,6 +220,7 @@ function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCar
         const st = latestRef.current;
         if (!st.onToggle || st.disabledSet.has(cid) || st.givenSet.has(cid)) return;
         if (localSelected.has(cid) === wantSelected) return;
+        if (wantSelected && st.maxSelect !== undefined && localSelected.size >= st.maxSelect) return;
         if (wantSelected) localSelected.add(cid);
         else localSelected.delete(cid);
         st.onToggle(cid);

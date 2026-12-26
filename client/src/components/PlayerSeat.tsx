@@ -4,8 +4,12 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { cardColor, cardLabel, getRole, type GameSnapshot } from '@gdys/shared';
 import { handLimitLabel, useStore } from '../store';
+import { resolvePlayerSkinId, useSkins } from '../skins';
 import { STR } from '../strings';
+import RoleAvatar from './RoleAvatar';
 import StatusBadges from './StatusBadges';
+import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
+import { useWushuangSerial, WushuangPlayerIdentity } from './WushuangShowcase';
 
 interface Props {
   player: GameSnapshot['players'][number];
@@ -58,8 +62,18 @@ function PlayerSeat({
   const curseActiveIds = useStore((s) => s.curseActiveIds);
   const isTurn = snap?.turnPlayerId === player.id && snap?.phase === 'playing';
   const role = getRole(player.roleId);
-  // 人机标记（房态里有 isBot；快照不含此字段）
-  const isBot = useStore((s) => s.room?.players.find((p) => p.id === player.id)?.isBot ?? false);
+  // 人机标记与已同步皮肤（快照不含此字段，从房态读取）
+  const roomPlayer = useStore((s) => s.room?.players.find((p) => p.id === player.id));
+  const isBot = roomPlayer?.isBot ?? false;
+  const skins = useSkins();
+  const myWushuangSerial = useWushuangSerial();
+  const doggieForm = useStore((s) => s.doggieForms[player.id]);
+  const resolvedSkinId = role
+    ? resolvePlayerSkinId(role.id, { isMe, isBot, remoteSkinId: roomPlayer?.roleSkinId }, skins)
+    : undefined;
+  const isFyc = !player.believer && isFengYeCiSkin(role?.id, resolvedSkinId);
+  const fycForm: FengYeCiForm = doggieForm ?? roomPlayer?.roleSkinForm ?? 'A';
+  const fycSerial = isMe ? myWushuangSerial : (roomPlayer?.roleSkinSerial ?? 'No.001');
 
   // 过牌气泡两阶段：入场弹起 → 2.2s 淡出 → 2.6s 卸载
   const passedTs = passedAt[player.id];
@@ -200,7 +214,7 @@ function PlayerSeat({
   const isBelieverControlling = isTurn && player.believer?.ownerId === myId;
   return (
     <div
-      className={`seat ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isFyc ? `is-fyc-seat is-fyc-form-${fycForm}` : ''} ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -224,27 +238,48 @@ function PlayerSeat({
           Zzz
         </span>
       )}
-      <div className={`seat-avatar${player.believer ? ` seat-avatar-oriole is-${player.believer.kind}` : ''}`}>
-        {player.eliminated ? (
+      <div
+        className={`seat-avatar${player.believer ? ` seat-avatar-oriole is-${player.believer.kind}` : ''}${!player.believer && role ? ' seat-avatar-has-role' : ''}`}
+      >
+        {player.believer ? (
+          player.eliminated ? (
+            '✕'
+          ) : (
+            <svg viewBox="0 0 36 36" className="oriole-avatar-svg" aria-hidden="true">
+              <circle cx="18" cy="18" r="16" className="oriole-halo" />
+              <path
+                className="oriole-wing-back"
+                d="M17 17 C12 10, 6 9, 3 12 C7 14, 11 17, 15 20 Z"
+              />
+              <path
+                className="oriole-body"
+                d="M10 24 C14 23, 18 19, 22 15 C24 13, 27 12, 30 13 C28 15, 26 16, 25 18 C23 22, 18 25, 11 26 C9 26, 8 25, 10 24 Z"
+              />
+              <path
+                className="oriole-wing-front"
+                d="M17 18 C14 11, 9 7, 5 7 C9 11, 13 15, 18 19 Z"
+              />
+              <path className="oriole-beak" d="M29.5 13 L33 13.8 L29.2 15 Z" />
+              <circle cx="26.5" cy="13.8" r="1" fill="#1f1815" />
+            </svg>
+          )
+        ) : role ? (
+          <>
+            <RoleAvatar
+              role={role}
+              size="sm"
+              skinId={resolvedSkinId}
+              fengYeCiForm={isFyc ? fycForm : undefined}
+              className="seat-role-avatar"
+            />
+            {player.eliminated && (
+              <span className="seat-avatar-elim-mark" aria-hidden="true">
+                ✕
+              </span>
+            )}
+          </>
+        ) : player.eliminated ? (
           '✕'
-        ) : player.believer ? (
-          <svg viewBox="0 0 36 36" className="oriole-avatar-svg" aria-hidden="true">
-            <circle cx="18" cy="18" r="16" className="oriole-halo" />
-            <path
-              className="oriole-wing-back"
-              d="M17 17 C12 10, 6 9, 3 12 C7 14, 11 17, 15 20 Z"
-            />
-            <path
-              className="oriole-body"
-              d="M10 24 C14 23, 18 19, 22 15 C24 13, 27 12, 30 13 C28 15, 26 16, 25 18 C23 22, 18 25, 11 26 C9 26, 8 25, 10 24 Z"
-            />
-            <path
-              className="oriole-wing-front"
-              d="M17 18 C14 11, 9 7, 5 7 C9 11, 13 15, 18 19 Z"
-            />
-            <path className="oriole-beak" d="M29.5 13 L33 13.8 L29.2 15 Z" />
-            <circle cx="26.5" cy="13.8" r="1" fill="#1f1815" />
-          </svg>
         ) : (
           player.name.slice(0, 1)
         )}
@@ -253,12 +288,19 @@ function PlayerSeat({
         )}
       </div>
       <div className="seat-name">
-        {player.name}
+        {isFyc ? (
+          <WushuangPlayerIdentity name={player.name} serial={fycSerial} compact />
+        ) : (
+          player.name
+        )}
         {isMe && <em className="seat-you">{STR.room.you}</em>}
         {isBot && <em className="seat-bot">{STR.room.botTag}</em>}
         {seatRel === 'prev' && <em className="seat-rel seat-rel-prev">上家</em>}
         {seatRel === 'next' && <em className="seat-rel seat-rel-next">下家</em>}
       </div>
+      {isFyc && isTurn && turnDeadline > 0 && (
+        <FycTurnProgressBar deadline={turnDeadline} form={fycForm} />
+      )}
       <div className="seat-meta">
         {player.believer ? (
           <span className={`seat-believer-tag ${player.believer.kind === 'native' ? 'is-native' : 'is-parasitic'}`}>
@@ -406,6 +448,26 @@ function SeatCountdown({ deadline, fallback }: { deadline: number; fallback: num
   }, [deadline, fallback]);
   if (left === null) return null;
   return <span className={`seat-countdown ${left <= 5 ? 'seat-countdown-urgent' : ''}`}>{left}s</span>;
+}
+
+/** 《枫夜辞》座位局部双形态回合倒计时流光条（A 幽蓝冰白 / B 暗红霜金） */
+function FycTurnProgressBar({ deadline, form }: { deadline: number; form: FengYeCiForm }) {
+  const [pct, setPct] = useState(100);
+  useEffect(() => {
+    const totalMs = Math.max(5000, deadline - Date.now());
+    const update = () => {
+      const left = Math.max(0, deadline - Date.now());
+      setPct(Math.max(0, Math.min(100, (left / totalMs) * 100)));
+    };
+    update();
+    const id = setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [deadline]);
+  return (
+    <div className="fyc-seat-timer-bar" aria-hidden="true">
+      <div className={`fyc-seat-timer-fill is-form-${form}`} style={{ width: `${pct.toFixed(1)}%` }} />
+    </div>
+  );
 }
 
 export default memo(PlayerSeat);

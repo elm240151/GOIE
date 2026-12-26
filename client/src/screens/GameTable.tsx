@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, useStore } from '../store';
-import { getRoleSkinDef, getRoleSkinId, setSkinOverrides, useSkins } from '../skins';
+import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useSkins } from '../skins';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
 import { parseComboWithWild, playableWithWild } from '../wild';
@@ -14,8 +14,18 @@ import ComboBadge from '../components/ComboBadge';
 import Hand from '../components/Hand';
 import PlayerSeat from '../components/PlayerSeat';
 import RevealPanel from '../components/RevealPanel';
+import RoleAvatar from '../components/RoleAvatar';
 import RoundHistory from '../components/RoundHistory';
 import SkinVfxOverlay from '../components/SkinVfxOverlay';
+import FengYeCiCanvas from '../components/FengYeCiCanvas';
+import HolographicSkinCard from '../components/HolographicSkinCard';
+import {
+  FengYeCiEntranceBanner,
+  useWushuangSerial,
+  WushuangPlayerIdentity,
+  WushuangTierBadge,
+} from '../components/WushuangShowcase';
+import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
 import StatusBadges from '../components/StatusBadges';
 import AskPanel, { isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
@@ -172,18 +182,64 @@ export default function GameTable() {
   const myRoleId = me?.roleId ?? '';
   const myRole = getRole(myRoleId);
   const skins = useSkins();
+  const syncRoleSkin = useStore((s) => s.syncRoleSkin);
+  const doggieForms = useStore((s) => s.doggieForms);
+  const doggieFormCooldownUntil = useStore((s) => s.doggieFormCooldownUntil);
+  const toggleMyDoggieForm = useStore((s) => s.toggleMyDoggieForm);
+  const myWushuangSerial = useWushuangSerial();
+  const mySkinId = myRoleId ? getRoleSkinId(myRoleId, skins) : undefined;
+  const myFycActive = isFengYeCiSkin(myRoleId, mySkinId);
+  const myFycForm: FengYeCiForm = doggieForms[myId] ?? 'A';
+  const [fycCooldownLeft, setFycCooldownLeft] = useState(0);
+
   useEffect(() => {
-    const skinId = myRoleId ? getRoleSkinId(myRoleId, skins) : undefined;
-    const def = myRoleId ? getRoleSkinDef(myRoleId, skinId) : undefined;
-    if (def && (def.table || def.cardBack || def.cardFace)) {
+    if (!myFycActive || doggieFormCooldownUntil <= Date.now()) {
+      setFycCooldownLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((doggieFormCooldownUntil - Date.now()) / 1000));
+      setFycCooldownLeft(left);
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [myFycActive, doggieFormCooldownUntil]);
+
+  useEffect(() => {
+    const def = myRoleId ? getRoleSkinDef(myRoleId, mySkinId) : undefined;
+    if (myFycActive) {
+      setSkinOverrides({
+        table: myFycForm === 'B' ? 'feng-ye-ci-b' : 'feng-ye-ci-a',
+        cardBack: 'feng-ye-ci',
+        cardFace: 'feng-ye-ci',
+      });
+    } else if (def && (def.table || def.cardBack || def.cardFace)) {
       setSkinOverrides({ table: def.table, cardBack: def.cardBack, cardFace: def.cardFace });
     } else {
       setSkinOverrides(null);
     }
+  }, [myRoleId, mySkinId, myFycActive, myFycForm]);
+  // 仅在离开牌桌卸载组件时清理皮肤覆写，避免切形态 A<->B 时短暂回落默认白底造成白屏闪烁
+  useEffect(() => {
     return () => {
       setSkinOverrides(null);
     };
-  }, [myRoleId, skins]);
+  }, []);
+  useEffect(() => {
+    if (!myRoleId) return;
+    syncRoleSkin(
+      mySkinId ?? 'default',
+      myFycActive ? { serial: myWushuangSerial, form: myFycForm } : undefined,
+    );
+  }, [myRoleId, mySkinId, myFycActive, myWushuangSerial, myFycForm, syncRoleSkin]);
+  const showFycTableAmbient =
+    myFycActive || skins.table === 'feng-ye-ci-a' || skins.table === 'feng-ye-ci-b';
+  const activeFycTableForm: FengYeCiForm = myFycActive
+    ? myFycForm
+    : skins.table === 'feng-ye-ci-b'
+      ? 'B'
+      : 'A';
   const effRoles = useMemo(() => {
     if (controlledBeliever) return [];
     const list = myRole ? [myRole] : [];
@@ -426,12 +482,19 @@ export default function GameTable() {
     if (directHandPickAsk) {
       const min = directHandPickAsk.min ?? 1;
       const max = directHandPickAsk.max ?? myHand.length;
-      startCardDrag(card, 'table', ev, undefined, () => {
-        const ids = askPickedIds.includes(cardId) ? askPickedIds : min === 1 ? [cardId] : [...askPickedIds, cardId];
-        if (ids.length >= min && ids.length <= max) {
-          void answerSkill({ askId: directHandPickAsk.askId, cardIds: ids });
-        }
-      });
+      const bundle = askPickedIds.includes(cardId) ? askPickedIds : min === 1 ? [cardId] : [...askPickedIds, cardId];
+      startCardDrag(
+        card,
+        'table',
+        ev,
+        undefined,
+        () => {
+          if (bundle.length >= min && bundle.length <= max) {
+            void answerSkill({ askId: directHandPickAsk.askId, cardIds: bundle });
+          }
+        },
+        Math.max(0, bundle.length - 1),
+      );
       return;
     }
     if (handComboAsk) {
@@ -573,6 +636,13 @@ export default function GameTable() {
 
   const handInteractive =
     !!giveAsk || !!directHandPickAsk || !!handComboAsk || (myTurn && !finished && !skillAsk);
+  const directHandMax = directHandPickAsk ? (directHandPickAsk.max ?? myHand.length) : undefined;
+  const handSwipeSelect =
+    !giveAsk &&
+    !organize &&
+    (!!handComboAsk ||
+      (!!directHandPickAsk && (directHandMax ?? 0) > 1) ||
+      (myTurn && !finished && !skillAsk));
 
   // 中央暂存区（线下打牌感）：本回合所有打过的牌（含刚出的当前一手）+ 判定牌；
   // 回合结束统一弃置（roundPlayLog/judgedCards 随 round:ended 清空）；
@@ -1188,6 +1258,8 @@ export default function GameTable() {
   return (
     <div className={`screen game${activeAsk ? ' game-asking' : ''}`}>
       <Banner />
+      <FengYeCiEntranceBanner />
+      <FengYeCiCanvas showTableAmbient={showFycTableAmbient} tableForm={activeFycTableForm} />
       <SkinVfxOverlay />
       {footballCardVfx && (
         <div
@@ -1684,6 +1756,22 @@ export default function GameTable() {
             <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
               {controlledBeliever ? (
                 <>
+                  <span
+                    className={`my-bar-oriole seat-avatar-oriole is-${controlledBeliever.believer?.kind ?? 'native'}`}
+                    aria-hidden="true"
+                  >
+                    <svg viewBox="0 0 36 36" className="oriole-avatar-svg">
+                      <circle cx="18" cy="18" r="16" className="oriole-halo" />
+                      <path className="oriole-wing-back" d="M17 17 C12 10, 6 9, 3 12 C7 14, 11 17, 15 20 Z" />
+                      <path
+                        className="oriole-body"
+                        d="M10 24 C14 23, 18 19, 22 15 C24 13, 27 12, 30 13 C28 15, 26 16, 25 18 C23 22, 18 25, 11 26 C9 26, 8 25, 10 24 Z"
+                      />
+                      <path className="oriole-wing-front" d="M17 18 C14 11, 9 7, 5 7 C9 11, 13 15, 18 19 Z" />
+                      <path className="oriole-beak" d="M29.5 13 L33 13.8 L29.2 15 Z" />
+                      <circle cx="26.5" cy="13.8" r="1" fill="#1f1815" />
+                    </svg>
+                  </span>
                   <span className="my-name">
                     <em className="my-believer-pill">代操中</em>
                     {controlledBeliever.name}
@@ -1700,9 +1788,46 @@ export default function GameTable() {
                 </>
               ) : (
                 <>
+                  {myRole && (
+                    <button
+                      type="button"
+                      className={`my-bar-avatar-btn${me?.eliminated ? ' is-eliminated' : ''}`}
+                      onClick={() => me && setRoleViewPlayer(me.id)}
+                      title={STR.game.viewSkills}
+                      aria-label={STR.game.viewSkills}
+                    >
+                      <RoleAvatar
+                        role={myRole}
+                        size="sm"
+                        skinId={mySkinId}
+                        fengYeCiForm={myFycActive ? myFycForm : undefined}
+                        className="my-bar-avatar"
+                      />
+                      {me?.eliminated && (
+                        <span className="seat-avatar-elim-mark" aria-hidden="true">
+                          ✕
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {myFycActive && (
+                    <button
+                      type="button"
+                      className={`fyc-manual-switch-btn is-form-${myFycForm}`}
+                      disabled={fycCooldownLeft > 0}
+                      title={fycCooldownLeft > 0 ? `形态切换冷却中 (${fycCooldownLeft}s)` : '手动切换《枫夜辞》形态（5 秒防刷屏冷却）'}
+                      onClick={() => toggleMyDoggieForm()}
+                    >
+                      {fycCooldownLeft > 0 ? `${fycCooldownLeft}s` : '⇄'}
+                    </button>
+                  )}
                   <span className="my-name">
-                    {me?.name}
-                    <em className="tag">{getRole(me?.roleId ?? '')?.name ?? ''}</em>
+                    {myFycActive ? (
+                      <WushuangPlayerIdentity name={me?.name ?? ''} serial={myWushuangSerial} compact />
+                    ) : (
+                      me?.name
+                    )}
+                    <em className="tag">{myRole?.name ?? ''}</em>
                   </span>
                   <span className="my-handcount">
                     ×{me?.handCount ?? 0}/{handLimitLabel(me?.roleId ?? '')}
@@ -2038,7 +2163,9 @@ export default function GameTable() {
           }
           givenIds={givenCardIds}
           disabledIds={handDisabledIds}
-          giveMode={!!giveAsk || !!directHandPickAsk || !!handComboAsk}
+          giveMode={!!giveAsk}
+          swipeSelect={handSwipeSelect}
+          maxSelect={directHandPickAsk ? directHandMax : undefined}
           enteredIds={enteredCardIds}
           freshIds={freshCardIds}
           wildIds={snap?.wildCardIds}
@@ -2564,16 +2691,44 @@ function PeekModal() {
 /** 别人的角色技能（点对手座位打开）：角色名 + 技能名/说明（锁定技标注） */
 function RoleViewModal({ playerId, onClose }: { playerId: string | null; onClose: () => void }) {
   const snap = useStore((s) => s.snap);
+  const room = useStore((s) => s.room);
+  const myId = useStore((s) => s.myId);
+  const skins = useSkins();
   if (!playerId) return null;
   const player = snap?.players.find((p) => p.id === playerId);
   const role = getRole(player?.roleId ?? '');
   if (!player || !role) return null;
+  const roomPlayer = room?.players.find((p) => p.id === player.id);
+  const resolvedSkinId = resolvePlayerSkinId(
+    role.id,
+    { isMe: player.id === myId, isBot: roomPlayer?.isBot ?? false, remoteSkinId: roomPlayer?.roleSkinId },
+    skins,
+  );
+  const activeSkinDef = getRoleSkinDef(role.id, resolvedSkinId);
+  const isFmvp = activeSkinDef?.tier === 'FMVP';
   return (
     <div className="modal-overlay overlay-in" onClick={onClose}>
       <div className="modal role-view-modal modal-in" onClick={(ev) => ev.stopPropagation()}>
-        <h2 className="role-view-title">
-          {STR.game.roleTitle.replace('{name}', player.name).replace('{role}', role.name)}
-        </h2>
+        <div className="role-view-head">
+          <RoleAvatar role={role} size="md" skinId={resolvedSkinId} className="role-view-avatar" />
+          <div className="role-view-head-meta">
+            <h2 className="role-view-title">
+              {STR.game.roleTitle.replace('{name}', player.name).replace('{role}', role.name)}
+            </h2>
+            {activeSkinDef && (
+              <div className="role-view-skin-row">
+                {activeSkinDef.tier && (
+                  <span
+                    className={`skin-tier-badge is-compact${activeSkinDef.tierTone ? ` is-tone-${activeSkinDef.tierTone}` : ''}${isFmvp ? ' is-fmvp' : ''}`}
+                  >
+                    {activeSkinDef.tier}
+                  </span>
+                )}
+                <span className="role-view-skin-name">{activeSkinDef.name}</span>
+              </div>
+            )}
+          </div>
+        </div>
         {role.skills.map((s) => (
           <div key={s.id} className="role-skill-block">
             <div className="role-skill">
@@ -2676,14 +2831,36 @@ function FinishedModal() {
   const myId = useStore((s) => s.myId);
   const rematch = useStore((s) => s.rematch);
   const leaveRoom = useStore((s) => s.leaveRoom);
+  const skins = useSkins();
+  const myWushuangSerial = useWushuangSerial();
   const winner = room.players.find((p) => p.id === room.winnerId);
+  const winnerSkinId = winner
+    ? resolvePlayerSkinId(
+        winner.roleId,
+        { isMe: winner.id === myId, isBot: winner.isBot, remoteSkinId: winner.roleSkinId },
+        skins,
+      )
+    : undefined;
+  const isWushuangVictory = Boolean(winner && isFengYeCiSkin(winner.roleId, winnerSkinId));
+  const winnerSerial =
+    winner?.id === myId ? myWushuangSerial : (winner?.roleSkinSerial ?? 'No.001');
   const voted = room.rematchVotes.includes(myId);
   const votedCount = room.rematchVotes.length;
   const total = room.players.length;
 
   return (
     <div className="modal-overlay overlay-in">
-      <div className="modal finish-modal modal-in">
+      <div className={`modal finish-modal modal-in${isWushuangVictory ? ' is-wushuang-victory' : ''}`}>
+        {isWushuangVictory && <HolographicSkinCard variant="backdrop" autoCycle />}
+        {isWushuangVictory && (
+          <div className="finish-wushuang-head">
+            <WushuangTierBadge />
+            <span className="ws-serial-pill">
+              <i aria-hidden="true">❖</i>
+              <span>{winnerSerial}</span>
+            </span>
+          </div>
+        )}
         <h2 className={winner ? 'finish-win' : 'finish-draw'}>
           {winner ? STR.game.winnerTitle.replace('{name}', winner.name) : STR.game.drawTitle}
         </h2>
@@ -2701,10 +2878,17 @@ function FinishedModal() {
             {room.players.map((p) => {
               const sp = snap?.players.find((x) => x.id === p.id);
               const cards = sp?.hand ? [...sp.hand].sort((a, b) => a.rank - b.rank || a.suit - b.suit) : null;
+              const pSkinId = resolvePlayerSkinId(
+                p.roleId,
+                { isMe: p.id === myId, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+                skins,
+              );
+              const pIsWushuang = isFengYeCiSkin(p.roleId, pSkinId);
+              const pSerial = p.id === myId ? myWushuangSerial : (p.roleSkinSerial ?? 'No.001');
               return (
                 <tr key={p.id} className={p.id === room.winnerId ? 'score-row-winner' : ''}>
                   <td>
-                    {p.name}
+                    {pIsWushuang ? <WushuangPlayerIdentity name={p.name} serial={pSerial} compact /> : p.name}
                     <em className="score-role">{getRole(p.roleId)?.name ?? ''}</em>
                   </td>
                   <td className="finish-hand-cell">

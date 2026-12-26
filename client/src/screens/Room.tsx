@@ -4,10 +4,27 @@ import { getRoleMeta, getRoleOriginId, listRoles, type RoleDef } from '@gdys/sha
 import { useStore } from '../store';
 import { STR } from '../strings';
 import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
+import HolographicSkinCard from '../components/HolographicSkinCard';
+import {
+  FengYeCiEntranceBanner,
+  useWushuangSerial,
+  WushuangPlayerIdentity,
+} from '../components/WushuangShowcase';
+import { FENG_YE_CI_CONFIG, isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
 import { useSlidingThumb } from '../hooks/useSlidingThumb';
-import { getRoleSkinDef, getRoleSkinId, listRoleSkins, setRoleSkin, useSkins } from '../skins';
+import { getRoleSkinDef, getRoleSkinId, listRoleSkins, resolvePlayerSkinId, setRoleSkin, useSkins } from '../skins';
 
 type RoleFilter = 'all' | 'top8' | 'teachers' | 'stars' | 'avail';
+
+// FMVP 静态收藏闪卡四角/边缘微钻星芒（严格避开中心面部，无鼠标 3D 视差）
+const FMVP_FOIL_SPARKLES = [
+  { x: 14, y: 16, s: 11, d: 0.0 },
+  { x: 82, y: 14, s: 13, d: 0.8 },
+  { x: 88, y: 46, s: 9, d: 1.7 },
+  { x: 12, y: 66, s: 10, d: 2.2 },
+  { x: 84, y: 84, s: 12, d: 1.1 },
+  { x: 24, y: 88, s: 10, d: 2.8 },
+] as const;
 
 export default function Room() {
   const room = useStore((s) => s.room);
@@ -22,6 +39,7 @@ export default function Room() {
   const addBot = useStore((s) => s.addBot);
   const removeBot = useStore((s) => s.removeBot);
   const setDevDraw = useStore((s) => s.setDevDraw);
+  const syncRoleSkin = useStore((s) => s.syncRoleSkin);
   const toast = useStore((s) => s.toast);
 
   const [roleQuery, setRoleQuery] = useState('');
@@ -39,6 +57,23 @@ export default function Room() {
   useEffect(() => {
     if (me?.roleId && !rollingId) setInspectId(me.roleId);
   }, [me?.roleId, rollingId]);
+
+  const myEquippedSkin = me?.roleId ? (getRoleSkinId(me.roleId, skins) ?? 'default') : '';
+  const myWushuangSerial = useWushuangSerial();
+  const [fycPreviewForm, setFycPreviewForm] = useState<FengYeCiForm>('A');
+  const doggieHasFycSkin = isFengYeCiSkin('doggie', getRoleSkinId('doggie', skins));
+  useEffect(() => {
+    if (!doggieHasFycSkin) return;
+    const id = window.setInterval(() => {
+      setFycPreviewForm((cur) => (cur === 'A' ? 'B' : 'A'));
+    }, FENG_YE_CI_CONFIG.autoCycleMs);
+    return () => window.clearInterval(id);
+  }, [doggieHasFycSkin]);
+  useEffect(() => {
+    if (!me?.roleId) return;
+    const fyc = isFengYeCiSkin(me.roleId, myEquippedSkin);
+    syncRoleSkin(myEquippedSkin || 'default', fyc ? { serial: myWushuangSerial } : undefined);
+  }, [me?.roleId, myEquippedSkin, myWushuangSerial, syncRoleSkin]);
 
   useEffect(() => {
     return () => {
@@ -334,6 +369,7 @@ export default function Room() {
 
   return (
     <div className="screen room-page">
+      <FengYeCiEntranceBanner />
       <div className="room-layout">
         {/* 顶栏 + 准备进度条 */}
         <header className="room-banner">
@@ -402,7 +438,16 @@ export default function Room() {
                 }}
               >
                 {pRole ? (
-                  <RoleAvatar role={pRole} size="sm" />
+                  <RoleAvatar
+                    role={pRole}
+                    size="sm"
+                    skinId={resolvePlayerSkinId(
+                      pRole.id,
+                      { isMe: p.id === myId, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+                      skins,
+                    )}
+                    fengYeCiPreviewForm={fycPreviewForm}
+                  />
                 ) : (
                   <div className="seat-pill-blank" aria-hidden="true">
                     {p.name.slice(0, 1)}
@@ -410,7 +455,23 @@ export default function Room() {
                 )}
                 <div className="seat-pill-info">
                   <div className="seat-pill-name-row">
-                    <span className="seat-pill-name">{p.name}</span>
+                    {pRole &&
+                    isFengYeCiSkin(
+                      pRole.id,
+                      resolvePlayerSkinId(
+                        pRole.id,
+                        { isMe: p.id === myId, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+                        skins,
+                      ),
+                    ) ? (
+                      <WushuangPlayerIdentity
+                        name={p.name}
+                        serial={p.id === myId ? myWushuangSerial : (p.roleSkinSerial ?? 'No.001')}
+                        compact
+                      />
+                    ) : (
+                      <span className="seat-pill-name">{p.name}</span>
+                    )}
                     {p.isHost && <em className="seat-badge seat-badge-host">{STR.room.host}</em>}
                     {p.id === myId && <em className="seat-badge">{STR.room.you}</em>}
                     {p.isBot && <em className="seat-badge">{STR.room.botTag}</em>}
@@ -612,7 +673,7 @@ export default function Room() {
                           {STR.room.formsBadge.replace('{n}', String(forms.length))}
                         </span>
                       )}
-                      <RoleAvatar role={displayRole} size="md" />
+                      <RoleAvatar role={displayRole} size="md" fengYeCiPreviewForm={fycPreviewForm} />
                       <span className="roster-tile-name">{displayRole.name}</span>
                       {myForm && <span className="roster-tile-tag is-mine">{STR.room.roleYours}</span>}
                       {!myForm && allFormsBanned && (
@@ -738,6 +799,7 @@ export default function Room() {
                           <div
                             className={`detail-banner${activeSkinDef ? ` has-skin is-tone-${skinTone}` : ''}${isFmvp ? ' skin-tier-fmvp' : ''}`}
                             data-role-skin={activeSkin}
+                            data-fyc-form={isFengYeCiSkin(form.id, activeSkin) ? fycPreviewForm : undefined}
                           >
                             <div className="detail-banner-meta">
                               <div className="detail-meta-left">
@@ -755,22 +817,68 @@ export default function Room() {
                               </span>
                             </div>
                             <div className="detail-portrait-wrap">
-                              <div className="detail-portrait-stage" key={`portrait-${form.id}-${activeSkin}`}>
-                                {isFmvp && (
-                                  <>
-                                    <span className="detail-portrait-burst" aria-hidden="true" />
-                                    <span className="detail-portrait-aura" aria-hidden="true" />
-                                  </>
-                                )}
-                                <RoleAvatar role={form} size="lg" />
-                                {activeSkinDef?.tier && (
-                                  <span
-                                    className={`skin-tier-badge detail-portrait-tier is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
-                                  >
-                                    {isFmvp ? `✦ ${activeSkinDef.tier}` : activeSkinDef.tier}
-                                  </span>
-                                )}
-                              </div>
+                              {isFengYeCiSkin(form.id, activeSkin) ? (
+                                <div className="detail-portrait-stage is-wushuang" key={`portrait-${form.id}-${activeSkin}`}>
+                                  <HolographicSkinCard
+                                    compact
+                                    form={fycPreviewForm}
+                                    autoCycle={false}
+                                    showControls
+                                    selectFlash
+                                    onFormChange={setFycPreviewForm}
+                                  />
+                                </div>
+                              ) : (
+                                <div
+                                  className={`detail-portrait-stage${isFmvp ? ' is-fmvp-foil' : ''}`}
+                                  key={`portrait-${form.id}-${activeSkin}`}
+                                >
+                                  {isFmvp && (
+                                    <>
+                                      <span className="detail-portrait-burst" aria-hidden="true" />
+                                      <span className="detail-portrait-aura" aria-hidden="true" />
+                                    </>
+                                  )}
+                                  {isFmvp ? (
+                                    <div className={`fmvp-foil-card is-tone-${skinTone}`}>
+                                      <RoleAvatar role={form} size="lg" />
+                                      <span className="fmvp-foil-prism" aria-hidden="true" />
+                                      <span className="fmvp-foil-sheen" aria-hidden="true" />
+                                      <span className="fmvp-foil-sparkles" aria-hidden="true">
+                                        {FMVP_FOIL_SPARKLES.map((sp, sIdx) => (
+                                          <svg
+                                            key={sIdx}
+                                            className="fmvp-foil-sparkle"
+                                            viewBox="0 0 24 24"
+                                            width={sp.s}
+                                            height={sp.s}
+                                            style={{
+                                              left: `${sp.x}%`,
+                                              top: `${sp.y}%`,
+                                              animationDelay: `${sp.d}s`,
+                                            }}
+                                          >
+                                            <path
+                                              d="M12 1 L13.8 10.2 L23 12 L13.8 13.8 L12 23 L10.2 13.8 L1 12 L10.2 10.2 Z"
+                                              fill="currentColor"
+                                            />
+                                          </svg>
+                                        ))}
+                                      </span>
+                                      <span className="fmvp-foil-frame" aria-hidden="true" />
+                                    </div>
+                                  ) : (
+                                    <RoleAvatar role={form} size="lg" />
+                                  )}
+                                  {activeSkinDef?.tier && (
+                                    <span
+                                      className={`skin-tier-badge detail-portrait-tier is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
+                                    >
+                                      {isFmvp ? `✦ ${activeSkinDef.tier}` : activeSkinDef.tier}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               <div className="detail-title-group" key={`title-${form.id}-${activeSkin}`}>
                                 <h3 className="detail-name">{form.name}</h3>
                                 {activeSkinDef && (

@@ -188,31 +188,162 @@ function isRedSuitOption(label: string): boolean {
   return label.includes('♥') || label.includes('♦') || label.includes('红') || label.includes('方');
 }
 
-/** 选牌网格（盲抽牌背 / 抽屉兜底） */
+/** 选牌网格（盲抽牌背 / 外部牌盘 / 抽屉兜底；多选模式支持滑动连续勾选） */
 function PickGrid({
   cards,
   picked,
   onToggle,
   hidden,
+  multiSelect = false,
+  maxSelect,
 }: {
   cards: readonly CardT[];
   picked: number[];
   onToggle: (id: number) => void;
   hidden?: boolean;
+  multiSelect?: boolean;
+  maxSelect?: number;
 }) {
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const suppressClickUntil = useRef(0);
+  const latestRef = useRef({ cards, picked, onToggle, multiSelect, maxSelect });
+  latestRef.current = { cards, picked, onToggle, multiSelect, maxSelect };
+
+  useEffect(() => {
+    const gridEl = gridRef.current;
+    if (!gridEl) return;
+    let activeCleanup: (() => void) | null = null;
+
+    const onPointerDown = (ev: PointerEvent) => {
+      const { cards: curCards, picked: curPicked, multiSelect: curMulti } = latestRef.current;
+      if (!curMulti) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+
+      const targetEl = ev.target as Element | null;
+      const startSlot = targetEl?.closest?.('[data-pick-card-id]') as HTMLElement | null;
+      const startCardId = startSlot?.dataset.pickCardId ? Number(startSlot.dataset.pickCardId) : null;
+      const startIdx = startCardId !== null ? curCards.findIndex((c) => c.id === startCardId) : -1;
+
+      if (ev.pointerType === 'mouse') ev.preventDefault();
+
+      activeCleanup?.();
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const wantSelected = startCardId !== null ? !curPicked.includes(startCardId) : true;
+      const localSelected = new Set(curPicked);
+      let swiping = false;
+      let lastIdx = startIdx;
+      let lastTop: number | null = startSlot ? startSlot.getBoundingClientRect().top : null;
+
+      const applyTarget = (cid: number) => {
+        const st = latestRef.current;
+        if (localSelected.has(cid) === wantSelected) return;
+        if (wantSelected && st.maxSelect !== undefined && localSelected.size >= st.maxSelect) return;
+        if (wantSelected) localSelected.add(cid);
+        else localSelected.delete(cid);
+        st.onToggle(cid);
+      };
+
+      const enterSwipe = () => {
+        if (swiping) return;
+        swiping = true;
+        setIsSwiping(true);
+        if (startCardId !== null) applyTarget(startCardId);
+      };
+
+      const onMove = (e: PointerEvent) => {
+        const el = document.elementFromPoint(e.clientX, e.clientY) as Element | null;
+        const slot = el?.closest?.('[data-pick-card-id]') as HTMLElement | null;
+        const hitId = slot?.dataset.pickCardId ? Number(slot.dataset.pickCardId) : null;
+
+        if (!swiping) {
+          if (startCardId !== null) {
+            const dx = Math.abs(e.clientX - startX);
+            const dy = Math.abs(e.clientY - startY);
+            if (e.pointerType !== 'mouse' && dy > 10 && dy > dx * 1.4) {
+              cleanup();
+              return;
+            }
+            if (Math.hypot(dx, dy) < 10) return;
+            enterSwipe();
+          } else {
+            if (hitId === null) return;
+            enterSwipe();
+          }
+        }
+
+        if (hitId === null || !slot) return;
+        const curList = latestRef.current.cards;
+        const hitIdx = curList.findIndex((c) => c.id === hitId);
+        if (hitIdx < 0) return;
+        const hitTop = slot.getBoundingClientRect().top;
+
+        if (lastIdx >= 0 && lastTop !== null && Math.abs(hitTop - lastTop) < 20) {
+          const lo = Math.min(lastIdx, hitIdx);
+          const hi = Math.max(lastIdx, hitIdx);
+          for (let i = lo; i <= hi; i++) applyTarget(curList[i]!.id);
+        } else {
+          applyTarget(hitId);
+        }
+        lastIdx = hitIdx;
+        lastTop = hitTop;
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        setIsSwiping(false);
+        activeCleanup = null;
+      };
+
+      const onUp = () => {
+        const didSwipe = swiping;
+        cleanup();
+        if (didSwipe) suppressClickUntil.current = Date.now() + 300;
+      };
+
+      const onCancel = () => cleanup();
+
+      activeCleanup = cleanup;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    };
+
+    gridEl.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      gridEl.removeEventListener('pointerdown', onPointerDown);
+      activeCleanup?.();
+    };
+  }, []);
+
+  const handleClick = (id: number) => {
+    if (Date.now() < suppressClickUntil.current) return;
+    onToggle(id);
+  };
+
   return (
-    <div className="ask-cards">
+    <div
+      ref={gridRef}
+      className={`ask-cards${multiSelect ? ' ask-cards-multi' : ''}${isSwiping ? ' ask-cards-swiping' : ''}`}
+      onDragStart={(ev) => ev.preventDefault()}
+    >
       {cards.map((c) =>
         hidden ? (
-          <button
-            key={c.id}
-            type="button"
-            className={`cardback ${picked.includes(c.id) ? 'cardback-selected' : ''}`}
-            onClick={() => onToggle(c.id)}
-            title={STR.game.cardBack}
-          />
+          <span key={c.id} className="ask-pick-slot" data-pick-card-id={c.id}>
+            <button
+              type="button"
+              className={`cardback ${picked.includes(c.id) ? 'cardback-selected' : ''}`}
+              onClick={() => handleClick(c.id)}
+              title={STR.game.cardBack}
+            />
+          </span>
         ) : (
-          <Card key={c.id} card={c} selected={picked.includes(c.id)} onClick={() => onToggle(c.id)} />
+          <span key={c.id} className="ask-pick-slot" data-pick-card-id={c.id}>
+            <Card card={c} selected={picked.includes(c.id)} onClick={() => handleClick(c.id)} />
+          </span>
         ),
       )}
     </div>
@@ -443,7 +574,7 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
                 ? ` · ${STR.game.assignDrawHint.replace('{x}', String(assignedCount)).replace('{n}', String(Math.max(0, 4 - assignedCount)))}`
                 : ''}
           </p>
-          <PickGrid cards={cards} picked={trayPicked} onToggle={pickOne} />
+          <PickGrid cards={cards} picked={trayPicked} onToggle={pickOne} multiSelect maxSelect={3} />
           {trayPicked.length === 3 &&
             (split ? (
               <div className="ask-assign-split">
@@ -546,6 +677,8 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
             picked={singlePick ? [] : trayPicked}
             onToggle={(id) => (singlePick ? answer({ cardIds: [id] }) : toggleTray(id))}
             hidden={last.hidden}
+            multiSelect={!singlePick && max > 1}
+            maxSelect={singlePick ? 1 : max}
           />
         </div>
       )}

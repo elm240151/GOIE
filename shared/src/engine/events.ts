@@ -6,7 +6,7 @@ export type GameEventData =
   | { type: 'game:started'; leaderId: string }
   | { type: 'deal:done' }
   | { type: 'turn:started'; playerId: string }
-  | { type: 'cards:played'; playerId: string; combo: Combo }
+  | { type: 'cards:played'; playerId: string; combo: Combo; selfFollow?: boolean }
   | { type: 'table:attributed'; playerId: string; fromPlayerId: string; combo: Combo }
   | { type: 'table:side'; playerId: string; card: Card }
   | { type: 'passed'; playerId: string }

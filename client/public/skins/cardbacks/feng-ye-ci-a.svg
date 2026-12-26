@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 340" width="240" height="340">
+  <defs>
+    <linearGradient id="bgA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#13294d"/>
+      <stop offset="55%" stop-color="#09152b"/>
+      <stop offset="100%" stop-color="#050b16"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#9ad8ff" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#4ea8de" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#050b16" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lineA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e4f5ff"/>
+      <stop offset="50%" stop-color="#86cdf6"/>
+      <stop offset="100%" stop-color="#d2e8ff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="240" height="340" fill="url(#bgA)"/>
+  <rect width="240" height="340" fill="url(#glowA)"/>
+
+  <!-- 极简单线细框 + 四角微点 -->
+  <rect x="12" y="12" width="216" height="316" rx="10" fill="none" stroke="url(#lineA)" stroke-width="0.95" stroke-opacity="0.62"/>
+  <g fill="#d8f0ff" opacity="0.72">
+    <circle cx="22" cy="22" r="1.4"/>
+    <circle cx="218" cy="22" r="1.4"/>
+    <circle cx="22" cy="318" r="1.4"/>
+    <circle cx="218" cy="318" r="1.4"/>
+  </g>
+
+  <!-- 居中极简月环与星芒纹章（大面积留白） -->
+  <g transform="translate(120,170)">
+    <circle r="44" fill="none" stroke="url(#lineA)" stroke-width="0.85" stroke-opacity="0.46"/>
+    <ellipse rx="62" ry="17" transform="rotate(-22)" fill="none" stroke="#e2f4ff" stroke-width="1.1" stroke-opacity="0.82"/>
+    <path d="M -5,-15 A 16,16 0 1 0 14,10 A 12,12 0 1 1 -5,-15 Z" fill="#e8f7ff" opacity="0.92"/>
+    <path d="M 8,-20 L 9.8,-9.8 L 20,-8 L 9.8,-6.2 L 8,4 L 6.2,-6.2 L -4,-8 L 6.2,-9.8 Z" fill="#ffffff"/>
+  </g>
+</svg>

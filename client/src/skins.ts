@@ -152,6 +152,22 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(66% 58% at 50% 44%, #FFF9F8 0%, #FCEEEB 56%, #F4DADA 100%)',
   },
+  {
+    id: 'feng-ye-ci-a',
+    slot: 'table',
+    name: '枫夜辞 · 幽夜微光',
+    desc: '无双限定双形态桌布（形态 A）：幽蓝月光雾湖与垂落星雨',
+    preview:
+      'radial-gradient(56% 42% at 50% 14%, rgba(196, 236, 255, 0.34) 0%, transparent 66%), linear-gradient(160deg, #102a4e 0%, #071326 62%, #040914 100%)',
+  },
+  {
+    id: 'feng-ye-ci-b',
+    slot: 'table',
+    name: '枫夜辞 · 晴秋暖枫',
+    desc: '无双限定双形态桌布（形态 B）：明媚晴秋红枫林、斜照日光与暖金水波',
+    preview:
+      'radial-gradient(58% 48% at 78% 18%, rgba(255, 224, 152, 0.72) 0%, transparent 64%), radial-gradient(46% 42% at 18% 16%, rgba(224, 92, 68, 0.36) 0%, transparent 62%), linear-gradient(155deg, #fff9ef 0%, #f6e1c1 58%, #ebc69a 100%)',
+  },
 
   // ── 牌背样式 ──
   {
@@ -226,6 +242,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(60% 50% at 50% 24%, rgba(255, 255, 255, 0.62) 0%, transparent 66%), linear-gradient(156deg, #FFF8F7 0%, #FADBD9 54%, #F0C6C5 100%)',
   },
+  {
+    id: 'feng-ye-ci',
+    slot: 'cardBack',
+    name: '枫夜辞',
+    desc: '无双限定幽蓝与绯枫交织暗绸牌背，缀以霜金星环纹章',
+    preview:
+      'radial-gradient(56% 48% at 24% 24%, rgba(78, 168, 222, 0.56) 0%, transparent 62%), radial-gradient(54% 48% at 78% 76%, rgba(236, 98, 72, 0.52) 0%, transparent 64%), linear-gradient(148deg, #1b4a86 0%, #3d245c 50%, #8e2432 100%)',
+  },
 
   // ── 牌面纸质 ──
   {
@@ -296,6 +320,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'linear-gradient(158deg, #fffbfa 0%, #fcf0ef 58%, #f8e2e1 100%)',
   },
+  {
+    id: 'feng-ye-ci',
+    slot: 'cardFace',
+    name: '枫夜霜笺',
+    desc: '清透冷白高对比牌面，选中按当前形态浮现幽蓝星光或霜金绯枫微晕',
+    preview:
+      'linear-gradient(155deg, #ffffff 0%, #f3f7fc 55%, #faf2ee 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -307,7 +339,16 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
   },
 ];
 
-export type SkinTierTone = 'gold' | 'jade' | 'astral' | 'ink-gold' | 'ink-blossom' | 'sakura' | 'peach' | 'festival';
+export type SkinTierTone =
+  | 'gold'
+  | 'jade'
+  | 'astral'
+  | 'ink-gold'
+  | 'ink-blossom'
+  | 'sakura'
+  | 'peach'
+  | 'festival'
+  | 'wushuang';
 
 export interface RoleSkinDef {
   id: string;
@@ -327,6 +368,20 @@ export interface RoleSkinDef {
 }
 
 export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
+  {
+    id: 'feng-ye-ci',
+    roleId: 'doggie',
+    roleName: '修勾',
+    name: '枫夜辞',
+    tier: '无双限定',
+    tierTone: 'wushuang',
+    desc: '最高品质双形态限定：幽夜微光 × 晚枫秋霜。自带 3D 全息闪卡、破框立绘、双形态雾湖寒潭牌桌、四套专属技能光效、入场横幅、流光编号与专属胜利结算页。',
+    preview:
+      'linear-gradient(135deg, #38bdf8 0%, #818cf8 48%, #f97316 100%)',
+    table: 'feng-ye-ci-a',
+    cardBack: 'feng-ye-ci',
+    cardFace: 'feng-ye-ci',
+  },
   {
     id: 'qiyang-xilu',
     roleId: 'ying-jiang',
@@ -590,6 +645,20 @@ export function setRoleSkin(roleId: string, skinId: string | null): SkinLoadout 
 export function getRoleSkinId(roleId: string, loadout?: SkinLoadout): string | undefined {
   const active = loadout ?? loadSkins();
   return active.roleSkins[roleId];
+}
+
+/** 解析某位玩家在房间/局内应展示的角色皮肤 ID：
+ * - 本人或人机：读取本端皮肤配置；
+ * - 线上真人对手：若其已同步皮肤则显示其所选皮肤，否则回落本端配置。 */
+export function resolvePlayerSkinId(
+  roleId: string,
+  opts: { isMe: boolean; isBot?: boolean; remoteSkinId?: string },
+  loadout?: SkinLoadout,
+): string | undefined {
+  const localSkin = getRoleSkinId(roleId, loadout);
+  if (opts.isMe || opts.isBot) return localSkin;
+  if (opts.remoteSkinId !== undefined) return opts.remoteSkinId;
+  return localSkin;
 }
 
 function subscribe(listener: () => void): () => void {

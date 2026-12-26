@@ -37,6 +37,7 @@ export const CLIENT_EVENTS = {
   roomAddBot: 'room:addBot',
   roomRemoveBot: 'room:removeBot',
   roomSetDevDraw: 'room:setDevDraw',
+  roomSetSkin: 'room:setSkin',
   gamePlay: 'game:play',
   gamePass: 'game:pass',
   gameUseSkill: 'game:useSkill',
@@ -314,6 +315,13 @@ export interface RoomSetDevDrawPayload {
   enabled: boolean;
 }
 
+/** 玩家同步当前所选角色的皮肤 ID、无双收藏编号与双形态（纯展示，零规则影响） */
+export interface RoomSetSkinPayload {
+  skinId: string;
+  serial?: string;
+  form?: 'A' | 'B';
+}
+
 export interface PlayPayload {
   cardIds: number[];
   /** 端庄（轴承）翻面：翻面的桌面牌 id（缺省 = 普通出牌） */
@@ -355,6 +363,12 @@ export interface RoomPlayerView {
   isDev: boolean;
   /** 自定义摸牌开关（仅 Elm 可切） */
   devDraw: boolean;
+  /** 玩家当前为已选角色装备的皮肤 ID（'default' 表示默认立绘，未传则客户端按本地回落） */
+  roleSkinId?: string;
+  /** 玩家同步的皮肤收藏编号（如无双限定 No.001，纯展示） */
+  roleSkinSerial?: string;
+  /** 玩家同步的双形态皮肤当前形态（如《枫夜辞》'A' | 'B'，纯展示） */
+  roleSkinForm?: 'A' | 'B';
 }
 
 /** 比赛模式 Ban/Pick 状态 */

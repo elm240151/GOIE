@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 340" width="240" height="340">
+  <defs>
+    <linearGradient id="bgB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fffaf0"/>
+      <stop offset="52%" stop-color="#f8e5c8"/>
+      <stop offset="100%" stop-color="#efcca0"/>
+    </linearGradient>
+    <radialGradient id="sunGlowB" cx="68%" cy="24%" r="58%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#fbd698" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#efcca0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lineB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d89652"/>
+      <stop offset="50%" stop-color="#e2a866"/>
+      <stop offset="100%" stop-color="#c9724e"/>
+    </linearGradient>
+    <linearGradient id="mapleB" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f28f44"/>
+      <stop offset="48%" stop-color="#dc4a3a"/>
+      <stop offset="100%" stop-color="#a82628"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="240" height="340" fill="url(#bgB)"/>
+  <rect width="240" height="340" fill="url(#sunGlowB)"/>
+
+  <!-- 极简单线暖金细框 + 四角微点 -->
+  <rect x="12" y="12" width="216" height="316" rx="10" fill="none" stroke="url(#lineB)" stroke-width="0.95" stroke-opacity="0.72"/>
+  <g fill="#d18b4a" opacity="0.78">
+    <circle cx="22" cy="22" r="1.4"/>
+    <circle cx="218" cy="22" r="1.4"/>
+    <circle cx="22" cy="318" r="1.4"/>
+    <circle cx="218" cy="318" r="1.4"/>
+  </g>
+
+  <!-- 居中极简暖金细环与单枚晴秋红枫（明媚大留白） -->
+  <g transform="translate(120,170)">
+    <circle r="44" fill="none" stroke="url(#lineB)" stroke-width="0.9" stroke-opacity="0.52"/>
+    <ellipse rx="62" ry="17" transform="rotate(20)" fill="none" stroke="#d89652" stroke-width="1.05" stroke-opacity="0.72"/>
+    <path
+      transform="translate(0,7) scale(1.42)"
+      fill="url(#mapleB)"
+      stroke="#fff5df"
+      stroke-width="0.65"
+      d="M 0,12 C 0.5,8 0.7,4.5 1.1,2.2 C 4,4.6 8.4,5.8 11.4,4.6 C 8.4,2.8 6.8,1 6,-0.4 C 10.6,-0.7 15.2,-3.2 17.5,-6.4 C 13.4,-6 9.8,-5 7.2,-3.8 C 10,-8.4 11.8,-13.6 11.4,-18 C 8.2,-14.8 5.6,-11.2 3.8,-8.4 C 3.6,-14.2 2.1,-20 0,-23.5 C -2.1,-20 -3.6,-14.2 -3.8,-8.4 C -5.6,-11.2 -8.2,-14.8 -11.4,-18 C -11.8,-13.6 -10,-8.4 -7.2,-3.8 C -9.8,-5 -13.4,-6 -17.5,-6.4 C -15.2,-3.2 -10.6,-0.7 -6,-0.4 C -6.8,1 -8.4,2.8 -11.4,4.6 C -8.4,5.8 -4,4.6 -1.1,2.2 C -0.7,4.5 -0.5,8 0,12 Z"
+    />
+  </g>
+</svg>

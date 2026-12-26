@@ -13,6 +13,9 @@ import {
   type SkinSlot,
 } from '../skins';
 import { STR } from '../strings';
+import HolographicSkinCard from './HolographicSkinCard';
+import { useWushuangSerial } from './WushuangShowcase';
+import { FENG_YE_CI_ROLE_ID, FENG_YE_CI_SKIN_ID, saveWushuangSerial } from '../skinConfigs/doggieFengYeCi';
 
 interface Props {
   open: boolean;
@@ -23,6 +26,7 @@ const SLOT_ORDER: readonly SkinSlot[] = ['theme', 'backdrop', 'table', 'cardBack
 
 export default function SkinModal({ open, onClose }: Props) {
   const loadout = useSkins();
+  const wushuangSerial = useWushuangSerial();
   const { mounted, closing } = useAnimatedOpen(open, 220);
 
   useEffect(() => {
@@ -166,6 +170,23 @@ export default function SkinModal({ open, onClose }: Props) {
                           );
                         })}
                       </div>
+                      {roleId === FENG_YE_CI_ROLE_ID && activeSkin === FENG_YE_CI_SKIN_ID && (
+                        <div className="fyc-modal-showcase">
+                          <HolographicSkinCard compact autoCycle showControls />
+                          <div>
+                            <div className="fyc-serial-editor">
+                              <span>无双收藏编号</span>
+                              <input
+                                type="text"
+                                className="fyc-serial-input"
+                                value={wushuangSerial}
+                                maxLength={12}
+                                onChange={(e) => saveWushuangSerial(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

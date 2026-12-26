@@ -2389,6 +2389,19 @@ body {
   justify-content: center;
   margin-bottom: 14px;
 }
+.ask-pick-slot {
+  display: inline-flex;
+}
+.ask-cards-multi {
+  touch-action: pan-y;
+}
+.ask-cards-swiping,
+.ask-cards-swiping .card,
+.ask-cards-swiping .cardback {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .ask-cards .card {
   --card-w: 48px;
   --card-h: 68px;
@@ -3588,6 +3601,12 @@ body.is-card-dragging {
 .hand-give .card {
   touch-action: none;
   cursor: grab;
+}
+.hand-swiping,
+.hand-swiping .card {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .hand-slot-given .card {
   opacity: 0.45;

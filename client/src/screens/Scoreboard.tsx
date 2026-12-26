@@ -3,6 +3,9 @@ import { Fragment, useEffect, useState } from 'react';
 import { getRole, type SessionRecord } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
+import { getRoleSkinId, useSkins } from '../skins';
+import { FENG_YE_CI_ROLE_ID, FENG_YE_CI_SKIN_ID } from '../skinConfigs/doggieFengYeCi';
+import { useWushuangSerial, WushuangPlayerIdentity } from '../components/WushuangShowcase';
 
 /** 去掉「第X席 」前缀，让表格用将名更紧凑清晰 */
 function compactRoleName(roleId: string): string {
@@ -18,6 +21,9 @@ function formatScore(score: number): string {
 export default function Scoreboard() {
   const sessions = useStore((s) => s.sessions);
   const playerName = useStore((s) => s.playerName);
+  const skins = useSkins();
+  const myWushuangSerial = useWushuangSerial();
+  const myHasFengYeCi = getRoleSkinId(FENG_YE_CI_ROLE_ID, skins) === FENG_YE_CI_SKIN_ID;
   const fetchScores = useStore((s) => s.fetchScores);
   const deleteSession = useStore((s) => s.deleteSession);
   const clearSessions = useStore((s) => s.clearSessions);
@@ -166,12 +172,22 @@ export default function Scoreboard() {
                     <div className="sb-players">
                       {s.players.map((p) => {
                         const isMeName = !!playerName && p.name === playerName;
+                        const playedDoggie =
+                          isMeName &&
+                          myHasFengYeCi &&
+                          s.rounds.some((r) => r.players.some((rp) => rp.id === p.id && rp.roleId === FENG_YE_CI_ROLE_ID));
                         return (
                           <span
                             key={p.id}
                             className={`sb-player ${p.totalScore > 0 ? 'sb-player-win' : ''} ${isMeName ? 'sb-player-me' : ''}`}
                           >
-                            <span className="sb-player-name">{p.name}</span>
+                            <span className="sb-player-name">
+                              {playedDoggie ? (
+                                <WushuangPlayerIdentity name={p.name} serial={myWushuangSerial} compact />
+                              ) : (
+                                p.name
+                              )}
+                            </span>
                             <em className={p.totalScore > 0 ? 'is-plus' : p.totalScore < 0 ? 'is-minus' : ''}>
                               {formatScore(p.totalScore)}
                             </em>
