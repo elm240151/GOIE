@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, useStore } from '../store';
-import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useSkins } from '../skins';
+import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useActiveSeasonSkin, useSkins } from '../skins';
+import { DUNHUANG_TABLE_ID, getSeasonSkinById } from '../skinConfigs/seasonSkins';
+import { DunhuangTableBackdrop } from '../components/DunhuangSkinLayer';
 import { STR, TURN_SECONDS } from '../strings';
 import { beatReason, finishHint, invalidReason } from '../beatHint';
 import { parseComboWithWild, playableWithWild } from '../wild';
@@ -17,6 +19,7 @@ import RevealPanel from '../components/RevealPanel';
 import RoleAvatar from '../components/RoleAvatar';
 import RoundHistory from '../components/RoundHistory';
 import SkinVfxOverlay from '../components/SkinVfxOverlay';
+import DunhuangVfxOverlay from '../components/DunhuangVfxOverlay';
 import FengYeCiCanvas from '../components/FengYeCiCanvas';
 import HolographicSkinCard from '../components/HolographicSkinCard';
 import {
@@ -214,8 +217,13 @@ export default function GameTable() {
         cardBack: 'feng-ye-ci',
         cardFace: 'feng-ye-ci',
       });
-    } else if (def && (def.table || def.cardBack || def.cardFace)) {
-      setSkinOverrides({ table: def.table, cardBack: def.cardBack, cardFace: def.cardFace });
+    } else if (def && (def.table || def.cardBack || def.cardFace || def.seasonSkinId)) {
+      setSkinOverrides({
+        table: def.table,
+        cardBack: def.cardBack,
+        cardFace: def.cardFace,
+        seasonSkinId: def.seasonSkinId,
+      });
     } else {
       setSkinOverrides(null);
     }
@@ -233,6 +241,14 @@ export default function GameTable() {
       myFycActive ? { serial: myWushuangSerial, form: myFycForm } : undefined,
     );
   }, [myRoleId, mySkinId, myFycActive, myWushuangSerial, myFycForm, syncRoleSkin]);
+  const activeGlobalSeasonSkin = useActiveSeasonSkin();
+  const myRoleSkinDef = myRoleId ? getRoleSkinDef(myRoleId, mySkinId) : undefined;
+  const activeDunhuangSkin =
+    myRoleSkinDef?.seasonSkinId
+      ? getSeasonSkinById(myRoleSkinDef.seasonSkinId) ?? activeGlobalSeasonSkin
+      : skins.table === DUNHUANG_TABLE_ID
+        ? activeGlobalSeasonSkin
+        : null;
   const showFycTableAmbient =
     myFycActive || skins.table === 'feng-ye-ci-a' || skins.table === 'feng-ye-ci-b';
   const activeFycTableForm: FengYeCiForm = myFycActive
@@ -1260,7 +1276,9 @@ export default function GameTable() {
       <Banner />
       <FengYeCiEntranceBanner />
       <FengYeCiCanvas showTableAmbient={showFycTableAmbient} tableForm={activeFycTableForm} />
+      {activeDunhuangSkin && <DunhuangTableBackdrop skin={activeDunhuangSkin} />}
       <SkinVfxOverlay />
+      <DunhuangVfxOverlay />
       {footballCardVfx && (
         <div
           key={footballCardVfx.id}
@@ -1753,6 +1771,28 @@ export default function GameTable() {
             className={`game-bottom${myTurn && !finished && !skillAsk ? ' game-bottom-myturn' : ''}${controlledBeliever ? ` game-bottom-believer ${controlledBeliever.believer?.kind === 'native' ? 'is-native' : 'is-parasitic'}` : ''}${myPetrified ? ' my-petrified' : ''}${myPetrifyAnim?.phase === 'enter' ? ' vfx-petrify-enter' : ''}${myPetrifyAnim?.phase === 'shatter' ? ' vfx-petrify-shatter' : ''}`}
             data-hand-anchor="1"
           >
+            {(() => {
+              if (!revealed?.cardOwners?.length) return null;
+              const limit = revealed.source === 'deck' ? revealFlippedCount : revealed.cards.length;
+              const idx = revealed.cardOwners.findIndex((o, i) => i < limit && o.playerId === myId);
+              if (idx < 0 || !revealed.cards[idx]) return null;
+              const owner = revealed.cardOwners[idx]!;
+              const labelText = revealed.purpose.includes('拼点')
+                ? '我的拼点牌'
+                : `我的${revealed.purpose}牌`;
+              return (
+                <div className="my-contest-card" aria-label={labelText}>
+                  <span className="my-contest-label">
+                    {labelText}
+                    {owner.badge ? ` ${owner.badge}` : ''}
+                  </span>
+                  <div className="my-contest-card-box">
+                    <Card card={revealed.cards[idx]!} />
+                    {owner.badge && <em className="contest-card-badge">{owner.badge}</em>}
+                  </div>
+                </div>
+              );
+            })()}
             <div className={`my-bar ${myElimPop ? 'my-bar-shake' : ''}`}>
               {controlledBeliever ? (
                 <>
@@ -2183,6 +2223,7 @@ export default function GameTable() {
           <button
             className={`btn btn-big ${passArmed ? 'btn-warn' : 'btn-secondary'}`}
             disabled={!myTurn || finished || isLeader || noPass || !!skillAsk}
+            title={isLeader ? '新一轮起牌者必须出牌' : undefined}
             onClick={onPassClick}
           >
             {(() => {

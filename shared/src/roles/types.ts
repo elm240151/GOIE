@@ -224,8 +224,13 @@ export interface EngineFacade {
   giveTo(playerId: string, cards: Card[]): void;
   /** 广播技能播报；opts.banner = 同时弹顶部大事件横幅（重要时刻用，别滥用） */
   announce(roleId: string, skillId: string, text: string, opts?: { banner?: boolean }): void;
-  /** 翻牌堆顶 n 张到展示区（不直接进手牌，需 takeRevealed/discardRevealed 收尾）；purpose 会随 cards:revealed 事件广播给所有人 */
-  revealTop(n: number, purpose?: string): Card[];
+  /** 翻牌堆顶 n 张到展示区（不直接进手牌，需 takeRevealed/discardRevealed 收尾）；purpose、可选 cardOwners 与实际翻牌者 revealerId 会随 cards:revealed 事件广播给所有人 */
+  revealTop(
+    n: number,
+    purpose?: string,
+    cardOwners?: { playerId: string; playerName: string; badge?: string }[],
+    revealerId?: string,
+  ): Card[];
   /** 展示区指定牌 → 某玩家手牌（判定牌，本回合不计入手牌上限） */
   takeRevealed(playerId: string, cardIds: number[]): void;
   /** 展示区指定牌 → 某玩家手牌（普通拿取，正常计入手牌上限） */

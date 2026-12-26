@@ -1,5 +1,17 @@
 // 全站皮肤/装扮槽位注册表与持久化（纯客户端，零规则侵入）。
 import { useSyncExternalStore } from 'react';
+import {
+  applyDunhuangSkinVars,
+  DEFAULT_SEASON_SKIN,
+  DUNHUANG_CARDBACK_ID,
+  DUNHUANG_TABLE_ID,
+  getSeasonSkinById,
+  loadActiveSeasonSkinId,
+  saveActiveSeasonSkinId,
+  SEASON_SKINS,
+  subscribeActiveSeasonSkin,
+  type SeasonSkinConfig,
+} from './skinConfigs/seasonSkins';
 
 export type SkinSlot = 'theme' | 'backdrop' | 'table' | 'cardBack' | 'cardFace' | 'avatarFrame';
 
@@ -168,6 +180,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(58% 48% at 78% 18%, rgba(255, 224, 152, 0.72) 0%, transparent 64%), radial-gradient(46% 42% at 18% 16%, rgba(224, 92, 68, 0.36) 0%, transparent 62%), linear-gradient(155deg, #fff9ef 0%, #f6e1c1 58%, #ebc69a 100%)',
   },
+  {
+    id: DUNHUANG_TABLE_ID,
+    slot: 'table',
+    name: '敦煌壁画（赛季共用）',
+    desc: '浅砂岩壁画底布 + 四角忍冬连珠纹，中央动态渲染所选赛季皮肤的专属线稿暗纹',
+    preview:
+      'radial-gradient(62% 52% at 50% 34%, rgba(210, 183, 138, 0.24) 0%, transparent 70%), linear-gradient(166deg, #faf5eb 0%, #f3ead9 56%, #eadcc5 100%)',
+  },
 
   // ── 牌背样式 ──
   {
@@ -249,6 +269,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     desc: '无双限定幽蓝与绯枫交织暗绸牌背，缀以霜金星环纹章',
     preview:
       'radial-gradient(56% 48% at 24% 24%, rgba(78, 168, 222, 0.56) 0%, transparent 62%), radial-gradient(54% 48% at 78% 76%, rgba(236, 98, 72, 0.52) 0%, transparent 64%), linear-gradient(148deg, #1b4a86 0%, #3d245c 50%, #8e2432 100%)',
+  },
+  {
+    id: DUNHUANG_CARDBACK_ID,
+    slot: 'cardBack',
+    name: '敦煌壁画（赛季共用）',
+    desc: '浅砂岩壁画底纹 + 内缩藻井连珠框，中央动态渲染所选赛季皮肤专属纹章',
+    preview:
+      'radial-gradient(58% 50% at 50% 40%, rgba(210, 183, 138, 0.28) 0%, transparent 70%), linear-gradient(158deg, #f8f2e6 0%, #efe4cf 56%, #e4d4b9 100%)',
   },
 
   // ── 牌面纸质 ──
@@ -348,7 +376,8 @@ export type SkinTierTone =
   | 'sakura'
   | 'peach'
   | 'festival'
-  | 'wushuang';
+  | 'wushuang'
+  | 'dunhuang';
 
 export interface RoleSkinDef {
   id: string;
@@ -365,6 +394,8 @@ export interface RoleSkinDef {
   table?: string;
   cardBack?: string;
   cardFace?: string;
+  /** 若为敦煌赛季皮肤，对应 seasonSkins.ts 中的皮肤 id */
+  seasonSkinId?: string;
 }
 
 export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
@@ -490,6 +521,21 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     desc: '艺术节限定皮肤（仅更换角色形象，不改局内牌桌与特效，皮肤名待定）。',
     preview: 'linear-gradient(145deg, #c06c84 0%, #6c5b7b 56%, #352b45 100%)',
   },
+  ...SEASON_SKINS.map(
+    (sk): RoleSkinDef => ({
+      id: sk.id,
+      roleId: sk.characterId,
+      roleName: sk.characterName,
+      name: sk.name,
+      tier: `${sk.season}限定`,
+      tierTone: 'dunhuang',
+      desc: `${sk.desc}（主色：${sk.colorName} ${sk.accentColor}；头像暂沿用原立绘）`,
+      preview: `radial-gradient(58% 52% at 32% 24%, ${sk.accentColor}55 0%, transparent 64%), linear-gradient(155deg, #fbf7ee 0%, #f2e8d6 58%, #e6d8be 100%)`,
+      table: DUNHUANG_TABLE_ID,
+      cardBack: DUNHUANG_CARDBACK_ID,
+      seasonSkinId: sk.id,
+    }),
+  ),
 ];
 
 export function listRoleSkins(roleId: string): RoleSkinDef[] {
@@ -505,6 +551,7 @@ export interface SkinOverrides {
   table?: string;
   cardBack?: string;
   cardFace?: string;
+  seasonSkinId?: string;
 }
 
 let activeOverrides: SkinOverrides | null = null;
@@ -591,6 +638,12 @@ export function applySkins(loadout?: SkinLoadout): SkinLoadout {
     if (meta && themeDef?.themeColor) {
       meta.setAttribute('content', themeDef.themeColor);
     }
+
+    const activeSeason =
+      getSeasonSkinById(activeOverrides?.seasonSkinId) ??
+      getSeasonSkinById(loadActiveSeasonSkinId()) ??
+      DEFAULT_SEASON_SKIN;
+    applyDunhuangSkinVars(activeSeason, root);
   }
   return active;
 }
@@ -668,4 +721,21 @@ function subscribe(listener: () => void): () => void {
 
 export function useSkins(): SkinLoadout {
   return useSyncExternalStore(subscribe, loadSkins, () => DEFAULT_SKIN_LOADOUT);
+}
+
+export function setActiveSeasonSkin(skinId: string): SeasonSkinConfig {
+  const validId = saveActiveSeasonSkinId(skinId);
+  const skin = getSeasonSkinById(validId) ?? DEFAULT_SEASON_SKIN;
+  applyDunhuangSkinVars(skin);
+  applySkins();
+  return skin;
+}
+
+export function useActiveSeasonSkin(): SeasonSkinConfig {
+  const id = useSyncExternalStore(
+    subscribeActiveSeasonSkin,
+    loadActiveSeasonSkinId,
+    () => DEFAULT_SEASON_SKIN.id,
+  );
+  return getSeasonSkinById(id) ?? DEFAULT_SEASON_SKIN;
 }

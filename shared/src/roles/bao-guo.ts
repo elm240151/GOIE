@@ -77,7 +77,12 @@ function jianXiGrant(ctx: HookContext, st: BaoGuoState, t: string): HookResult |
 
 /** 反力矩选定拼点目标（障目门控通过后执行）：双方从牌堆顶各翻 1 张拼点 */
 function fanLiContest(ctx: HookContext, _st: BaoGuoState, t: string): HookResult | void {
-  const top = ctx.game.revealTop(2, '反力矩拼点');
+  const selfName = nameOf(ctx, ctx.self.id);
+  const tName = nameOf(ctx, t);
+  const top = ctx.game.revealTop(2, '反力矩拼点', [
+    { playerId: ctx.self.id, playerName: selfName, badge: '+2' },
+    { playerId: t, playerName: tName },
+  ]);
   if (top.length < 2) {
     ctx.game.discardRevealed();
     ctx.game.announce('bao-guo', 'fan-li-ju', '牌堆不足 2 张，无法拼点');
@@ -87,7 +92,6 @@ function fanLiContest(ctx: HookContext, _st: BaoGuoState, t: string): HookResult
   const mine = contestPoint(top[0]!) + 2;
   const theirs = contestPoint(top[1]!);
   const ids = [top[0]!.id, top[1]!.id];
-  const tName = nameOf(ctx, t);
   if (mine > theirs) {
     ctx.game.giveRevealed(t, ids);
     ctx.game.announce('bao-guo', 'fan-li-ju', `拼点获胜（${mine} vs ${theirs}）：两张牌交给 ${tName}`);
@@ -110,7 +114,12 @@ function wlbGrant(ctx: HookContext, st: BaoGuoState, player: string, ytApplies: 
 
 /** 压腿发动（障目门控通过后执行）：拼点流程（双方从牌堆各翻 1 张公开） */
 function ytGrant(ctx: HookContext, st: BaoGuoState, player: string): HookResult | void {
-  const top = ctx.game.revealTop(2, '压腿拼点');
+  const selfName = nameOf(ctx, ctx.self.id);
+  const name = nameOf(ctx, player);
+  const top = ctx.game.revealTop(2, '压腿拼点', [
+    { playerId: ctx.self.id, playerName: selfName, badge: '+2' },
+    { playerId: player, playerName: name },
+  ]);
   if (top.length < 2) {
     ctx.game.discardRevealed();
     ctx.game.announce('bao-guo', 'ya-tui', '牌堆已空，无法拼点');
@@ -120,7 +129,6 @@ function ytGrant(ctx: HookContext, st: BaoGuoState, player: string): HookResult 
   const theirs = contestPoint(top[1]!);
   ctx.game.discardRevealed(); // 两张拼点牌一律弃置
   const diff = Math.abs(mine - theirs);
-  const name = nameOf(ctx, player);
   if (mine > theirs) {
     ctx.game.announce('bao-guo', 'ya-tui', `拼点获胜（${mine} vs ${theirs}）：${name} 摸 ${diff} 张`);
     ctx.game.draw(player, diff);

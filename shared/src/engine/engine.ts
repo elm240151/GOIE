@@ -5125,11 +5125,18 @@ export class GameEngine {
             ...(aopts?.banner ? { banner: true } : {}),
           });
       },
-      revealTop: (n, purpose) => {
+      revealTop: (n, purpose, cardOwners, revealerId) => {
         const cards = engine.revealTop(n);
         // 每张判定牌公开：逐次翻牌各发一次事件（儒艮一张一张亮），干跑不发声
         if (!opts?.dryRun && cards.length > 0)
-          engine.emit({ type: 'cards:revealed', playerId, cards, purpose: purpose ?? '翻牌', source: 'deck' });
+          engine.emit({
+            type: 'cards:revealed',
+            playerId: revealerId ?? playerId,
+            cards,
+            purpose: purpose ?? '翻牌',
+            source: 'deck',
+            ...(cardOwners?.length ? { cardOwners } : {}),
+          });
         return cards;
       },
       takeRevealed: (id, cardIds) => engine.moveRevealedToHand(id, cardIds, true),

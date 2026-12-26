@@ -84,7 +84,13 @@ const gangDan: RoleDef = {
         const responderId = physicalId;
         if (ctx.game.eliminated(responderId)) return;
         const responderName = ctx.game.players().find((p) => p.id === responderId)?.name ?? responderId;
-        const batch = ctx.game.revealTop(1, '染红翻牌');
+        // 方向 B：由响应钢蛋的玩家亲自翻牌
+        const batch = ctx.game.revealTop(
+          1,
+          '染红翻牌',
+          [{ playerId: responderId, playerName: responderName }],
+          responderId,
+        );
         if (batch.length === 0) return;
         const card = batch[0]!;
         ctx.game.discardRevealed();

@@ -7,8 +7,12 @@ import { handLimitLabel, useStore } from '../store';
 import { resolvePlayerSkinId, useSkins } from '../skins';
 import { STR } from '../strings';
 import RoleAvatar from './RoleAvatar';
+import Card from './Card';
 import StatusBadges from './StatusBadges';
 import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
+import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
+import { DunhuangTokenBadge } from './DunhuangFxPrimitives';
+import { dunhuangAccentStyle } from './DunhuangSkinLayer';
 import { useWushuangSerial, WushuangPlayerIdentity } from './WushuangShowcase';
 
 interface Props {
@@ -59,11 +63,21 @@ function PlayerSeat({
   const snap = useStore((s) => s.snap);
   const passedAt = useStore((s) => s.passedAt);
   const myId = useStore((s) => s.myId);
+  const revealed = useStore((s) => s.revealed);
+  const revealFlippedCount = useStore((s) => s.revealFlippedCount);
   const curseActiveIds = useStore((s) => s.curseActiveIds);
+  const seatContestCard = useMemo(() => {
+    if (!revealed?.cardOwners?.length) return null;
+    const limit = revealed.source === 'deck' ? revealFlippedCount : revealed.cards.length;
+    const idx = revealed.cardOwners.findIndex((o, i) => i < limit && o.playerId === player.id);
+    if (idx < 0 || !revealed.cards[idx]) return null;
+    return { card: revealed.cards[idx]!, owner: revealed.cardOwners[idx]! };
+  }, [revealed, revealFlippedCount, player.id]);
   const isTurn = snap?.turnPlayerId === player.id && snap?.phase === 'playing';
   const role = getRole(player.roleId);
   // 人机标记与已同步皮肤（快照不含此字段，从房态读取）
-  const roomPlayer = useStore((s) => s.room?.players.find((p) => p.id === player.id));
+  const roomPlayers = useStore((s) => s.room?.players);
+  const roomPlayer = roomPlayers?.find((p) => p.id === player.id);
   const isBot = roomPlayer?.isBot ?? false;
   const skins = useSkins();
   const myWushuangSerial = useWushuangSerial();
@@ -71,6 +85,7 @@ function PlayerSeat({
   const resolvedSkinId = role
     ? resolvePlayerSkinId(role.id, { isMe, isBot, remoteSkinId: roomPlayer?.roleSkinId }, skins)
     : undefined;
+  const seasonSkin = !player.believer ? getSeasonSkinById(resolvedSkinId) : undefined;
   const isFyc = !player.believer && isFengYeCiSkin(role?.id, resolvedSkinId);
   const fycForm: FengYeCiForm = doggieForm ?? roomPlayer?.roleSkinForm ?? 'A';
   const fycSerial = isMe ? myWushuangSerial : (roomPlayer?.roleSkinSerial ?? 'No.001');
@@ -185,6 +200,34 @@ function PlayerSeat({
     !player.eliminated &&
     ((snap?.petrifiedIds?.includes(player.id) ?? false) ||
       (snap?.petrifiedDetails?.some((d) => d.playerId === player.id) ?? false));
+  const isJianxi = !player.eliminated && (snap?.roundBannedIds?.includes(player.id) ?? false);
+  const dunhuangStatusMaskSkin = useMemo(() => {
+    const findEquipped = (roleId: string, skinId: string) => {
+      const target = snap?.players.find((p) => p.roleId === roleId);
+      if (!target) return undefined;
+      const rp = roomPlayers?.find((x) => x.id === target.id);
+      const eq = resolvePlayerSkinId(
+        roleId,
+        { isMe: target.id === myId, isBot: rp?.isBot ?? false, remoteSkinId: rp?.roleSkinId },
+        skins,
+      );
+      return eq === skinId ? getSeasonSkinById(skinId) : undefined;
+    };
+    if (isPetrified) return findEquipped('conquer', 'dunhuang-s3-qingshifu');
+    if (isJianxi) return findEquipped('bao-guo', 'dunhuang-s5-baixiangsong');
+    return undefined;
+  }, [isPetrified, isJianxi, snap?.players, roomPlayers, myId, skins]);
+  const dunhuangTokenStacks = useMemo(() => {
+    if (!seasonSkin || player.eliminated) return null;
+    if (player.roleId === 'ms-qiu') {
+      const m = (player.roleState as { marks?: number } | undefined)?.marks;
+      return typeof m === 'number' ? m : 0;
+    }
+    if (player.roleId === 'qm-hou') {
+      return snap?.zhuoMarks?.find((m) => m.playerId === player.id)?.cards.length ?? 0;
+    }
+    return null;
+  }, [seasonSkin, player.eliminated, player.roleId, player.roleState, player.id, snap?.zhuoMarks]);
   const isAsleep = !player.eliminated && (snap?.asleepIds?.includes(player.id) ?? false);
   const curseDetail = !player.eliminated ? snap?.curseDetails?.find((d) => d.playerId === player.id) : undefined;
   const curseActive =
@@ -232,6 +275,14 @@ function PlayerSeat({
           <circle cx="14" cy="76" r="5" />
           <circle cx="146" cy="76" r="5" />
         </svg>
+      )}
+      {dunhuangStatusMaskSkin?.maskPatternSvg && (
+        <div
+          className="dh-seat-mask-overlay"
+          style={dunhuangAccentStyle(dunhuangStatusMaskSkin.accentColor)}
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: dunhuangStatusMaskSkin.maskPatternSvg }}
+        />
       )}
       {isAsleep && (
         <span className="sleep-zzz" aria-hidden="true">
@@ -327,6 +378,16 @@ function PlayerSeat({
             onSleepHouseView={onSleepHouseView}
             onToggleHeldTip={() => setHeldTip((v) => !v)}
           />
+          {seasonSkin && dunhuangTokenStacks !== null && (
+            <div className="dh-seat-token-wrap">
+              <DunhuangTokenBadge
+                accentColor={seasonSkin.accentColor}
+                fxParticleSvg={seasonSkin.fxParticleSvg}
+                tokenName={seasonSkin.defaultTokenName ?? '印'}
+                stacks={dunhuangTokenStacks}
+              />
+            </div>
+          )}
         </div>
       )}
       {giveTarget && (
@@ -404,6 +465,14 @@ function PlayerSeat({
         })()
       )}
       <div className="seat-bubble">
+        {seatContestCard && (
+          <div className="seat-contest-card" title={`${seatContestCard.owner.playerName} 的${revealed?.purpose ?? '翻牌'}`}>
+            <Card card={seatContestCard.card} />
+            {seatContestCard.owner.badge && (
+              <em className="contest-card-badge">{seatContestCard.owner.badge}</em>
+            )}
+          </div>
+        )}
         {passedPhase !== 'gone' && (
           <span className={`seat-passed ${passedPhase === 'out' ? 'seat-passed-out' : ''}`}>{STR.game.passed}</span>
         )}

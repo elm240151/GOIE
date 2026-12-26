@@ -21,7 +21,14 @@ export type GameEventData =
       takeoverSkillName?: string;
     }
   | { type: 'cards:drawn'; playerId: string; count: number }
-  | { type: 'cards:revealed'; playerId: string; cards: Card[]; purpose: string; source?: 'deck' | 'hand' }
+  | {
+      type: 'cards:revealed';
+      playerId: string;
+      cards: Card[];
+      purpose: string;
+      source?: 'deck' | 'hand';
+      cardOwners?: { playerId: string; playerName: string; badge?: string }[];
+    }
   | { type: 'pancake:flipped'; playerId: string; count: number }
   | { type: 'cards:held'; playerId: string; kind: 'fanwen' | 'jianjiaoji' | 'zhuohen' | 'chuanyin'; count: number }
   | { type: 'cards:heldBack'; playerId: string; count: number }

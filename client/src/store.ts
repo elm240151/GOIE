@@ -45,6 +45,11 @@ import {
   loadWushuangSerial,
   type FengYeCiForm,
 } from './skinConfigs/doggieFengYeCi';
+import { getSeasonSkinById } from './skinConfigs/seasonSkins';
+import {
+  resolveDunhuangSkillFx,
+  type DunhuangFxTriggerPayload,
+} from './components/DunhuangFxPrimitives';
 
 export type Screen = 'lobby' | 'room' | 'game' | 'scoreboard' | 'bp';
 
@@ -159,7 +164,13 @@ interface AppStore {
   /** 服务端发给我的技能询问（完整载荷，弹窗用） */
   skillAsk: SkillAsk | null;
   /** 场上公开亮出的判定/展示牌（来自 cards:revealed 事件流；source='deck' 走零剧透实体翻牌演出） */
-  revealed: { cards: Card[]; purpose: string; source: 'deck' | 'hand'; actorName?: string } | null;
+  revealed: {
+    cards: Card[];
+    purpose: string;
+    source: 'deck' | 'hand';
+    actorName?: string;
+    cardOwners?: { playerId: string; playerName: string; badge?: string }[];
+  } | null;
   /** 判定/亮牌翻开方式：'manual' = 点中央牌堆顶逐张翻牌；'auto' = 自动逐张翻开（持久化 localStorage） */
   revealMode: 'manual' | 'auto';
   /** 当前公开展示区已翻开亮面的张数（严格只增不泄总数） */
@@ -226,6 +237,8 @@ interface AppStore {
   } | null;
   /** 修勾《枫夜辞》BP 锁定 / 开局 1.5 秒入场横幅 */
   fengYeCiBanner: { id: number; playerName: string; serial: string } | null;
+  /** 敦煌壁画赛季皮肤 4 大通用特效原语触发信号 */
+  dunhuangFx: DunhuangFxTriggerPayload | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
   eliminatedAt: Record<string, number>;
   /** 石化入场/碎裂动画状态（playerId -> { phase, at }） */
@@ -254,6 +267,7 @@ interface AppStore {
   clearSkinVfx(): void;
   clearFengYeCiVfx(): void;
   clearFengYeCiBanner(): void;
+  clearDunhuangFx(id?: number): void;
   toggleMyDoggieForm(): boolean;
   setScreen(screen: Screen): void;
 
@@ -859,6 +873,7 @@ export const useStore = create<AppStore>((set, get) => ({
   doggieFormAnimLockUntil: 0,
   fengYeCiVfx: null,
   fengYeCiBanner: null,
+  dunhuangFx: null,
   eliminatedAt: {},
   petrifyAnim: {},
   skillsLostAt: {},
@@ -1006,6 +1021,10 @@ export const useStore = create<AppStore>((set, get) => ({
 
   clearFengYeCiBanner() {
     set({ fengYeCiBanner: null });
+  },
+
+  clearDunhuangFx(id?: number) {
+    set((s) => (!id || s.dunhuangFx?.id === id ? { dunhuangFx: null } : {}));
   },
 
   toggleMyDoggieForm() {
@@ -1707,6 +1726,7 @@ export const useStore = create<AppStore>((set, get) => ({
         doggieFormCooldownUntil: 0,
         doggieFormAnimLockUntil: 0,
         fengYeCiVfx: null,
+        dunhuangFx: null,
         ...(openingBanner ? { fengYeCiBanner: openingBanner } : {}),
         eliminatedAt: {},
         flippedCardId: null,
@@ -1801,6 +1821,7 @@ export const useStore = create<AppStore>((set, get) => ({
         doggieFormAnimLockUntil: 0,
         fengYeCiVfx: null,
         fengYeCiBanner: null,
+        dunhuangFx: null,
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1909,21 +1930,24 @@ export const useStore = create<AppStore>((set, get) => ({
       order = [...kept, ...added];
     }
 
-    // 快照翻牌池并入公开展示区（重连/观股选牌阶段直接明牌显示）
+    // 快照翻牌池同步至公开展示区（重连/观股大涨依次选牌：被拿走的牌立即从展示区移除）
     let revealedNext = revealed;
     let flippedNext = get().revealFlippedCount;
     if (snap.revealed.length > 0) {
-      const seen = new Set((revealedNext?.cards ?? []).map((c) => c.id));
-      const fresh = snap.revealed.filter((c) => !seen.has(c.id));
-      if (fresh.length > 0) {
-        const nextCards = [...(revealedNext?.cards ?? []), ...fresh];
+      const liveIds = new Set(snap.revealed.map((c) => c.id));
+      const kept = (revealedNext?.cards ?? []).filter((c) => liveIds.has(c.id));
+      const keptIds = new Set(kept.map((c) => c.id));
+      const fresh = snap.revealed.filter((c) => !keptIds.has(c.id));
+      const removed = kept.length !== (revealedNext?.cards.length ?? 0);
+      if (fresh.length > 0 || removed) {
+        const nextCards = [...kept, ...fresh];
         revealedNext = {
           cards: nextCards,
           purpose: revealedNext?.purpose ?? STR.game.defaultRevealPurpose,
           source: revealedNext?.source ?? 'hand',
           actorName: revealedNext?.actorName,
         };
-        flippedNext = nextCards.length;
+        flippedNext = fresh.length > 0 ? nextCards.length : Math.min(flippedNext, nextCards.length);
       }
     }
 
@@ -2058,6 +2082,17 @@ export const useStore = create<AppStore>((set, get) => ({
             : 'A';
         const bigPlayIntensity: 'normal' | 'epic' =
           combo.type === 'bomb' || combo.type === 'jokerPair' ? 'epic' : 'normal';
+        const actorDunhuangSkin = getSeasonSkinById(actorSkin);
+        const dunhuangPlayGlow: DunhuangFxTriggerPayload | null =
+          isBigPlay && actorDunhuangSkin
+            ? {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                skinId: actorDunhuangSkin.id,
+                primitive: 'playGlow',
+                title: actorDunhuangSkin.name,
+                cardLabel: combo.label.slice(0, 2),
+              }
+            : null;
 
         const nowTs = Date.now();
         set((s) => {
@@ -2106,6 +2141,7 @@ export const useStore = create<AppStore>((set, get) => ({
                   },
                 }
               : {}),
+            ...(dunhuangPlayGlow ? { dunhuangFx: dunhuangPlayGlow } : {}),
           };
         });
         if (kuangFeiNextForm && actorId === get().myId && get().room) {
@@ -2274,6 +2310,28 @@ export const useStore = create<AppStore>((set, get) => ({
             };
           }
         }
+        // 敦煌壁画赛季皮肤 10 角色技能钩子：命中已装备对应皮肤的发动者时派发 4 大特效原语
+        let dunhuangSkillFx: DunhuangFxTriggerPayload | null = null;
+        if (typeof e.roleId === 'string' && typeof e.skillId === 'string') {
+          const actorRoom = room?.players.find((rp) => rp.id === actorId);
+          const actorSkin = resolvePlayerSkinId(
+            e.roleId,
+            { isMe: actorId === get().myId, isBot: actorRoom?.isBot ?? false, remoteSkinId: actorRoom?.roleSkinId },
+            loadSkins(),
+          );
+          const seasonSkin = getSeasonSkinById(actorSkin);
+          if (seasonSkin) {
+            const firstTargetName = targetIds[0] ? playerNameOf(targetIds[0]) : undefined;
+            dunhuangSkillFx = resolveDunhuangSkillFx(
+              seasonSkin,
+              e.skillId,
+              rawText,
+              actorName,
+              firstTargetName,
+              now + Math.floor(Math.random() * 1000),
+            );
+          }
+        }
         set((s) => {
           const nextHits = { ...s.skillHitAt };
           for (const tid of targetIds) nextHits[tid] = { at: now, tone };
@@ -2283,7 +2341,8 @@ export const useStore = create<AppStore>((set, get) => ({
             ...(e.banner ? { banner: { kind: 'skill' as const, text: item.formatted } } : {}),
             ...(footballCardVfx ? { footballCardVfx } : {}),
             ...(daYiVfx ? { fengYeCiVfx: daYiVfx } : {}),
-            ...(triggerSkillVfx && !daYiVfx
+            ...(dunhuangSkillFx ? { dunhuangFx: dunhuangSkillFx } : {}),
+            ...(triggerSkillVfx && !daYiVfx && !dunhuangSkillFx
               ? {
                   skinVfx: {
                     id: now + Math.floor(Math.random() * 1000),
@@ -2414,6 +2473,7 @@ export const useStore = create<AppStore>((set, get) => ({
             (e.purpose as string | undefined) ?? get().revealed?.purpose ?? STR.game.defaultRevealPurpose;
           const source: 'deck' | 'hand' = (e.source as 'deck' | 'hand' | undefined) ?? 'deck';
           const revealer = playerNameOf(e.playerId as string);
+          const cardOwners = e.cardOwners as { playerId: string; playerName: string; badge?: string }[] | undefined;
 
           if (source === 'hand') {
             // 手牌/暗牌直接亮出（茄汤/吐饼/暂信/博弈/阻滞等）：不走点牌堆顶翻牌，立即明牌展示
@@ -2429,7 +2489,7 @@ export const useStore = create<AppStore>((set, get) => ({
               const nextCards = [...base, ...fresh];
               lastRevealAt = Date.now();
               set({
-                revealed: { cards: nextCards, purpose, source: 'hand', actorName: revealer },
+                revealed: { cards: nextCards, purpose, source: 'hand', actorName: revealer, ...(cardOwners?.length ? { cardOwners } : {}) },
                 revealFlippedCount: nextCards.length,
                 revealStaging: false,
               });
@@ -2460,10 +2520,22 @@ export const useStore = create<AppStore>((set, get) => ({
           const fresh = cards.filter((c) => !seen.has(c.id));
           if (fresh.length > 0) {
             const nextCards = [...base, ...fresh];
+            const prevOwners = isNewStream ? [] : (prev?.cardOwners ?? []);
+            const nextOwners = cardOwners?.length
+              ? [...prevOwners, ...cardOwners]
+              : prevOwners.length > 0
+                ? prevOwners
+                : undefined;
             lastRevealAt = Date.now();
             revealStageActive = true;
             set({
-              revealed: { cards: nextCards, purpose, source: 'deck', actorName: revealer },
+              revealed: {
+                cards: nextCards,
+                purpose,
+                source: 'deck',
+                actorName: revealer,
+                ...(nextOwners ? { cardOwners: nextOwners } : {}),
+              },
               ...(isNewStream ? { revealFlippedCount: 0 } : {}),
               revealStaging: true,
             });

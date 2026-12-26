@@ -2104,6 +2104,99 @@ body {
   color: var(--skin-cardback-mark);
 }
 
+/* 拼点归属展示：每张拼点牌标明归属人，并在双方各自面前亮出 */
+.reveal-owner-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-main, #2f2924);
+  background: rgba(255, 252, 246, 0.92);
+  border: 1px solid rgba(176, 142, 96, 0.55);
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+.reveal-owner-tag em {
+  font-style: normal;
+  color: #b45309;
+  font-weight: 800;
+}
+
+.seat-contest-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  animation: seat-contest-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.seat-contest-card .card {
+  width: 44px;
+  height: 62px;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+}
+
+.my-contest-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  animation: my-contest-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.my-contest-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #46392d;
+  background: rgba(255, 252, 246, 0.94);
+  border: 1px solid rgba(176, 142, 96, 0.6);
+  border-radius: 999px;
+  padding: 2px 9px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.my-contest-card-box {
+  position: relative;
+}
+.my-contest-card-box .card {
+  width: 54px;
+  height: 76px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+}
+
+.contest-card-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--skin-accent, #c89d54);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+@keyframes seat-contest-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes my-contest-pop {
+  from { opacity: 0; transform: translate(-50%, 6px) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
 .game-actions {
   display: flex;
   gap: 10px;
@@ -2112,6 +2205,9 @@ body {
 .game-actions .btn {
   flex: 1;
   max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* 出牌按钮（可点）：金色微光呼吸（只动 box-shadow，不碰 transform） */
 .game-actions .btn-primary:not(:disabled) {

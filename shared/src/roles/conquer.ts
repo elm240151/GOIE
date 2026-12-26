@@ -78,7 +78,14 @@ const conquer: RoleDef = {
         };
       }
       if (ctx.answer.choice !== 'yes') return;
-      const [judge] = ctx.game.revealTop(1, '大佛');
+      const actorName = nameOf(ctx, actorId);
+      // 大佛「令其判定」：由被判定者本人翻牌
+      const [judge] = ctx.game.revealTop(
+        1,
+        '大佛',
+        [{ playerId: actorId, playerName: actorName }],
+        actorId,
+      );
       if (!judge) return;
       ctx.game.usage.consume('da-fo', DA_FO_LIMIT);
       if (cardColor(judge) === 'black') {
@@ -116,7 +123,13 @@ const conquer: RoleDef = {
       const petrified: string[] = [];
       const reds: string[] = [];
       for (const p of others) {
-        const [judge] = ctx.game.revealTop(1, '黑肘');
+        // 黑肘「令除你外所有人各判定一次」：每人各自翻出自己那张判定牌
+        const [judge] = ctx.game.revealTop(
+          1,
+          '黑肘',
+          [{ playerId: p.id, playerName: p.name }],
+          p.id,
+        );
         if (!judge) continue;
         ctx.game.discardRevealed([judge.id]);
         if (cardColor(judge) === 'black') {

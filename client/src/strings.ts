@@ -118,7 +118,7 @@ export const STR = {
     clearPick: '重选',
     passConfirm: '确认过牌？',
     passAgain: '已取消选牌，再点一次「过」确认',
-    cannotPassLeader: '新一轮起牌者必须出牌',
+    cannotPassLeader: '起牌须出',
     deckLeft: '牌堆 {n}',
     discard: '弃 {n}',
     leave: '离开',

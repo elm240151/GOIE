@@ -14,6 +14,7 @@ export interface RevealedStream {
   purpose: string;
   source: 'deck' | 'hand';
   actorName?: string;
+  cardOwners?: { playerId: string; playerName: string; badge?: string }[];
 }
 
 interface Props {
@@ -149,6 +150,7 @@ function RevealPanel({ revealed }: Props) {
         <div className="reveal-cards">
           {flippedCards.map((c, i) => {
             const isLatest = i === flippedCards.length - 1;
+            const owner = last.cardOwners?.[i];
             return (
               <div
                 key={c.id}
@@ -158,6 +160,12 @@ function RevealPanel({ revealed }: Props) {
                 }}
                 className={`reveal-slot is-open${isDeckSource ? ' is-deck-dealt' : ''}${isLatest ? ' is-latest' : ''}`}
               >
+                {owner && (
+                  <span className="reveal-owner-tag">
+                    {owner.playerName}
+                    {owner.badge && <em>{owner.badge}</em>}
+                  </span>
+                )}
                 <div className="reveal-card-3d">
                   <div className="reveal-card-face reveal-card-back" aria-hidden="true">
                     <span className="reveal-back-mark">✦</span>

@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>敦煌壁画 · S1–S5 赛季皮肤独立预览页</title>
+  <style>
+    :root {
+      --skin-accent: #D2B78A;
+      --skin-accent-rgb: 210, 183, 138;
+      --ink: #3c3127;
+      --ink-muted: #766656;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(52% 44% at 18% 12%, rgba(255, 253, 248, 0.9), transparent 70%),
+        radial-gradient(48% 42% at 84% 24%, rgba(242, 222, 198, 0.42), transparent 72%),
+        linear-gradient(180deg, #fdf9f2 0%, #f5ece0 100%);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 24px 20px 44px;
+    }
+
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    header.top {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid rgba(176, 145, 102, 0.28);
+      padding-bottom: 14px;
+    }
+
+    header.top h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    header.top p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .badge-tier {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #fbf6ec 0%, #f1e4ce 100%);
+      color: #6b5338;
+      border: 1px solid rgba(176, 142, 96, 0.55);
+      box-shadow: 0 1px 3px rgba(138, 108, 72, 0.12);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    /* 左侧 10 款皮肤列表 */
+    .skin-list {
+      background: rgba(255, 252, 246, 0.78);
+      border: 1px solid rgba(176, 145, 102, 0.28);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 8px 24px rgba(112, 90, 62, 0.08);
+    }
+
+    .skin-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(176, 145, 102, 0.2);
+      background: rgba(255, 253, 249, 0.78);
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+
+    .skin-btn:hover {
+      border-color: var(--item-accent);
+      background: #ffffff;
+    }
+
+    .skin-btn.is-active {
+      border-color: var(--item-accent);
+      background: rgba(var(--item-accent-rgb), 0.14);
+      box-shadow: inset 0 0 0 1px rgba(var(--item-accent-rgb), 0.4);
+    }
+
+    .swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 2px 6px rgba(90, 72, 50, 0.16);
+    }
+
+    .skin-meta {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .skin-meta-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .skin-meta strong {
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .skin-meta span {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* 右侧主预览舞台 */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stage-info {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(255, 252, 246, 0.85);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.45);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .stage-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 15px;
+    }
+
+    .stage-title code {
+      font-size: 12px;
+      background: rgba(var(--skin-accent-rgb), 0.14);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: #5b4a3a;
+    }
+
+    .accent-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fffdf9;
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.52);
+    }
+
+    .accent-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--skin-accent);
+    }
+
+    /* 清透浅砂岩宣纸壁画牌桌画布 */
+    .dh-table {
+      position: relative;
+      min-height: 360px;
+      border-radius: 16px;
+      overflow: hidden;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      color: var(--skin-accent);
+      background:
+        radial-gradient(56% 48% at 22% 22%, rgba(255, 253, 248, 0.88) 0%, transparent 68%),
+        radial-gradient(54% 46% at 78% 28%, rgba(244, 224, 200, 0.42) 0%, transparent 70%),
+        radial-gradient(60% 50% at 32% 76%, rgba(242, 222, 198, 0.36) 0%, transparent 72%),
+        radial-gradient(62% 50% at 50% 40%, rgba(var(--skin-accent-rgb), 0.10) 0%, transparent 72%),
+        linear-gradient(166deg, #fdf9f2 0%, #f7efe2 54%, #efe3d0 100%);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.52);
+      box-shadow: 0 12px 32px rgba(108, 86, 58, 0.10);
+      transition: color 240ms ease, border-color 240ms ease;
+    }
+
+    .dh-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.42;
+      background-image:
+        radial-gradient(42% 34% at 18% 48%, rgba(235, 212, 186, 0.32) 0%, transparent 72%),
+        radial-gradient(38% 32% at 62% 18%, rgba(255, 252, 246, 0.65) 0%, transparent 70%),
+        radial-gradient(46% 36% at 82% 68%, rgba(232, 208, 180, 0.28) 0%, transparent 74%),
+        radial-gradient(rgba(156, 128, 96, 0.08) 0.5px, transparent 0.5px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px;
+    }
+
+    .dh-rim {
+      position: absolute;
+      inset: 10px;
+      border-radius: 12px;
+      pointer-events: none;
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.40);
+      box-shadow: inset 0 0 26px rgba(var(--skin-accent-rgb), 0.10), 0 0 0 1px rgba(255, 253, 248, 0.65);
+    }
+
+    .dh-corner {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      pointer-events: none;
+      opacity: 0.66;
+    }
+    .dh-corner.tl { top: 8px; left: 8px; }
+    .dh-corner.tr { top: 8px; right: 8px; transform: scaleX(-1); }
+    .dh-corner.bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+    .dh-corner.br { bottom: 8px; right: 8px; transform: scale(-1); }
+
+    .dh-table-el {
+      position: absolute;
+      inset: 0 0 18% 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0.24;
+    }
+
+    .dh-table-el > svg {
+      width: min(92%, 740px);
+      height: min(92%, 320px);
+    }
+
+    .table-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .seat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 12px 6px 8px;
+      border-radius: 12px;
+      background: rgba(254, 251, 245, 0.88);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.5);
+      color: var(--ink);
+      box-shadow: 0 4px 12px rgba(108, 86, 58, 0.1);
+    }
+
+    .seat-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(var(--skin-accent-rgb), 0.2);
+      border: 1.5px solid var(--skin-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    /* 浅砂岩牌背 */
+    .dh-cardback {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--skin-accent);
+      background:
+        radial-gradient(66% 54% at 50% 42%, rgba(var(--skin-accent-rgb), 0.16) 0%, transparent 72%),
+        linear-gradient(158deg, #fbf6ec 0%, #f1e6d2 56%, #e5d6bb 100%);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.86);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 16px rgba(108, 86, 58, 0.16);
+      overflow: hidden;
+    }
+    .dh-cardback.sm { width: 54px; height: 78px; border-radius: 7px; }
+    .dh-cardback.md { width: 90px; height: 130px; border-radius: 10px; }
+
+    .dh-cardback-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .dh-cardback-emblem {
+      position: relative;
+      z-index: 1;
+      width: 68%;
+      height: 68%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dh-cardback-emblem > svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .fx-stage {
+      position: relative;
+      z-index: 2;
+      min-height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .fx-hint {
+      font-size: 12px;
+      color: rgba(86, 72, 58, 0.65);
+    }
+
+    /* 样本白底手牌（检验高对比读牌与 --skin-accent 选中态） */
+    .sample-hand {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 9px;
+    }
+
+    .pcard {
+      width: 54px;
+      height: 76px;
+      border-radius: 8px;
+      background: linear-gradient(165deg, #ffffff 0%, #f9f6f0 100%);
+      border: 1px solid rgba(110, 92, 72, 0.24);
+      color: #25201c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      box-shadow: 0 6px 14px rgba(102, 82, 58, 0.16);
+      transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .pcard.red { color: #c43a31; }
+    .pcard.selected {
+      transform: translateY(-10px);
+      border-color: var(--skin-accent);
+      box-shadow: 0 0 0 1.5px var(--skin-accent), 0 10px 20px rgba(var(--skin-accent-rgb), 0.36);
+    }
+
+    /* 特效控制台 */
+    .fx-panel {
+      background: rgba(255, 252, 246, 0.88);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.45);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fx-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+
+    .submodes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .chip {
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.55);
+      background: #fffdf9;
+      color: var(--ink);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .chip.is-active {
+      background: var(--skin-accent);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .fx-btns {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .fx-btn {
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.65);
+      background: rgba(var(--skin-accent-rgb), 0.1);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: background 160ms ease, transform 120ms ease;
+    }
+    .fx-btn:hover { background: rgba(var(--skin-accent-rgb), 0.2); }
+    .fx-btn:active { transform: scale(0.98); }
+    .fx-btn span { font-size: 11px; font-weight: 400; color: var(--ink-muted); }
+
+    /* 4 个特效原语样式 */
+    .dh-fx-playglow { position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--skin-accent); }
+    .dh-fx-playglow-halo {
+      position: absolute; inset: -10px; border-radius: 14px;
+      border: 1.5px solid var(--skin-accent);
+      box-shadow: 0 0 18px rgba(var(--skin-accent-rgb), 0.56), inset 0 0 14px rgba(var(--skin-accent-rgb), 0.24);
+      animation: dh-playglow-pulse 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .dh-fx-particle {
+      position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+      color: var(--skin-accent); opacity: 0;
+      animation: dh-particle-burst 960ms cubic-bezier(0.18, 0.86, 0.32, 1) forwards;
+    }
+    .dh-fx-particle > svg { width: 100%; height: 100%; }
+
+    .dh-fx-reveal { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--skin-accent); }
+    .dh-fx-reveal-frame {
+      position: relative; display: inline-flex; align-items: center; gap: 10px;
+      padding: 12px 18px; border-radius: 12px;
+      background: rgba(252, 248, 240, 0.95);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.85);
+      box-shadow: inset 0 0 0 3px rgba(var(--skin-accent-rgb), 0.14), 0 10px 24px rgba(108, 86, 58, 0.16);
+      animation: dh-reveal-pop 400ms ease;
+    }
+    .dh-fx-reveal-badge {
+      position: absolute; top: -8px; right: -8px; min-width: 24px; height: 20px; padding: 0 6px;
+      border-radius: 999px; background: var(--skin-accent); color: #fff; font-size: 11px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; font-style: normal;
+    }
+    .dh-fx-reveal-title {
+      font-size: 12px; color: #4b3e31; background: rgba(252, 248, 240, 0.94);
+      border: 1px solid rgba(var(--skin-accent-rgb), 0.55); padding: 2px 10px; border-radius: 999px;
+    }
+    .dh-fx-stream-svg { position: absolute; inset: -26px -64px; width: calc(100% + 128px); height: calc(100% + 52px); overflow: visible; pointer-events: none; }
+    .dh-fx-stream-path { fill: none; stroke: var(--skin-accent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 220; stroke-dashoffset: 220; animation: dh-stream-draw 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .dh-fx-judge-box {
+      position: relative; min-width: 164px; padding: 12px 18px; border-radius: 12px;
+      background: rgba(252, 248, 240, 0.96); border: 1px solid var(--skin-accent);
+      box-shadow: 0 8px 22px rgba(108, 86, 58, 0.15);
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      animation: dh-reveal-pop 380ms ease;
+    }
+    .dh-fx-status-mask {
+      position: relative; width: 164px; height: 96px; border-radius: 12px; overflow: hidden;
+      background: rgba(247, 239, 224, 0.8); border: 1px solid rgba(var(--skin-accent-rgb), 0.85);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .dh-fx-status-pattern { position: absolute; inset: 0; opacity: 0.52; color: var(--skin-accent); }
+    .dh-fx-status-pattern > svg { width: 100%; height: 100%; }
+    .dh-fx-status-pill {
+      position: relative; z-index: 1; padding: 4px 12px; border-radius: 999px;
+      background: rgba(253, 250, 243, 0.95); border: 1px solid var(--skin-accent);
+      color: #46392d; font-size: 12px; font-weight: 700; letter-spacing: 0.14em;
+    }
+    .dh-fx-banish { position: relative; width: 150px; height: 96px; display: flex; align-items: center; justify-content: center; }
+    .dh-fx-banish-ring { position: absolute; width: 66px; height: 66px; border-radius: 50%; border: 1.5px solid var(--skin-accent); animation: dh-banish-expand 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .dh-fx-banish-shard { position: absolute; width: 10px; height: 10px; background: var(--skin-accent); clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); opacity: 0; animation: dh-particle-burst 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    .dh-token-badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 6px; border-radius: 999px;
+      color: #46392d; background: rgba(253, 249, 241, 0.94); border: 1px solid var(--skin-accent);
+      font-size: 12px; font-weight: 600;
+    }
+    .dh-token-icon { width: 18px; height: 18px; border-radius: 50%; background: rgba(var(--skin-accent-rgb), 0.16); border: 1px solid rgba(var(--skin-accent-rgb), 0.55); color: var(--skin-accent); display: inline-flex; align-items: center; justify-content: center; padding: 2px; }
+    .dh-token-icon > svg { width: 100%; height: 100%; }
+    .dh-fx-link-svg { width: 310px; height: 84px; overflow: visible; }
+    .dh-fx-link-arc { fill: none; stroke: var(--skin-accent); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 280; stroke-dashoffset: 280; animation: dh-stream-draw 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* 底部 10 款牌背总览横排 */
+    .gallery {
+      background: rgba(255, 252, 246, 0.84);
+      border: 1px solid rgba(176, 145, 102, 0.28);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .gallery h2 { margin: 0 0 12px; font-size: 14px; color: var(--ink); }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .gallery-card {
+      border: 1px solid rgba(176, 145, 102, 0.22);
+      border-radius: 12px;
+      padding: 10px;
+      background: #fffdf9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+    .gallery-card:hover { transform: translateY(-2px); border-color: var(--item-accent); }
+    .gallery-card.is-active { border-color: var(--item-accent); background: rgba(var(--item-accent-rgb), 0.1); }
+    .gallery-meta { text-align: center; font-size: 12px; }
+    .gallery-meta small { display: block; font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+
+    @keyframes dh-playglow-pulse { 0% { opacity: .95; transform: scale(.92); } 55% { opacity: .85; transform: scale(1.06); } 100% { opacity: 0; transform: scale(1.14); } }
+    @keyframes dh-particle-burst { 0% { opacity: 0; transform: translate(0,0) scale(.55) rotate(0deg); } 20% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--dx,32px), var(--dy,-28px)) scale(1.08) rotate(var(--rot,24deg)); } }
+    @keyframes dh-reveal-pop { 0% { opacity: 0; transform: scale(.92) translateY(8px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+    @keyframes dh-stream-draw { 0% { stroke-dashoffset: 280; opacity: .35; } 55% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -120; opacity: 0; } }
+    @keyframes dh-banish-expand { 0% { transform: scale(.4); opacity: .95; } 100% { transform: scale(1.9); opacity: 0; } }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .fx-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>敦煌壁画 · 赛季皮肤独立预览页（浅砂岩日光版）</h1>
+        <p>S1–S5 共 10 款皮肤配置预览：点击切换查看浅色壁画牌桌、藻井牌背纹章、S1限定~S5限定标签，并独立测试 4 个特效原语。</p>
+      </div>
+      <span class="badge-tier" id="headerTier">S1限定</span>
+    </header>
+
+    <div class="layout">
+      <aside class="skin-list" id="skinList"></aside>
+
+      <main class="stage">
+        <div class="stage-info">
+          <div class="stage-title">
+            <span class="badge-tier" id="stageTier">S1限定</span>
+            <strong id="stageName">圣母 · 神鹿谣</strong>
+            <code id="stageCharId">elm-yao</code>
+          </div>
+          <span class="accent-pill">
+            <span class="accent-dot"></span>
+            <span id="stageAccent">--skin-accent: #D2B78A（泥金暖杏）</span>
+          </span>
+        </div>
+
+        <div class="dh-table" id="previewTable">
+          <div class="dh-grain"></div>
+          <div class="dh-rim"></div>
+          <svg class="dh-corner tl" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 76 L8 14 C8 10 10 8 14 8 L76 8" stroke-opacity="0.62"/><path d="M15 62 L15 19 C15 16.5 16.5 15 19 15 L62 15" stroke-opacity="0.34" stroke-dasharray="2 4"/><path d="M16 42 C22 36 28 24 42 16" stroke-opacity="0.56"/><path d="M19 30 C24 30 28 26 28 20 C24 20 20 24 19 30 Z" fill="currentColor" fill-opacity="0.13"/><path d="M26 48 C34 44 38 34 36 26 C44 26 50 22 54 16" stroke-opacity="0.42"/><circle cx="8" cy="8" r="2" fill="#C4543A" stroke="none" opacity="0.68"/><circle cx="24" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="40" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/><circle cx="8" cy="24" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="8" cy="40" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/></svg>
+          <svg class="dh-corner tr" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 76 L8 14 C8 10 10 8 14 8 L76 8" stroke-opacity="0.62"/><path d="M15 62 L15 19 C15 16.5 16.5 15 19 15 L62 15" stroke-opacity="0.34" stroke-dasharray="2 4"/><path d="M16 42 C22 36 28 24 42 16" stroke-opacity="0.56"/><path d="M19 30 C24 30 28 26 28 20 C24 20 20 24 19 30 Z" fill="currentColor" fill-opacity="0.13"/><path d="M26 48 C34 44 38 34 36 26 C44 26 50 22 54 16" stroke-opacity="0.42"/><circle cx="8" cy="8" r="2" fill="#C4543A" stroke="none" opacity="0.68"/><circle cx="24" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="40" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/><circle cx="8" cy="24" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="8" cy="40" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/></svg>
+          <svg class="dh-corner bl" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 76 L8 14 C8 10 10 8 14 8 L76 8" stroke-opacity="0.62"/><path d="M15 62 L15 19 C15 16.5 16.5 15 19 15 L62 15" stroke-opacity="0.34" stroke-dasharray="2 4"/><path d="M16 42 C22 36 28 24 42 16" stroke-opacity="0.56"/><path d="M19 30 C24 30 28 26 28 20 C24 20 20 24 19 30 Z" fill="currentColor" fill-opacity="0.13"/><path d="M26 48 C34 44 38 34 36 26 C44 26 50 22 54 16" stroke-opacity="0.42"/><circle cx="8" cy="8" r="2" fill="#C4543A" stroke="none" opacity="0.68"/><circle cx="24" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="40" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/><circle cx="8" cy="24" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="8" cy="40" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/></svg>
+          <svg class="dh-corner br" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 76 L8 14 C8 10 10 8 14 8 L76 8" stroke-opacity="0.62"/><path d="M15 62 L15 19 C15 16.5 16.5 15 19 15 L62 15" stroke-opacity="0.34" stroke-dasharray="2 4"/><path d="M16 42 C22 36 28 24 42 16" stroke-opacity="0.56"/><path d="M19 30 C24 30 28 26 28 20 C24 20 20 24 19 30 Z" fill="currentColor" fill-opacity="0.13"/><path d="M26 48 C34 44 38 34 36 26 C44 26 50 22 54 16" stroke-opacity="0.42"/><circle cx="8" cy="8" r="2" fill="#C4543A" stroke="none" opacity="0.68"/><circle cx="24" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="40" cy="8" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/><circle cx="8" cy="24" r="1.15" fill="currentColor" stroke="none" opacity="0.55"/><circle cx="8" cy="40" r="1.15" fill="currentColor" stroke="none" opacity="0.52"/></svg>
+          <div class="dh-table-el" id="tableElementSlot"></div>
+
+          <div class="table-top">
+            <div class="seat-pill">
+              <span class="seat-avatar" id="seatAvatar">圣</span>
+              <div>
+                <div style="font-size:13px;font-weight:700" id="seatCharName">圣母</div>
+                <div style="font-size:11px;color:#766656">头像暂沿用原立绘</div>
+              </div>
+              <span class="dh-token-badge" id="seatTokenBadge"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="dh-cardback sm" id="cardBackSm"></div>
+              <div class="dh-cardback md" id="cardBackMd"></div>
+            </div>
+          </div>
+
+          <div class="fx-stage" id="fxStage">
+            <span class="fx-hint">点击下方 4 个特效原语按钮测试当前皮肤专属粒子与动效</span>
+          </div>
+
+          <div class="sample-hand" id="sampleHand">
+            <button type="button" class="pcard"><span>7</span><span>♠</span></button>
+            <button type="button" class="pcard red selected"><span>8</span><span>♥</span></button>
+            <button type="button" class="pcard red"><span>9</span><span>♦</span></button>
+            <button type="button" class="pcard"><span>Q</span><span>♣</span></button>
+            <button type="button" class="pcard red"><span>2</span><span>♥</span></button>
+          </div>
+        </div>
+
+        <section class="fx-panel">
+          <div class="fx-panel-head">
+            <strong>4 个通用轻量特效原语 · 独立测试触发</strong>
+            <div class="submodes">
+              <span>judgeMask 子模式：</span>
+              <button type="button" class="chip is-active" data-jmode="judge">壁画判定</button>
+              <button type="button" class="chip" data-jmode="mask" id="maskModeBtn">状态蒙版</button>
+              <button type="button" class="chip" data-jmode="banish">驱逐碎光</button>
+            </div>
+          </div>
+          <div class="fx-btns">
+            <button type="button" class="fx-btn" data-fx="playGlow">1. playGlow<span>出牌微光 + 5 枚专属粒子</span></button>
+            <button type="button" class="fx-btn" data-fx="revealStream">2. revealStream<span>壁画亮牌(+2) + 弧线流光</span></button>
+            <button type="button" class="fx-btn" data-fx="judgeMask">3. judgeMask<span>判定 / 蒙版暗纹 / 驱逐消散</span></button>
+            <button type="button" class="fx-btn" data-fx="tokenLink">4. tokenLink<span>圆形纹章徽章 + 弧线脉冲</span></button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <section class="gallery">
+      <h2>10 款皮肤牌背纹章与主色横向总览（点击任意卡片切换预览）</h2>
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </section>
+  </div>
+
+  <script>
+    const CARDBACK_FRAME_SVG = `<svg class="dh-cardback-frame" viewBox="0 0 120 176" fill="none" stroke="currentColor" stroke-width="0.85"><rect x="6" y="6" width="108" height="164" rx="7" stroke-opacity="0.68"/><rect x="11" y="11" width="98" height="154" rx="4" stroke-opacity="0.34" stroke-dasharray="2 3.5"/><path d="M16 26 L16 16 L26 16 M94 16 L104 16 L104 26 M16 150 L16 160 L26 160 M94 160 L104 160 L104 150" stroke-opacity="0.8"/><circle cx="60" cy="11" r="1.5" fill="#C4543A" stroke="none" opacity="0.72"/><circle cx="52" cy="11" r="1" fill="currentColor" stroke="none" opacity="0.5"/><circle cx="68" cy="11" r="1" fill="currentColor" stroke="none" opacity="0.5"/><circle cx="60" cy="165" r="1.5" fill="#C4543A" stroke="none" opacity="0.72"/><circle cx="52" cy="165" r="1" fill="currentColor" stroke="none" opacity="0.5"/><circle cx="68" cy="165" r="1" fill="currentColor" stroke="none" opacity="0.5"/></svg>`;
+
+    const SEASON_SKINS = [
+      {
+        id: 'dunhuang-s1-shenluyao', season: 'S1', characterId: 'elm-yao', characterName: '圣母', name: '神鹿谣', accentColor: '#D2B78A', colorName: '泥金暖杏', tokenName: '鹿印', statusLabel: '鹿辉',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="60" r="46" stroke-opacity="0.32" stroke-dasharray="2 4"/><path d="M60 88 C52 76 42 66 36 52 C32 42 35 30 43 22 M39 45 C31 41 25 36 22 29 M41 34 C46 31 49 26 50 19"/><path d="M60 88 C68 76 78 66 84 52 C88 42 85 30 77 22 M81 45 C89 41 95 36 98 29 M79 34 C74 31 71 26 70 19"/><path d="M48 76 L60 94 L72 76 L60 66 Z" stroke-opacity="0.8"/><path d="M60 36 L62.5 43.5 L70 46 L62.5 48.5 L60 56 L57.5 48.5 L50 46 L57.5 43.5 Z" fill="currentColor" fill-opacity="0.22"/><circle cx="60" cy="24" r="1.4" fill="currentColor" stroke="none"/><circle cx="31" cy="22" r="1.2" fill="currentColor" stroke="none"/><circle cx="89" cy="22" r="1.2" fill="currentColor" stroke="none"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M400 320 C360 282 328 242 312 186 C302 152 312 114 338 86 M320 166 C292 152 270 134 256 108 M328 128 C346 118 358 100 362 78"/><path d="M400 320 C440 282 472 242 488 186 C498 152 488 114 462 86 M480 166 C508 152 530 134 544 108 M472 128 C454 118 442 100 438 78"/><circle cx="400" cy="210" r="124" stroke-opacity="0.35" stroke-dasharray="3 7"/><path d="M120 264 C168 232 222 238 264 258 C294 272 332 270 364 252" stroke-opacity="0.55"/><path d="M680 264 C632 232 578 238 536 258 C506 272 468 270 436 252" stroke-opacity="0.55"/><path d="M400 138 L404 150 L416 154 L404 158 L400 170 L396 158 L384 154 L396 150 Z" fill="currentColor" fill-opacity="0.18"/></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M16 25 C13 20 10 16 9 11 C8.5 8 10 6 12 4 M10 13 C7 11.5 6 10 5 8"/><path d="M16 25 C19 20 22 16 23 11 C23.5 8 22 6 20 4 M22 13 C25 11.5 26 10 27 8"/><circle cx="16" cy="9" r="1.5" fill="currentColor" stroke="none"/></svg>`
+      },
+      {
+        id: 'dunhuang-s1-feitianyin', season: 'S1', characterId: 'zecheng', characterName: '肖亡', name: '飞天引', accentColor: '#C96A5B', colorName: '敦煌朱砂', tokenName: '帛韵', statusLabel: '飞天',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"><path d="M18 78 C36 42 54 34 74 44 C88 50 96 42 104 28"/><path d="M16 92 C40 60 66 56 84 68 C94 74 102 68 106 58" stroke-opacity="0.65"/><path d="M60 22 L60 44 M56 26 L64 26 M57 32 L63 32"/><path d="M60 44 C72 48 77 62 74 76 C71 88 65 96 60 98 C55 96 49 88 46 76 C43 62 48 48 60 44 Z" fill="currentColor" fill-opacity="0.08"/><line x1="60" y1="44" x2="60" y2="94" stroke-opacity="0.7"/><circle cx="60" cy="64" r="3"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"><path d="M36 318 C160 198 292 126 424 196 C532 254 646 218 764 104"/><path d="M52 344 C182 232 308 164 438 228 C544 280 652 246 754 140" stroke-opacity="0.62"/><path d="M98 112 C214 156 322 104 440 132 C552 158 656 120 726 76" stroke-opacity="0.44" stroke-dasharray="6 6"/><g transform="translate(400 210) rotate(-18)"><path d="M0 -68 L0 -32 M-6 -60 L6 -60"/><path d="M0 -32 C18 -24 26 -2 22 22 C18 44 8 58 0 62 C-8 58 -18 44 -22 22 C-26 -2 -18 -24 0 -32 Z" fill="currentColor" fill-opacity="0.06"/><circle cx="0" cy="4" r="5"/></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 36 32" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M3 24 C11 10 21 8 33 12"/><path d="M6 27 C14 16 22 14 31 17" stroke-opacity="0.55"/><circle cx="32" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>`
+      },
+      {
+        id: 'dunhuang-s2-huxuandiao', season: 'S2', characterId: 'ms-qiu', characterName: '秋小姐', name: '胡旋调', accentColor: '#C88A65', colorName: '赭石秋杏', tokenName: '秋旋', statusLabel: '胡旋',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"><circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="34" stroke-dasharray="4 4" stroke-opacity="0.7"/><circle cx="60" cy="60" r="20"/><circle cx="60" cy="60" r="6" fill="currentColor" fill-opacity="0.22"/><path d="M60 16 C70 28 70 40 60 54 C50 40 50 28 60 16 Z"/><path d="M60 104 C70 92 70 80 60 66 C50 80 50 92 60 104 Z"/><path d="M16 60 C28 50 40 50 54 60 C40 70 28 70 16 60 Z"/><path d="M104 60 C92 50 80 50 66 60 C80 70 92 70 104 60 Z"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.85"><g transform="translate(400 210)"><circle r="158" stroke-opacity="0.5"/><circle r="138" stroke-dasharray="3 6" stroke-opacity="0.65"/><circle r="102" stroke-opacity="0.55"/><polygon points="0,-138 98,-98 138,0 98,98 0,138 -98,98 -138,0 -98,-98" stroke-opacity="0.45"/><polygon points="0,-102 72,-72 102,0 72,72 0,102 -72,72 -102,0 -72,-72" transform="rotate(22.5)" stroke-opacity="0.45"/></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95"><circle cx="16" cy="16" r="10" stroke-dasharray="8 4"/><path d="M16 7 L20 16 L16 25 L12 16 Z" fill="currentColor" fill-opacity="0.22"/></svg>`
+      },
+      {
+        id: 'dunhuang-s2-luanniaoqu', season: 'S2', characterId: 'cs-champion', characterName: '企鹅', name: '鸾鸟曲', accentColor: '#6E9E8E', colorName: '敦煌石绿', tokenName: '鸾羽', statusLabel: '鸾影',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><path d="M32 96 C38 66 56 42 86 24 C74 52 58 76 32 96 Z" fill="currentColor" fill-opacity="0.08"/><path d="M88 96 C82 66 64 42 34 24 C46 52 62 76 88 96 Z" fill="currentColor" fill-opacity="0.08"/><path d="M32 96 C46 72 64 48 86 24"/><path d="M88 96 C74 72 56 48 34 24"/><path d="M60 98 C56 74 56 46 60 20 C64 46 64 74 60 98 Z" stroke-opacity="0.72"/><circle cx="60" cy="36" r="3.2"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><path d="M52 178 C118 112 192 84 282 82 C222 122 152 158 52 178 Z" fill="currentColor" fill-opacity="0.06"/><path d="M68 134 C142 78 218 54 308 58" stroke-opacity="0.68"/><path d="M92 204 C162 156 232 134 310 132" stroke-opacity="0.48"/><path d="M748 178 C682 112 608 84 518 82 C578 122 648 158 748 178 Z" fill="currentColor" fill-opacity="0.06"/><path d="M732 134 C658 78 582 54 492 58" stroke-opacity="0.68"/><path d="M708 204 C638 156 568 134 490 132" stroke-opacity="0.48"/><path d="M350 94 C374 72 426 72 450 94" stroke-opacity="0.58"/><circle cx="400" cy="76" r="2.2" fill="currentColor" stroke="none" opacity="0.6"/></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><path d="M7 25 C10 15 16 9 25 6 C22 15 16 21 7 25 Z" fill="currentColor" fill-opacity="0.22"/><path d="M7 25 L25 6"/></svg>`
+      },
+      {
+        id: 'dunhuang-s3-yimaxing', season: 'S3', characterId: 'qm-hou', characterName: '裸阳', name: '翼马行', accentColor: '#D4A259', colorName: '日耀泥金', tokenName: '灼日', statusLabel: '日耀',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><circle cx="60" cy="44" r="14"/><circle cx="60" cy="44" r="20" stroke-dasharray="2 5" stroke-opacity="0.7"/><path d="M54 58 C38 52 24 44 14 32 C18 52 26 66 44 76 L54 70"/><path d="M66 58 C82 52 96 44 106 32 C102 52 94 66 76 76 L66 70"/><path d="M60 66 L66 86 L60 100 L54 86 Z" fill="currentColor" fill-opacity="0.16"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"><g transform="translate(400 184)"><circle r="68"/><circle r="92" stroke-dasharray="2 8" stroke-opacity="0.65"/><path d="M-86 10 C-158 -6 -222 -36 -288 -82 C-262 -10 -208 42 -118 68"/><path d="M86 10 C158 -6 222 -36 288 -82 C262 -10 208 42 118 68"/></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M5 26 L18 11 L27 5 L21 16 L5 26 Z" fill="currentColor" fill-opacity="0.26"/><line x1="8" y1="23" x2="24" y2="8"/></svg>`
+      },
+      {
+        id: 'dunhuang-s3-qingshifu', season: 'S3', characterId: 'conquer', characterName: '幻·乐山', name: '青狮赋', accentColor: '#6B8E82', colorName: '青绿石色', tokenName: '狮印', statusLabel: '石化',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"><path d="M60 22 L84 38 L84 74 L60 98 L36 74 L36 38 Z" stroke-opacity="0.6"/><path d="M60 32 C48 32 42 40 42 48 C42 54 47 58 52 56 C49 52 52 46 56 46"/><path d="M60 32 C72 32 78 40 78 48 C78 54 73 58 68 56 C71 52 68 46 64 46"/><path d="M46 62 C36 62 30 70 34 78 C38 84 48 82 52 76"/><path d="M74 62 C84 62 90 70 86 78 C82 84 72 82 68 76"/><path d="M60 48 L68 60 L60 72 L52 60 Z" fill="currentColor" fill-opacity="0.2"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"><path d="M220 352 L220 156 C220 82 302 44 400 44 C498 44 580 82 580 156 L580 352" stroke-opacity="0.52"/><path d="M254 352 L254 166 C254 106 320 74 400 74 C480 74 546 106 546 166 L546 352" stroke-opacity="0.34" stroke-dasharray="4 6"/><path d="M112 220 C138 190 176 196 184 222 C190 242 168 256 154 244"/><path d="M688 220 C662 190 624 196 616 222 C610 242 632 256 646 244"/></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M6 20 C8 12 16 10 22 14 C26 17 24 23 19 23 C15 23 14 19 17 17"/><circle cx="25" cy="10" r="1.4" fill="currentColor" stroke="none"/></svg>`,
+        maskPatternSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95"><path d="M10 18 L46 36 L68 12 L108 32"/><path d="M46 36 L34 74 L62 96 L94 70 L68 12"/><path d="M34 74 L8 92 M62 96 L56 116 M94 70 L116 84 M46 36 L82 48 L94 70" stroke-opacity="0.72"/><polygon points="46,36 82,48 62,96 34,74" fill="currentColor" fill-opacity="0.08" stroke="none"/></svg>`
+      },
+      {
+        id: 'dunhuang-s4-xingguanji', season: 'S4', characterId: 'mou-unhumanity', characterName: '谋·儒艮', name: '星官记', accentColor: '#5B82A6', colorName: '敦煌石青', tokenName: '星宿', statusLabel: '星官',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.9"><circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="36" stroke-dasharray="2 4" stroke-opacity="0.65"/><ellipse cx="60" cy="60" rx="44" ry="18" transform="rotate(-28 60 60)" stroke-opacity="0.78"/><path d="M36 44 L54 36 L68 50 L84 42 L76 74 L52 80 L40 66"/><circle cx="54" cy="36" r="2.2" fill="currentColor" stroke="none"/><circle cx="68" cy="50" r="2.5" fill="currentColor" stroke="none"/><circle cx="84" cy="42" r="2" fill="currentColor" stroke="none"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"><g transform="translate(400 202)"><circle r="136" stroke-opacity="0.52"/><circle r="118" stroke-opacity="0.32" stroke-dasharray="2 6"/><ellipse rx="136" ry="52" transform="rotate(-24)" stroke-opacity="0.58"/><ellipse rx="136" ry="52" transform="rotate(24)" stroke-opacity="0.44"/><line x1="0" y1="-152" x2="0" y2="152" stroke-opacity="0.36"/><circle r="16" stroke-opacity="0.55"/><circle r="3" fill="currentColor" stroke="none" opacity="0.72"/></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95"><path d="M16 4 L18.4 13.6 L28 16 L18.4 18.4 L16 28 L13.6 18.4 L4 16 L13.6 13.6 Z" fill="currentColor" fill-opacity="0.24"/><path d="M5 26 C11 22 21 10 27 6" stroke-opacity="0.65" stroke-dasharray="2 3"/></svg>`
+      },
+      {
+        id: 'dunhuang-s4-kongqueyin', season: 'S4', characterId: 'yy-xue', characterName: '雪灾天使', name: '孔雀吟', accentColor: '#4E8B91', colorName: '孔雀石青', tokenName: '翎眼', statusLabel: '孔雀',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><path d="M60 18 C82 28 92 52 84 78 C78 92 68 100 60 104 C52 100 42 92 36 78 C28 52 38 28 60 18 Z"/><ellipse cx="60" cy="54" rx="20" ry="28" stroke-opacity="0.78"/><ellipse cx="60" cy="52" rx="12" ry="17" fill="currentColor" fill-opacity="0.12"/><ellipse cx="60" cy="50" rx="5.5" ry="8" fill="currentColor" fill-opacity="0.28"/><line x1="60" y1="68" x2="60" y2="104"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.85"><g transform="translate(400 318)"><path d="M-260 0 A260 260 0 0 1 260 0" stroke-opacity="0.42"/><g transform="rotate(-48)"><line x1="0" y1="-64" x2="0" y2="-238"/><ellipse cx="0" cy="-212" rx="15" ry="24"/></g><g transform="rotate(-24)"><line x1="0" y1="-64" x2="0" y2="-250"/><ellipse cx="0" cy="-224" rx="15" ry="24"/></g><g><line x1="0" y1="-64" x2="0" y2="-258"/><ellipse cx="0" cy="-232" rx="17" ry="26"/></g><g transform="rotate(24)"><line x1="0" y1="-64" x2="0" y2="-250"/><ellipse cx="0" cy="-224" rx="15" ry="24"/></g><g transform="rotate(48)"><line x1="0" y1="-64" x2="0" y2="-238"/><ellipse cx="0" cy="-212" rx="15" ry="24"/></g></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95"><ellipse cx="16" cy="15" rx="8" ry="11"/><ellipse cx="16" cy="14" rx="4.2" ry="6" fill="currentColor" fill-opacity="0.28"/><line x1="16" y1="22" x2="16" y2="30" stroke-linecap="round"/></svg>`
+      },
+      {
+        id: 'dunhuang-s5-xianhepian', season: 'S5', characterId: 'skywalker', characterName: '杰杰一世', name: '仙鹤篇', accentColor: '#9AA4AB', colorName: '月白银灰', tokenName: '鹤影', statusLabel: '云鹤',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"><path d="M16 46 L52 58 L60 40 L68 58 L104 46 L72 68 L60 94 L48 68 Z" fill="currentColor" fill-opacity="0.1"/><path d="M60 40 L60 22 L66 26"/><path d="M36 92 C48 86 72 86 84 92" stroke-opacity="0.6"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M92 126 L168 152 L190 122 L208 152 L286 126 L216 168 L190 212 L164 168 Z"/><path d="M534 268 L604 290 L622 264 L638 290 L708 268 L644 304 L622 342 L600 304 Z"/><path d="M72 284 C146 254 218 258 282 280 C330 296 382 292 436 270" stroke-opacity="0.55"/></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"><path d="M4 18 L15 15 L18 9 L20 15 L28 13 L19 20 L15 25 L14 19 Z" fill="currentColor" fill-opacity="0.22"/></svg>`
+      },
+      {
+        id: 'dunhuang-s5-baixiangsong', season: 'S5', characterId: 'bao-guo', characterName: '陈正', name: '白象颂', accentColor: '#C8AE7D', colorName: '象牙泥金', tokenName: '莲印', statusLabel: '见习',
+        cardBackEmblemSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"><path d="M52 24 L68 24 M55 24 L53 38 C42 44 40 62 48 74 L72 74 C80 62 78 44 67 38 L65 24" fill="currentColor" fill-opacity="0.08"/><path d="M46 48 C34 46 28 54 32 62 C36 68 44 66 47 60"/><path d="M74 48 C86 46 92 54 88 62 C84 68 76 66 73 60"/><path d="M28 84 C40 76 50 76 60 84 C70 76 80 76 92 84 C80 94 70 96 60 90 C50 96 40 94 28 84 Z"/><circle cx="60" cy="54" r="5" fill="currentColor" fill-opacity="0.2"/></svg>`,
+        tableElementSvg: `<svg viewBox="0 0 800 420" fill="none" stroke="currentColor" stroke-width="0.85"><g transform="translate(400 216)"><circle r="134" stroke-opacity="0.44"/><circle r="92" stroke-opacity="0.52" stroke-dasharray="3 5"/><circle r="44" stroke-opacity="0.62"/><path d="M0 -134 C22 -102 22 -68 0 -44 C-22 -68 -22 -102 0 -134 Z"/><path d="M0 134 C22 102 22 68 0 44 C-22 68 -22 102 0 134 Z"/><path d="M-134 0 C-102 -22 -68 -22 -44 0 C-68 22 -102 22 -134 0 Z"/><path d="M134 0 C102 -22 68 -22 44 0 C68 22 102 22 134 0 Z"/></g></svg>`,
+        fxParticleSvg: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.95"><path d="M16 5 C22 11 23 19 16 27 C9 19 10 11 16 5 Z" fill="currentColor" fill-opacity="0.24"/><path d="M16 9 L16 23" stroke-opacity="0.7"/></svg>`,
+        maskPatternSvg: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="0.85"><circle cx="60" cy="60" r="46" stroke-dasharray="3 5" stroke-opacity="0.7"/><path d="M60 14 C70 30 70 46 60 60 C50 46 50 30 60 14 Z" fill="currentColor" fill-opacity="0.08"/><path d="M60 106 C70 90 70 74 60 60 C50 74 50 90 60 106 Z" fill="currentColor" fill-opacity="0.08"/><path d="M14 60 C30 50 46 50 60 60 C46 70 30 70 14 60 Z" fill="currentColor" fill-opacity="0.08"/><path d="M106 60 C90 50 74 50 60 60 C74 70 90 70 106 60 Z" fill="currentColor" fill-opacity="0.08"/></svg>`
+      }
+    ];
+
+    function hexToRgb(hex) {
+      const c = hex.replace('#', '');
+      return `${parseInt(c.slice(0,2),16)}, ${parseInt(c.slice(2,4),16)}, ${parseInt(c.slice(4,6),16)}`;
+    }
+
+    let activeIndex = 0;
+    let judgeMode = 'judge';
+
+    function renderList() {
+      const list = document.getElementById('skinList');
+      list.innerHTML = SEASON_SKINS.map((sk, idx) => {
+        const rgb = hexToRgb(sk.accentColor);
+        return `<button type="button" class="skin-btn ${idx === activeIndex ? 'is-active' : ''}" data-idx="${idx}" style="--item-accent:${sk.accentColor};--item-accent-rgb:${rgb}">
+          <span class="swatch" style="background:${sk.accentColor}">${sk.season}</span>
+          <span class="skin-meta">
+            <span class="skin-meta-top"><strong>${sk.characterName} · ${sk.name}</strong><em class="badge-tier" style="font-style:normal">${sk.season}限定</em></span>
+            <span>${sk.colorName} ${sk.accentColor}</span>
+          </span>
+        </button>`;
+      }).join('');
+
+      const gallery = document.getElementById('galleryGrid');
+      gallery.innerHTML = SEASON_SKINS.map((sk, idx) => {
+        const rgb = hexToRgb(sk.accentColor);
+        return `<div class="gallery-card ${idx === activeIndex ? 'is-active' : ''}" data-idx="${idx}" style="--item-accent:${sk.accentColor};--item-accent-rgb:${rgb};--skin-accent:${sk.accentColor};--skin-accent-rgb:${rgb}">
+          <div class="dh-cardback md">${CARDBACK_FRAME_SVG}<div class="dh-cardback-emblem">${sk.cardBackEmblemSvg}</div></div>
+          <div class="gallery-meta">
+            <strong>${sk.characterName} · ${sk.name}</strong>
+            <small><span class="badge-tier">${sk.season}限定</span> ${sk.colorName}</small>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function applySkin(idx) {
+      activeIndex = idx;
+      const sk = SEASON_SKINS[idx];
+      const rgb = hexToRgb(sk.accentColor);
+      document.documentElement.style.setProperty('--skin-accent', sk.accentColor);
+      document.documentElement.style.setProperty('--skin-accent-rgb', rgb);
+
+      document.getElementById('headerTier').textContent = `${sk.season}限定`;
+      document.getElementById('stageTier').textContent = `${sk.season}限定`;
+      document.getElementById('stageName').textContent = `${sk.characterName} · ${sk.name}`;
+      document.getElementById('stageCharId').textContent = sk.characterId;
+      document.getElementById('stageAccent').textContent = `--skin-accent: ${sk.accentColor}（${sk.colorName}）`;
+      document.getElementById('seatAvatar').textContent = sk.characterName.slice(0, 1);
+      document.getElementById('seatCharName').textContent = sk.characterName;
+      document.getElementById('seatTokenBadge').innerHTML = `<span class="dh-token-icon">${sk.fxParticleSvg}</span><span>${sk.tokenName}</span><strong>×3</strong>`;
+      document.getElementById('tableElementSlot').innerHTML = sk.tableElementSvg;
+      document.getElementById('cardBackSm').innerHTML = `${CARDBACK_FRAME_SVG}<div class="dh-cardback-emblem">${sk.cardBackEmblemSvg}</div>`;
+      document.getElementById('cardBackMd').innerHTML = `${CARDBACK_FRAME_SVG}<div class="dh-cardback-emblem">${sk.cardBackEmblemSvg}</div>`;
+      document.getElementById('maskModeBtn').textContent = `状态蒙版(${sk.statusLabel})`;
+      renderList();
+    }
+
+    function triggerFx(kind) {
+      const sk = SEASON_SKINS[activeIndex];
+      const stage = document.getElementById('fxStage');
+      if (kind === 'playGlow') {
+        const vecs = [
+          { dx: '-52px', dy: '-38px', rot: '-26deg', d: '0ms' },
+          { dx: '56px', dy: '-34px', rot: '28deg', d: '40ms' },
+          { dx: '-46px', dy: '36px', rot: '-18deg', d: '80ms' },
+          { dx: '50px', dy: '32px', rot: '22deg', d: '110ms' },
+          { dx: '4px', dy: '-54px', rot: '12deg', d: '60ms' }
+        ];
+        stage.innerHTML = `<div class="dh-fx-playglow">
+          <span class="dh-fx-playglow-halo"></span>
+          <div class="pcard red selected" style="transform:none"><span>Q</span><span>♥</span></div>
+          ${vecs.map(v => `<span class="dh-fx-particle" style="--dx:${v.dx};--dy:${v.dy};--rot:${v.rot};animation-delay:${v.d}">${sk.fxParticleSvg}</span>`).join('')}
+        </div>`;
+      } else if (kind === 'revealStream') {
+        stage.innerHTML = `<div class="dh-fx-reveal">
+          <svg class="dh-fx-stream-svg" viewBox="0 0 360 140"><path class="dh-fx-stream-path" d="M 16 108 Q 180 -8 344 102"/><path class="dh-fx-stream-path" d="M 28 36 Q 180 132 332 34" style="animation-delay:120ms;stroke-width:1.2;opacity:0.72"/></svg>
+          <div class="dh-fx-reveal-frame">
+            <div class="pcard red" style="position:relative;cursor:default"><span>K</span><span>♥</span><em class="dh-fx-reveal-badge">+2</em></div>
+            <div class="pcard" style="cursor:default"><span>10</span><span>♠</span></div>
+            <span class="dh-fx-particle" style="--dx:-64px;--dy:-28px;--rot:-20deg">${sk.fxParticleSvg}</span>
+            <span class="dh-fx-particle" style="--dx:66px;--dy:-26px;--rot:20deg;animation-delay:90ms">${sk.fxParticleSvg}</span>
+          </div>
+          <span class="dh-fx-reveal-title">${sk.name} · 亮牌拼点</span>
+        </div>`;
+      } else if (kind === 'judgeMask') {
+        if (judgeMode === 'judge') {
+          stage.innerHTML = `<div class="dh-fx-judge-box">
+            <strong style="font-size:13px;color:#473a2e">${sk.name} · 壁画判定</strong>
+            <span style="font-size:11px;color:#6d5c4c">♠K 判定生效</span>
+            <span class="dh-fx-particle" style="--dx:-58px;--dy:-22px;--rot:-16deg">${sk.fxParticleSvg}</span>
+            <span class="dh-fx-particle" style="--dx:58px;--dy:-20px;--rot:16deg;animation-delay:70ms">${sk.fxParticleSvg}</span>
+          </div>`;
+        } else if (judgeMode === 'mask') {
+          stage.innerHTML = `<div class="dh-fx-status-mask">
+            <div class="dh-fx-status-pattern">${sk.maskPatternSvg || sk.cardBackEmblemSvg}</div>
+            <span class="dh-fx-status-pill">${sk.statusLabel}</span>
+          </div>`;
+        } else {
+          const shards = [
+            { dx: '-54px', dy: '-30px', rot: '-42deg', d: '0ms' },
+            { dx: '56px', dy: '-26px', rot: '48deg', d: '30ms' },
+            { dx: '-42px', dy: '38px', rot: '-64deg', d: '60ms' },
+            { dx: '46px', dy: '36px', rot: '58deg', d: '80ms' },
+            { dx: '0px', dy: '-56px', rot: '18deg', d: '45ms' },
+            { dx: '2px', dy: '52px', rot: '-24deg', d: '95ms' }
+          ];
+          stage.innerHTML = `<div class="dh-fx-banish">
+            <span class="dh-fx-banish-ring"></span>
+            <span class="dh-fx-status-pill">驱逐消散</span>
+            ${shards.map(s => `<span class="dh-fx-banish-shard" style="--dx:${s.dx};--dy:${s.dy};--rot:${s.rot};animation-delay:${s.d}"></span>`).join('')}
+            <span class="dh-fx-particle" style="--dx:-60px;--dy:-36px;--rot:-30deg">${sk.fxParticleSvg}</span>
+            <span class="dh-fx-particle" style="--dx:62px;--dy:-32px;--rot:30deg;animation-delay:60ms">${sk.fxParticleSvg}</span>
+          </div>`;
+        }
+      } else if (kind === 'tokenLink') {
+        stage.innerHTML = `<div class="dh-fx-reveal">
+          <span class="dh-token-badge"><span class="dh-token-icon">${sk.fxParticleSvg}</span><span>${sk.tokenName}</span><strong>×3</strong></span>
+          <svg class="dh-fx-link-svg" viewBox="0 0 300 84">
+            <path class="dh-fx-link-arc" d="M 30 62 Q 150 2 270 62"/>
+            <path class="dh-fx-link-arc" d="M 30 62 Q 150 22 270 62" style="animation-delay:110ms;opacity:0.55;stroke-width:1.1"/>
+            <circle cx="30" cy="62" r="4.5" fill="var(--skin-accent)"/>
+            <circle cx="270" cy="62" r="4.5" fill="var(--skin-accent)"/>
+            <text x="30" y="79" text-anchor="middle" fill="#5e5042" font-size="11" font-weight="600">${sk.characterName}</text>
+            <text x="270" y="79" text-anchor="middle" fill="#5e5042" font-size="11" font-weight="600">目标玩家</text>
+          </svg>
+        </div>`;
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-idx]');
+      if (btn) {
+        applySkin(Number(btn.dataset.idx));
+        return;
+      }
+      const jbtn = e.target.closest('[data-jmode]');
+      if (jbtn) {
+        judgeMode = jbtn.dataset.jmode;
+        document.querySelectorAll('[data-jmode]').forEach(el => el.classList.toggle('is-active', el === jbtn));
+        triggerFx('judgeMask');
+        return;
+      }
+      const fbtn = e.target.closest('[data-fx]');
+      if (fbtn) {
+        triggerFx(fbtn.dataset.fx);
+        return;
+      }
+      const pcard = e.target.closest('#sampleHand .pcard');
+      if (pcard) {
+        document.querySelectorAll('#sampleHand .pcard').forEach(el => el.classList.toggle('selected', el === pcard));
+      }
+    });
+
+    applySkin(0);
+  </script>
+</body>
+</html>

@@ -61,6 +61,7 @@ describe('末席 肖亡（观股）', () => {
     expect(engine.pendingAskPlayerId).toBe('p0');
     const pick0 = ask1!.cards![0]!.id;
     const r1 = engine.resolveAsk('p0', { askId: ask1!.askId!, cardIds: [pick0] });
+    expect(r1.ok && r1.events.some((e) => e.type === 'skill:triggered' && /玩家0 拿走了/.test(e.text))).toBe(true);
     const ask2 = r1.ok ? (r1.pendingAsk as SkillAsk) : null;
     expect(ask2?.askPlayerId).toBe('p1');
     expect(ask2?.cards).toHaveLength(4);
@@ -68,6 +69,7 @@ describe('末席 肖亡（观股）', () => {
     expect(engine.pendingAskPlayerId).toBe('p1');
     const pick1 = ask2!.cards![0]!.id;
     const r2 = engine.resolveAsk('p1', { askId: ask2!.askId!, cardIds: [pick1] });
+    expect(r2.ok && r2.events.some((e) => e.type === 'skill:triggered' && /玩家1 拿走了/.test(e.text))).toBe(true);
     const ask3 = r2.ok ? (r2.pendingAsk as SkillAsk) : null;
     expect(ask3?.askPlayerId).toBe('p2');
     expect(ask3?.cards).toHaveLength(3);

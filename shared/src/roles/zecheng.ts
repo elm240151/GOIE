@@ -2,7 +2,7 @@
 // 当你拥有牌权（一轮最后出牌者）时，摸牌改为展示 5 张：
 // 红色多于黑色 → 大涨：每人 1 张，从自己开始按座位序依次自选（弃权/超时自动拿剩余最小牌），多出的弃置；
 // 否则（含平局）→ 大跌：自己从展示牌中自选 2 张拿走。
-import { cardColor } from '../cards';
+import { cardColor, cardLabel } from '../cards';
 import type { Card } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
 import type { RoleDef } from './types';
@@ -35,15 +35,16 @@ const zecheng: RoleDef = {
       // 大涨自选进行中：处理当前被询问者的选择（弃权/超时 → 自动拿剩余最小牌）
       if (st.boom && st.pool) {
         const pid = st.boom.ids[st.boom.next]!;
+        const name = ctx.game.players().find((p) => p.id === pid)?.name ?? pid;
         const chosen = (a.cardIds ?? []).filter((id) => st.pool!.some((c) => c.id === id)).slice(0, 1);
         let card: Card;
         if (chosen.length > 0) {
           card = st.pool.find((c) => c.id === chosen[0]!)!;
+          ctx.game.announce('zecheng', 'guan-gu', `【观股】${name} 拿走了 ${cardLabel(card)}`);
         } else {
           // 弃权/超时/非法答案：自动给剩余最小的牌（点数升序，同点数按花色升序）
           card = [...st.pool].sort((x, y) => (x.rank !== y.rank ? x.rank - y.rank : x.suit - y.suit))[0]!;
-          const name = ctx.game.players().find((p) => p.id === pid)?.name ?? pid;
-          ctx.game.announce('zecheng', 'guan-gu', `【观股】${name} 未选，自动获得最小牌`);
+          ctx.game.announce('zecheng', 'guan-gu', `【观股】${name} 未选，自动拿走最小牌 ${cardLabel(card)}`);
         }
         ctx.game.giveRevealed(pid, [card.id]);
         if (ctx.game.phase() !== 'playing') {
@@ -64,7 +65,11 @@ const zecheng: RoleDef = {
         }
         if (st.boom.next < st.boom.ids.length && st.pool.length > 0) {
           if (st.pool.length === 1) {
-            ctx.game.giveRevealed(st.boom.ids[st.boom.next]!, [st.pool[0]!.id]);
+            const lastPid = st.boom.ids[st.boom.next]!;
+            const lastCard = st.pool[0]!;
+            const lastName = ctx.game.players().find((p) => p.id === lastPid)?.name ?? lastPid;
+            ctx.game.announce('zecheng', 'guan-gu', `【观股】${lastName} 拿走了 ${cardLabel(lastCard)}`);
+            ctx.game.giveRevealed(lastPid, [lastCard.id]);
             if (ctx.game.phase() !== 'playing') {
               st.pool = null;
               st.boom = null;
