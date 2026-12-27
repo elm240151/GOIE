@@ -1,6 +1,6 @@
 // 房间页：帝国选将台——Google M3 顶栏与准备进度条 + 3列席位网格 + 左 4 列头像网格（前八席/教谕院/群星署筛选 + 形态折叠）+ 右立绘详情与形态切换。
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { getRoleMeta, getRoleOriginId, listRoles, type RoleDef } from '@gdys/shared';
+import { getRoleMeta, getRoleOriginId, hasSkinOwnership, listRoles, type RoleDef } from '@gdys/shared';
 import { useStore } from '../store';
 import { STR } from '../strings';
 import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
@@ -31,6 +31,7 @@ const FMVP_FOIL_SPARKLES = [
 
 export default function Room() {
   const room = useStore((s) => s.room);
+  const authProfile = useStore((s) => s.authProfile);
   const myId = useStore((s) => s.myId);
   const selectRole = useStore((s) => s.selectRole);
   const setRoomMode = useStore((s) => s.setRoomMode);
@@ -932,29 +933,40 @@ export default function Room() {
                                   {STR.room.roleSkinDefault}
                                 </button>
                                 {roleSkins.map((sk) => {
-                                  const active = activeSkin === sk.id;
+                                  const owned = hasSkinOwnership(authProfile, sk.id);
+                                  const active = owned && activeSkin === sk.id;
                                   const chipFmvp = sk.tier === 'FMVP';
                                   const chipTone = sk.tierTone ?? 'gold';
                                   const dhSkin = sk.seasonSkinId ? getSeasonSkinById(sk.seasonSkinId) : undefined;
                                   const dotBg = dhSkin
                                     ? `radial-gradient(circle at 32% 28%, #fffdf8 0%, ${dhSkin.accentColor} 58%, #5c3e24 100%)`
                                     : sk.preview;
+                                  const chipStyle: React.CSSProperties | undefined = dhSkin
+                                    ? ({
+                                        '--dh-chip-accent': dhSkin.accentColor,
+                                        ...(!owned ? { opacity: 0.52 } : {}),
+                                      } as React.CSSProperties)
+                                    : !owned
+                                      ? { opacity: 0.52 }
+                                      : undefined;
                                   return (
                                     <button
                                       key={sk.id}
                                       type="button"
                                       className={`detail-skin-chip is-tone-${chipTone}${active ? ' is-active' : ''}${chipFmvp ? ' is-fmvp' : ''}`}
-                                      style={
-                                        dhSkin
-                                          ? ({ '--dh-chip-accent': dhSkin.accentColor } as React.CSSProperties)
-                                          : undefined
-                                      }
+                                      style={chipStyle}
                                       aria-pressed={active}
-                                      title={sk.desc}
-                                      onClick={() => setRoleSkin(form.id, sk.id)}
+                                      title={owned ? sk.desc : `尚未解锁「${sk.name}」，请前往大厅皮肤商城或祈愿抽奖获取`}
+                                      onClick={() => {
+                                        if (!owned) {
+                                          toast('info', `尚未解锁皮肤「${sk.name}」，请前往大厅「皮肤商城 & 祈愿抽奖」获取`);
+                                          return;
+                                        }
+                                        setRoleSkin(form.id, sk.id);
+                                      }}
                                     >
                                       <span className="detail-skin-dot" style={{ background: dotBg }} aria-hidden="true" />
-                                      <span>{sk.name}</span>
+                                      <span>{owned ? sk.name : `🔒 ${sk.name}`}</span>
                                       {sk.tier && (
                                         <em className="detail-skin-chip-tier" data-season={dhSkin?.season}>
                                           {sk.tier}

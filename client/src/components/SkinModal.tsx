@@ -6,7 +6,9 @@ import { useStore } from '../store';
 import type { ShopModalTab } from './ShopGachaModal';
 import {
   getRoleSkinId,
+  isSlotItemOwned,
   listSkinsBySlot,
+  requiredRoleSkinForSlotItem,
   resetSkins,
   ROLE_SKIN_REGISTRY,
   saveSkins,
@@ -79,14 +81,28 @@ export default function SkinModal({ open, onClose, onOpenShop }: Props) {
                 <h3 className="skin-slot-title">{STR.skins.slots[slot]}</h3>
                 <div className="skin-grid">
                   {items.map((item) => {
-                    const active = activeId === item.id;
+                    const owned = isSlotItemOwned(authProfile, slot, item.id);
+                    const reqSkinId = requiredRoleSkinForSlotItem(slot, item.id);
+                    const reqCatalog = reqSkinId ? getSkinCatalogItem(reqSkinId) : undefined;
+                    const active = owned && activeId === item.id;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        className={`skin-card ${active ? 'is-active' : ''}`}
+                        className={`skin-card ${active ? 'is-active' : ''} ${!owned ? 'is-locked' : ''}`}
+                        style={!owned ? { opacity: 0.68 } : undefined}
                         aria-pressed={active}
-                        onClick={() => saveSkins({ [slot]: item.id })}
+                        onClick={() => {
+                          if (!owned) {
+                            if (onOpenShop) {
+                              onOpenShop(reqCatalog?.directPrice === null ? 'gacha' : 'shop');
+                            } else {
+                              toast('info', `「${item.name}」需先解锁对应皮肤后方可使用`);
+                            }
+                            return;
+                          }
+                          saveSkins({ [slot]: item.id });
+                        }}
                       >
                         <span
                           className={`skin-swatch ${slot === 'cardBack' ? 'is-cardback' : ''}`}
@@ -97,6 +113,11 @@ export default function SkinModal({ open, onClose, onOpenShop }: Props) {
                           <strong>
                             {item.name}
                             {active && <em className="skin-active-tag">{STR.skins.inUse}</em>}
+                            {!owned && (
+                              <em className="skin-active-tag" style={{ background: 'rgba(100,116,139,0.2)', color: '#64748b' }}>
+                                🔒 未解锁
+                              </em>
+                            )}
                           </strong>
                           <span>{item.desc}</span>
                         </span>

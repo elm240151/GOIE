@@ -1,5 +1,6 @@
 // 全站皮肤/装扮槽位注册表与持久化（纯客户端，零规则侵入）。
 import { useSyncExternalStore } from 'react';
+import { hasSkinOwnership, type PlayerProfile } from '@gdys/shared';
 import {
   applyDunhuangSkinVars,
   DEFAULT_SEASON_SKIN,
@@ -597,6 +598,64 @@ let activeOverrides: SkinOverrides | null = null;
 
 export function listSkinsBySlot(slot: SkinSlot): SkinDef[] {
   return SKIN_REGISTRY.filter((s) => s.slot === slot);
+}
+
+/** 查询某个全局槽位（桌布/牌背/牌面）是否绑定了特定付费角色皮肤；返回 null 表示所有人免费可用 */
+export function requiredRoleSkinForSlotItem(slot: SkinSlot, itemId: string): string | null {
+  if (!itemId || itemId === 'default' || itemId === DUNHUANG_TABLE_ID || itemId === DUNHUANG_CARDBACK_ID) {
+    return null;
+  }
+  if (slot !== 'table' && slot !== 'cardBack' && slot !== 'cardFace') return null;
+  if (itemId === 'feng-ye-ci-a' || itemId === 'feng-ye-ci-b' || itemId === 'feng-ye-ci') {
+    return 'feng-ye-ci';
+  }
+  const matched = ROLE_SKIN_REGISTRY.find(
+    (sk) => sk.table === itemId || sk.cardBack === itemId || sk.cardFace === itemId,
+  );
+  return matched ? matched.id : null;
+}
+
+/** 判断玩家是否拥有某个全局槽位项（桌布/牌背/牌面等） */
+export function isSlotItemOwned(
+  profile: Pick<PlayerProfile, 'isAdmin' | 'unlockedSkins'> | null | undefined,
+  slot: SkinSlot,
+  itemId: string,
+): boolean {
+  const req = requiredRoleSkinForSlotItem(slot, itemId);
+  if (!req) return true;
+  return hasSkinOwnership(profile, req);
+}
+
+/** 切换账号 / 登录校验 / 管理员收回皮肤时，自动清理本地 localStorage 中当前账号未拥有的皮肤与桌布/牌背/牌面 */
+export function pruneUnownedSkins(
+  profile: Pick<PlayerProfile, 'isAdmin' | 'unlockedSkins'> | null | undefined,
+): SkinLoadout {
+  const cur = loadSkins();
+  const nextRoleSkins: Record<string, string> = {};
+  let changed = false;
+
+  for (const [roleId, skinId] of Object.entries(cur.roleSkins)) {
+    if (hasSkinOwnership(profile, skinId)) {
+      nextRoleSkins[roleId] = skinId;
+    } else {
+      changed = true;
+    }
+  }
+
+  const nextTable = isSlotItemOwned(profile, 'table', cur.table) ? cur.table : DEFAULT_SKIN_LOADOUT.table;
+  const nextCardBack = isSlotItemOwned(profile, 'cardBack', cur.cardBack) ? cur.cardBack : DEFAULT_SKIN_LOADOUT.cardBack;
+  const nextCardFace = isSlotItemOwned(profile, 'cardFace', cur.cardFace) ? cur.cardFace : DEFAULT_SKIN_LOADOUT.cardFace;
+  if (nextTable !== cur.table || nextCardBack !== cur.cardBack || nextCardFace !== cur.cardFace) {
+    changed = true;
+  }
+
+  if (!changed) return cur;
+  return saveSkins({
+    table: nextTable,
+    cardBack: nextCardBack,
+    cardFace: nextCardFace,
+    roleSkins: nextRoleSkins,
+  });
 }
 
 function isValidSkinId(slot: SkinSlot, id: unknown): id is string {

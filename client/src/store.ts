@@ -51,7 +51,7 @@ import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
 import { LS_AUTH, LS_IDENTITY, LS_NAME, STR } from './strings';
 import { flyDrawCards, sweepTableCards } from './utils/flyCard';
-import { loadSkins, resolvePlayerSkinId } from './skins';
+import { loadSkins, pruneUnownedSkins, resolvePlayerSkinId } from './skins';
 import {
   FENG_YE_CI_CONFIG,
   FENG_YE_CI_SKIN_ID,
@@ -1123,6 +1123,7 @@ export const useStore = create<AppStore>((set, get) => ({
       if (!prev || prev.playerId !== profile.playerId) return;
       const pDiff = profile.points - prev.points;
       const tDiff = profile.gachaTokens - prev.gachaTokens;
+      pruneUnownedSkins(profile);
       set({ authProfile: profile, playerName: profile.nickname });
       if (pDiff > 0) {
         get().toast('info', `收到管理员发放 +${pDiff} 游戏点数`);
@@ -1203,6 +1204,7 @@ export const useStore = create<AppStore>((set, get) => ({
       }
       if (res.status === 'ok') {
         const profile = res.profile;
+        pruneUnownedSkins(profile);
         saveAuth({
           playerId: profile.playerId,
           ...(payload.passcode ? { passcode: payload.passcode } : {}),
@@ -1266,6 +1268,7 @@ export const useStore = create<AppStore>((set, get) => ({
       /* 忽略网络错误，本地仍强制登出 */
     }
     clearSavedAuth();
+    pruneUnownedSkins(null);
     localStorage.removeItem(LS_IDENTITY);
     resetRevealStageHard();
     clearSkillToastQueue();
