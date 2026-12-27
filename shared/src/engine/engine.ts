@@ -6423,6 +6423,12 @@ export class GameEngine {
   // 逐张问「刚摸到的 X 换成什么」：点网格指定一张（旧牌回堆、指定牌取出，守恒不变）/ 保持这张 / 剩余全部保持。
   // 开关关闭 = 完全随机零打扰。判定摸回（takeRevealed/尖叫给回扣置牌）不走 rawDraw，天然豁免。
 
+  /** 玩家改名时同步更新局内名称（纯展示，不影响 playerId 与任何规则） */
+  renamePlayer(playerId: string, name: string): void {
+    const p = this.players.find((x) => x.id === playerId);
+    if (p) p.name = name;
+  }
+
   /** 自定义摸牌开关（服务端在 Elm 切换时调用；关闭时若有换牌询问挂起则按全部保持结束并回调 onDone） */
   setDevDraw(playerId: string, on: boolean): void {
     if (on) {

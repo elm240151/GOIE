@@ -46,8 +46,27 @@ create table if not exists public.match_players (
 );
 
 create index if not exists idx_match_players_match_id on public.match_players (match_id);
+create index if not exists idx_match_players_player_id on public.match_players (player_id);
 create index if not exists idx_match_players_role_id on public.match_players (role_id);
 create index if not exists idx_match_players_player_name on public.match_players (player_name);
+
+-- 2.5 玩家账号表（免密纯 ID 登录、自由改名、点数/抽奖/皮肤与管理员权限）
+create table if not exists public.players (
+  player_id text primary key,
+  nickname text not null,
+  points integer not null default 4000,
+  gacha_tokens integer not null default 0,
+  total_pulls integer not null default 0,
+  claimed_chests integer not null default 0,
+  unlocked_skins text[] not null default '{}',
+  is_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+insert into public.players (player_id, nickname, is_admin)
+values ('Elm', 'Elm', true)
+on conflict (player_id) do update
+set is_admin = true;
 
 -- 3. 比赛模式 Ban 位记录表
 create table if not exists public.match_bans (

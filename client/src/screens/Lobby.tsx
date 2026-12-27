@@ -5,6 +5,9 @@ import { useStore } from '../store';
 import { STR } from '../strings';
 import StatsModal from '../components/StatsModal';
 import SkinModal from '../components/SkinModal';
+import RenameModal from '../components/RenameModal';
+import ShopGachaModal, { type ShopModalTab } from '../components/ShopGachaModal';
+import AdminModal from '../components/AdminModal';
 
 /** 极简现代四芒星徽（Google 蓝紫渐变） */
 function GoogleSparkEmblem() {
@@ -28,19 +31,30 @@ function GoogleSparkEmblem() {
 
 export default function Lobby() {
   const connected = useStore((s) => s.connected);
+  const authProfile = useStore((s) => s.authProfile);
   const playerName = useStore((s) => s.playerName);
   const createRoom = useStore((s) => s.createRoom);
   const joinRoom = useStore((s) => s.joinRoom);
+  const logoutAccount = useStore((s) => s.logoutAccount);
   const setScreen = useStore((s) => s.setScreen);
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<RoomMode>('casual');
   const [busy, setBusy] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [skinOpen, setSkinOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopTab, setShopTab] = useState<ShopModalTab>('gacha');
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  const openShop = (tab: ShopModalTab = 'gacha') => {
+    setShopTab(tab);
+    setShopOpen(true);
+  };
 
   const roleCount = listRoles().length;
-  const setName = (name: string) => useStore.setState({ playerName: name.slice(0, 12) });
-  const canJoin = /^\d{6}$/.test(code) && playerName.trim().length > 0;
+  const displayName = (authProfile?.nickname ?? playerName).trim();
+  const canJoin = /^\d{6}$/.test(code) && displayName.length > 0;
 
   const doCreate = async () => {
     setBusy(true);
@@ -56,6 +70,43 @@ export default function Lobby() {
 
   return (
     <div className="screen lobby">
+      {authProfile && (
+        <aside className="g-account-corner" aria-label="账号管理">
+          <div className="g-account-info">
+            <span className="g-account-nick">{authProfile.nickname}</span>
+            <span className="g-account-id">ID: {authProfile.playerId}</span>
+            {authProfile.isAdmin && <span className="g-account-admin-tag">管理员</span>}
+            <span className="g-account-pts">{authProfile.points} 点</span>
+            <span className="g-account-pts is-tokens">{authProfile.gachaTokens} 积分</span>
+          </div>
+          <span className="g-account-divider" aria-hidden="true" />
+          <div className="g-account-actions">
+            {authProfile.isAdmin && (
+              <button
+                type="button"
+                className="g-corner-btn is-admin"
+                onClick={() => setAdminOpen(true)}
+              >
+                管理后台
+              </button>
+            )}
+            <button
+              type="button"
+              className="g-corner-btn"
+              onClick={() => setRenameOpen(true)}
+            >
+              改名
+            </button>
+            <button
+              type="button"
+              className="g-corner-btn is-switch"
+              onClick={() => void logoutAccount()}
+            >
+              切换账号
+            </button>
+          </div>
+        </aside>
+      )}
       <main className="g-lobby-shell">
         <header className="g-lobby-hero">
           <GoogleSparkEmblem />
@@ -73,21 +124,24 @@ export default function Lobby() {
         </header>
 
         <section className="g-lobby-card">
-          <label className="g-field">
-            <span>{STR.lobby.nameLabel}</span>
-            <input
-              value={playerName}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !busy && connected && playerName.trim()) {
-                  if (canJoin) void doJoin();
-                  else void doCreate();
-                }
-              }}
-              placeholder={STR.lobby.namePlaceholder}
-              maxLength={12}
-            />
-          </label>
+          <div className="g-identity-bar">
+            <div className="g-identity-meta">
+              <span className="g-identity-label">{STR.lobby.nameLabel}</span>
+              <strong className="g-identity-name">
+                {displayName || '未登录'}
+                {authProfile?.isAdmin && <em className="g-account-admin-tag">管理员</em>}
+              </strong>
+            </div>
+            {authProfile && (
+              <button
+                type="button"
+                className="g-identity-edit"
+                onClick={() => setRenameOpen(true)}
+              >
+                修改昵称
+              </button>
+            )}
+          </div>
 
           <div className="g-mode-group" role="radiogroup" aria-label={STR.lobby.modeLabel}>
             <span className="g-mode-label">{STR.lobby.modeLabel}</span>
@@ -118,7 +172,7 @@ export default function Lobby() {
 
           <button
             className="btn g-btn-filled"
-            disabled={busy || !connected || !playerName.trim()}
+            disabled={busy || !connected || !displayName}
             onClick={doCreate}
           >
             {STR.lobby.create}
@@ -168,6 +222,14 @@ export default function Lobby() {
           <button
             type="button"
             className="g-text-btn"
+            disabled={busy || !connected}
+            onClick={() => openShop('gacha')}
+          >
+            ✦ 皮肤商城 &amp; 祈愿抽奖
+          </button>
+          <button
+            type="button"
+            className="g-text-btn"
             onClick={() => setSkinOpen(true)}
           >
             {STR.skins.entry}
@@ -190,8 +252,18 @@ export default function Lobby() {
           </button>
         </footer>
       </main>
-      <SkinModal open={skinOpen} onClose={() => setSkinOpen(false)} />
+      <SkinModal
+        open={skinOpen}
+        onClose={() => setSkinOpen(false)}
+        onOpenShop={(tab) => {
+          setSkinOpen(false);
+          openShop(tab);
+        }}
+      />
+      <ShopGachaModal open={shopOpen} initialTab={shopTab} onClose={() => setShopOpen(false)} />
+      {authProfile?.isAdmin && <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />}
       <StatsModal open={statsOpen} onClose={() => setStatsOpen(false)} />
+      <RenameModal open={renameOpen} onClose={() => setRenameOpen(false)} />
     </div>
   );
 }

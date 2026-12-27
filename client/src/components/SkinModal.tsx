@@ -1,6 +1,9 @@
 // 外观与皮肤装扮弹窗（本地实时预览与持久化，预留未来全套皮肤扩展槽位）。
 import { useEffect } from 'react';
+import { getSkinCatalogItem, hasSkinOwnership } from '@gdys/shared';
 import { useAnimatedOpen } from '../hooks/useAnimatedOpen';
+import { useStore } from '../store';
+import type { ShopModalTab } from './ShopGachaModal';
 import {
   getRoleSkinId,
   listSkinsBySlot,
@@ -23,11 +26,14 @@ import { MuYunYaoHoloCard, SheepLimitedTierBadge } from './MuYunYaoShowcase';
 interface Props {
   open: boolean;
   onClose: () => void;
+  onOpenShop?: (tab: ShopModalTab) => void;
 }
 
 const SLOT_ORDER: readonly SkinSlot[] = ['theme', 'backdrop', 'table', 'cardBack', 'cardFace', 'avatarFrame'];
 
-export default function SkinModal({ open, onClose }: Props) {
+export default function SkinModal({ open, onClose, onOpenShop }: Props) {
+  const authProfile = useStore((s) => s.authProfile);
+  const toast = useStore((s) => s.toast);
   const loadout = useSkins();
   const wushuangSerial = useWushuangSerial();
   const { mounted, closing } = useAnimatedOpen(open, 220);
@@ -145,14 +151,33 @@ export default function SkinModal({ open, onClose }: Props) {
                           </span>
                         </button>
                         {group.items.map((sk) => {
-                          const active = activeSkin === sk.id;
+                          const owned = hasSkinOwnership(authProfile, sk.id);
+                          const catalog = getSkinCatalogItem(sk.id);
+                          const active = owned && activeSkin === sk.id;
+                          const unlockHint =
+                            catalog?.directPrice === null
+                              ? '未解锁 · 仅限抽奖/积分兑换'
+                              : catalog?.directPrice
+                                ? `未解锁 · ${catalog.directPrice} 点数`
+                                : '未解锁';
                           return (
                             <button
                               key={sk.id}
                               type="button"
-                              className={`skin-card ${active ? 'is-active' : ''}`}
+                              className={`skin-card ${active ? 'is-active' : ''} ${!owned ? 'is-locked' : ''}`}
+                              style={!owned ? { opacity: 0.72 } : undefined}
                               aria-pressed={active}
-                              onClick={() => setRoleSkin(roleId, sk.id)}
+                              onClick={() => {
+                                if (!owned) {
+                                  if (onOpenShop) {
+                                    onOpenShop(catalog?.directPrice === null ? 'gacha' : 'shop');
+                                  } else {
+                                    toast('info', `「${sk.name}」尚未解锁，请前往大厅「皮肤商城 & 祈愿抽奖」获取`);
+                                  }
+                                  return;
+                                }
+                                setRoleSkin(roleId, sk.id);
+                              }}
                             >
                               <span className="skin-swatch" style={{ background: sk.preview }} aria-hidden="true" />
                               <span className="skin-card-meta">
@@ -170,6 +195,11 @@ export default function SkinModal({ open, onClose }: Props) {
                                       </em>
                                     ))}
                                   {active && <em className="skin-active-tag">{STR.skins.inUse}</em>}
+                                  {!owned && (
+                                    <em className="skin-active-tag" style={{ background: 'rgba(100,116,139,0.2)', color: '#64748b' }}>
+                                      🔒 {unlockHint}
+                                    </em>
+                                  )}
                                 </strong>
                                 <span>{sk.desc}</span>
                               </span>

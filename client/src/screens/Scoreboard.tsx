@@ -21,6 +21,7 @@ function formatScore(score: number): string {
 }
 
 export default function Scoreboard() {
+  const authProfile = useStore((s) => s.authProfile);
   const sessions = useStore((s) => s.sessions);
   const playerName = useStore((s) => s.playerName);
   const skins = useSkins();
@@ -93,12 +94,19 @@ export default function Scoreboard() {
             <button type="button" className="banner-back" onClick={() => setScreen('lobby')}>
               ← {STR.scoreboard.back}
             </button>
-            <h1 className="sb-title">{STR.scoreboard.title}</h1>
+            <h1 className="sb-title">
+              {STR.scoreboard.title}
+              {authProfile && (
+                <span className={`stats-source-pill ${authProfile.isAdmin ? 'is-admin-scope' : 'is-self-scope'}`} style={{ marginLeft: 10 }}>
+                  {authProfile.isAdmin ? '全服档案' : `个人档案 · ${authProfile.playerId}`}
+                </span>
+              )}
+            </h1>
             <div className="sb-banner-right">
               <span className="sb-total">
                 {sessions ? STR.scoreboard.totalMatches.replace('{n}', String(sessions.length)) : STR.common.loading}
               </span>
-              {sessions && sessions.length > 0 && (
+              {authProfile?.isAdmin && sessions && sessions.length > 0 && (
                 <button
                   type="button"
                   className={`sb-clear-btn ${confirmClear ? 'is-confirm' : ''}`}

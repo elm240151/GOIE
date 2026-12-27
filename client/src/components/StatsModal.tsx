@@ -40,6 +40,7 @@ function formatTime(iso: string): string {
 }
 
 export default function StatsModal({ open, onClose }: Props) {
+  const authProfile = useStore((s) => s.authProfile);
   const fetchStatsSummary = useStore((s) => s.fetchStatsSummary);
   const deleteStatsMatches = useStore((s) => s.deleteStatsMatches);
   const toast = useStore((s) => s.toast);
@@ -219,6 +220,11 @@ export default function StatsModal({ open, onClose }: Props) {
             <span className={`stats-source-pill ${data?.source === 'supabase' ? 'is-cloud' : 'is-local'}`}>
               {data?.source === 'supabase' ? 'Supabase 云端' : '本地战绩'}
             </span>
+            {authProfile && (
+              <span className={`stats-source-pill ${authProfile.isAdmin ? 'is-admin-scope' : 'is-self-scope'}`}>
+                {authProfile.isAdmin ? '管理员视图 · 全服战绩' : `仅本人对局 (${authProfile.playerId})`}
+              </span>
+            )}
             {data && (
               <span className="stats-summary-count">
                 共 {data.totalMatches} 局（比赛 {data.matchModeTotal} 局

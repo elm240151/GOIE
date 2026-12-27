@@ -8,6 +8,15 @@ import {
   defaultRules,
   getRole,
   isJoker,
+  type AdminDeletePlayerAck,
+  type AdminGrantAllPointsAck,
+  type AdminListPlayersAck,
+  type AdminPlayerOpAck,
+  type AdminPlayerRow,
+  type AuthKickedEvent,
+  type AuthLoginAck,
+  type AuthLoginPayload,
+  type AuthRenameAck,
   type BpMatchSaveAck,
   type BpMatchSavePayload,
   type BpOnlineRoomState,
@@ -19,13 +28,18 @@ import {
   type BpRoomUpdateSeatsPayload,
   type Card,
   type Combo,
+  type GachaBroadcastEvent,
+  type GachaChestAck,
+  type GachaPullAck,
   type GameRecord,
   type GameSnapshot,
+  type PlayerProfile,
   type RoomMode,
   type RoomState,
   type ScoreDeleteAck,
   type ScoreListAck,
   type SessionRecord,
+  type ShopActionAck,
   type SkillAsk,
   type SkillUsePayload,
   type StatsDeleteAck,
@@ -35,7 +49,7 @@ import {
 } from '@gdys/shared';
 import { loadAllRolesClient } from '@gdys/shared/roles/loader.client';
 import { emitAck, getSocket } from './socket';
-import { LS_IDENTITY, LS_NAME, STR } from './strings';
+import { LS_AUTH, LS_IDENTITY, LS_NAME, STR } from './strings';
 import { flyDrawCards, sweepTableCards } from './utils/flyCard';
 import { loadSkins, resolvePlayerSkinId } from './skins';
 import {
@@ -149,9 +163,24 @@ export interface SkillFeedItem {
   formatted: string;
 }
 
+export interface SavedAuth {
+  playerId: string;
+  passcode?: string;
+}
+
+export type AuthPendingAction =
+  | { kind: 'register'; playerId: string }
+  | { kind: 'passcode'; playerId: string; nickname: string }
+  | { kind: 'takeover'; playerId: string; nickname: string; passcode?: string };
+
 interface AppStore {
   screen: Screen;
   connected: boolean;
+  authProfile: PlayerProfile | null;
+  authChecking: boolean;
+  authKickedMessage: string | null;
+  authPendingAction: AuthPendingAction | null;
+  gachaBroadcast: GachaBroadcastEvent | null;
   playerName: string;
   identity: RejoinIdentity | null;
   room: RoomState | null;
@@ -278,6 +307,21 @@ interface AppStore {
 
   // 生命周期
   init(): void;
+  loginWithId(payload: AuthLoginPayload): Promise<{ ok: boolean; status?: AuthLoginAck['status']; error?: string }>;
+  clearAuthPending(): void;
+  logoutAccount(): Promise<void>;
+  renameAccount(nickname: string): Promise<{ ok: boolean; error?: string }>;
+  buySkin(skinId: string): Promise<{ ok: boolean; error?: string }>;
+  exchangeSkin(skinId: string): Promise<{ ok: boolean; error?: string }>;
+  pullGacha(count: 1 | 10): Promise<{ ok: boolean; data?: GachaPullAck; error?: string }>;
+  claimGachaChest(): Promise<{ ok: boolean; data?: GachaChestAck; error?: string }>;
+  dismissGachaBroadcast(): void;
+  adminListPlayers(): Promise<AdminPlayerRow[] | null>;
+  adminGrantSkin(playerId: string, skinId: string): Promise<AdminPlayerRow | null>;
+  adminRevokeSkin(playerId: string, skinId: string): Promise<AdminPlayerRow | null>;
+  adminAdjustBalance(playerId: string, pointsDelta?: number, tokensDelta?: number): Promise<AdminPlayerRow | null>;
+  adminGrantAllPoints(pointsDelta: number): Promise<AdminGrantAllPointsAck | null>;
+  adminDeletePlayer(playerId: string): Promise<boolean>;
   toast(kind: ToastItem['kind'], text: string): void;
   dismissToast(id: number): void;
   dismissSkillToast(): void;
@@ -570,6 +614,39 @@ function readUrlBpRoomCode(): string {
   }
 }
 
+function loadSavedAuth(): SavedAuth | null {
+  try {
+    const raw = localStorage.getItem(LS_AUTH);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as SavedAuth;
+    if (v && typeof v.playerId === 'string' && v.playerId.trim()) {
+      return {
+        playerId: v.playerId.trim(),
+        ...(typeof v.passcode === 'string' && v.passcode ? { passcode: v.passcode } : {}),
+      };
+    }
+  } catch {
+    /* 忽略损坏数据 */
+  }
+  return null;
+}
+
+function saveAuth(auth: SavedAuth): void {
+  try {
+    localStorage.setItem(LS_AUTH, JSON.stringify(auth));
+  } catch {
+    /* 忽略写存储失败 */
+  }
+}
+
+function clearSavedAuth(): void {
+  try {
+    localStorage.removeItem(LS_AUTH);
+  } catch {
+    /* 忽略 */
+  }
+}
+
 function loadIdentity(): RejoinIdentity | null {
   try {
     const raw = localStorage.getItem(LS_IDENTITY);
@@ -840,10 +917,39 @@ function reconcileTableLog(
 
 let lastRoundEndedAt = 0;
 const believerNameCache = new Map<string, string>();
+let gachaBroadcastQueue: GachaBroadcastEvent[] = [];
+let gachaBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
+
+function advanceGachaBroadcast() {
+  if (gachaBroadcastTimer) {
+    clearTimeout(gachaBroadcastTimer);
+    gachaBroadcastTimer = null;
+  }
+  const next = gachaBroadcastQueue.shift() ?? null;
+  useStore.setState({ gachaBroadcast: next });
+  if (next) {
+    gachaBroadcastTimer = setTimeout(() => {
+      gachaBroadcastTimer = null;
+      advanceGachaBroadcast();
+    }, 4800);
+  }
+}
+
+function enqueueGachaBroadcast(ev: GachaBroadcastEvent) {
+  gachaBroadcastQueue.push(ev);
+  if (!useStore.getState().gachaBroadcast && !gachaBroadcastTimer) {
+    advanceGachaBroadcast();
+  }
+}
 
 export const useStore = create<AppStore>((set, get) => ({
   screen: readUrlBpRoomCode() ? 'bp' : 'lobby',
   connected: false,
+  authProfile: null,
+  authChecking: Boolean(loadSavedAuth()),
+  authKickedMessage: null,
+  authPendingAction: null,
+  gachaBroadcast: null,
   playerName: localStorage.getItem(LS_NAME) ?? '',
   identity: loadIdentity(),
   bpRoomIdentity: loadBpRoomIdentity(),
@@ -961,10 +1067,75 @@ export const useStore = create<AppStore>((set, get) => ({
 
     socket.on('connect', () => {
       set({ connected: true });
-      // 自动重连恢复座位：若在大厅初次打开且旧房间已销毁（如服务端重启），静默清掉过期凭证，不再弹「房间不存在」
-      syncRoomState();
+      const curProfile = get().authProfile;
+      const saved = loadSavedAuth();
+      if (curProfile) {
+        void get()
+          .loginWithId({
+            playerId: curProfile.playerId,
+            passcode: saved?.passcode,
+            auto: true,
+          })
+          .then((res) => {
+            if (res.ok && res.status === 'ok') syncRoomState();
+          });
+      } else if (saved) {
+        set({ authChecking: true });
+        void get()
+          .loginWithId({
+            playerId: saved.playerId,
+            passcode: saved.passcode,
+            auto: true,
+          })
+          .then((res) => {
+            if (res.ok && res.status === 'ok') syncRoomState();
+          });
+      } else {
+        set({ authChecking: false });
+      }
     });
     socket.on('disconnect', () => set({ connected: false }));
+
+    socket.on(SERVER_EVENTS.authKicked, (ev: AuthKickedEvent) => {
+      const reason = ev?.reason || '你的账号已在其他设备登录，当前连接已断开';
+      clearSavedAuth();
+      localStorage.removeItem(LS_IDENTITY);
+      set({
+        authProfile: null,
+        authChecking: false,
+        authPendingAction: null,
+        authKickedMessage: reason,
+        identity: null,
+        myId: '',
+        room: null,
+        snap: null,
+        screen: 'lobby',
+      });
+      get().toast('error', reason);
+    });
+
+    socket.on(SERVER_EVENTS.gachaBroadcast, (ev: GachaBroadcastEvent) => {
+      if (ev && ev.skinName) enqueueGachaBroadcast(ev);
+    });
+
+    socket.on(SERVER_EVENTS.authProfileUpdated, (profile: PlayerProfile) => {
+      const prev = get().authProfile;
+      if (!prev || prev.playerId !== profile.playerId) return;
+      const pDiff = profile.points - prev.points;
+      const tDiff = profile.gachaTokens - prev.gachaTokens;
+      set({ authProfile: profile, playerName: profile.nickname });
+      if (pDiff > 0) {
+        get().toast('info', `收到管理员发放 +${pDiff} 游戏点数`);
+      } else if (pDiff < 0) {
+        get().toast('info', `游戏点数已调整 ${pDiff}`);
+      } else if (tDiff > 0) {
+        get().toast('info', `收到管理员发放 +${tDiff} 抽奖积分`);
+      } else if (tDiff < 0) {
+        get().toast('info', `抽奖积分已调整 ${tDiff}`);
+      } else if (profile.unlockedSkins.length !== prev.unlockedSkins.length) {
+        get().toast('info', '你的皮肤库已由管理员实时更新');
+      }
+    });
 
     const handleResume = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -1016,6 +1187,285 @@ export const useStore = create<AppStore>((set, get) => ({
     socket.on(SERVER_EVENTS.error, (msg: unknown) => {
       get().toast('error', typeof msg === 'string' ? msg : String(msg));
     });
+  },
+
+  async loginWithId(payload) {
+    try {
+      const res = await emitAck<AuthLoginAck>(CLIENT_EVENTS.authLogin, payload);
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        if (payload.auto) {
+          clearSavedAuth();
+          set({ authChecking: false, authProfile: null });
+          get().toast('error', err);
+        }
+        return { ok: false, error: err };
+      }
+      if (res.status === 'ok') {
+        const profile = res.profile;
+        saveAuth({
+          playerId: profile.playerId,
+          ...(payload.passcode ? { passcode: payload.passcode } : {}),
+        });
+        localStorage.setItem(LS_NAME, profile.nickname);
+        set({
+          authProfile: profile,
+          authChecking: false,
+          authKickedMessage: null,
+          authPendingAction: null,
+          playerName: profile.nickname,
+        });
+        return { ok: true, status: 'ok' };
+      }
+      if (res.status === 'need_register') {
+        if (payload.auto) {
+          clearSavedAuth();
+          set({ authChecking: false, authProfile: null, authPendingAction: null });
+        } else {
+          set({ authChecking: false, authPendingAction: { kind: 'register', playerId: res.playerId } });
+        }
+        return { ok: true, status: 'need_register' };
+      }
+      if (res.status === 'need_passcode') {
+        set({
+          authChecking: false,
+          authPendingAction: { kind: 'passcode', playerId: res.playerId, nickname: res.nickname },
+        });
+        return { ok: true, status: 'need_passcode' };
+      }
+      if (res.status === 'need_takeover') {
+        set({
+          authChecking: false,
+          authPendingAction: {
+            kind: 'takeover',
+            playerId: res.playerId,
+            nickname: res.nickname,
+            passcode: payload.passcode,
+          },
+        });
+        return { ok: true, status: 'need_takeover' };
+      }
+      return { ok: false, error: '未知登录状态' };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (payload.auto) {
+        set({ authChecking: false });
+      }
+      return { ok: false, error: msg };
+    }
+  },
+
+  clearAuthPending() {
+    set({ authPendingAction: null });
+  },
+
+  async logoutAccount() {
+    try {
+      await emitAck(CLIENT_EVENTS.authLogout);
+    } catch {
+      /* 忽略网络错误，本地仍强制登出 */
+    }
+    clearSavedAuth();
+    localStorage.removeItem(LS_IDENTITY);
+    resetRevealStageHard();
+    clearSkillToastQueue();
+    clearDrawBusy();
+    cancelRuChiClear();
+    set({
+      authProfile: null,
+      authChecking: false,
+      authKickedMessage: null,
+      authPendingAction: null,
+      identity: null,
+      myId: '',
+      room: null,
+      snap: null,
+      records: null,
+      sessions: null,
+      screen: 'lobby',
+    });
+  },
+
+  async renameAccount(rawNickname) {
+    const nickname = rawNickname.trim();
+    if (!nickname) return { ok: false, error: '昵称不能为空' };
+    if (nickname.length > 12) return { ok: false, error: '昵称长度不能超过 12 个字符' };
+    try {
+      const res = await emitAck<AuthRenameAck>(CLIENT_EVENTS.authRename, { nickname });
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        return { ok: false, error: err };
+      }
+      localStorage.setItem(LS_NAME, res.profile.nickname);
+      set({
+        authProfile: res.profile,
+        playerName: res.profile.nickname,
+      });
+      get().toast('info', `已将昵称修改为「${res.profile.nickname}」`);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  },
+
+  async buySkin(skinId) {
+    try {
+      const res = await emitAck<ShopActionAck>(CLIENT_EVENTS.shopBuySkin, { skinId });
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        get().toast('error', err);
+        return { ok: false, error: err };
+      }
+      set({ authProfile: res.profile });
+      return { ok: true };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      get().toast('error', msg);
+      return { ok: false, error: msg };
+    }
+  },
+
+  async exchangeSkin(skinId) {
+    try {
+      const res = await emitAck<ShopActionAck>(CLIENT_EVENTS.shopExchangeSkin, { skinId });
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        get().toast('error', err);
+        return { ok: false, error: err };
+      }
+      set({ authProfile: res.profile });
+      return { ok: true };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      get().toast('error', msg);
+      return { ok: false, error: msg };
+    }
+  },
+
+  async pullGacha(count) {
+    try {
+      const res = await emitAck<GachaPullAck>(CLIENT_EVENTS.gachaPull, { count });
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        get().toast('error', err);
+        return { ok: false, error: err };
+      }
+      set({ authProfile: res.profile });
+      return { ok: true, data: res };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      get().toast('error', msg);
+      return { ok: false, error: msg };
+    }
+  },
+
+  async claimGachaChest() {
+    try {
+      const res = await emitAck<GachaChestAck>(CLIENT_EVENTS.gachaClaimChest, {});
+      if (!res.ok) {
+        const err = (res as { error: string }).error;
+        get().toast('error', err);
+        return { ok: false, error: err };
+      }
+      set({ authProfile: res.profile });
+      return { ok: true, data: res };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      get().toast('error', msg);
+      return { ok: false, error: msg };
+    }
+  },
+
+  dismissGachaBroadcast() {
+    advanceGachaBroadcast();
+  },
+
+  async adminListPlayers() {
+    try {
+      const res = await emitAck<AdminListPlayersAck>(CLIENT_EVENTS.adminListPlayers, {});
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return null;
+      }
+      return res.players;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  },
+
+  async adminGrantSkin(playerId, skinId) {
+    try {
+      const res = await emitAck<AdminPlayerOpAck>(CLIENT_EVENTS.adminGrantSkin, { playerId, skinId });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return null;
+      }
+      return res.player;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  },
+
+  async adminRevokeSkin(playerId, skinId) {
+    try {
+      const res = await emitAck<AdminPlayerOpAck>(CLIENT_EVENTS.adminRevokeSkin, { playerId, skinId });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return null;
+      }
+      return res.player;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  },
+
+  async adminAdjustBalance(playerId, pointsDelta = 0, tokensDelta = 0) {
+    try {
+      const res = await emitAck<AdminPlayerOpAck>(CLIENT_EVENTS.adminAdjustBalance, {
+        playerId,
+        pointsDelta,
+        tokensDelta,
+      });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return null;
+      }
+      return res.player;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  },
+
+  async adminGrantAllPoints(pointsDelta) {
+    try {
+      const res = await emitAck<AdminGrantAllPointsAck>(CLIENT_EVENTS.adminGrantAllPoints, { pointsDelta });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return null;
+      }
+      return res;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  },
+
+  async adminDeletePlayer(playerId) {
+    try {
+      const res = await emitAck<AdminDeletePlayerAck>(CLIENT_EVENTS.adminDeletePlayer, { playerId });
+      if (!res.ok) {
+        get().toast('error', (res as { error: string }).error);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      get().toast('error', e instanceof Error ? e.message : String(e));
+      return false;
+    }
   },
 
   toast(kind, text) {

@@ -16,3 +16,4 @@ export * from './bp/characters';
 export * from './bp/rules';
 export * from './bp/skills';
 export * from './bp/standings';
+export * from './skins/catalog';

@@ -2,7 +2,21 @@
 import type { Server, Socket } from 'socket.io';
 import {
   CLIENT_EVENTS,
+  SERVER_EVENTS,
+  hasSkinOwnership,
   type AckResult,
+  type AdminAdjustBalancePayload,
+  type AdminDeletePlayerAck,
+  type AdminDeletePlayerPayload,
+  type AdminGrantAllPointsAck,
+  type AdminGrantAllPointsPayload,
+  type AdminListPlayersAck,
+  type AdminPlayerOpAck,
+  type AdminSkinOpPayload,
+  type AuthLoginAck,
+  type AuthLoginPayload,
+  type AuthRenameAck,
+  type AuthRenamePayload,
   type BpActionPayload,
   type BpMatchSaveAck,
   type BpMatchSavePayload,
@@ -16,6 +30,9 @@ import {
   type BpRoomSetProxyPayload,
   type BpRoomSetResultPayload,
   type BpRoomUpdateSeatsPayload,
+  type GachaChestAck,
+  type GachaPullAck,
+  type GachaPullPayload,
   type PlayPayload,
   type ReadyPayload,
   type RoleSelectPayload,
@@ -30,6 +47,8 @@ import {
   type ScoreDeleteAck,
   type ScoreDeletePayload,
   type ScoreListAck,
+  type ShopActionAck,
+  type ShopSkinPayload,
   type SkillUsePayload,
   type StatsDeleteAck,
   type StatsDeletePayload,
@@ -38,6 +57,10 @@ import {
 } from '@gdys/shared';
 import type { RoomManager } from './roomManager';
 import type { BpRoomManager } from './bpRoomManager';
+import type { AuthManager } from './authManager';
+import type { StatsViewerFilter } from './supabaseStore';
+import type { ShopGachaService } from './shopGachaService';
+import type { AdminService } from './adminService';
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -101,12 +124,248 @@ function sanitizeSkillPayload(raw: unknown): SkillUsePayload {
   return out;
 }
 
-export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoomManager): void {
+export function registerHandlers(
+  io: Server,
+  rooms: RoomManager,
+  bpRooms?: BpRoomManager,
+  auth?: AuthManager,
+  shopGacha?: ShopGachaService,
+  admin?: AdminService,
+): void {
   io.on('connection', (socket: Socket) => {
+    const resolveViewer = (): StatsViewerFilter | undefined => {
+      if (!auth) return undefined;
+      const session = auth.getSession(socket.id);
+      if (!session) throw new Error('请先登录账号');
+      return { playerId: session.playerId, isAdmin: session.isAdmin };
+    };
+
+    const resolveAccount = (): { playerId: string; nickname: string; isAdmin: boolean } | undefined => {
+      if (!auth) return undefined;
+      const session = auth.getSession(socket.id);
+      if (!session) return undefined;
+      return { playerId: session.playerId, nickname: session.nickname, isAdmin: session.isAdmin };
+    };
+
+    // ── 免密纯 ID 登录 / 切换账号 / 改名 ──
+    socket.on(
+      CLIENT_EVENTS.authLogin,
+      async (payload: AuthLoginPayload | undefined, ack?: (res: AckResult<AuthLoginAck>) => void) => {
+        try {
+          if (!auth) throw new Error('登录服务未启用');
+          const res = await auth.login(socket, payload ?? { playerId: '' });
+          ack?.({ ok: true, ...res });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(CLIENT_EVENTS.authLogout, (_payload: unknown, ack?: (res: AckResult) => void) => {
+      try {
+        rooms.leave(socket.id);
+        bpRooms?.leave(socket.id);
+        auth?.logout(socket.id);
+        ack?.({ ok: true });
+      } catch (e) {
+        ack?.({ ok: false, error: messageOf(e) });
+      }
+    });
+
+    socket.on(
+      CLIENT_EVENTS.authRename,
+      async (payload: AuthRenamePayload | undefined, ack?: (res: AckResult<AuthRenameAck>) => void) => {
+        try {
+          if (!auth) throw new Error('登录服务未启用');
+          const profile = await auth.rename(socket.id, String(payload?.nickname ?? ''));
+          rooms.renamePlayer(socket.id, profile.nickname);
+          bpRooms?.renameMember(socket.id, profile.nickname);
+          ack?.({ ok: true, profile });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    // ── 皮肤商城 & 祈愿抽奖（服务端权威扣费、概率计算与全服欧皇播报） ──
+    socket.on(
+      CLIENT_EVENTS.shopBuySkin,
+      async (payload: ShopSkinPayload | undefined, ack?: (res: AckResult<ShopActionAck>) => void) => {
+        try {
+          if (!auth || !shopGacha) throw new Error('皮肤商城服务未启用');
+          const session = auth.getSession(socket.id);
+          if (!session) throw new Error('请先登录账号');
+          const result = await shopGacha.buySkin(session.playerId, String(payload?.skinId ?? ''));
+          auth.syncProfile(result.profile);
+          ack?.({ ok: true, ...result });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.shopExchangeSkin,
+      async (payload: ShopSkinPayload | undefined, ack?: (res: AckResult<ShopActionAck>) => void) => {
+        try {
+          if (!auth || !shopGacha) throw new Error('积分兑换服务未启用');
+          const session = auth.getSession(socket.id);
+          if (!session) throw new Error('请先登录账号');
+          const result = await shopGacha.exchangeSkin(session.playerId, String(payload?.skinId ?? ''));
+          auth.syncProfile(result.profile);
+          ack?.({ ok: true, ...result });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.gachaPull,
+      async (payload: GachaPullPayload | undefined, ack?: (res: AckResult<GachaPullAck>) => void) => {
+        try {
+          if (!auth || !shopGacha) throw new Error('抽奖服务未启用');
+          const session = auth.getSession(socket.id);
+          if (!session) throw new Error('请先登录账号');
+          const count = payload?.count === 10 ? 10 : 1;
+          const { broadcasts, ...result } = await shopGacha.pull(session.playerId, count);
+          auth.syncProfile(result.profile);
+          for (const b of broadcasts) {
+            io.emit(SERVER_EVENTS.gachaBroadcast, b);
+          }
+          ack?.({ ok: true, ...result });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.gachaClaimChest,
+      async (_payload: unknown, ack?: (res: AckResult<GachaChestAck>) => void) => {
+        try {
+          if (!auth || !shopGacha) throw new Error('档位宝箱服务未启用');
+          const session = auth.getSession(socket.id);
+          if (!session) throw new Error('请先登录账号');
+          const { broadcasts, ...result } = await shopGacha.claimChest(session.playerId);
+          auth.syncProfile(result.profile);
+          for (const b of broadcasts) {
+            io.emit(SERVER_EVENTS.gachaBroadcast, b);
+          }
+          ack?.({ ok: true, ...result });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    // ── 管理后台（全部接口二次校验：必须是已通过口令验证的管理员） ──
+    socket.on(
+      CLIENT_EVENTS.adminListPlayers,
+      async (_payload: unknown, ack?: (res: AckResult<AdminListPlayersAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          auth.requireVerifiedAdmin(socket.id);
+          ack?.({ ok: true, ...(await admin.listPlayers()) });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.adminGrantSkin,
+      async (payload: AdminSkinOpPayload | undefined, ack?: (res: AckResult<AdminPlayerOpAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          auth.requireVerifiedAdmin(socket.id);
+          ack?.({
+            ok: true,
+            ...(await admin.grantSkin(String(payload?.playerId ?? ''), String(payload?.skinId ?? ''))),
+          });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.adminRevokeSkin,
+      async (payload: AdminSkinOpPayload | undefined, ack?: (res: AckResult<AdminPlayerOpAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          auth.requireVerifiedAdmin(socket.id);
+          ack?.({
+            ok: true,
+            ...(await admin.revokeSkin(String(payload?.playerId ?? ''), String(payload?.skinId ?? ''))),
+          });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.adminAdjustBalance,
+      async (payload: AdminAdjustBalancePayload | undefined, ack?: (res: AckResult<AdminPlayerOpAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          auth.requireVerifiedAdmin(socket.id);
+          ack?.({
+            ok: true,
+            ...(await admin.adjustBalance(
+              String(payload?.playerId ?? ''),
+              payload?.pointsDelta,
+              payload?.tokensDelta,
+            )),
+          });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.adminGrantAllPoints,
+      async (payload: AdminGrantAllPointsPayload | undefined, ack?: (res: AckResult<AdminGrantAllPointsAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          auth.requireVerifiedAdmin(socket.id);
+          ack?.({
+            ok: true,
+            ...(await admin.grantAllPoints(Number(payload?.pointsDelta ?? 0))),
+          });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
+    socket.on(
+      CLIENT_EVENTS.adminDeletePlayer,
+      async (payload: AdminDeletePlayerPayload | undefined, ack?: (res: AckResult<AdminDeletePlayerAck>) => void) => {
+        try {
+          if (!auth || !admin) throw new Error('管理后台服务未启用');
+          const actor = auth.requireVerifiedAdmin(socket.id);
+          ack?.({
+            ok: true,
+            ...(await admin.deletePlayer(actor.playerId, String(payload?.playerId ?? ''))),
+          });
+        } catch (e) {
+          ack?.({ ok: false, error: messageOf(e) });
+        }
+      },
+    );
+
     socket.on(CLIENT_EVENTS.roomCreate, (payload: RoomCreatePayload | undefined, ack?: (res: AckResult<RoomCreateAck>) => void) => {
       try {
         const mode = payload?.mode === 'match' ? 'match' : 'casual';
-        ack?.({ ok: true, ...rooms.create(String(payload?.name ?? ''), socket, mode) });
+        const acc = resolveAccount();
+        const displayName = acc?.nickname || String(payload?.name ?? '');
+        ack?.({
+          ok: true,
+          ...rooms.create(displayName, socket, mode, acc ? { playerId: acc.playerId, isAdmin: acc.isAdmin } : undefined),
+        });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });
       }
@@ -114,7 +373,17 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
 
     socket.on(CLIENT_EVENTS.roomJoin, (payload: RoomJoinPayload | undefined, ack?: (res: AckResult<RoomCreateAck>) => void) => {
       try {
-        ack?.({ ok: true, ...rooms.join(String(payload?.code ?? ''), String(payload?.name ?? ''), socket) });
+        const acc = resolveAccount();
+        const displayName = acc?.nickname || String(payload?.name ?? '');
+        ack?.({
+          ok: true,
+          ...rooms.join(
+            String(payload?.code ?? ''),
+            displayName,
+            socket,
+            acc ? { playerId: acc.playerId, isAdmin: acc.isAdmin } : undefined,
+          ),
+        });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });
       }
@@ -224,9 +493,14 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
 
     socket.on(CLIENT_EVENTS.roomSetSkin, (payload: RoomSetSkinPayload | undefined, ack?: (res: AckResult) => void) => {
       try {
+        const skinId = String(payload?.skinId ?? 'default');
+        const session = auth?.getSession(socket.id);
+        if (session && !hasSkinOwnership(session.profile, skinId)) {
+          throw new Error('你尚未拥有该皮肤，请先在皮肤商城解锁');
+        }
         const form = payload?.form === 'A' || payload?.form === 'B' ? payload.form : undefined;
         const serial = typeof payload?.serial === 'string' ? payload.serial : undefined;
-        rooms.setRoleSkin(socket.id, String(payload?.skinId ?? 'default'), serial, form);
+        rooms.setRoleSkin(socket.id, skinId, serial, form);
         ack?.({ ok: true });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });
@@ -286,7 +560,8 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
 
     socket.on(CLIENT_EVENTS.scoreList, async (_payload: unknown, ack?: (res: AckResult<ScoreListAck>) => void) => {
       try {
-        const [records, sessions] = await Promise.all([rooms.listScores(), rooms.listSessions()]);
+        const viewer = resolveViewer();
+        const [records, sessions] = await Promise.all([rooms.listScores(viewer), rooms.listSessions(viewer)]);
         ack?.({ ok: true, records, sessions });
       } catch (e) {
         ack?.({ ok: false, error: messageOf(e) });
@@ -297,6 +572,17 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
       CLIENT_EVENTS.scoreDelete,
       async (payload: ScoreDeletePayload | undefined, ack?: (res: AckResult<ScoreDeleteAck>) => void) => {
         try {
+          const viewer = resolveViewer();
+          if (viewer && !viewer.isAdmin) {
+            if (payload?.clearAll) {
+              throw new Error('仅管理员可执行清空全部战绩');
+            }
+            const targetId = String(payload?.sessionId ?? '');
+            const mine = await rooms.listSessions(viewer);
+            if (!mine.some((s) => s.id === targetId)) {
+              throw new Error('无权删除不包含自己的战绩记录');
+            }
+          }
           if (payload?.clearAll) {
             await rooms.clearSessions();
           } else {
@@ -306,7 +592,7 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
               return;
             }
           }
-          ack?.({ ok: true, sessions: await rooms.listSessions() });
+          ack?.({ ok: true, sessions: await rooms.listSessions(viewer) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
         }
@@ -317,9 +603,10 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
       CLIENT_EVENTS.statsSummary,
       async (payload: StatsSummaryPayload | undefined, ack?: (res: AckResult<StatsSummaryAck>) => void) => {
         try {
+          const viewer = resolveViewer();
           const raw = payload?.mode;
           const mode = raw === 'match' || raw === 'bp' ? raw : 'all';
-          ack?.({ ok: true, ...(await rooms.getStatsSummary(mode)) });
+          ack?.({ ok: true, ...(await rooms.getStatsSummary(mode, viewer)) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
         }
@@ -330,6 +617,10 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
       CLIENT_EVENTS.statsDelete,
       async (payload: StatsDeletePayload | undefined, ack?: (res: AckResult<StatsDeleteAck>) => void) => {
         try {
+          const viewer = resolveViewer();
+          if (viewer && !viewer.isAdmin) {
+            throw new Error('仅管理员可删除云端战绩统计');
+          }
           ack?.({ ok: true, ...(await rooms.deleteStatsMatches(payload ?? {})) });
         } catch (e) {
           ack?.({ ok: false, error: messageOf(e) });
@@ -500,6 +791,7 @@ export function registerHandlers(io: Server, rooms: RoomManager, bpRooms?: BpRoo
     socket.on('disconnect', () => {
       rooms.disconnect(socket.id);
       bpRooms?.disconnect(socket.id);
+      auth?.onDisconnect(socket.id);
     });
   });
 }

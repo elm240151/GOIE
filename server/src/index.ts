@@ -14,10 +14,44 @@ import { JsonFileScoreStore } from './scoreStore';
 import { registerHandlers } from './socketHandlers';
 import { SupabaseAnalyticsStore } from './supabaseStore';
 import { JsonFileBpMatchStore } from './bpMatch';
+import { createPlayerStore } from './playerStore';
+import { AuthManager } from './authManager';
+import { ShopGachaService } from './shopGachaService';
+import { AdminService } from './adminService';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+/** 轻量读取项目根目录与 server/.env（不覆盖外部已注入的环境变量） */
+function loadEnvFiles(): void {
+  const candidates = [join(here, '..', '..', '.env'), join(here, '..', '.env')];
+  for (const file of candidates) {
+    if (!existsSync(file)) continue;
+    try {
+      const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const key = line.slice(0, eq).trim();
+        let val = line.slice(eq + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        if (key && process.env[key] === undefined) {
+          process.env[key] = val;
+        }
+      }
+    } catch {
+      /* 忽略 .env 读取异常 */
+    }
+  }
+}
+
+loadEnvFiles();
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
-const here = fileURLToPath(new URL('.', import.meta.url));
 const distDir = join(here, '..', '..', 'client', 'dist');
 const publicAvatarsDir = join(here, '..', '..', 'client', 'public', 'avatars');
 
@@ -43,6 +77,10 @@ await loadAllRoles();
 const roles: RoleRegistry = new Map(listRoles().map((r) => [r.id, r]));
 const scoreStore = new JsonFileScoreStore(join(here, '..', 'data', 'scores.json'));
 const bpStore = new JsonFileBpMatchStore(join(here, '..', 'data', 'bp-matches.json'));
+const playerStore = createPlayerStore(join(here, '..', 'data', 'players.json'));
+const authManager = new AuthManager({ store: playerStore });
+const shopGachaService = new ShopGachaService({ store: playerStore });
+const adminService = new AdminService(playerStore, authManager);
 const analyticsStore = new SupabaseAnalyticsStore();
 const rooms = new RoomManager({ roles, scoreStore, analyticsStore, bpStore });
 const bpRooms = new BpRoomManager((payload) => rooms.saveBpMatch(payload));
@@ -188,7 +226,7 @@ const io = new Server(httpServer, {
     skipMiddlewares: true,
   },
 });
-registerHandlers(io, rooms, bpRooms);
+registerHandlers(io, rooms, bpRooms, authManager, shopGachaService, adminService);
 
 httpServer.listen(PORT, HOST, () => {
   const lans = getLanAddresses();

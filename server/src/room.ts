@@ -92,6 +92,10 @@ export const DEV_NAMES = ['Elm', '挂哥'];
 
 interface Seat {
   id: string;
+  /** 绑定的固定账号 ID（来自登录系统 players.player_id，缺省时回退到座位 id） */
+  accountId?: string;
+  /** 账号是否为管理员（如 Elm；即使改名也保留开发者能力） */
+  isAdmin?: boolean;
   name: string;
   roleId: string;
   ready: boolean;
@@ -220,7 +224,7 @@ export class Room {
         connected: s.connected,
         isHost: s.isHost,
         isBot: s.isBot,
-        isDev: DEV_NAMES.includes(s.name),
+        isDev: Boolean(s.isAdmin) || DEV_NAMES.includes(s.name),
         devDraw: s.devDraw,
         ...(s.roleSkinId !== undefined ? { roleSkinId: s.roleSkinId } : {}),
         ...(s.roleSkinSerial !== undefined ? { roleSkinSerial: s.roleSkinSerial } : {}),
@@ -246,7 +250,12 @@ export class Room {
 
   // ---------- 大厅 ----------
 
-  addPlayer(name: string, socket: RoomSocket, isHost: boolean): { playerId: string; secret: string } {
+  addPlayer(
+    name: string,
+    socket: RoomSocket,
+    isHost: boolean,
+    account?: { playerId: string; isAdmin?: boolean },
+  ): { playerId: string; secret: string } {
     name = name.trim();
     if (!name || name.length > 12) throw new Error('名字需为 1-12 个字符');
     if (this.phase !== 'lobby') throw new Error('游戏已开始，无法加入');
@@ -256,6 +265,8 @@ export class Room {
     const secret = generatePlayerSecret();
     this.seats.push({
       id: playerId,
+      ...(account?.playerId ? { accountId: account.playerId } : {}),
+      ...(account?.isAdmin ? { isAdmin: true } : {}),
       name,
       roleId: '',
       ready: false,
@@ -269,6 +280,20 @@ export class Room {
     this.sockets.set(playerId, socket);
     if (isHost) this.hostId = playerId;
     return { playerId, secret };
+  }
+
+  /** 实时同步玩家改名（不影响固定账号 ID 与战绩归属） */
+  renamePlayer(playerId: string, newName: string): void {
+    const clean = newName.trim();
+    if (!clean || clean.length > 12) return;
+    const seat = this.seats.find((s) => s.id === playerId);
+    if (!seat || seat.name === clean) return;
+    seat.name = clean;
+    if (this.engine) {
+      this.engine.renamePlayer(playerId, clean);
+      this.syncSnapshots();
+    }
+    this.broadcastState();
   }
 
   /** 房主加人机：按一次加一个；白板（无角色、自动准备），无 socket 由房间自动驱动 */
@@ -311,7 +336,7 @@ export class Room {
   setDevDraw(playerId: string, enabled: boolean): void {
     const seat = this.seats.find((s) => s.id === playerId);
     if (!seat) throw new Error('该座位不存在');
-    if (!DEV_NAMES.includes(seat.name)) throw new Error('仅开发者账号（Elm / 挂哥）可用');
+    if (!seat.isAdmin && !DEV_NAMES.includes(seat.name)) throw new Error('仅开发者账号（Elm / 挂哥）可用');
     seat.devDraw = enabled;
     if (this.engine) {
       this.engine.setDevDraw(playerId, enabled);
@@ -478,7 +503,7 @@ export class Room {
     this.lastBpBans.push({
       roleId,
       roleName: bannedRole?.name ?? roleId,
-      bannedByPlayerId: playerId,
+      bannedByPlayerId: actorSeat?.accountId ?? playerId,
       bannedByName: actorSeat?.name ?? playerId,
       bannedByFaction: actorSeat?.roleId ? getRoleMeta(actorSeat.roleId).faction : 'unknown',
       banOrder: this.bp.bannedRoleIds.length,
@@ -1041,6 +1066,7 @@ export class Room {
     const endedAt = new Date().toISOString();
     const roundPlayers = this.seats.map((s) => ({
       id: s.id,
+      ...(s.accountId ? { accountId: s.accountId } : {}),
       name: s.name,
       roleId: s.roleId,
       score: snap.scoreDeltas?.[s.id] ?? 0,
@@ -1076,6 +1102,7 @@ export class Room {
         updatedAt: endedAt,
         players: this.seats.map((s) => ({
           id: s.id,
+          ...(s.accountId ? { accountId: s.accountId } : {}),
           name: s.name,
           totalScore: snap.totals[s.id] ?? 0,
         })),
@@ -1091,7 +1118,7 @@ export class Room {
         mode: this.mode,
         durationSeconds,
         totalRounds: this.gameRoundCount,
-        winnerPlayerId: snap.winnerId,
+        winnerPlayerId: winnerSeat?.accountId ?? snap.winnerId,
         winnerName: winnerSeat?.name ?? null,
         winnerRoleId,
         winnerRoleName: winnerRoleId ? (this.roles.get(winnerRoleId)?.name ?? winnerRoleId) : null,
@@ -1101,7 +1128,7 @@ export class Room {
           const rId = s.roleId || 'blank';
           const rName = s.roleId ? (this.roles.get(s.roleId)?.name ?? s.roleId) : '白板';
           return {
-            playerId: s.id,
+            playerId: s.accountId ?? s.id,
             playerName: s.name,
             roleId: rId,
             roleName: rName,

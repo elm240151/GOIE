@@ -15,8 +15,10 @@ import type { ScoreStore } from './scoreStore';
 import {
   buildSessionMatchRows,
   computeAnalyticsFromRecords,
+  filterMatchRowsForViewer,
   type AnalyticsStore,
   type RawMatchRow,
+  type StatsViewerFilter,
 } from './supabaseStore';
 import { bpInputToRawRow, buildBpMatchInput, MemoryBpMatchStore, type BpMatchStore } from './bpMatch';
 
@@ -52,7 +54,12 @@ export class RoomManager {
     this.engineFactory = opts.engineFactory;
   }
 
-  create(name: string, socket: RoomSocket, mode: RoomMode = 'casual'): { code: string; playerId: string; secret: string } {
+  create(
+    name: string,
+    socket: RoomSocket,
+    mode: RoomMode = 'casual',
+    account?: { playerId: string; isAdmin?: boolean },
+  ): { code: string; playerId: string; secret: string } {
     this.detachSocket(socket.id);
     const room = new Room({
       code: this.newCode(),
@@ -65,21 +72,33 @@ export class RoomManager {
       botAskMs: this.botAskMs,
       engineFactory: this.engineFactory,
     });
-    const seat = room.addPlayer(name, socket, true);
+    const seat = room.addPlayer(name, socket, true, account);
     this.rooms.set(room.code, room);
     this.route.set(socket.id, { room, playerId: seat.playerId });
     room.broadcastState();
     return { code: room.code, playerId: seat.playerId, secret: seat.secret };
   }
 
-  join(code: string, name: string, socket: RoomSocket): { code: string; playerId: string; secret: string } {
+  join(
+    code: string,
+    name: string,
+    socket: RoomSocket,
+    account?: { playerId: string; isAdmin?: boolean },
+  ): { code: string; playerId: string; secret: string } {
     const room = this.rooms.get(String(code ?? '').trim());
     if (!room) throw new Error('房间不存在');
     this.detachSocket(socket.id);
-    const seat = room.addPlayer(name, socket, false);
+    const seat = room.addPlayer(name, socket, false, account);
     this.route.set(socket.id, { room, playerId: seat.playerId });
     room.broadcastState();
     return { code: room.code, playerId: seat.playerId, secret: seat.secret };
+  }
+
+  /** 若该 socket 当前在房间内，实时同步其昵称并广播房间状态/快照 */
+  renamePlayer(socketId: string, newName: string): void {
+    const hit = this.route.get(socketId);
+    if (!hit) return;
+    hit.room.renamePlayer(hit.playerId, newName);
   }
 
   rejoin(code: string, playerId: string, secret: string, socket: RoomSocket): void {
@@ -188,12 +207,16 @@ export class RoomManager {
     this.route.delete(socketId);
   }
 
-  async listScores() {
-    return this.scoreStore.list();
+  async listScores(viewer?: StatsViewerFilter) {
+    const all = await this.scoreStore.list();
+    if (!viewer || viewer.isAdmin) return all;
+    return all.filter((rec) => rec.players.some((p) => (p.accountId ?? p.id) === viewer.playerId));
   }
 
-  async listSessions() {
-    return this.scoreStore.listSessions();
+  async listSessions(viewer?: StatsViewerFilter) {
+    const all = await this.scoreStore.listSessions();
+    if (!viewer || viewer.isAdmin) return all;
+    return all.filter((s) => s.players.some((p) => (p.accountId ?? p.id) === viewer.playerId));
   }
 
   async deleteSession(id: string) {
@@ -204,10 +227,10 @@ export class RoomManager {
     return this.scoreStore.clearSessions();
   }
 
-  async getStatsSummary(mode: StatsModeFilter): Promise<StatsSummaryAck> {
+  async getStatsSummary(mode: StatsModeFilter, viewer?: StatsViewerFilter): Promise<StatsSummaryAck> {
     if (this.analyticsStore?.enabled) {
       try {
-        return await this.analyticsStore.getSummary(mode);
+        return await this.analyticsStore.getSummary(mode, viewer);
       } catch (e) {
         console.error('[Supabase] getSummary 失败，降级使用本地战绩:', e);
       }
@@ -216,7 +239,7 @@ export class RoomManager {
       ...buildSessionMatchRows(await this.scoreStore.listSessions()),
       ...(await this.bpStore.list()),
     ];
-    return computeAnalyticsFromRecords(rows, mode, 'local');
+    return computeAnalyticsFromRecords(filterMatchRowsForViewer(rows, viewer), mode, 'local');
   }
 
   /** 删除指定场次或整场纯 BP 房间战绩（同步清理云端与本地缓存） */

@@ -496,6 +496,8 @@ export const STR = {
 
 /** 玩家名 localStorage 键 */
 export const LS_NAME = 'gdys-name';
+/** 登录态 localStorage 键：{ playerId, passcode? } */
+export const LS_AUTH = 'gdys-auth';
 /** 重连身份 localStorage 键：{roomId, playerId, secret} */
 export const LS_IDENTITY = 'gdys-identity';
 

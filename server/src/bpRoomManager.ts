@@ -207,6 +207,17 @@ export class BpRoomManager {
     }
   }
 
+  renameMember(socketId: string, newName: string): void {
+    const hit = this.route.get(socketId);
+    if (!hit) return;
+    const clean = newName.trim();
+    if (!clean) return;
+    const member = hit.room.members.get(hit.memberId);
+    if (!member || member.name === clean) return;
+    member.name = clean;
+    this.broadcast(hit.room);
+  }
+
   leave(socketId: string): void {
     const hit = this.route.get(socketId);
     if (!hit) return;

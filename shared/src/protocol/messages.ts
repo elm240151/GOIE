@@ -1,6 +1,7 @@
 // Socket.IO 协议：事件名常量 + 载荷类型（两端共用，避免字符串漂移）
 
 import type { DevCardSpec } from '../roles/types';
+import type { GachaVisualTier, SkinQuality } from '../skins/catalog';
 
 export type RoomMode = 'casual' | 'match';
 
@@ -8,6 +9,19 @@ export type RoomMode = 'casual' | 'match';
 export type MatchMode = RoomMode | 'bp';
 
 export const CLIENT_EVENTS = {
+  authLogin: 'auth:login',
+  authLogout: 'auth:logout',
+  authRename: 'auth:rename',
+  shopBuySkin: 'shop:buySkin',
+  shopExchangeSkin: 'shop:exchangeSkin',
+  gachaPull: 'gacha:pull',
+  gachaClaimChest: 'gacha:claimChest',
+  adminListPlayers: 'admin:listPlayers',
+  adminGrantSkin: 'admin:grantSkin',
+  adminRevokeSkin: 'admin:revokeSkin',
+  adminAdjustBalance: 'admin:adjustBalance',
+  adminGrantAllPoints: 'admin:grantAllPoints',
+  adminDeletePlayer: 'admin:deletePlayer',
   roomCreate: 'room:create',
   roomJoin: 'room:join',
   roomRejoin: 'room:rejoin',
@@ -48,6 +62,9 @@ export const CLIENT_EVENTS = {
 } as const;
 
 export const SERVER_EVENTS = {
+  authKicked: 'auth:kicked',
+  authProfileUpdated: 'auth:profileUpdated',
+  gachaBroadcast: 'gacha:broadcast',
   roomUpdated: 'room:updated',
   snapshot: 'game:snapshot',
   event: 'game:event',
@@ -59,6 +76,148 @@ export const SERVER_EVENTS = {
 
 /** ack 回调的统一返回：ok:true 带数据，ok:false 带中文错误 */
 export type AckResult<T extends object = Record<string, unknown>> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** 玩家账号资料（对应数据库 players 表） */
+export interface PlayerProfile {
+  playerId: string;
+  nickname: string;
+  points: number;
+  gachaTokens: number;
+  totalPulls: number;
+  claimedChests: number;
+  unlockedSkins: string[];
+  isAdmin: boolean;
+  createdAt: string;
+}
+
+export interface AuthLoginPayload {
+  playerId: string;
+  /** 防手滑建废号：账号不存在时前端确认后传 true 才注册 */
+  confirmRegister?: boolean;
+  /** 防误顶号：账号已在线时前端确认后传 true 才强制接管 */
+  forceTakeover?: boolean;
+  /** 管理员口令（is_admin = true 时必传） */
+  passcode?: string;
+  /** 是否为页面加载时的自动校验登录 */
+  auto?: boolean;
+}
+
+export type AuthLoginAck =
+  | { status: 'ok'; profile: PlayerProfile }
+  | { status: 'need_register'; playerId: string }
+  | { status: 'need_passcode'; playerId: string; nickname: string }
+  | { status: 'need_takeover'; playerId: string; nickname: string };
+
+export interface AuthRenamePayload {
+  nickname: string;
+}
+
+export interface AuthRenameAck {
+  profile: PlayerProfile;
+}
+
+export interface AuthKickedEvent {
+  reason: string;
+}
+
+export interface ShopSkinPayload {
+  skinId: string;
+}
+
+export interface ShopActionAck {
+  profile: PlayerProfile;
+  skinId: string;
+}
+
+export interface GachaPullPayload {
+  count: 1 | 10;
+}
+
+export interface GachaItemResult {
+  kind: 'skin' | 'tokens';
+  visualTier: GachaVisualTier;
+  /** 是否抽中无双限定（触发红金二段爆发与专属大字弹窗） */
+  isWushuang?: boolean;
+  skinId?: string;
+  skinName?: string;
+  roleId?: string;
+  roleName?: string;
+  quality?: SkinQuality;
+  /** 抽中已有皮肤（含管理员全皮重复转化）时为 true */
+  isDuplicate?: boolean;
+  /** 本项获得的积分（纯积分项、空池回退或重复转化） */
+  tokensAwarded: number;
+  label: string;
+}
+
+export interface GachaPullAck {
+  profile: PlayerProfile;
+  items: GachaItemResult[];
+  highestTier: GachaVisualTier;
+  /** 十连出金时 20% 概率触发「紫变金」改命彩蛋 */
+  fakeoutPurpleToGold: boolean;
+  totalTokensGained: number;
+}
+
+export interface GachaChestAck {
+  profile: PlayerProfile;
+  item: GachaItemResult;
+}
+
+export interface GachaBroadcastEvent {
+  id: string;
+  playerId: string;
+  nickname: string;
+  skinId: string;
+  skinName: string;
+  roleName: string;
+  quality: 'wushuang' | 'precious';
+  at: string;
+}
+
+/** 管理后台：带在线状态的玩家条目 */
+export interface AdminPlayerRow extends PlayerProfile {
+  isOnline: boolean;
+}
+
+export interface AdminListPlayersAck {
+  players: AdminPlayerRow[];
+}
+
+export interface AdminSkinOpPayload {
+  playerId: string;
+  skinId: string;
+}
+
+export interface AdminAdjustBalancePayload {
+  playerId: string;
+  /** 点数变化量（可正可负，后端保证结果 >= 0） */
+  pointsDelta?: number;
+  /** 积分变化量（可正可负，后端保证结果 >= 0） */
+  tokensDelta?: number;
+}
+
+export interface AdminPlayerOpAck {
+  player: AdminPlayerRow;
+}
+
+export interface AdminGrantAllPointsPayload {
+  pointsDelta: number;
+}
+
+export interface AdminGrantAllPointsAck {
+  updatedCount: number;
+  pointsDelta: number;
+  players: AdminPlayerRow[];
+}
+
+export interface AdminDeletePlayerPayload {
+  playerId: string;
+}
+
+export interface AdminDeletePlayerAck {
+  deletedPlayerId: string;
+}
 
 export interface RoomCreatePayload {
   name: string;
@@ -408,11 +567,12 @@ export interface GameRecord {
   at: string;
   roomId: string;
   winnerId: string | null;
-  players: { id: string; name: string; roleId: string; score: number }[];
+  players: { id: string; accountId?: string; name: string; roleId: string; score: number }[];
 }
 
 export interface SessionRoundPlayer {
   id: string;
+  accountId?: string;
   name: string;
   roleId: string;
   score: number;
@@ -433,7 +593,7 @@ export interface SessionRecord {
   mode: RoomMode;
   startedAt: string;
   updatedAt: string;
-  players: { id: string; name: string; totalScore: number }[];
+  players: { id: string; accountId?: string; name: string; totalScore: number }[];
   rounds: SessionRound[];
 }
 
@@ -499,6 +659,7 @@ export interface RecentMatchBan {
 }
 
 export interface RecentMatchPlayer {
+  playerId?: string;
   playerName: string;
   roleId: string;
   roleName: string;
