@@ -181,6 +181,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
       'radial-gradient(58% 48% at 78% 18%, rgba(255, 224, 152, 0.72) 0%, transparent 64%), radial-gradient(46% 42% at 18% 16%, rgba(224, 92, 68, 0.36) 0%, transparent 62%), linear-gradient(155deg, #fff9ef 0%, #f6e1c1 58%, #ebc69a 100%)',
   },
   {
+    id: 'mu-yun-yao',
+    slot: 'table',
+    name: '牧云谣 · 立体童话书',
+    desc: '羊年限定暗调复古羊皮纸桌布，烫金童话书页边框、立体纸雕边缘景深与午后晴窗丁达尔光束',
+    preview:
+      'radial-gradient(54% 44% at 78% 16%, rgba(230, 194, 128, 0.34) 0%, transparent 62%), radial-gradient(44% 40% at 22% 80%, rgba(217, 83, 88, 0.24) 0%, transparent 64%), linear-gradient(158deg, #3d2b22 0%, #2c1f19 56%, #201612 100%)',
+  },
+  {
     id: DUNHUANG_TABLE_ID,
     slot: 'table',
     name: '敦煌壁画（赛季共用）',
@@ -271,6 +279,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
       'radial-gradient(56% 48% at 24% 24%, rgba(78, 168, 222, 0.56) 0%, transparent 62%), radial-gradient(54% 48% at 78% 76%, rgba(236, 98, 72, 0.52) 0%, transparent 64%), linear-gradient(148deg, #1b4a86 0%, #3d245c 50%, #8e2432 100%)',
   },
   {
+    id: 'mu-yun-yao',
+    slot: 'cardBack',
+    name: '牧云谣 · 童话书封',
+    desc: '复古胡桃木暗亚麻烫金童话书封牌背，云朵小羊徽章与草莓火漆印',
+    preview:
+      'radial-gradient(54% 48% at 50% 34%, rgba(230, 194, 128, 0.42) 0%, transparent 62%), radial-gradient(42% 38% at 50% 78%, rgba(217, 83, 88, 0.36) 0%, transparent 62%), linear-gradient(152deg, #3d2b22 0%, #2a1e18 58%, #1e1511 100%)',
+  },
+  {
     id: DUNHUANG_CARDBACK_ID,
     slot: 'cardBack',
     name: '敦煌壁画（赛季共用）',
@@ -356,6 +372,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'linear-gradient(155deg, #ffffff 0%, #f3f7fc 55%, #faf2ee 100%)',
   },
+  {
+    id: 'mu-yun-yao',
+    slot: 'cardFace',
+    name: '牧云谣 · 奶油羊绒笺',
+    desc: '奶油羊绒白高对比书页牌面配香槟细金边，选中浮现草莓蔷薇与棱镜柔光',
+    preview:
+      'radial-gradient(54% 46% at 80% 18%, rgba(230, 194, 128, 0.24) 0%, transparent 62%), linear-gradient(158deg, #fdf8f2 0%, #f7efe6 60%, #f5e6e4 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -377,6 +401,7 @@ export type SkinTierTone =
   | 'peach'
   | 'festival'
   | 'wushuang'
+  | 'sheep-limited'
   | 'dunhuang';
 
 export interface RoleSkinDef {
@@ -412,6 +437,20 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     table: 'feng-ye-ci-a',
     cardBack: 'feng-ye-ci',
     cardFace: 'feng-ye-ci',
+  },
+  {
+    id: 'mu-yun-yao',
+    roleId: 'juyuan',
+    roleName: '巨渊',
+    name: '牧云谣',
+    tier: '羊年限定',
+    tierTone: 'sheep-limited',
+    desc: '次顶级法式古典童话绘本限定：午后晴窗花房、奶油白蕾丝、草莓火漆与云朵小羊。自带 3D 全息书封闪卡、破框动态头像、立体童话书牌桌、三处云朵小羊技能交互、开局绘本横幅与专属晴窗胜利结算页。',
+    preview:
+      'radial-gradient(56% 52% at 24% 22%, rgba(253, 248, 242, 0.88) 0%, transparent 56%), radial-gradient(48% 46% at 78% 76%, rgba(217, 83, 88, 0.56) 0%, transparent 64%), linear-gradient(148deg, #e6c280 0%, #6b4636 48%, #261c17 100%)',
+    table: 'mu-yun-yao',
+    cardBack: 'mu-yun-yao',
+    cardFace: 'mu-yun-yao',
   },
   {
     id: 'qiyang-xilu',

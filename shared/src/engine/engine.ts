@@ -739,7 +739,16 @@ export class GameEngine {
       this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal) && !finishSpecial, 0, false, finishSpecial);
     this.declareUsedRound.add(playerId);
     // 【晋升】：手牌 ≥7 时盖下的牌不能被质疑
-    if (hand.length >= 7) return play();
+    if (hand.length >= 7) {
+      this.emit({
+        type: 'skill:triggered',
+        playerId,
+        roleId: me.roleId,
+        skillId: 'jin-sheng',
+        text: `【晋升】手牌 ≥7，盖下的牌不可被质疑，按声明「${rankLabel(claimed)}」打出`,
+      });
+      return play();
+    }
     const voters = this.players.filter((p) => p.id !== playerId && !this.eliminated.has(p.id) && !this.isPetrified(p.id));
     if (voters.length === 0) return play();
     const ask: SkillAsk = {

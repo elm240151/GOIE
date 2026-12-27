@@ -16,6 +16,9 @@ import { STR } from '../strings';
 import HolographicSkinCard from './HolographicSkinCard';
 import { useWushuangSerial } from './WushuangShowcase';
 import { FENG_YE_CI_ROLE_ID, FENG_YE_CI_SKIN_ID, saveWushuangSerial } from '../skinConfigs/doggieFengYeCi';
+import { MU_YUN_YAO_CONFIG, MU_YUN_YAO_ROLE_ID, MU_YUN_YAO_SKIN_ID } from '../skinConfigs/juyuanMuYunYao';
+import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
+import { MuYunYaoHoloCard, SheepLimitedTierBadge } from './MuYunYaoShowcase';
 
 interface Props {
   open: boolean;
@@ -155,13 +158,17 @@ export default function SkinModal({ open, onClose }: Props) {
                               <span className="skin-card-meta">
                                 <strong>
                                   {sk.name}
-                                  {sk.tier && (
-                                    <em
-                                      className={`skin-tier-badge is-compact${sk.tierTone ? ` is-tone-${sk.tierTone}` : ''}${sk.tier === 'FMVP' ? ' is-fmvp' : ''}`}
-                                    >
-                                      {sk.tier}
-                                    </em>
-                                  )}
+                                  {sk.tier &&
+                                    (sk.tierTone === 'sheep-limited' ? (
+                                      <SheepLimitedTierBadge compact />
+                                    ) : (
+                                      <em
+                                        className={`skin-tier-badge is-compact${sk.tierTone ? ` is-tone-${sk.tierTone}` : ''}${sk.tier === 'FMVP' ? ' is-fmvp' : ''}`}
+                                        data-season={sk.seasonSkinId ? getSeasonSkinById(sk.seasonSkinId)?.season : undefined}
+                                      >
+                                        {sk.tier}
+                                      </em>
+                                    ))}
                                   {active && <em className="skin-active-tag">{STR.skins.inUse}</em>}
                                 </strong>
                                 <span>{sk.desc}</span>
@@ -184,6 +191,20 @@ export default function SkinModal({ open, onClose }: Props) {
                                 onChange={(e) => saveWushuangSerial(e.target.value)}
                               />
                             </div>
+                          </div>
+                        </div>
+                      )}
+                      {roleId === MU_YUN_YAO_ROLE_ID && activeSkin === MU_YUN_YAO_SKIN_ID && (
+                        <div className="myy-modal-showcase">
+                          <MuYunYaoHoloCard compact />
+                          <div className="myy-modal-showcase-copy">
+                            <div className="myy-modal-showcase-title">
+                              <span>{MU_YUN_YAO_CONFIG.name}</span>
+                              <SheepLimitedTierBadge compact />
+                            </div>
+                            <p>
+                              法式古典童话绘本风次顶级限定：含 3D 全息烫金书封闪卡、破框动态头像、立体童话书牌桌、三处「云朵小羊」技能交互与晴窗丁达尔结算底板。
+                            </p>
                           </div>
                         </div>
                       )}

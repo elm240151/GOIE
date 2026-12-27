@@ -10,10 +10,12 @@ import RoleAvatar from './RoleAvatar';
 import Card from './Card';
 import StatusBadges from './StatusBadges';
 import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
+import { isMuYunYaoSkin } from '../skinConfigs/juyuanMuYunYao';
 import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import { DunhuangTokenBadge } from './DunhuangFxPrimitives';
 import { dunhuangAccentStyle } from './DunhuangSkinLayer';
 import { useWushuangSerial, WushuangPlayerIdentity } from './WushuangShowcase';
+import { MuYunYaoPlayerIdentity } from './MuYunYaoShowcase';
 
 interface Props {
   player: GameSnapshot['players'][number];
@@ -89,6 +91,8 @@ function PlayerSeat({
   const isFyc = !player.believer && isFengYeCiSkin(role?.id, resolvedSkinId);
   const fycForm: FengYeCiForm = doggieForm ?? roomPlayer?.roleSkinForm ?? 'A';
   const fycSerial = isMe ? myWushuangSerial : (roomPlayer?.roleSkinSerial ?? 'No.001');
+  const isMyy = !player.believer && isMuYunYaoSkin(role?.id, resolvedSkinId);
+  const myyJinShengActive = isMyy && !player.eliminated && player.handCount >= 7;
 
   // 过牌气泡两阶段：入场弹起 → 2.2s 淡出 → 2.6s 卸载
   const passedTs = passedAt[player.id];
@@ -257,7 +261,7 @@ function PlayerSeat({
   const isBelieverControlling = isTurn && player.believer?.ownerId === myId;
   return (
     <div
-      className={`seat ${isFyc ? `is-fyc-seat is-fyc-form-${fycForm}` : ''} ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isFyc ? `is-fyc-seat is-fyc-form-${fycForm}` : ''} ${isMyy ? `is-myy-seat${myyJinShengActive ? ' is-myy-jinsheng' : ''}` : ''} ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -321,6 +325,8 @@ function PlayerSeat({
               size="sm"
               skinId={resolvedSkinId}
               fengYeCiForm={isFyc ? fycForm : undefined}
+              muYunYaoBreakout={isMyy}
+              jinShengActive={myyJinShengActive}
               className="seat-role-avatar"
             />
             {player.eliminated && (
@@ -341,6 +347,8 @@ function PlayerSeat({
       <div className="seat-name">
         {isFyc ? (
           <WushuangPlayerIdentity name={player.name} serial={fycSerial} compact />
+        ) : isMyy ? (
+          <MuYunYaoPlayerIdentity name={player.name} compact />
         ) : (
           player.name
         )}
@@ -351,6 +359,9 @@ function PlayerSeat({
       </div>
       {isFyc && isTurn && turnDeadline > 0 && (
         <FycTurnProgressBar deadline={turnDeadline} form={fycForm} />
+      )}
+      {isMyy && isTurn && turnDeadline > 0 && (
+        <MyyTurnProgressBar deadline={turnDeadline} />
       )}
       <div className="seat-meta">
         {player.believer ? (
@@ -535,6 +546,26 @@ function FycTurnProgressBar({ deadline, form }: { deadline: number; form: FengYe
   return (
     <div className="fyc-seat-timer-bar" aria-hidden="true">
       <div className={`fyc-seat-timer-fill is-form-${form}`} style={{ width: `${pct.toFixed(1)}%` }} />
+    </div>
+  );
+}
+
+/** 《牧云谣》座位局部回合倒计时细锐流光条（香槟金至草莓红，末端带星屑拖尾） */
+function MyyTurnProgressBar({ deadline }: { deadline: number }) {
+  const [pct, setPct] = useState(100);
+  useEffect(() => {
+    const totalMs = Math.max(5000, deadline - Date.now());
+    const update = () => {
+      const left = Math.max(0, deadline - Date.now());
+      setPct(Math.max(0, Math.min(100, (left / totalMs) * 100)));
+    };
+    update();
+    const id = setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [deadline]);
+  return (
+    <div className="fyc-seat-timer-bar" aria-hidden="true">
+      <div className="seat-timer-bar" style={{ width: `${pct.toFixed(1)}%`, height: '100%', borderRadius: '999px' }} />
     </div>
   );
 }

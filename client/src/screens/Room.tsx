@@ -5,6 +5,9 @@ import { useStore } from '../store';
 import { STR } from '../strings';
 import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
 import HolographicSkinCard from '../components/HolographicSkinCard';
+import { MuYunYaoHoloCard, MuYunYaoPlayerIdentity, SheepLimitedTierBadge } from '../components/MuYunYaoShowcase';
+import { isMuYunYaoSkin } from '../skinConfigs/juyuanMuYunYao';
+import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import {
   FengYeCiEntranceBanner,
   useWushuangSerial,
@@ -469,6 +472,16 @@ export default function Room() {
                         serial={p.id === myId ? myWushuangSerial : (p.roleSkinSerial ?? 'No.001')}
                         compact
                       />
+                    ) : pRole &&
+                      isMuYunYaoSkin(
+                        pRole.id,
+                        resolvePlayerSkinId(
+                          pRole.id,
+                          { isMe: p.id === myId, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+                          skins,
+                        ),
+                      ) ? (
+                      <MuYunYaoPlayerIdentity name={p.name} compact />
                     ) : (
                       <span className="seat-pill-name">{p.name}</span>
                     )}
@@ -828,6 +841,10 @@ export default function Room() {
                                     onFormChange={setFycPreviewForm}
                                   />
                                 </div>
+                              ) : isMuYunYaoSkin(form.id, activeSkin) ? (
+                                <div className="detail-portrait-stage is-sheep-limited" key={`portrait-${form.id}-${activeSkin}`}>
+                                  <MuYunYaoHoloCard compact selectFlash />
+                                </div>
                               ) : (
                                 <div
                                   className={`detail-portrait-stage${isFmvp ? ' is-fmvp-foil' : ''}`}
@@ -870,7 +887,7 @@ export default function Room() {
                                   ) : (
                                     <RoleAvatar role={form} size="lg" />
                                   )}
-                                  {activeSkinDef?.tier && (
+                                  {activeSkinDef?.tier && skinTone !== 'dunhuang' && (
                                     <span
                                       className={`skin-tier-badge detail-portrait-tier is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
                                     >
@@ -883,13 +900,21 @@ export default function Room() {
                                 <h3 className="detail-name">{form.name}</h3>
                                 {activeSkinDef && (
                                   <div className="detail-skin-heading">
-                                    {activeSkinDef.tier && (
-                                      <span
-                                        className={`skin-tier-badge is-compact is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
-                                      >
-                                        {activeSkinDef.tier}
-                                      </span>
-                                    )}
+                                    {activeSkinDef.tier &&
+                                      (skinTone === 'sheep-limited' ? (
+                                        <SheepLimitedTierBadge compact />
+                                      ) : (
+                                        <span
+                                          className={`skin-tier-badge is-compact is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}
+                                          data-season={
+                                            activeSkinDef.seasonSkinId
+                                              ? getSeasonSkinById(activeSkinDef.seasonSkinId)?.season
+                                              : undefined
+                                          }
+                                        >
+                                          {activeSkinDef.tier}
+                                        </span>
+                                      ))}
                                     <span className="detail-skin-heading-name">{activeSkinDef.name}</span>
                                   </div>
                                 )}
@@ -910,18 +935,31 @@ export default function Room() {
                                   const active = activeSkin === sk.id;
                                   const chipFmvp = sk.tier === 'FMVP';
                                   const chipTone = sk.tierTone ?? 'gold';
+                                  const dhSkin = sk.seasonSkinId ? getSeasonSkinById(sk.seasonSkinId) : undefined;
+                                  const dotBg = dhSkin
+                                    ? `radial-gradient(circle at 32% 28%, #fffdf8 0%, ${dhSkin.accentColor} 58%, #5c3e24 100%)`
+                                    : sk.preview;
                                   return (
                                     <button
                                       key={sk.id}
                                       type="button"
                                       className={`detail-skin-chip is-tone-${chipTone}${active ? ' is-active' : ''}${chipFmvp ? ' is-fmvp' : ''}`}
+                                      style={
+                                        dhSkin
+                                          ? ({ '--dh-chip-accent': dhSkin.accentColor } as React.CSSProperties)
+                                          : undefined
+                                      }
                                       aria-pressed={active}
                                       title={sk.desc}
                                       onClick={() => setRoleSkin(form.id, sk.id)}
                                     >
-                                      <span className="detail-skin-dot" style={{ background: sk.preview }} aria-hidden="true" />
+                                      <span className="detail-skin-dot" style={{ background: dotBg }} aria-hidden="true" />
                                       <span>{sk.name}</span>
-                                      {sk.tier && <em className="detail-skin-chip-tier">{sk.tier}</em>}
+                                      {sk.tier && (
+                                        <em className="detail-skin-chip-tier" data-season={dhSkin?.season}>
+                                          {sk.tier}
+                                        </em>
+                                      )}
                                     </button>
                                   );
                                 })}

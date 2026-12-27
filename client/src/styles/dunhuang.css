@@ -10,12 +10,69 @@
   --skin-accent-rgb: 210, 183, 138;
 }
 
-/* ── 品质徽章色调：S1限定 ~ S5限定（清雅泥金砂岩标签） ── */
-.skin-tier-badge.is-tone-dunhuang {
-  background: linear-gradient(135deg, #fbf6ec 0%, #f1e4ce 100%);
-  color: #6b5338;
-  border: 1px solid rgba(176, 142, 96, 0.52);
-  box-shadow: 0 1px 3px rgba(138, 108, 72, 0.12);
+/* ── 品质徽章色调：S1限定 ~ S5限定（按赛季独立矿彩色区分，同赛季统一色） ── */
+.skin-tier-badge.is-tone-dunhuang,
+.detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier {
+  position: relative;
+  background: linear-gradient(135deg, #8f6224 0%, #c79546 100%);
+  color: #fff9ee;
+  border: 1px solid #f3d9a4;
+  text-shadow: 0 1px 2px rgba(42, 24, 10, 0.52);
+  box-shadow:
+    0 2px 8px rgba(124, 82, 38, 0.24),
+    inset 0 1px 0 rgba(255, 248, 232, 0.42);
+}
+
+/* S1限定：大漠泥金 */
+:is(.skin-tier-badge.is-tone-dunhuang, .detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier)[data-season='S1'] {
+  background: linear-gradient(135deg, #8c6022 0%, #c79444 100%);
+  border-color: #f4dba6;
+  color: #fffaf0;
+}
+
+/* S2限定：敦煌石绿 */
+:is(.skin-tier-badge.is-tone-dunhuang, .detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier)[data-season='S2'] {
+  background: linear-gradient(135deg, #27584d 0%, #4e8c7b 100%);
+  border-color: #a9dfd1;
+  color: #f2fffb;
+}
+
+/* S3限定：莫高朱砂 */
+:is(.skin-tier-badge.is-tone-dunhuang, .detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier)[data-season='S3'] {
+  background: linear-gradient(135deg, #8a2f2a 0%, #c4594d 100%);
+  border-color: #f6b9ae;
+  color: #fff6f4;
+}
+
+/* S4限定：石青靛蓝 */
+:is(.skin-tier-badge.is-tone-dunhuang, .detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier)[data-season='S4'] {
+  background: linear-gradient(135deg, #26416b 0%, #4b70a6 100%);
+  border-color: #b4d1f8;
+  color: #f2f7ff;
+}
+
+/* S5限定：飞天紫檀 */
+:is(.skin-tier-badge.is-tone-dunhuang, .detail-skin-chip.is-tone-dunhuang .detail-skin-chip-tier)[data-season='S5'] {
+  background: linear-gradient(135deg, #5a3266 0%, #8d589e 100%);
+  border-color: #e2bef2;
+  color: #fcf4ff;
+}
+
+.detail-skin-chip.is-tone-dunhuang {
+  border-color: color-mix(in srgb, var(--dh-chip-accent, #d2b78a) 68%, transparent);
+}
+
+.detail-skin-chip.is-tone-dunhuang.is-active {
+  border-color: var(--dh-chip-accent, #c98e54);
+  background: linear-gradient(135deg, #fffaf1 0%, #f5e6cf 100%);
+  color: #4f3119;
+  box-shadow: 0 3px 12px rgba(146, 98, 48, 0.2);
+}
+
+.detail-skin-chip.is-tone-dunhuang .detail-skin-dot {
+  box-shadow:
+    0 0 7px color-mix(in srgb, var(--dh-chip-accent, #d2b78a) 78%, transparent),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

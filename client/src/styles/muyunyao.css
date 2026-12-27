@@ -1,0 +1,1276 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   巨渊（Honesty）次顶级限定皮肤《牧云谣》（羊年限定）全流程样式
+   视觉基调：法式古典童话绘本风
+   主色板：奶油羊绒白 #fdf8f2 / 复古深胡桃木 #3d2b22 / 暗亚麻 #261c17 / 草莓蔷薇红 #d95358 / 香槟烫金 #e6c280
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 专属「羊年限定」动态角标：草莓蔷薇红 × 香槟鎏金法式限定铭牌 + 卷角小羊徽章 + 彩虹棱镜扫光 ── */
+.myy-tier-badge,
+.skin-tier-badge.is-tone-sheep-limited,
+.detail-skin-chip.is-tone-sheep-limited .detail-skin-chip-tier {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
+  color: #fffdf8;
+  text-shadow: 0 1px 2px rgba(102, 22, 32, 0.58);
+  background: linear-gradient(128deg, #b83b4a 0%, #d95358 46%, #d99b5e 100%);
+  border: 1px solid #f7dfa6;
+  box-shadow:
+    0 2px 10px rgba(184, 59, 74, 0.34),
+    inset 0 1px 0 rgba(255, 250, 240, 0.52);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.myy-tier-badge.is-compact,
+.skin-tier-badge.is-compact.is-tone-sheep-limited,
+.detail-skin-chip.is-tone-sheep-limited .detail-skin-chip-tier {
+  padding: 1px 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.myy-tier-emblem {
+  width: 16px;
+  height: 14px;
+  flex: none;
+  filter: drop-shadow(0 1px 2px rgba(38, 28, 23, 0.45));
+}
+
+.myy-tier-badge::after,
+.skin-tier-badge.is-tone-sheep-limited::after,
+.detail-skin-chip.is-tone-sheep-limited .detail-skin-chip-tier::after {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(
+    112deg,
+    transparent 30%,
+    rgba(247, 193, 176, 0.42) 42%,
+    rgba(253, 248, 242, 0.62) 50%,
+    rgba(158, 230, 238, 0.42) 58%,
+    rgba(198, 168, 255, 0.38) 64%,
+    transparent 74%
+  );
+  transform: translateX(-135%);
+  animation: myyPrismSheen 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes myyPrismSheen {
+  0%, 42% { transform: translateX(-135%); }
+  78%, 100% { transform: translateX(135%); }
+}
+
+/* ── 2. 专属流光 ID：香槟金至草莓粉柔和渐变流光字效 ── */
+.myy-id-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.myy-flow-name {
+  font-weight: 800;
+  background: linear-gradient(
+    90deg,
+    #fdf8f2 0%,
+    #e6c280 28%,
+    #f29da1 56%,
+    #e6c280 82%,
+    #fdf8f2 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: myyNameFlow 5.4s linear infinite;
+  filter: drop-shadow(0 1px 3px rgba(38, 28, 23, 0.5));
+}
+
+.myy-id-crest {
+  font-size: 10px;
+  color: #e6c280;
+  text-shadow: 0 0 6px rgba(217, 83, 88, 0.48);
+}
+
+/* 浅色背景（房间座位/战绩页）下提升流光 ID 对比度 */
+.screen.room-page .myy-flow-name,
+.scoreboard-page .myy-flow-name {
+  background: linear-gradient(90deg, #6e4228 0%, #b57b32 28%, #c93d46 56%, #b57b32 82%, #6e4228 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
+}
+
+.screen.room-page .myy-id-crest,
+.scoreboard-page .myy-id-crest {
+  color: #c93d46;
+  text-shadow: none;
+}
+
+@keyframes myyNameFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+/* ── 3. 选人详情页《牧云谣》午后晴窗花房柔光氛围展台（严格贴合原参考图胶片色板，不用桌布图） ── */
+.detail-banner.has-skin.is-tone-sheep-limited {
+  position: relative;
+  overflow: hidden;
+  background-color: #f4ebe0;
+  background-image:
+    radial-gradient(62% 58% at 78% 14%, rgba(255, 252, 246, 0.88) 0%, rgba(230, 194, 128, 0.28) 42%, transparent 72%),
+    radial-gradient(46% 48% at 88% 76%, rgba(198, 168, 255, 0.24) 0%, rgba(158, 230, 238, 0.16) 46%, transparent 74%),
+    radial-gradient(52% 50% at 14% 84%, rgba(146, 88, 62, 0.22) 0%, rgba(217, 83, 88, 0.12) 48%, transparent 74%),
+    radial-gradient(38% 36% at 22% 20%, rgba(158, 186, 152, 0.2) 0%, transparent 68%),
+    linear-gradient(148deg, #faf4ec 0%, #f2e6d8 52%, #e6d4c2 100%);
+  border-bottom: 1px solid rgba(194, 150, 102, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.9);
+  color: #3d281d;
+}
+
+.detail-banner.has-skin.is-tone-sheep-limited::before {
+  content: none;
+}
+
+.detail-banner.is-tone-sheep-limited .detail-name {
+  color: #3d251a;
+  text-shadow: 0 1px 0 rgba(255, 252, 246, 0.9);
+}
+
+.detail-banner.is-tone-sheep-limited .detail-seat-tag,
+.detail-banner.is-tone-sheep-limited .detail-gender-tag {
+  background: rgba(255, 251, 245, 0.78);
+  border-color: rgba(194, 150, 102, 0.42);
+  color: #633e2b;
+}
+
+.detail-banner.is-tone-sheep-limited .detail-state {
+  background: rgba(255, 251, 245, 0.8);
+  border: 1px solid rgba(194, 150, 102, 0.4);
+  color: #5b3a29;
+}
+
+.detail-banner.is-tone-sheep-limited .detail-state.is-mine {
+  background: rgba(217, 83, 88, 0.14);
+  border-color: rgba(217, 83, 88, 0.46);
+  color: #a12d35;
+}
+
+.detail-banner.is-tone-sheep-limited .detail-skin-heading {
+  background: rgba(255, 251, 246, 0.86);
+  border-color: rgba(206, 162, 108, 0.52);
+  box-shadow:
+    0 4px 14px rgba(128, 84, 52, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.detail-banner.is-tone-sheep-limited .detail-skin-heading-name {
+  color: #4a2a1c;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.detail-banner.is-tone-sheep-limited .detail-skin-bar {
+  border-top-color: rgba(186, 142, 98, 0.28);
+}
+
+.detail-banner.is-tone-sheep-limited .detail-skin-label {
+  color: #744c36;
+}
+
+.detail-skin-chip.is-tone-sheep-limited {
+  border-color: rgba(206, 162, 108, 0.54);
+  background: rgba(255, 251, 246, 0.92);
+  color: #4a2a1c;
+}
+
+.detail-skin-chip.is-tone-sheep-limited:hover {
+  border-color: #d9a864;
+  box-shadow: 0 2px 10px rgba(186, 132, 74, 0.24);
+}
+
+.detail-skin-chip.is-tone-sheep-limited.is-active {
+  background: rgba(255, 252, 247, 0.96);
+  border-color: #d98e54;
+  color: #4a2416;
+  box-shadow:
+    0 4px 14px rgba(168, 104, 62, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.detail-skin-chip.is-tone-sheep-limited .detail-skin-dot {
+  background: radial-gradient(circle at 30% 26%, #fffdf8 0%, #f59ea4 38%, #d95358 72%, #b0303a 100%) !important;
+  box-shadow:
+    0 0 8px rgba(217, 83, 88, 0.68),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+
+.detail-banner.is-tone-sheep-limited .detail-skin-chip:not(.is-active) {
+  background: rgba(255, 251, 245, 0.68);
+  border-color: rgba(194, 150, 102, 0.36);
+  color: #6b432e;
+}
+
+/* ── 4. 3D 全息烫金童话书封闪卡 ── */
+.myy-holo-wrap {
+  perspective: 960px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.myy-holo-shell {
+  position: relative;
+  width: 210px;
+  height: 210px;
+}
+
+.myy-holo-wrap.is-compact .myy-holo-shell {
+  width: 154px;
+  height: 154px;
+}
+
+.myy-holo-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
+  background: linear-gradient(150deg, #433027 0%, #261c17 100%);
+  box-shadow:
+    0 14px 32px rgba(24, 16, 12, 0.46),
+    0 0 0 1px rgba(230, 194, 128, 0.52);
+  cursor: pointer;
+}
+
+.myy-holo-card.is-tilting {
+  transition: transform 60ms linear;
+  box-shadow:
+    0 20px 42px rgba(24, 16, 12, 0.54),
+    0 0 24px rgba(230, 194, 128, 0.28),
+    0 0 0 1px rgba(253, 248, 242, 0.68);
+}
+
+.myy-holo-art {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.myy-holo-fallback-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 水晶棱镜色散扫光层 */
+.myy-holo-prism-foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 38%),
+      rgba(253, 248, 242, 0.52) 0%,
+      rgba(247, 193, 176, 0.34) 24%,
+      rgba(158, 230, 238, 0.3) 48%,
+      rgba(198, 168, 255, 0.28) 70%,
+      transparent 86%
+    ),
+    linear-gradient(
+      125deg,
+      rgba(247, 193, 176, 0.28) 0%,
+      rgba(230, 194, 128, 0.34) 28%,
+      rgba(158, 230, 238, 0.3) 56%,
+      rgba(198, 168, 255, 0.34) 82%,
+      rgba(253, 248, 242, 0.28) 100%
+    );
+  background-position: var(--foil-x, 50%) var(--foil-y, 50%);
+  transition: opacity 220ms ease;
+}
+
+.myy-holo-card.is-tilting .myy-holo-prism-foil {
+  opacity: 0.78;
+}
+
+.myy-holo-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(253, 248, 242, 0.32) 48%,
+    rgba(198, 168, 255, 0.26) 52%,
+    rgba(158, 230, 238, 0.24) 56%,
+    transparent 64%
+  );
+  transform: translateX(-85%);
+  animation: myyPrismSheen 5.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.myy-holo-dusts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.myy-holo-dust {
+  position: absolute;
+  animation: myyDustTwinkle 3.2s ease-in-out infinite;
+}
+
+.myy-holo-dust.is-gold { color: #e6c280; }
+.myy-holo-dust.is-prism { color: #9ee6ee; }
+.myy-holo-dust.is-rose { color: #f5b3b6; }
+
+@keyframes myyDustTwinkle {
+  0%, 100% { opacity: 0.28; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 0.96; transform: scale(1.18) rotate(24deg); }
+}
+
+.myy-holo-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 38%),
+    rgba(253, 248, 242, 0.34) 0%,
+    rgba(230, 194, 128, 0.1) 36%,
+    transparent 68%
+  );
+}
+
+/* 极细古典花体金框 + 奶油蕾丝内边 */
+.myy-holo-book-frame {
+  position: absolute;
+  inset: 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 128, 0.72);
+  box-shadow:
+    inset 0 0 0 2px rgba(253, 248, 242, 0.16),
+    inset 0 0 14px rgba(230, 194, 128, 0.2);
+  pointer-events: none;
+}
+
+.myy-holo-book-frame::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 7px;
+  border: 1px dashed rgba(253, 248, 242, 0.38);
+}
+
+.myy-modal-showcase {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(148deg, rgba(61, 43, 34, 0.92) 0%, rgba(38, 28, 23, 0.96) 100%);
+  border: 1px solid rgba(230, 194, 128, 0.44);
+  color: #fdf8f2;
+}
+
+.myy-modal-showcase-copy {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(253, 248, 242, 0.86);
+}
+
+.myy-modal-showcase-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fdf8f2;
+}
+
+/* ── 5. 破框动态头像 & 专属蕾丝藤蔓头像框 + 晋升晴窗暖金光环 ── */
+.role-avatar.is-myy-breakout {
+  position: relative;
+  overflow: visible !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.myy-breakout-ring {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 2px;
+  background: linear-gradient(145deg, #fdf8f2 0%, #e6c280 52%, #d95358 100%);
+  box-shadow:
+    0 4px 14px rgba(38, 28, 23, 0.42),
+    0 0 12px rgba(230, 194, 128, 0.34);
+}
+
+.myy-breakout-ring-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 34%, #51382c 0%, #261c17 100%);
+}
+
+.myy-breakout-portrait,
+.myy-breakout-svg {
+  width: 112%;
+  height: 112%;
+  margin: -8% 0 0 -6%;
+  object-fit: cover;
+  display: block;
+}
+
+.myy-breakout-frame-svg {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 2px 5px rgba(38, 28, 23, 0.42));
+}
+
+.myy-avatar-butterfly {
+  transform-origin: center;
+  animation: myyButterflyHover 3.8s ease-in-out infinite;
+}
+
+.myy-avatar-page {
+  transform-origin: center;
+  animation: myyPageDrift 4.4s ease-in-out infinite;
+}
+
+@keyframes myyButterflyHover {
+  0%, 100% { transform: translate(103px, 20px) rotate(16deg) scale(1); }
+  50% { transform: translate(105px, 16px) rotate(24deg) scale(1.08); }
+}
+
+@keyframes myyPageDrift {
+  0%, 100% { transform: translate(13px, 24px) rotate(-22deg); }
+  50% { transform: translate(11px, 20px) rotate(-14deg); }
+}
+
+/* 【晋升】手牌 ≥ 7 常驻晴窗暖金光环 */
+.role-avatar.is-myy-breakout.is-myy-jinsheng .myy-breakout-ring {
+  box-shadow:
+    0 0 0 2.5px rgba(253, 248, 242, 0.85),
+    0 0 18px 4px rgba(230, 194, 128, 0.82),
+    0 0 30px 6px rgba(217, 83, 88, 0.32);
+  animation: myyJinShengHalo 2.6s ease-in-out infinite;
+}
+
+@keyframes myyJinShengHalo {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.16); }
+}
+
+/* ── 6. 专属座位底座（暖金羊绒柔光） & 回合倒计时条（香槟金→草莓红细锐流光+星屑） ── */
+.seat.is-myy-seat {
+  position: relative;
+  background: linear-gradient(160deg, rgba(61, 43, 34, 0.9) 0%, rgba(38, 28, 23, 0.94) 100%);
+  border-color: rgba(230, 194, 128, 0.56);
+  box-shadow:
+    0 6px 18px rgba(24, 16, 12, 0.36),
+    inset 0 -3px 12px rgba(230, 194, 128, 0.18),
+    inset 0 1px 0 rgba(253, 248, 242, 0.24);
+  color: #fdf8f2;
+}
+
+.seat.is-myy-seat::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -2px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, rgba(253, 248, 242, 0.72) 25%, #e6c280 50%, rgba(253, 248, 242, 0.72) 75%, transparent 100%);
+  filter: blur(1px);
+  pointer-events: none;
+}
+
+.seat.is-myy-seat.is-myy-jinsheng {
+  border-color: rgba(253, 248, 242, 0.82);
+  box-shadow:
+    0 0 0 1.5px rgba(230, 194, 128, 0.68),
+    0 0 22px rgba(230, 194, 128, 0.42),
+    inset 0 -4px 16px rgba(230, 194, 128, 0.28);
+}
+
+.seat.is-myy-seat .seat-timer-bar,
+.seat.is-myy-seat .seat-turn-bar,
+html[data-table='mu-yun-yao'] .my-turn-bar-fill,
+html[data-table='mu-yun-yao'] .seat-turn-progress-fill {
+  background: linear-gradient(90deg, #e6c280 0%, #f2a29e 62%, #d95358 100%) !important;
+  box-shadow:
+    0 0 10px rgba(230, 194, 128, 0.65),
+    0 0 16px rgba(217, 83, 88, 0.42);
+  position: relative;
+}
+
+.seat.is-myy-seat .seat-timer-bar::after,
+html[data-table='mu-yun-yao'] .my-turn-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: #fdf8f2;
+  box-shadow:
+    0 0 8px 2px #e6c280,
+    -6px 0 8px 1px rgba(217, 83, 88, 0.72);
+}
+
+/* ── 7. 专属开局横幅 / 登场播报：翻开的绘本书页展开 + 羽毛笔划光 + 七彩光尘 ── */
+.myy-entrance-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px 10px 14px;
+  border-radius: 16px;
+  background:
+    radial-gradient(60% 80% at 86% 20%, rgba(253, 248, 242, 0.22) 0%, transparent 65%),
+    linear-gradient(120deg, rgba(61, 43, 34, 0.96) 0%, rgba(42, 30, 24, 0.97) 56%, rgba(68, 39, 38, 0.95) 100%);
+  border: 1.5px solid rgba(230, 194, 128, 0.78);
+  box-shadow:
+    0 16px 42px rgba(20, 13, 10, 0.56),
+    inset 0 1px 0 rgba(253, 248, 242, 0.34);
+  color: #fdf8f2;
+  pointer-events: none;
+  overflow: hidden;
+  transform-origin: center top;
+  animation: myyBookOpen 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes myyBookOpen {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -12px) perspective(680px) rotateX(-52deg) scaleX(0.76);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0) perspective(680px) rotateX(0deg) scaleX(1.02);
+  }
+  26%, 82% {
+    opacity: 1;
+    transform: translate(-50%, 0) perspective(680px) rotateX(0deg) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.96);
+  }
+}
+
+.myy-entrance-quill-sweep {
+  position: absolute;
+  inset: -30% -10%;
+  background: linear-gradient(
+    108deg,
+    transparent 34%,
+    rgba(253, 248, 242, 0.55) 48%,
+    rgba(230, 194, 128, 0.45) 53%,
+    rgba(158, 230, 238, 0.34) 58%,
+    transparent 68%
+  );
+  transform: translateX(-120%);
+  animation: myyQuillSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+@keyframes myyQuillSweep {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(125%); }
+}
+
+.myy-entrance-prism-dust {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(253, 248, 242, 0.65) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 74% 24%, rgba(158, 230, 238, 0.72) 0 1.8px, transparent 3.5px),
+    radial-gradient(circle at 86% 72%, rgba(247, 193, 176, 0.72) 0 1.6px, transparent 3.2px),
+    radial-gradient(circle at 46% 78%, rgba(198, 168, 255, 0.72) 0 1.5px, transparent 3px);
+  opacity: 0.85;
+}
+
+.myy-entrance-bust {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid #e6c280;
+  background: #261c17;
+  flex: none;
+}
+
+.myy-entrance-bust-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.myy-entrance-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.myy-entrance-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #fdf8f2;
+}
+
+.myy-entrance-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: rgba(230, 194, 128, 0.9);
+}
+
+/* ── 8. 专属牌桌桌布：「翻开的立体童话书」（B3 法式绘本实绘 + 10% 轻度护眼遮罩，高对比读牌） ── */
+html[data-table='mu-yun-yao'] {
+  --skin-table-bg: #201713;
+}
+
+html[data-table='mu-yun-yao'],
+html[data-table='mu-yun-yao'] body {
+  background-color: #201713;
+}
+
+.game:has(.myy-table-ambient-layer),
+html[data-table='mu-yun-yao'] .game {
+  position: relative;
+  z-index: 0;
+  background: #201713;
+}
+
+.myy-bg-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(66% 58% at 50% 50%, rgba(28, 19, 15, 0.08) 0%, rgba(20, 13, 10, 0.28) 100%),
+    url('/skins/muyunyao/table.jpg?v=3');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* 桌布四周光学柔焦虚化层：中央摊开童话书区 100% 锐利清晰，四周花丛/蕾丝/烛台自然渐变虚化 */
+.myy-bg-edge-blur {
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  background-image: url('/skins/muyunyao/table.jpg?v=3');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(5.5px) brightness(0.92);
+  -webkit-mask-image: radial-gradient(
+    ellipse 58% 54% at 50% 50%,
+    transparent 52%,
+    rgba(0, 0, 0, 0.55) 74%,
+    #000000 94%
+  );
+  mask-image: radial-gradient(
+    ellipse 58% 54% at 50% 50%,
+    transparent 52%,
+    rgba(0, 0, 0, 0.55) 74%,
+    #000000 94%
+  );
+}
+
+html[data-table='mu-yun-yao'] .game-table {
+  background: transparent !important;
+}
+
+html[data-table='mu-yun-yao'] .game-top {
+  background: rgba(34, 24, 20, 0.72);
+  border-bottom-color: rgba(230, 194, 128, 0.24);
+  color: #fdf8f2;
+}
+
+html[data-table='mu-yun-yao'] .game-top .btn-ghost,
+html[data-table='mu-yun-yao'] .game-code,
+html[data-table='mu-yun-yao'] .game-counts em,
+html[data-table='mu-yun-yao'] .deck-count {
+  color: #f6e7cb;
+}
+
+html[data-table='mu-yun-yao'] .game-bottom {
+  background: linear-gradient(180deg, rgba(38, 28, 23, 0.45) 0%, rgba(28, 20, 16, 0.86) 100%);
+  border-top-color: rgba(230, 194, 128, 0.28);
+}
+
+html[data-table='mu-yun-yao'] .game-bottom-myturn {
+  box-shadow: inset 0 2px 0 rgba(230, 194, 128, 0.56);
+}
+
+html[data-table='mu-yun-yao'] .table-empty,
+html[data-table='mu-yun-yao'] .game-bottom :is(.my-name, .my-handcount, .preview-empty, .organize-hint, .my-skill-desc) {
+  color: #fdf8f2;
+}
+
+/* 底部操作栏按键、芯片与提示高对比可读性（彻底杜绝深色桌布底栏按键看不见） */
+html[data-table='mu-yun-yao'] .game-bottom {
+  color: #fdf8f2;
+}
+
+html[data-table='mu-yun-yao'] .game-bottom :is(.my-handcount, .my-skill-chip, .my-self-summary) {
+  color: #fdf8f2;
+  background: rgba(61, 43, 34, 0.78);
+  border: 1px solid rgba(230, 194, 128, 0.44);
+}
+
+html[data-table='mu-yun-yao'] .game-bottom :is(.organize-bar, .game-actions, .skill-actions) .btn-ghost,
+html[data-table='mu-yun-yao'] .game-bottom .btn-secondary {
+  color: #fdf8f2;
+  background: rgba(54, 38, 30, 0.86);
+  border: 1px solid rgba(230, 194, 128, 0.48);
+  box-shadow: 0 2px 8px rgba(16, 10, 8, 0.34);
+}
+
+html[data-table='mu-yun-yao'] .game-bottom :is(.organize-bar, .game-actions, .skill-actions) .btn-ghost:hover:not(:disabled),
+html[data-table='mu-yun-yao'] .game-bottom .btn-secondary:hover:not(:disabled) {
+  background: rgba(82, 56, 44, 0.94);
+  border-color: #e6c280;
+  color: #ffffff;
+}
+
+html[data-table='mu-yun-yao'] .game-bottom .organize-bar .btn-ghost.organize-on {
+  background: rgba(217, 83, 88, 0.36);
+  border-color: rgba(230, 194, 128, 0.82);
+  color: #fff9f0;
+}
+
+html[data-table='mu-yun-yao'] .game-bottom .believer-self-hand-strip {
+  background: rgba(28, 20, 16, 0.84);
+  border-color: rgba(230, 194, 128, 0.46);
+}
+
+html[data-table='mu-yun-yao'] .game-bottom .believer-self-label {
+  color: #f6dfaf;
+}
+
+html[data-table='mu-yun-yao'] .game-bottom .believer-control-banner,
+html[data-table='mu-yun-yao'] .game-bottom .believer-proxy-ask-tag {
+  color: #fff9f0;
+  background: rgba(217, 83, 88, 0.32);
+  border-color: rgba(230, 194, 128, 0.72);
+}
+
+/* 右侧记录栏 / 技能日志侧栏高对比可读性（彻底杜绝右侧栏在暗色桌布上隐身） */
+html[data-table='mu-yun-yao'] .round-history,
+html[data-table='mu-yun-yao'] .round-history-side {
+  position: relative;
+  z-index: 2;
+  background: rgba(34, 24, 19, 0.86);
+  border: 1px solid rgba(230, 194, 128, 0.42);
+  box-shadow: 0 8px 24px rgba(16, 10, 8, 0.42);
+  color: #fdf8f2;
+  backdrop-filter: blur(8px);
+}
+
+html[data-table='mu-yun-yao'] .round-history-head {
+  color: #e6c280;
+  border-bottom-color: rgba(230, 194, 128, 0.28);
+}
+
+html[data-table='mu-yun-yao'] .round-history-empty,
+html[data-table='mu-yun-yao'] .round-history-name {
+  color: rgba(253, 248, 242, 0.84);
+}
+
+html[data-table='mu-yun-yao'] .round-history-skills {
+  border-top-color: rgba(230, 194, 128, 0.28);
+}
+
+html[data-table='mu-yun-yao'] .skill-log-entry {
+  background: rgba(54, 38, 30, 0.88);
+  border-color: rgba(230, 194, 128, 0.32);
+  border-left-color: #e6c280;
+  color: #fdf8f2;
+}
+
+html[data-table='mu-yun-yao'] .skill-log-actor {
+  color: #fff9f0;
+}
+
+html[data-table='mu-yun-yao'] .skill-log-verb {
+  color: rgba(253, 248, 242, 0.68);
+}
+
+html[data-table='mu-yun-yao'] .skill-log-skill {
+  color: #f4d38a;
+}
+
+html[data-table='mu-yun-yao'] .skill-log-target {
+  color: #f59ea2;
+}
+
+html[data-table='mu-yun-yao'] .skill-log-effect {
+  color: rgba(253, 248, 242, 0.9);
+}
+
+/* 桌布立体童话书装饰层（z-index: -1 确保永不遮挡按钮与右侧栏） */
+.myy-table-ambient-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.myy-parchment-weave {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(253, 248, 242, 0.018) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(230, 194, 128, 0.016) 0 1px, transparent 1px 4px),
+    radial-gradient(72% 62% at 50% 48%, rgba(253, 248, 242, 0.05) 0%, transparent 64%, rgba(16, 10, 8, 0.36) 100%);
+}
+
+.myy-storybook-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.72;
+  transition: opacity 420ms ease, filter 420ms ease;
+}
+
+.myy-table-ambient-layer.is-jinsheng-active .myy-storybook-frame {
+  opacity: 1;
+  filter: drop-shadow(0 0 10px rgba(230, 194, 128, 0.42));
+}
+
+/* 立体书四角高斯模糊前景纸雕剪影 */
+.myy-popup-corner {
+  position: absolute;
+  width: clamp(140px, 18vw, 240px);
+  height: auto;
+  filter: blur(2.8px);
+  opacity: 0.76;
+  pointer-events: none;
+}
+
+.myy-popup-corner.is-bottom-left {
+  left: -8px;
+  bottom: 96px;
+}
+
+.myy-popup-corner.is-top-right {
+  right: -8px;
+  top: 44px;
+}
+
+/* 右上方斜切午后窗格丁达尔光束 */
+.myy-tyndall-beam {
+  position: absolute;
+  top: -12%;
+  right: 4%;
+  width: 34vw;
+  height: 120vh;
+  transform-origin: top right;
+  transform: rotate(24deg);
+  pointer-events: none;
+}
+
+.myy-tyndall-beam.is-a {
+  background: linear-gradient(
+    180deg,
+    rgba(253, 248, 242, 0.11) 0%,
+    rgba(230, 194, 128, 0.07) 42%,
+    rgba(198, 168, 255, 0.025) 74%,
+    transparent 100%
+  );
+  filter: blur(10px);
+}
+
+.myy-tyndall-beam.is-b {
+  right: 16%;
+  width: 18vw;
+  background: linear-gradient(
+    180deg,
+    rgba(230, 194, 128, 0.09) 0%,
+    rgba(158, 230, 238, 0.04) 55%,
+    transparent 100%
+  );
+  filter: blur(14px);
+}
+
+.myy-table-ambient-layer.is-jinsheng-active .myy-tyndall-beam.is-a {
+  opacity: 1.25;
+  filter: blur(8px) brightness(1.22);
+}
+
+/* 金色书页微尘与七彩棱镜光斑 */
+.myy-ambient-dusts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.myy-ambient-dust {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf9 0%, rgba(230, 194, 128, 0.72) 55%, transparent 100%);
+  opacity: 0.42;
+  animation: myyDustFloat ease-in-out infinite;
+}
+
+.myy-ambient-dust.is-prism {
+  background: radial-gradient(
+    circle,
+    rgba(253, 248, 242, 0.92) 0%,
+    rgba(158, 230, 238, 0.56) 44%,
+    rgba(198, 168, 255, 0.36) 72%,
+    transparent 100%
+  );
+  filter: blur(0.6px);
+}
+
+.myy-table-ambient-layer.is-jinsheng-active .myy-ambient-dust.is-prism {
+  opacity: 0.82;
+  box-shadow: 0 0 10px rgba(230, 194, 128, 0.52);
+}
+
+@keyframes myyDustFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.9); opacity: 0.25; }
+  50% { transform: translate3d(-18px, 24px, 0) scale(1.22); opacity: 0.68; }
+}
+
+/* 偶尔掠过边缘的半透明淡紫光蝶 */
+.myy-edge-butterfly {
+  position: absolute;
+  right: 8%;
+  top: 22%;
+  width: 28px;
+  height: 22px;
+  opacity: 0;
+  animation: myyEdgeButterflyGlide 18s ease-in-out infinite;
+}
+
+@keyframes myyEdgeButterflyGlide {
+  0%, 62% { opacity: 0; transform: translate3d(30px, -20px, 0) rotate(-14deg) scale(0.85); }
+  72% { opacity: 0.58; }
+  86% { opacity: 0.48; transform: translate3d(-84px, 56px, 0) rotate(12deg) scale(1.04); }
+  100% { opacity: 0; transform: translate3d(-132px, 88px, 0) rotate(18deg) scale(0.8); }
+}
+
+/* 【晋升】童话结界已成：暖金法式蕾丝结界框 + 晴窗棱镜光束 */
+.myy-jinsheng-barrier {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 520ms ease;
+}
+
+.myy-table-ambient-layer.is-jinsheng-active .myy-jinsheng-barrier {
+  opacity: 1;
+}
+
+.myy-jinsheng-frame {
+  position: absolute;
+  inset: 8% 12% 11% 12%;
+  border-radius: 22px;
+  border: 2px solid rgba(246, 217, 154, 0.72);
+  box-shadow:
+    0 0 28px rgba(230, 194, 128, 0.42),
+    0 0 58px rgba(198, 168, 255, 0.22),
+    inset 0 0 38px rgba(230, 194, 128, 0.2);
+  animation: myyBarrierBreath 3.2s ease-in-out infinite;
+}
+
+.myy-jinsheng-frame::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(253, 248, 242, 0.56);
+}
+
+.myy-jinsheng-sunbeam {
+  position: absolute;
+  top: -12%;
+  right: 6%;
+  width: 38vw;
+  height: 120vh;
+  transform: rotate(22deg);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 249, 232, 0.22) 0%,
+    rgba(230, 194, 128, 0.14) 42%,
+    rgba(158, 230, 238, 0.08) 72%,
+    transparent 100%
+  );
+  filter: blur(14px);
+}
+
+@keyframes myyBarrierBreath {
+  0%, 100% { filter: brightness(0.96); }
+  50% { filter: brightness(1.18); }
+}
+
+/* 晋升态常驻边缘巡游云朵小羊 Canvas（严格 pointer-events: none） */
+.myy-patrol-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 8;
+  pointer-events: none;
+}
+
+/* Canvas 2D 技能特效浮层（严格 pointer-events: none） */
+.myy-vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1180;
+  pointer-events: none;
+}
+
+/* 【晋升】不可质疑盖牌 3px 轻快阻尼微震 */
+.game.myy-jinsheng-shake {
+  animation: myyDampedShake 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes myyDampedShake {
+  0% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-3px, 2px, 0); }
+  38% { transform: translate3d(2.5px, -2px, 0); }
+  62% { transform: translate3d(-1.5px, 1px, 0); }
+  82% { transform: translate3d(0.8px, -0.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* ── 9. 牌背 & 牌面样式 ── */
+html[data-cardback='mu-yun-yao'] {
+  --skin-cardback-a: #3d2b22;
+  --skin-cardback-b: #221713;
+  --skin-cardback-border: rgba(230, 194, 128, 0.72);
+  --skin-cardback-mark: #fdf8f2;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/mu-yun-yao.svg') center / cover no-repeat,
+    linear-gradient(155deg, #3d2b22 0%, #2a1e18 58%, #1e1511 100%);
+}
+
+html[data-cardback='mu-yun-yao'] .card-back-mark {
+  opacity: 0;
+}
+
+html[data-cardback='mu-yun-yao'] .deck-back::after {
+  display: none;
+}
+
+html[data-cardface='mu-yun-yao'] {
+  --skin-cardface-bg: linear-gradient(160deg, #fdf8f2 0%, #f8f1e7 65%, #f6eae6 100%);
+  --skin-cardface-border: rgba(230, 194, 128, 0.74);
+}
+
+html[data-cardface='mu-yun-yao'] .hand-card.sel,
+html[data-cardface='mu-yun-yao'] .card.sel {
+  border-color: #d95358;
+  box-shadow:
+    0 0 0 2px rgba(230, 194, 128, 0.6),
+    0 8px 20px rgba(217, 83, 88, 0.28);
+}
+
+/* ── 10. 专属胜利 / 结算底板与氛围：与选将页一脉相承的「午后晴窗花房」柔光底板 + 丁达尔光束 + 红白花瓣 + 七彩棱镜光斑 ── */
+.finish-modal.is-myy-victory {
+  position: relative;
+  overflow: hidden;
+  background-color: #f4ebe0 !important;
+  background-image:
+    radial-gradient(64% 58% at 80% 14%, rgba(255, 252, 246, 0.92) 0%, rgba(230, 194, 128, 0.34) 42%, transparent 72%),
+    radial-gradient(48% 48% at 88% 78%, rgba(198, 168, 255, 0.28) 0%, rgba(158, 230, 238, 0.2) 48%, transparent 76%),
+    radial-gradient(52% 50% at 14% 84%, rgba(164, 102, 72, 0.22) 0%, rgba(217, 83, 88, 0.14) 50%, transparent 76%),
+    radial-gradient(38% 36% at 18% 18%, rgba(158, 186, 152, 0.22) 0%, transparent 68%),
+    linear-gradient(150deg, #fbf6ef 0%, #f3e8da 54%, #e8d7c5 100%) !important;
+  border: 1.5px solid rgba(204, 160, 104, 0.72) !important;
+  color: #3d251a;
+  box-shadow:
+    0 24px 64px rgba(38, 24, 16, 0.36),
+    0 0 36px rgba(230, 194, 128, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.finish-modal.is-myy-victory > *:not(.myy-victory-backdrop) {
+  position: relative;
+  z-index: 2;
+}
+
+.finish-modal.is-myy-victory h2 {
+  color: #4a2618;
+  text-shadow: 0 1px 0 rgba(255, 252, 246, 0.92);
+}
+
+.finish-modal.is-myy-victory h3 {
+  color: #744932;
+}
+
+.finish-modal.is-myy-victory .score-table {
+  background: rgba(255, 252, 247, 0.68);
+  border-radius: 10px;
+  border: 1px solid rgba(198, 156, 104, 0.34);
+}
+
+.finish-modal.is-myy-victory .score-table th,
+.finish-modal.is-myy-victory .score-table td {
+  color: #43281c;
+  border-color: rgba(198, 156, 104, 0.24);
+}
+
+.finish-modal.is-myy-victory .score-row-winner {
+  background: rgba(230, 194, 128, 0.22);
+}
+
+.finish-modal.is-myy-victory .myy-flow-name {
+  background: linear-gradient(90deg, #6e4228 0%, #b57b32 28%, #c93d46 56%, #b57b32 82%, #6e4228 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
+}
+
+.finish-myy-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.myy-victory-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.myy-victory-sunbeam {
+  position: absolute;
+  top: -18%;
+  right: 2%;
+  width: 56%;
+  height: 145%;
+  transform: rotate(22deg);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 253, 248, 0.62) 0%,
+    rgba(230, 194, 128, 0.26) 46%,
+    rgba(198, 168, 255, 0.08) 76%,
+    transparent 100%
+  );
+  filter: blur(12px);
+}
+
+.myy-victory-sunbeam.is-sub {
+  right: 28%;
+  width: 26%;
+  opacity: 0.78;
+}
+
+.myy-victory-petals {
+  position: absolute;
+  inset: 0;
+}
+
+.myy-victory-petal {
+  position: absolute;
+  top: -18px;
+  width: 11px;
+  height: 15px;
+  border-radius: 65% 35% 65% 35%;
+  animation: myyVictoryPetalFall linear infinite;
+}
+
+.myy-victory-petal.is-rose {
+  background: linear-gradient(145deg, #f59ea2 0%, #d95358 100%);
+  box-shadow: 0 2px 8px rgba(217, 83, 88, 0.34);
+}
+
+.myy-victory-petal.is-cream {
+  background: linear-gradient(145deg, #ffffff 0%, #f5dfc8 100%);
+  border: 1px solid rgba(214, 174, 118, 0.45);
+  box-shadow: 0 2px 8px rgba(176, 134, 88, 0.24);
+}
+
+@keyframes myyVictoryPetalFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.88; }
+  88% { opacity: 0.78; }
+  100% { transform: translate3d(-28px, 460px, 0) rotate(240deg); opacity: 0; }
+}
+
+.myy-victory-prism-spot {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 253, 248, 0.42) 0%,
+    rgba(158, 230, 238, 0.28) 38%,
+    rgba(198, 168, 255, 0.24) 68%,
+    transparent 100%
+  );
+  filter: blur(8px);
+  animation: myyPrismBreath 4.2s ease-in-out infinite;
+}
+
+@keyframes myyPrismBreath {
+  0%, 100% { opacity: 0.48; transform: scale(0.92); }
+  50% { opacity: 0.96; transform: scale(1.16); }
+}
+
+.myy-victory-filigree {
+  position: absolute;
+  inset: 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(206, 162, 102, 0.56);
+  box-shadow: inset 0 0 0 3px rgba(255, 253, 249, 0.52);
+}

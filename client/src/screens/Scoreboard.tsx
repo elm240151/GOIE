@@ -5,7 +5,9 @@ import { useStore } from '../store';
 import { STR } from '../strings';
 import { getRoleSkinId, useSkins } from '../skins';
 import { FENG_YE_CI_ROLE_ID, FENG_YE_CI_SKIN_ID } from '../skinConfigs/doggieFengYeCi';
+import { MU_YUN_YAO_ROLE_ID, MU_YUN_YAO_SKIN_ID } from '../skinConfigs/juyuanMuYunYao';
 import { useWushuangSerial, WushuangPlayerIdentity } from '../components/WushuangShowcase';
+import { MuYunYaoPlayerIdentity } from '../components/MuYunYaoShowcase';
 
 /** 去掉「第X席 」前缀，让表格用将名更紧凑清晰 */
 function compactRoleName(roleId: string): string {
@@ -24,6 +26,7 @@ export default function Scoreboard() {
   const skins = useSkins();
   const myWushuangSerial = useWushuangSerial();
   const myHasFengYeCi = getRoleSkinId(FENG_YE_CI_ROLE_ID, skins) === FENG_YE_CI_SKIN_ID;
+  const myHasMuYunYao = getRoleSkinId(MU_YUN_YAO_ROLE_ID, skins) === MU_YUN_YAO_SKIN_ID;
   const fetchScores = useStore((s) => s.fetchScores);
   const deleteSession = useStore((s) => s.deleteSession);
   const clearSessions = useStore((s) => s.clearSessions);
@@ -176,6 +179,10 @@ export default function Scoreboard() {
                           isMeName &&
                           myHasFengYeCi &&
                           s.rounds.some((r) => r.players.some((rp) => rp.id === p.id && rp.roleId === FENG_YE_CI_ROLE_ID));
+                        const playedJuYuan =
+                          isMeName &&
+                          myHasMuYunYao &&
+                          s.rounds.some((r) => r.players.some((rp) => rp.id === p.id && rp.roleId === MU_YUN_YAO_ROLE_ID));
                         return (
                           <span
                             key={p.id}
@@ -184,6 +191,8 @@ export default function Scoreboard() {
                             <span className="sb-player-name">
                               {playedDoggie ? (
                                 <WushuangPlayerIdentity name={p.name} serial={myWushuangSerial} compact />
+                              ) : playedJuYuan ? (
+                                <MuYunYaoPlayerIdentity name={p.name} compact />
                               ) : (
                                 p.name
                               )}

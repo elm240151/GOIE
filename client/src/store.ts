@@ -45,6 +45,8 @@ import {
   loadWushuangSerial,
   type FengYeCiForm,
 } from './skinConfigs/doggieFengYeCi';
+import { MU_YUN_YAO_CONFIG, isMuYunYaoSkin } from './skinConfigs/juyuanMuYunYao';
+import type { MuYunYaoVfxPayload } from './components/MuYunYaoCanvas';
 import { getSeasonSkinById } from './skinConfigs/seasonSkins';
 import {
   resolveDunhuangSkillFx,
@@ -123,6 +125,18 @@ export interface ToastItem {
   id: number;
   kind: 'info' | 'skill' | 'error';
   text: string;
+}
+
+/** 从【暂信】/【晋升】文案「X」中解析声明点数（3..15） */
+function parseDeclaredRankFromText(text?: string): number | undefined {
+  if (!text) return undefined;
+  const m = text.match(/「([^」]+)」/);
+  if (!m?.[1]) return undefined;
+  const map: Record<string, number> = {
+    '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10,
+    J: 11, Q: 12, K: 13, A: 14, '2': 15,
+  };
+  return map[m[1]];
 }
 
 /** 标准化战局技能播报条目：[玩家名] 发动 [技能名]（对 [目标]）：简短效果结果 */
@@ -237,6 +251,10 @@ interface AppStore {
   } | null;
   /** 修勾《枫夜辞》BP 锁定 / 开局 1.5 秒入场横幅 */
   fengYeCiBanner: { id: number; playerName: string; serial: string } | null;
+  /** 巨渊《牧云谣》局内专属技能特效触发信号（5 状态 / 三处云朵小羊交互） */
+  muYunYaoVfx: MuYunYaoVfxPayload | null;
+  /** 巨渊《牧云谣》BP 锁定 / 开局绘本翻开登场横幅 */
+  muYunYaoBanner: { id: number; playerName: string } | null;
   /** 敦煌壁画赛季皮肤 4 大通用特效原语触发信号 */
   dunhuangFx: DunhuangFxTriggerPayload | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
@@ -267,6 +285,8 @@ interface AppStore {
   clearSkinVfx(): void;
   clearFengYeCiVfx(): void;
   clearFengYeCiBanner(): void;
+  clearMuYunYaoVfx(id?: number): void;
+  clearMuYunYaoBanner(): void;
   clearDunhuangFx(id?: number): void;
   toggleMyDoggieForm(): boolean;
   setScreen(screen: Screen): void;
@@ -873,6 +893,8 @@ export const useStore = create<AppStore>((set, get) => ({
   doggieFormAnimLockUntil: 0,
   fengYeCiVfx: null,
   fengYeCiBanner: null,
+  muYunYaoVfx: null,
+  muYunYaoBanner: null,
   dunhuangFx: null,
   eliminatedAt: {},
   petrifyAnim: {},
@@ -1021,6 +1043,17 @@ export const useStore = create<AppStore>((set, get) => ({
 
   clearFengYeCiBanner() {
     set({ fengYeCiBanner: null });
+  },
+
+  clearMuYunYaoVfx(id?: number) {
+    set((s) => {
+      if (id !== undefined && s.muYunYaoVfx && s.muYunYaoVfx.id !== id) return s;
+      return { muYunYaoVfx: null };
+    });
+  },
+
+  clearMuYunYaoBanner() {
+    set({ muYunYaoBanner: null });
   },
 
   clearDunhuangFx(id?: number) {
@@ -1710,6 +1743,26 @@ export const useStore = create<AppStore>((set, get) => ({
           if (get().fengYeCiBanner?.id === bid) set({ fengYeCiBanner: null });
         }, FENG_YE_CI_CONFIG.entranceBannerMs);
       }
+      const myyPlayer = room.players.find((p) => {
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isMuYunYaoSkin(p.roleId, sid);
+      });
+      const myyOpeningBanner = myyPlayer
+        ? {
+            id: Date.now() + Math.floor(Math.random() * 1000) + 17,
+            playerName: myyPlayer.name,
+          }
+        : null;
+      if (myyOpeningBanner) {
+        const bid = myyOpeningBanner.id;
+        setTimeout(() => {
+          if (get().muYunYaoBanner?.id === bid) set({ muYunYaoBanner: null });
+        }, MU_YUN_YAO_CONFIG.entranceBannerMs);
+      }
       set({
         tablePlayerId: null,
         passedAt: {},
@@ -1726,8 +1779,10 @@ export const useStore = create<AppStore>((set, get) => ({
         doggieFormCooldownUntil: 0,
         doggieFormAnimLockUntil: 0,
         fengYeCiVfx: null,
+        muYunYaoVfx: null,
         dunhuangFx: null,
         ...(openingBanner ? { fengYeCiBanner: openingBanner } : {}),
+        ...(myyOpeningBanner ? { muYunYaoBanner: myyOpeningBanner } : {}),
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -1770,6 +1825,28 @@ export const useStore = create<AppStore>((set, get) => ({
         setTimeout(() => {
           if (get().fengYeCiBanner?.id === bid) set({ fengYeCiBanner: null });
         }, FENG_YE_CI_CONFIG.entranceBannerMs);
+      }
+      const newlyLockedMyy = room.players.find((p) => {
+        const prevRole = prev.players.find((op) => op.id === p.id)?.roleId ?? '';
+        if (prevRole === p.roleId || p.roleId !== 'juyuan') return false;
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isMuYunYaoSkin(p.roleId, sid);
+      });
+      if (newlyLockedMyy) {
+        const bid = Date.now() + Math.floor(Math.random() * 1000) + 23;
+        set({
+          muYunYaoBanner: {
+            id: bid,
+            playerName: newlyLockedMyy.name,
+          },
+        });
+        setTimeout(() => {
+          if (get().muYunYaoBanner?.id === bid) set({ muYunYaoBanner: null });
+        }, MU_YUN_YAO_CONFIG.entranceBannerMs);
       }
     } else if (room.phase === 'playing') {
       // 同步其他玩家手动切换的《枫夜辞》形态（不覆盖本人本地即时状态）
@@ -1821,6 +1898,8 @@ export const useStore = create<AppStore>((set, get) => ({
         doggieFormAnimLockUntil: 0,
         fengYeCiVfx: null,
         fengYeCiBanner: null,
+        muYunYaoVfx: null,
+        muYunYaoBanner: null,
         dunhuangFx: null,
         eliminatedAt: {},
         flippedCardId: null,
@@ -1983,6 +2062,34 @@ export const useStore = create<AppStore>((set, get) => ({
     );
     if (reconciled.swept) sweepTableCards();
 
+    // 巨渊《牧云谣》【暂信】盖牌瞬间：检测到新进入 ballot 投票且出牌者为装备《牧云谣》的巨渊
+    let muYunYaoSealVfx: MuYunYaoVfxPayload | undefined;
+    const curPendingAsk = snap.pendingAsk;
+    const isNewBallot =
+      curPendingAsk?.kind === 'ballot' &&
+      (prevSnap?.pendingAsk?.kind !== 'ballot' ||
+        prevSnap?.pendingAsk?.prompt !== curPendingAsk.prompt ||
+        prevSnap?.turnPlayerId !== snap.turnPlayerId);
+    if (isNewBallot && curPendingAsk && snap.turnPlayerId) {
+      const ballotActor = snap.players.find((p) => p.id === snap.turnPlayerId);
+      const ballotRoomP = get().room?.players.find((rp) => rp.id === snap.turnPlayerId);
+      if (ballotActor) {
+        const sid = resolvePlayerSkinId(
+          ballotActor.roleId,
+          { isMe: ballotActor.id === myId, isBot: ballotRoomP?.isBot ?? false, remoteSkinId: ballotRoomP?.roleSkinId },
+          loadSkins(),
+        );
+        if (isMuYunYaoSkin(ballotActor.roleId, sid)) {
+          muYunYaoSealVfx = {
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            kind: 'seal',
+            actorId: ballotActor.id,
+            declaredRank: parseDeclaredRankFromText(curPendingAsk.prompt),
+          };
+        }
+      }
+    }
+
     set({
       snap,
       roundPlayLog: reconciled.roundPlayLog,
@@ -2001,6 +2108,7 @@ export const useStore = create<AppStore>((set, get) => ({
       freshCardIds: freshIds,
       curseActiveIds: curActive,
       curseBaselineLeader: snap.roundLeaderId,
+      ...(muYunYaoSealVfx ? { muYunYaoVfx: muYunYaoSealVfx } : {}),
     });
   },
 
@@ -2065,6 +2173,13 @@ export const useStore = create<AppStore>((set, get) => ({
             )
           : undefined;
         const actorIsFyc = Boolean(actorRoleId && isFengYeCiSkin(actorRoleId, actorSkin));
+        const actorIsMyy = Boolean(actorRoleId && isMuYunYaoSkin(actorRoleId, actorSkin));
+        const wasMyyBallotPending =
+          actorIsMyy &&
+          get().snap?.pendingAsk?.kind === 'ballot' &&
+          get().snap?.turnPlayerId === actorId &&
+          get().muYunYaoVfx?.kind !== 'challenge-fail' &&
+          get().muYunYaoVfx?.kind !== 'challenge-success';
         let kuangFeiNextForm: FengYeCiForm | null = null;
         if (isSelfFollow && actorIsFyc) {
           const curForm: FengYeCiForm = get().doggieForms[actorId] ?? 'A';
@@ -2075,6 +2190,12 @@ export const useStore = create<AppStore>((set, get) => ({
           isBigPlay &&
           !kuangFeiNextForm &&
           (actorIsFyc || domTableNow === 'feng-ye-ci-a' || domTableNow === 'feng-ye-ci-b');
+        const isMyyBigPlay =
+          isBigPlay &&
+          !wasMyyBallotPending &&
+          !kuangFeiNextForm &&
+          !isFycBigPlay &&
+          (actorIsMyy || domTableNow === 'mu-yun-yao');
         const bigPlayFycForm: FengYeCiForm = actorIsFyc
           ? (get().doggieForms[actorId] ?? 'A')
           : domTableNow === 'feng-ye-ci-b'
@@ -2108,6 +2229,24 @@ export const useStore = create<AppStore>((set, get) => ({
             ...(wasRuChiPending ? { judgedCards: [] } : {}),
             lastPlayAt: nowTs,
             roundPlayLog: [...baseLog, { playerId: actorId, combo }],
+            ...(wasMyyBallotPending
+              ? {
+                  muYunYaoVfx: {
+                    id: nowTs + Math.floor(Math.random() * 1000) + 31,
+                    kind: 'accept' as const,
+                    actorId,
+                  },
+                }
+              : isMyyBigPlay
+                ? {
+                    muYunYaoVfx: {
+                      id: nowTs + Math.floor(Math.random() * 1000) + 33,
+                      kind: 'big-play' as const,
+                      actorId,
+                      intensity: bigPlayIntensity,
+                    },
+                  }
+                : {}),
             ...(kuangFeiNextForm
               ? {
                   doggieForms: { ...s.doggieForms, [actorId]: kuangFeiNextForm },
@@ -2130,7 +2269,7 @@ export const useStore = create<AppStore>((set, get) => ({
                     },
                   }
                 : {}),
-            ...(isBigPlay && !kuangFeiNextForm && !isFycBigPlay
+            ...(isBigPlay && !kuangFeiNextForm && !isFycBigPlay && !isMyyBigPlay
               ? {
                   skinVfx: {
                     id: nowTs + Math.floor(Math.random() * 1000),
@@ -2310,6 +2449,42 @@ export const useStore = create<AppStore>((set, get) => ({
             };
           }
         }
+        // 巨渊《牧云谣》【暂信】质疑失败/成功 & 【晋升】不可质疑盖牌特效
+        let myySkillVfx: MuYunYaoVfxPayload | undefined;
+        if (e.roleId === 'juyuan' && (e.skillId === 'zan-xin' || e.skillId === 'jin-sheng')) {
+          const actorRoom = room?.players.find((rp) => rp.id === actorId);
+          const actorSkin = resolvePlayerSkinId(
+            'juyuan',
+            { isMe: actorId === get().myId, isBot: actorRoom?.isBot ?? false, remoteSkinId: actorRoom?.roleSkinId },
+            loadSkins(),
+          );
+          if (isMuYunYaoSkin('juyuan', actorSkin)) {
+            if (e.skillId === 'jin-sheng') {
+              myySkillVfx = {
+                id: now + Math.floor(Math.random() * 1000) + 41,
+                kind: 'jin-sheng-seal',
+                actorId,
+                declaredRank: parseDeclaredRankFromText(rawText),
+              };
+            } else if (rawText.includes('质疑失败')) {
+              const matchedTargets = (get().snap?.players ?? [])
+                .filter((p) => p.id !== actorId && rawText.includes(p.name))
+                .map((p) => p.id);
+              myySkillVfx = {
+                id: now + Math.floor(Math.random() * 1000) + 42,
+                kind: 'challenge-fail',
+                actorId,
+                targetIds: matchedTargets,
+              };
+            } else if (rawText.includes('被识破')) {
+              myySkillVfx = {
+                id: now + Math.floor(Math.random() * 1000) + 43,
+                kind: 'challenge-success',
+                actorId,
+              };
+            }
+          }
+        }
         // 敦煌壁画赛季皮肤 10 角色技能钩子：命中已装备对应皮肤的发动者时派发 4 大特效原语
         let dunhuangSkillFx: DunhuangFxTriggerPayload | null = null;
         if (typeof e.roleId === 'string' && typeof e.skillId === 'string') {
@@ -2341,8 +2516,9 @@ export const useStore = create<AppStore>((set, get) => ({
             ...(e.banner ? { banner: { kind: 'skill' as const, text: item.formatted } } : {}),
             ...(footballCardVfx ? { footballCardVfx } : {}),
             ...(daYiVfx ? { fengYeCiVfx: daYiVfx } : {}),
+            ...(myySkillVfx ? { muYunYaoVfx: myySkillVfx } : {}),
             ...(dunhuangSkillFx ? { dunhuangFx: dunhuangSkillFx } : {}),
-            ...(triggerSkillVfx && !daYiVfx && !dunhuangSkillFx
+            ...(triggerSkillVfx && !daYiVfx && !myySkillVfx && !dunhuangSkillFx
               ? {
                   skinVfx: {
                     id: now + Math.floor(Math.random() * 1000),
