@@ -526,7 +526,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
     lineWidth = 1.6,
     coreColor = '#ffffff',
   ) => {
-    if (alpha <= 0.01 || rx <= 2) return;
+    if (alpha <= 0.01 || rx <= 2 || ry <= 0.5) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.translate(x, y);
@@ -560,7 +560,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
     isA: boolean,
     alpha: number,
   ) => {
-    if (alpha <= 0.01) return;
+    if (alpha <= 0.01 || rx <= 1 || ry <= 1) return;
     // 无 scale 变换的椭圆柔光叠层，彻底消除非等比缩放径向渐变在 Windows Chromium 下的瓦片直角瑕疵
     ctx.save();
     ctx.globalCompositeOperation = isA ? 'lighter' : 'source-over';
@@ -734,6 +734,8 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
         vfxRafRef.current = null;
       }
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      setSpotlightState('idle');
+      setPondGlint(false);
       setVfxActive(false);
     };
 
@@ -786,21 +788,32 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
       if (vfxRafRef.current !== null) return;
       lastVfxTsRef.current = performance.now();
       const tick = (now: number) => {
-        const dt = Math.min(0.05, (now - lastVfxTsRef.current) / 1000);
+        // rAF 回调传入的 vsync 时间戳可能早于帧中调用的 performance.now()，必须钳制为非负，避免首帧出现负 dt / 负 age 导致 ellipse 抛异常中断循环
+        const dt = Math.max(0, Math.min(0.05, (now - lastVfxTsRef.current) / 1000));
         lastVfxTsRef.current = now;
         const w = vfxW;
         const h = vfxH;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
         const effects = activeEffectsRef.current;
         for (let i = effects.length - 1; i >= 0; i--) {
           const fx = effects[i]!;
-          const age = now - fx.start;
+          if (now < fx.start) fx.start = now;
+          const age = Math.max(0, now - fx.start);
           if (age >= fx.dur) {
             effects.splice(i, 1);
             continue;
           }
-          fx.draw(ctx, age / fx.dur, age, w, h);
+          const progress = Math.max(0, Math.min(1, age / fx.dur));
+          ctx.save();
+          try {
+            fx.draw(ctx, progress, age, w, h);
+          } catch {
+            // 兜底保护：单次绘制异常不得中断 rAF 循环导致画面定格
+          } finally {
+            ctx.restore();
+          }
         }
 
         const particles = particlesRef.current;
@@ -811,7 +824,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
             particles.splice(i, 1);
             continue;
           }
-          const t = p.age / p.life;
+          const t = Math.max(0, Math.min(1, p.age / p.life));
           p.vx = p.vx * Math.pow(p.drag ?? 0.94, dt * 60) + (p.ax ?? 0) * dt;
           p.vy = p.vy * Math.pow(p.drag ?? 0.94, dt * 60) + (p.ay ?? 0) * dt;
           p.x += p.vx * dt;
@@ -820,7 +833,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
           p.tilt = (p.tilt ?? 0) + (p.vtilt ?? 0) * dt;
           if (p.tiltY !== undefined) p.tiltY += p.vtiltY ?? 2.4 * dt;
 
-          const alpha = Math.min(1, t / 0.14) * Math.pow(1 - t, 1.45) * (p.maxAlpha ?? 0.92);
+          const alpha = Math.max(0, Math.min(1, t / 0.14)) * Math.pow(Math.max(0, 1 - t), 1.45) * (p.maxAlpha ?? 0.92);
           if (p.kind === 'smoke') {
             drawSmokeWisp(ctx, p.x, p.y, p.size * (1 + t * (p.grow ?? 0.6)), p.inner!, p.outer!, alpha, p.composite);
           } else if (p.kind === 'stardust') {
@@ -1323,7 +1336,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
         start: now0,
         dur,
         draw: (c, p) => {
-          const expand = easeOutQuint(Math.min(1, p * 1.35));
+          const expand = easeOutQuint(Math.max(0, Math.min(1, p * 1.35)));
           const fade = Math.max(0, 1 - Math.max(0, p - 0.25) / 0.75);
 
           drawGroundResidue(c, to.x, to.y + 8, isEpic ? 240 : 170, isEpic ? 92 : 66, true, fade * (isEpic ? 0.85 : 0.62));
@@ -1348,27 +1361,29 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
             );
           }
 
-          c.save();
-          c.globalCompositeOperation = 'lighter';
-          c.translate(to.x, to.y);
-          c.globalAlpha = fade * (isEpic ? 0.9 : 0.74);
-          c.rotate(p * 1.6);
-          c.strokeStyle = 'rgba(148, 224, 255, 0.86)';
-          c.lineWidth = isEpic ? 1.8 : 1.35;
-          c.setLineDash([42, 14, 10, 12]);
-          c.beginPath();
-          c.ellipse(0, 0, (isEpic ? 158 : 116) * expand, (isEpic ? 60 : 44) * expand, 0, 0, Math.PI * 2);
-          c.stroke();
-          if (isEpic) {
-            c.rotate(-p * 3.1);
-            c.strokeStyle = 'rgba(232, 248, 255, 0.92)';
-            c.lineWidth = 1.2;
-            c.setLineDash([24, 10]);
+          if (expand > 0.01) {
+            c.save();
+            c.globalCompositeOperation = 'lighter';
+            c.translate(to.x, to.y);
+            c.globalAlpha = fade * (isEpic ? 0.9 : 0.74);
+            c.rotate(p * 1.6);
+            c.strokeStyle = 'rgba(148, 224, 255, 0.86)';
+            c.lineWidth = isEpic ? 1.8 : 1.35;
+            c.setLineDash([42, 14, 10, 12]);
             c.beginPath();
-            c.ellipse(0, 0, 104 * expand, 40 * expand, 0, 0, Math.PI * 2);
+            c.ellipse(0, 0, (isEpic ? 158 : 116) * expand, (isEpic ? 60 : 44) * expand, 0, 0, Math.PI * 2);
             c.stroke();
+            if (isEpic) {
+              c.rotate(-p * 3.1);
+              c.strokeStyle = 'rgba(232, 248, 255, 0.92)';
+              c.lineWidth = 1.2;
+              c.setLineDash([24, 10]);
+              c.beginPath();
+              c.ellipse(0, 0, 104 * expand, 40 * expand, 0, 0, Math.PI * 2);
+              c.stroke();
+            }
+            c.restore();
           }
-          c.restore();
 
           if (p < 0.62) {
             const fp = p / 0.62;
@@ -1490,7 +1505,7 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
             drawCrackOverlay(c, to.x, to.y + 6, Math.sin(cp * Math.PI) * 0.92);
           }
 
-          const rp = Math.min(1, p * 1.45);
+          const rp = Math.max(0, Math.min(1, p * 1.45));
           drawWaterRipple(
             c,
             to.x,
@@ -1731,10 +1746,11 @@ export default function FengYeCiCanvas({ showTableAmbient, tableForm }: Props) {
       }, 380);
     }
 
+    const curVfxId = vfxEvent.id;
     const clearDelay =
       vfxEvent.skill === 'big-play' ? (vfxEvent.intensity === 'epic' ? 1560 : 1220) : 1820;
     schedule(() => {
-      clearFengYeCiVfx();
+      clearFengYeCiVfx(curVfxId);
     }, clearDelay);
 
     return () => {

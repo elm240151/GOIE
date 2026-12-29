@@ -327,7 +327,7 @@ interface AppStore {
   dismissSkillToast(): void;
   dismissBanner(): void;
   clearSkinVfx(): void;
-  clearFengYeCiVfx(): void;
+  clearFengYeCiVfx(id?: number): void;
   clearFengYeCiBanner(): void;
   clearMuYunYaoVfx(id?: number): void;
   clearMuYunYaoBanner(): void;
@@ -1490,8 +1490,8 @@ export const useStore = create<AppStore>((set, get) => ({
     set({ skinVfx: null });
   },
 
-  clearFengYeCiVfx() {
-    set({ fengYeCiVfx: null });
+  clearFengYeCiVfx(id) {
+    set((s) => (id === undefined || s.fengYeCiVfx?.id === id ? { fengYeCiVfx: null } : s));
   },
 
   clearFengYeCiBanner() {
