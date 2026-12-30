@@ -1,11 +1,11 @@
 // 全角色元信息（阵营 / 性别 / 同源衍生关系）：单点真相，便于后续扩充与分组。
 export type RoleFaction = 'top8' | 'teachers' | 'stars';
-export type RoleGender = 'male' | 'female' | 'none';
+export type RoleGender = 'male' | 'female' | 'none' | 'custom';
 
 export interface RoleMeta {
   /** 阵营：top8 = 前八席，teachers = 教谕院，stars = 群星署 */
   faction: RoleFaction;
-  /** 性别：male = 男，female = 女，none = 无（衍生形态自动继承同源本体性别） */
+  /** 性别：male = 男，female = 女，none = 无，custom = 自定（衍生形态自动继承同源本体性别） */
   gender: RoleGender;
   /** 若为衍生形态，指向其同源本体角色 id（选角台内折叠在本体的形态切换栏中） */
   originRoleId?: string;
@@ -22,7 +22,7 @@ export const ROLE_META: Record<string, RoleMeta> = {
   patrick: { faction: 'top8', gender: 'male' },
   zecheng: { faction: 'top8', gender: 'male' },
 
-  // ── 教谕院（19） ──
+  // ── 教谕院（28） ──
   princess: { faction: 'teachers', gender: 'female' },
   queen: { faction: 'teachers', gender: 'female' },
   juyuan: { faction: 'teachers', gender: 'female' },
@@ -49,8 +49,10 @@ export const ROLE_META: Record<string, RoleMeta> = {
   'da-zu': { faction: 'teachers', gender: 'male' },
   'xiao-zu': { faction: 'teachers', gender: 'male' },
   xiao: { faction: 'teachers', gender: 'female' },
+  'lao-liu': { faction: 'teachers', gender: 'male' },
+  'geng-zi': { faction: 'teachers', gender: 'female' },
 
-  // ── 群星署（14） ──
+  // ── 群星署（20） ──
   starjolt: { faction: 'stars', gender: 'male' },
   sleepyhead: { faction: 'stars', gender: 'male' },
   'ms-qiu': { faction: 'stars', gender: 'female' },
@@ -68,8 +70,11 @@ export const ROLE_META: Record<string, RoleMeta> = {
   'qm-hou': { faction: 'stars', gender: 'male' },
   'xiao-hua': { faction: 'stars', gender: 'male' },
   'jiu-jiu': { faction: 'stars', gender: 'female' },
+  'shen-nv': { faction: 'stars', gender: 'custom' },
+  'di-di': { faction: 'stars', gender: 'male' },
+  tiger: { faction: 'stars', gender: 'male' },
 
-  // ── 衍生形态（16，继承同源本体阵营与性别） ──
+  // ── 衍生形态（24，继承同源本体阵营与性别） ──
   'false-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   'smoke-skywalker': { faction: 'top8', gender: 'male', originRoleId: 'skywalker' },
   'elmy': { faction: 'top8', gender: 'male', originRoleId: 'elm-yao' },

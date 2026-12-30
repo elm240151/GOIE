@@ -612,7 +612,7 @@
       "id": "bp:神女",
       "name": "神女",
       "faction": "stars",
-      "gender": "女",
+      "gender": "自定",
       "seriesId": "series:神女",
       "seriesName": "神女",
       "seriesLimit": 1,
@@ -918,6 +918,16 @@
       "gender": "男",
       "seriesId": "series:陆玖",
       "seriesName": "陆玖",
+      "seriesLimit": 1,
+      "engine": false
+    },
+    {
+      "id": "bp:老虎",
+      "name": "老虎",
+      "faction": "stars",
+      "gender": "男",
+      "seriesId": "series:老虎",
+      "seriesName": "老虎",
       "seriesLimit": 1,
       "engine": false
     },

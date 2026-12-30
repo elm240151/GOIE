@@ -1066,6 +1066,11 @@ body:has(.g-bp) {
   background: rgba(24, 28, 38, 0.72);
   color: #ffffff;
 }
+.roster-tile-tag.is-unimplemented {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(217, 119, 6, 0.34);
+  color: #9a5400;
+}
 
 /* ── 右侧极光角色立绘详情卡（移除 sticky+blur 避免合成重影） ── */
 .roster-detail {
@@ -1163,6 +1168,20 @@ body:has(.g-bp) {
   color: #b83254;
   background: rgba(253, 232, 238, 0.9);
   border-color: rgba(224, 72, 104, 0.24);
+}
+.detail-gender-tag.gender-custom {
+  color: #6b3fa0;
+  background: rgba(240, 232, 255, 0.9);
+  border-color: rgba(124, 77, 214, 0.24);
+}
+.detail-unimplemented-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #9a5400;
+  background: rgba(254, 243, 199, 0.94);
+  border: 1px solid rgba(217, 119, 6, 0.32);
 }
 .detail-forms-switch {
   position: relative;

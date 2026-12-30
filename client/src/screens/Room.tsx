@@ -333,7 +333,9 @@ export default function Room() {
       const taken = takenOriginMap.get(getRoleOriginId(f.id));
       return !taken || taken.playerId === targetSeatId;
     });
-    const candidates = avail.length > 1 ? avail.filter((f) => f.id !== targetSeat?.roleId) : avail;
+    const implementedAvail = avail.filter((f) => !f.unimplemented);
+    const pool = implementedAvail.length > 0 ? implementedAvail : avail;
+    const candidates = pool.length > 1 ? pool.filter((f) => f.id !== targetSeat?.roleId) : pool;
     if (candidates.length === 0) return;
 
     const finalRole = candidates[Math.floor(Math.random() * candidates.length)]!;
@@ -717,6 +719,9 @@ export default function Room() {
                       {!myForm && !allFormsBanned && !usedByMeGlobal && takenBy && (
                         <span className="roster-tile-tag is-taken">{takenBy}</span>
                       )}
+                      {!myForm && !allFormsBanned && !usedByMeGlobal && !takenBy && displayRole.unimplemented && (
+                        <span className="roster-tile-tag is-unimplemented">{STR.room.roleUnimplementedShort}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -839,6 +844,9 @@ export default function Room() {
                                 <span className={`detail-gender-tag gender-${fMeta.gender}`}>
                                   {STR.room.genderName[fMeta.gender]}
                                 </span>
+                                {form.unimplemented && (
+                                  <span className="detail-unimplemented-tag">{STR.room.roleUnimplemented}</span>
+                                )}
                               </div>
                               <span className={`detail-state ${fIsMine ? 'is-mine' : inspectedTakenByOther ? 'is-taken' : 'is-avail'}`}>
                                 {fIsMine

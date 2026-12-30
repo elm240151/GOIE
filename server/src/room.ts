@@ -576,21 +576,27 @@ export class Room {
       try {
         if (this.phase !== 'bp' || !this.bp || this.bp.order[this.bp.actorIndex] !== actorId) return;
         const allIds = [...this.roles.keys()];
+        const implementedIds = allIds.filter((id) => !this.roles.get(id)?.unimplemented);
+        const preferredIds = implementedIds.length > 0 ? implementedIds : allIds;
         if (this.bp.step === 'ban') {
-          const pool = allIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
-          const pick = pool[Math.floor(Math.random() * pool.length)];
+          const pool = preferredIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
+          const fallback = allIds.filter((id) => !this.bp!.bannedRoleIds.includes(id));
+          const list = pool.length > 0 ? pool : fallback;
+          const pick = list[Math.floor(Math.random() * list.length)];
           if (pick) this.bpBan(actorId, pick);
         } else {
           const usedOrigins = this.usedOriginsByPlayer.get(actorId) ?? new Set<string>();
           const takenOrigins = new Set(
             this.seats.filter((s) => s.roleId).map((s) => getRoleOriginId(s.roleId)),
           );
-          const pool = allIds.filter((id) => {
+          const canPick = (id: string) => {
             if (this.bp!.bannedRoleIds.includes(id)) return false;
             const orig = getRoleOriginId(id);
             return !usedOrigins.has(orig) && !takenOrigins.has(orig);
-          });
-          const pick = pool[Math.floor(Math.random() * pool.length)];
+          };
+          const pool = preferredIds.filter(canPick);
+          const list = pool.length > 0 ? pool : allIds.filter(canPick);
+          const pick = list[Math.floor(Math.random() * list.length)];
           if (pick) this.bpPick(actorId, pick);
         }
       } catch (e) {

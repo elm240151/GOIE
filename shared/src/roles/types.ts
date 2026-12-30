@@ -703,6 +703,8 @@ export interface RoleDef {
   /** 席位顺序（选角列表展示排序：1 = 首席…8 = 末席）；缺省排在已编号角色之后 */
   seatOrder?: number;
   name: string;
+  /** 暂未实装占位标志（前端选将台与详情卡显式标注「暂未实装」，随机选将与 BP 人机默认跳过） */
+  unimplemented?: boolean;
   /** 纳什零世【记念】：onRoundStart 不受其他技能封禁影响 */
   bypassSkillDisableOnRoundStart?: boolean;
   /** 技能列表（1-2 个） */

@@ -287,6 +287,7 @@ describe('纯 BP 状态机', () => {
     expect(getBpCharacterSkills('bp:挂哥').map((s) => s.name)).toEqual(['挂哥', '藤甲']);
     expect(getBpCharacterSkills('bp:修仙者').map((s) => s.name)).toEqual(['隐匿', '得道', '弹劾']);
     expect(getBpCharacterSkills('bp:神女').map((s) => s.name)).toEqual(['金科', '玉律', '金玉良言']);
+    expect(getBpCharacterSkills('bp:老虎').map((s) => s.name)).toEqual(['司洁', '值日']);
     expect(getBpCharacterSkills('bp:学农·组长').some((s) => s.tag === '场地技' && s.name === '学农')).toBe(true);
     expect(getBpCharacterSkills('bp:军事战略部门').map((s) => s.name)).toEqual(['回忆', '殁亡']);
   });

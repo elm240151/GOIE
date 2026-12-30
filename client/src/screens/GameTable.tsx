@@ -2801,6 +2801,11 @@ function RoleViewModal({ playerId, onClose }: { playerId: string | null; onClose
             <h2 className="role-view-title">
               {STR.game.roleTitle.replace('{name}', player.name).replace('{role}', role.name)}
             </h2>
+            {role.unimplemented && (
+              <div className="role-view-skin-row">
+                <span className="detail-unimplemented-tag">{STR.room.roleUnimplemented}</span>
+              </div>
+            )}
             {activeSkinDef && (
               <div className="role-view-skin-row">
                 {activeSkinDef.tier && (

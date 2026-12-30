@@ -37,7 +37,7 @@ function mkEngine(hands: Record<string, Card[]>, roles: Record<string, RoleDef>,
   return engine;
 }
 
-/** 全部 75 个角色 id（loader 按文件名排序注册） */
+/** 全部 80 个角色 id（loader 按文件名排序注册） */
 const ROLE_IDS = [
   'aesh',
   'amo',
@@ -48,6 +48,7 @@ const ROLE_IDS = [
   'conquer',
   'cs-champion',
   'da-zu',
+  'di-di',
   'director',
   'doggie',
   'dreamer',
@@ -60,6 +61,7 @@ const ROLE_IDS = [
   'fishy',
   'flashpoint',
   'gang-dan',
+  'geng-zi',
   'guo-tt',
   'ji-ji',
   'jing-zai',
@@ -67,6 +69,7 @@ const ROLE_IDS = [
   'juyuan',
   'king-nan',
   'lam',
+  'lao-liu',
   'leshan',
   'man',
   'miao-tiao',
@@ -88,12 +91,14 @@ const ROLE_IDS = [
   'rf',
   'sha-sha',
   'shadow-envoy',
+  'shen-nv',
   'skywalker',
   'sleepyhead',
   'smoke-skywalker',
   'smoke-yy-xue',
   'starjolt',
   'su',
+  'tiger',
   'toto',
   'unhumanity',
   'unknown',
@@ -190,6 +195,7 @@ describe('席位排序（seatOrder）', () => {
     'button',
     'captain',
     'da-zu',
+    'di-di',
     'director',
     'doggie',
     'dreamer',
@@ -198,11 +204,13 @@ describe('席位排序（seatOrder）', () => {
     'elmyyy',
     'fishy',
     'gang-dan',
+    'geng-zi',
     'guo-tt',
     'ji-ji',
     'jiu-jiu',
     'king-nan',
     'lam',
+    'lao-liu',
     'leshan',
     'man',
     'miao-tiao',
@@ -220,9 +228,11 @@ describe('席位排序（seatOrder）', () => {
     'rf',
     'sha-sha',
     'shadow-envoy',
+    'shen-nv',
     'smoke-skywalker',
     'smoke-yy-xue',
     'su',
+    'tiger',
     'toto',
     'unknown',
     'xiao-hua',
@@ -325,7 +335,7 @@ describe('角色加载器', () => {
   it('node loader：默认目录自动发现全部角色（幂等）', async () => {
     clearRoles();
     expect(await loadAllRoles()).toEqual(ROLE_IDS);
-    expect(listRoles()).toHaveLength(75);
+    expect(listRoles()).toHaveLength(80);
     for (const r of listRoles()) {
       expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
     }
@@ -356,7 +366,7 @@ export default def;
     loadAllRolesClient();
     expect(listRoles().map((r) => r.id).sort()).toEqual([...ROLE_IDS].sort());
     loadAllRolesClient(); // 幂等
-    expect(listRoles()).toHaveLength(75);
+    expect(listRoles()).toHaveLength(80);
     for (const r of listRoles()) {
       expect(ROLE_META[r.id], `缺少 ROLE_META: ${r.id}`).toBeDefined();
       expect(inferRoleTimings(r).length, `缺少标准时机映射: ${r.id}`).toBeGreaterThan(0);
