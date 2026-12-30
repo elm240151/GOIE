@@ -190,6 +190,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
       'radial-gradient(54% 44% at 78% 16%, rgba(230, 194, 128, 0.34) 0%, transparent 62%), radial-gradient(44% 40% at 22% 80%, rgba(217, 83, 88, 0.24) 0%, transparent 64%), linear-gradient(158deg, #3d2b22 0%, #2c1f19 56%, #201612 100%)',
   },
   {
+    id: 'yin-lin-du',
+    slot: 'table',
+    name: '银鳞渡 · 清波银纱',
+    desc: '珍品传说苗疆青蓝银墨写意动态桌布，烟雨吊脚楼、风雨桥波光倒影、写意游鱼与洒银微尘',
+    preview:
+      'radial-gradient(60% 52% at 50% 42%, rgba(255, 255, 255, 0.92) 0%, rgba(196, 224, 240, 0.56) 54%, transparent 78%), linear-gradient(158deg, #eef6fb 0%, #c6dfee 52%, #7ea9c2 100%)',
+  },
+  {
     id: DUNHUANG_TABLE_ID,
     slot: 'table',
     name: '敦煌壁画（赛季共用）',
@@ -288,6 +296,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
       'radial-gradient(54% 48% at 50% 34%, rgba(230, 194, 128, 0.42) 0%, transparent 62%), radial-gradient(42% 38% at 50% 78%, rgba(217, 83, 88, 0.36) 0%, transparent 62%), linear-gradient(152deg, #3d2b22 0%, #2a1e18 58%, #1e1511 100%)',
   },
   {
+    id: 'yin-lin-du',
+    slot: 'cardBack',
+    name: '银鳞渡 · 苗银蝶鱼',
+    desc: '浅青蓝宣纸银纱牌背，缀以拉丝苗银蝶冠徽章与双鱼水墨波纹',
+    preview:
+      'radial-gradient(54% 48% at 50% 38%, rgba(255, 255, 255, 0.86) 0%, transparent 64%), linear-gradient(154deg, #f4fafd 0%, #cfe4f1 56%, #88b3ca 100%)',
+  },
+  {
     id: DUNHUANG_CARDBACK_ID,
     slot: 'cardBack',
     name: '敦煌壁画（赛季共用）',
@@ -381,6 +397,14 @@ export const SKIN_REGISTRY: readonly SkinDef[] = [
     preview:
       'radial-gradient(54% 46% at 80% 18%, rgba(230, 194, 128, 0.24) 0%, transparent 62%), linear-gradient(158deg, #fdf8f2 0%, #f7efe6 60%, #f5e6e4 100%)',
   },
+  {
+    id: 'yin-lin-du',
+    slot: 'cardFace',
+    name: '银鳞渡 · 冰青宣笺',
+    desc: '月白高对比宣纸牌面配细锐苗银边，选中浮现花青水波与珠银柔光',
+    preview:
+      'radial-gradient(56% 48% at 78% 20%, rgba(164, 206, 228, 0.28) 0%, transparent 64%), linear-gradient(158deg, #ffffff 0%, #f4fafd 60%, #e4f1f8 100%)',
+  },
 
   // ── 头像框（预留槽位） ──
   {
@@ -403,6 +427,7 @@ export type SkinTierTone =
   | 'festival'
   | 'wushuang'
   | 'sheep-limited'
+  | 'precious-silver'
   | 'dunhuang';
 
 export interface RoleSkinDef {
@@ -452,6 +477,20 @@ export const ROLE_SKIN_REGISTRY: readonly RoleSkinDef[] = [
     table: 'mu-yun-yao',
     cardBack: 'mu-yun-yao',
     cardFace: 'mu-yun-yao',
+  },
+  {
+    id: 'yin-lin-du',
+    roleId: 'fishy',
+    roleName: '海棠',
+    name: '银鳞渡',
+    tier: '珍品传说',
+    tierTone: 'precious-silver',
+    desc: '珍品传说全配置：苗疆清蓝银墨写意画卷。自带 3D 苗银拉丝闪卡、蝶冠银鱼破框头像、写意动态水墨牌桌、双技能【洄游】【隐匿】与全套适配牌序倒转的大牌特效、开局水墨横幅与专属画卷胜利结算页。',
+    preview:
+      'radial-gradient(56% 52% at 24% 20%, rgba(255, 255, 255, 0.92) 0%, transparent 58%), radial-gradient(48% 46% at 78% 76%, rgba(92, 146, 178, 0.52) 0%, transparent 66%), linear-gradient(148deg, #eef6fb 0%, #b7d8ea 48%, #4d7d99 100%)',
+    table: 'yin-lin-du',
+    cardBack: 'yin-lin-du',
+    cardFace: 'yin-lin-du',
   },
   {
     id: 'qiyang-xilu',

@@ -60,6 +60,11 @@ describe('ShopGachaService：商城直售、积分兑换、抽奖概率与档位
     expect(r3.profile.points).toBe(4000 - 588 - 888 - 1188);
     expect(hasSkinOwnership(r3.profile, 'mu-yun-yao')).toBe(true);
 
+    // 海棠珍品传说《银鳞渡》同珍品传说定价（1188 点数 / 258 积分）
+    const r4 = await svc.buySkin('p1', 'yin-lin-du');
+    expect(r4.profile.points).toBe(4000 - 588 - 888 - 1188 - 1188);
+    expect(hasSkinOwnership(r4.profile, 'yin-lin-du')).toBe(true);
+
     // 重复购买被拒
     await expect(svc.buySkin('p1', 'tao-huamian')).rejects.toThrow('已拥有');
   });

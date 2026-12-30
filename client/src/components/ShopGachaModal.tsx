@@ -468,7 +468,7 @@ export default function ShopGachaModal({ open, initialTab = 'gacha', onClose }: 
                         style={{ background: previewMap.get(skin.id) ?? '#334' }}
                       >
                         <span className={`shop-quality-badge q-${skin.quality}`}>
-                          {qMeta.label} · {skin.tagLabel}
+                          {skin.tagLabel && skin.tagLabel !== qMeta.label ? `${qMeta.label} · ${skin.tagLabel}` : qMeta.label}
                         </span>
                         {owned && (
                           <span className="shop-owned-pill">
@@ -540,7 +540,7 @@ export default function ShopGachaModal({ open, initialTab = 'gacha', onClose }: 
                       style={{ background: previewMap.get(skin.id) ?? '#334' }}
                     >
                       <span className={`shop-quality-badge q-${skin.quality}`}>
-                        {qMeta.label} · {skin.tagLabel}
+                        {skin.tagLabel && skin.tagLabel !== qMeta.label ? `${qMeta.label} · ${skin.tagLabel}` : qMeta.label}
                       </span>
                       {owned && (
                         <span className="shop-owned-pill">

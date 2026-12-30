@@ -109,11 +109,12 @@ export default function SkinVfxOverlay() {
 
   const isSkill = skinVfx.kind === 'skill' || skinVfx.kind === 'summon';
   const isEpic = skinVfx.intensity === 'epic';
+  const isReversed = Boolean(skinVfx.reversed);
 
   return (
     <div
       key={skinVfx.id}
-      className={`skin-vfx-overlay is-${activeTable} is-kind-${skinVfx.kind}${isEpic ? ' is-epic' : ''}`}
+      className={`skin-vfx-overlay is-${activeTable} is-kind-${skinVfx.kind}${isEpic ? ' is-epic' : ''}${isReversed ? ' is-reversed' : ''}`}
       aria-hidden="true"
     >
       {/* ═══════════════════════════════════════════════════════════════
@@ -265,11 +266,33 @@ export default function SkinVfxOverlay() {
           <ellipse cx="320" cy="182" rx={isEpic ? 190 : 150} ry={isEpic ? 92 : 72} fill="url(#ybMoonGlow)" className="vfx-yb-glow" />
 
           {!isSkill ? (
-            /* 大牌演出：低角度透视三层椭圆水面波纹 + 水中碎月波光 + 垂丝海棠花瓣旋落 */
+            /* 大牌演出：低角度透视三层椭圆水面波纹 + 水中碎月波光 + 垂丝海棠花瓣旋落（【洄游】倒序下叠加逆旋碧银星月环） */
             <>
               <ellipse cx="320" cy="196" rx="76" ry="26" className="vfx-yb-ripple r1" />
               <ellipse cx="320" cy="196" rx="76" ry="26" className="vfx-yb-ripple r2" />
               <ellipse cx="320" cy="196" rx="76" ry="26" className="vfx-yb-ripple r3" />
+              {isReversed && (
+                <g className="vfx-yb-reversed-ring" transform="translate(320 196)">
+                  <ellipse
+                    rx="132"
+                    ry="46"
+                    fill="none"
+                    stroke="#7de3da"
+                    strokeWidth="2.2"
+                    strokeDasharray="24 10 8 10"
+                    opacity="0.9"
+                  />
+                  <ellipse
+                    rx="114"
+                    ry="39"
+                    fill="none"
+                    stroke="#fff3d6"
+                    strokeWidth="1.2"
+                    strokeDasharray="10 12"
+                    opacity="0.78"
+                  />
+                </g>
+              )}
               {/* 水中弯月倒影与波光横纹 */}
               <g className="vfx-yb-moon-reflect" opacity="0.82">
                 <path d="M 294 114 A 34 34 0 1 0 344 156 A 26 26 0 1 1 294 114 Z" fill="#f9e8c0" />

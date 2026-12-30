@@ -4,8 +4,10 @@ import type { RoleDef } from '@gdys/shared';
 import { getRoleSkinId, loadSkins, useSkins } from '../skins';
 import { FENG_YE_CI_CONFIG, isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
 import { MU_YUN_YAO_CONFIG, isMuYunYaoSkin } from '../skinConfigs/juyuanMuYunYao';
+import { YIN_LIN_DU_CONFIG, isYinLinDuSkin } from '../skinConfigs/fishyYinLinDu';
 import { FengYeCiPortraitFallback } from './WushuangShowcase';
 import { MuYunYaoPortraitFallback } from './MuYunYaoShowcase';
+import { YinLinDuPortraitFallback } from './YinLinDuShowcase';
 
 interface Props {
   role: Pick<RoleDef, 'id' | 'name'>;
@@ -23,6 +25,10 @@ interface Props {
   muYunYaoBreakout?: boolean;
   /** 巨渊【晋升】常驻激活态（手牌 ≥ 7 张）：头像外圈亮起晴窗暖金光环 */
   jinShengActive?: boolean;
+  /** 海棠《银鳞渡》局内破框动态头像与专属苗银蝶冠银鱼头像框 */
+  yinLinDuBreakout?: boolean;
+  /** 【洄游】倒序常驻激活态：头像外圈亮起花青冷银流光 */
+  orderReversed?: boolean;
 }
 
 /** 现代低饱和粉彩色盘（零绿色） */
@@ -39,6 +45,9 @@ function resolveSkinAvatarUrl(roleId: string, skinId: string): string {
   }
   if (isMuYunYaoSkin(roleId, skinId)) {
     return `${MU_YUN_YAO_CONFIG.assets.portraitImage}?v=${AVATAR_SESSION_V}`;
+  }
+  if (isYinLinDuSkin(roleId, skinId)) {
+    return `${YIN_LIN_DU_CONFIG.assets.portraitImage}?v=${AVATAR_SESSION_V}`;
   }
   return `/avatars/skins/${roleId}/${skinId}.png?v=${AVATAR_SESSION_V}`;
 }
@@ -103,6 +112,8 @@ export default memo(function RoleAvatar({
   fengYeCiPreviewForm,
   muYunYaoBreakout,
   jinShengActive,
+  yinLinDuBreakout,
+  orderReversed,
 }: Props) {
   const skins = useSkins();
   const activeSkinId = skinId ?? getRoleSkinId(role.id, skins);
@@ -120,6 +131,14 @@ export default memo(function RoleAvatar({
     !failedUrls.has(myyPortraitSrc) ? 'portrait' : !failedUrls.has(myyPosterSrc) ? 'poster' : 'fallback',
   );
 
+  const isYldSkin = isYinLinDuSkin(role.id, activeSkinId);
+  const isYldBreakout = Boolean(yinLinDuBreakout && isYldSkin);
+  const yldPortraitSrc = YIN_LIN_DU_CONFIG.assets.portraitImage;
+  const yldPosterSrc = YIN_LIN_DU_CONFIG.assets.posterImage;
+  const [yldImgTier, setYldImgTier] = useState<'portrait' | 'poster' | 'fallback'>(() =>
+    !failedUrls.has(yldPortraitSrc) ? 'portrait' : !failedUrls.has(yldPosterSrc) ? 'poster' : 'fallback',
+  );
+
   useEffect(() => {
     setFycImgFailed(fycPortraitSrc ? failedUrls.has(fycPortraitSrc) : false);
   }, [fycPortraitSrc]);
@@ -127,6 +146,10 @@ export default memo(function RoleAvatar({
   useEffect(() => {
     setMyyImgTier(!failedUrls.has(myyPortraitSrc) ? 'portrait' : !failedUrls.has(myyPosterSrc) ? 'poster' : 'fallback');
   }, [myyPortraitSrc, myyPosterSrc]);
+
+  useEffect(() => {
+    setYldImgTier(!failedUrls.has(yldPortraitSrc) ? 'portrait' : !failedUrls.has(yldPosterSrc) ? 'poster' : 'fallback');
+  }, [yldPortraitSrc, yldPosterSrc]);
 
   const [tier, setTier] = useState<Tier>(() => resolveInitialTier(role.id, activeSkinId));
 
@@ -248,6 +271,83 @@ export default memo(function RoleAvatar({
             <path d="M8 -1 C16 -6 20 1 13 5 C10 6 7 4 8 2" fill="none" stroke="#e6c280" strokeWidth="1.7" strokeLinecap="round" />
             <circle cx="0" cy="2" r="5.2" fill="#d95358" stroke="#fdf8f2" strokeWidth="1" />
             <path d="M-3.5 -2.5 C-1 -5 1 -5 3.5 -2.5" fill="none" stroke="#7fb586" strokeWidth="1.4" strokeLinecap="round" />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  if (isYldBreakout) {
+    const yldActiveSrc = yldImgTier === 'portrait' ? yldPortraitSrc : yldImgTier === 'poster' ? yldPosterSrc : '';
+    return (
+      <div
+        className={`role-avatar role-avatar-${size} is-yld-breakout${orderReversed ? ' is-yld-reversed' : ''} ${className}`.trim()}
+        data-avatar-frame={activeFrameId}
+        aria-hidden="true"
+      >
+        <div className="yld-breakout-ring">
+          <div className="yld-breakout-ring-inner">
+            {yldActiveSrc ? (
+              <img
+                src={`${yldActiveSrc}?v=${AVATAR_SESSION_V}`}
+                alt={role.name}
+                className="yld-breakout-portrait"
+                onError={() => {
+                  failedUrls.add(yldActiveSrc);
+                  if (yldImgTier === 'portrait' && !failedUrls.has(yldPosterSrc)) {
+                    setYldImgTier('poster');
+                  } else {
+                    setYldImgTier('fallback');
+                  }
+                }}
+              />
+            ) : (
+              <YinLinDuPortraitFallback />
+            )}
+          </div>
+        </div>
+        {/* 苗银镂空蝶冠顶饰 + 青蓝水纹弧 + 飘落银光鱼鳞 + 底部迷你银鱼流苏挂饰 */}
+        <svg viewBox="0 0 120 128" className="yld-breakout-frame-svg" aria-hidden="true">
+          {/* 苗银镂空花纹外弧 */}
+          <circle cx="60" cy="62" r="51" fill="none" stroke="#ffffff" strokeWidth="1.45" strokeDasharray="3 3.5" opacity="0.92" />
+          <path d="M16 42 C12 24 24 14 42 13 M104 42 C108 24 96 14 78 13" fill="none" stroke="#4c7b96" strokeWidth="1.4" strokeLinecap="round" />
+          {/* 顶部破框苗银蝶冠顶饰 */}
+          <g transform="translate(60 11)">
+            <path
+              d="M0 0 C-7 -12 -22 -10 -20 0 C-18 6 -8 7 -3 3 C-9 6 -10 13 -4 14 C-1 14 0 9 0 6 C0 9 1 14 4 14 C10 13 9 6 3 3 C8 7 18 6 20 0 C22 -10 7 -12 0 0 Z"
+              fill="#f4fafd"
+              stroke="#3f6c87"
+              strokeWidth="1.15"
+            />
+            <circle cx="0" cy="2" r="2.2" fill="#89b5cd" />
+          </g>
+          {/* 右上与左侧溢出飘落的银光鱼鳞 */}
+          <path
+            className="yld-avatar-scale"
+            d="M104 22 C108 25 107 31 103 33 C99 30 100 25 104 22 Z"
+            fill="#ffffff"
+            stroke="#4c7b96"
+            strokeWidth="0.9"
+          />
+          <path
+            className="yld-avatar-scale"
+            d="M14 78 C18 81 17 87 13 89 C9 86 10 81 14 78 Z"
+            fill="#d9ebf5"
+            stroke="#4c7b96"
+            strokeWidth="0.85"
+          />
+          {/* 底部轻摆迷你银鱼流苏挂饰 */}
+          <g className="yld-avatar-fish-tassel" transform="translate(60 112)">
+            <circle cx="0" cy="0" r="3" fill="#ffffff" stroke="#4c7b96" strokeWidth="1" />
+            <path
+              d="M-11 6 C-4 2 4 2 11 6 C5 10 -5 10 -11 6 Z"
+              fill="#eef7fc"
+              stroke="#3f6c87"
+              strokeWidth="1"
+            />
+            <line x1="-5" y1="9" x2="-6" y2="15" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
+            <line x1="0" y1="10" x2="0" y2="17" stroke="#4c7b96" strokeWidth="1.1" strokeLinecap="round" />
+            <line x1="5" y1="9" x2="6" y2="15" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
           </g>
         </svg>
       </div>

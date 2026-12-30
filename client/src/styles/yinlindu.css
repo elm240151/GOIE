@@ -1,0 +1,1170 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   海棠（Fishy）珍品传说皮肤《银鳞渡》全流程样式（严格不带“限定”字样，零绿调）
+   视觉基调：现代国风苗疆青蓝银墨写意画卷
+   主色板：宣纸月白 #f6fafc / 浅青雾蓝 #b8d7e8 / 花青墨蓝 #4c7b96 / 墨青深蓝 #274d64 / 苗银亮白 #ffffff
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 专属「珍品传说」动态角标（暮蓝缎面底 + 拉丝铂银镶边 + 柔光扫边，与立绘月夜蓝银高定契合） ── */
+.yld-tier-badge,
+.skin-tier-badge.is-tone-precious-silver,
+.detail-skin-chip.is-tone-precious-silver .detail-skin-chip-tier {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
+  color: #f6f9ff;
+  text-shadow: 0 1px 2px rgba(17, 29, 52, 0.56);
+  background:
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.08) 0 1px,
+      rgba(255, 255, 255, 0) 1px 4px
+    ),
+    linear-gradient(128deg, #273a5e 0%, #3d5682 52%, #5d78a6 100%);
+  border: 1px solid rgba(218, 229, 248, 0.78);
+  box-shadow:
+    0 2px 10px rgba(31, 47, 78, 0.28),
+    inset 0 1px 0 rgba(244, 248, 255, 0.45);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.yld-tier-badge.is-compact,
+.skin-tier-badge.is-compact.is-tone-precious-silver,
+.detail-skin-chip.is-tone-precious-silver .detail-skin-chip-tier {
+  padding: 1px 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+.yld-tier-emblem {
+  width: 16px;
+  height: 14px;
+  flex: none;
+  filter: drop-shadow(0 1px 2px rgba(15, 26, 48, 0.45));
+}
+
+.yld-tier-badge::after,
+.skin-tier-badge.is-tone-precious-silver::after,
+.detail-skin-chip.is-tone-precious-silver .detail-skin-chip-tier::after {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(
+    112deg,
+    transparent 34%,
+    rgba(240, 246, 255, 0.44) 49%,
+    rgba(196, 214, 244, 0.24) 58%,
+    transparent 72%
+  );
+  transform: translateX(-135%);
+  animation: yldSilverSheen 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes yldSilverSheen {
+  0%, 42% { transform: translateX(-135%); }
+  78%, 100% { transform: translateX(135%); }
+}
+
+/* ── 2. 专属流光 ID：苗银冷白至花青清蓝流光字效（深浅底双适配） ── */
+.yld-id-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.yld-flow-name {
+  font-weight: 800;
+  background: linear-gradient(
+    90deg,
+    #1e4660 0%,
+    #3b6e8c 28%,
+    #77a8c6 50%,
+    #2f5d7a 74%,
+    #1e4660 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: yldNameFlow 5.4s linear infinite;
+}
+
+.yld-id-crest {
+  font-size: 10px;
+  color: #4c7b96;
+  text-shadow: 0 0 6px rgba(154, 198, 224, 0.56);
+}
+
+/* 深色桌面或深色座位上切为冷银珠白流光，确保高对比 */
+.seat.is-yld-seat .yld-flow-name,
+html[data-table='yaobo-yingtang'] .yld-flow-name,
+html[data-table='qiyang-xilu'] .yld-flow-name,
+html[data-table='qiongying-yaoguang'] .yld-flow-name,
+html[data-table='nanming-tuoyu'] .yld-flow-name,
+html[data-table='huanyu-shengfang'] .yld-flow-name,
+html[data-table='feng-ye-ci-a'] .yld-flow-name,
+html[data-table='mu-yun-yao'] .yld-flow-name {
+  background: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    #d4e9f5 28%,
+    #9ec8e2 54%,
+    #eef7fc 80%,
+    #ffffff 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 2px rgba(18, 42, 60, 0.45));
+}
+
+.seat.is-yld-seat .yld-id-crest {
+  color: #dceef8;
+  text-shadow: 0 0 8px rgba(190, 224, 244, 0.65);
+}
+
+/* 在浅色水墨桌布与浅色结算页里保持深花青银辉流光 */
+html[data-table='yin-lin-du'] .seat.is-yld-seat .yld-flow-name,
+.finish-modal.is-yld-victory .yld-flow-name,
+.screen.room-page .yld-flow-name,
+.scoreboard-page .yld-flow-name {
+  background: linear-gradient(
+    90deg,
+    #193e56 0%,
+    #356785 32%,
+    #6397b5 54%,
+    #285571 78%,
+    #193e56 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: none;
+}
+
+html[data-table='yin-lin-du'] .seat.is-yld-seat .yld-id-crest,
+.finish-modal.is-yld-victory .yld-id-crest,
+.screen.room-page .yld-id-crest,
+.scoreboard-page .yld-id-crest {
+  color: #3e6e8b;
+  text-shadow: none;
+}
+
+@keyframes yldNameFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+/* ── 3. 选人详情页《银鳞渡》月岚暮蓝银纱展台（与月夜苗银立绘同色域低饱和高雅配色） ── */
+.detail-banner.has-skin.is-tone-precious-silver {
+  position: relative;
+  overflow: hidden;
+  background-color: #dde5f2;
+  background-image:
+    radial-gradient(58% 54% at 84% 14%, rgba(248, 250, 255, 0.92) 0%, rgba(212, 223, 242, 0.42) 42%, transparent 72%),
+    radial-gradient(54% 52% at 14% 86%, rgba(56, 78, 120, 0.24) 0%, rgba(114, 138, 180, 0.14) 48%, transparent 76%),
+    radial-gradient(40% 36% at 62% 84%, rgba(235, 227, 210, 0.22) 0%, transparent 68%),
+    linear-gradient(150deg, #eef2fa 0%, #dbe3f2 52%, #c7d4ea 100%);
+  border-bottom: 1px solid rgba(72, 95, 138, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: #1d2d4a;
+}
+
+.detail-banner.has-skin.is-tone-precious-silver::before {
+  content: none;
+}
+
+.detail-banner.is-tone-precious-silver .detail-name {
+  color: #1b2a47;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.86);
+}
+
+.detail-banner.is-tone-precious-silver .detail-seat-tag,
+.detail-banner.is-tone-precious-silver .detail-gender-tag {
+  background: rgba(248, 250, 255, 0.84);
+  border-color: rgba(84, 108, 152, 0.34);
+  color: #2f4369;
+}
+
+.detail-banner.is-tone-precious-silver .detail-state {
+  background: rgba(248, 250, 255, 0.86);
+  border: 1px solid rgba(84, 108, 152, 0.34);
+  color: #2d4064;
+}
+
+.detail-banner.is-tone-precious-silver .detail-state.is-mine {
+  background: rgba(54, 78, 120, 0.14);
+  border-color: rgba(54, 78, 120, 0.44);
+  color: #1e3154;
+}
+
+.detail-banner.is-tone-precious-silver .detail-skin-heading {
+  background: rgba(249, 251, 255, 0.88);
+  border-color: rgba(86, 110, 154, 0.42);
+  box-shadow:
+    0 4px 14px rgba(34, 52, 86, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.detail-banner.is-tone-precious-silver .detail-skin-heading-name {
+  color: #1d2f52;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.detail-banner.is-tone-precious-silver .detail-skin-bar {
+  border-top-color: rgba(74, 98, 142, 0.22);
+}
+
+.detail-banner.is-tone-precious-silver .detail-skin-label {
+  color: #3b4f74;
+}
+
+.detail-skin-chip.is-tone-precious-silver {
+  border-color: rgba(86, 110, 154, 0.42);
+  background: rgba(250, 252, 255, 0.92);
+  color: #1f3154;
+}
+
+.detail-skin-chip.is-tone-precious-silver:hover {
+  border-color: #4b6799;
+  box-shadow: 0 2px 10px rgba(45, 68, 110, 0.2);
+}
+
+.detail-skin-chip.is-tone-precious-silver.is-active {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #3c5685;
+  color: #182947;
+  box-shadow:
+    0 4px 14px rgba(38, 58, 96, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+.detail-skin-chip.is-tone-precious-silver .detail-skin-dot {
+  background: radial-gradient(circle at 30% 26%, #ffffff 0%, #cfdcf0 38%, #5773a3 76%, #2b3f63 100%) !important;
+  box-shadow:
+    0 0 8px rgba(72, 98, 144, 0.52),
+    inset 0 1px 1px rgba(255, 255, 255, 0.92);
+}
+
+.detail-banner.is-tone-precious-silver .detail-skin-chip:not(.is-active) {
+  background: rgba(248, 250, 255, 0.72);
+  border-color: rgba(84, 108, 152, 0.3);
+  color: #3a4e73;
+}
+
+/* ── 4. 3D 苗银全息闪卡（克制低饱和铂银高光，绝不发白泛糊） ── */
+.yld-holo-wrap {
+  perspective: 960px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yld-holo-shell {
+  position: relative;
+  width: 210px;
+  height: 210px;
+}
+
+.yld-holo-wrap.is-compact .yld-holo-shell {
+  width: 154px;
+  height: 154px;
+}
+
+.yld-holo-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+  overflow: hidden;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+  box-shadow:
+    0 12px 28px rgba(26, 40, 68, 0.34),
+    0 0 0 1px rgba(206, 219, 242, 0.68);
+  background: #273a5e;
+  cursor: pointer;
+}
+
+.yld-holo-card.is-tilting {
+  transition: transform 0.06s linear;
+  box-shadow:
+    0 18px 36px rgba(24, 38, 66, 0.42),
+    0 0 18px rgba(132, 158, 204, 0.34),
+    0 0 0 1.2px rgba(232, 240, 255, 0.85);
+}
+
+.yld-holo-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+.yld-holo-fallback-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.yld-holo-silver-foil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 0px,
+      rgba(232, 240, 255, 0.2) 1.5px,
+      rgba(164, 184, 220, 0.08) 3px,
+      rgba(255, 255, 255, 0) 8px
+    ),
+    radial-gradient(
+      circle at var(--foil-x, 50%) var(--foil-y, 32%),
+      rgba(238, 244, 255, 0.38) 0%,
+      rgba(166, 188, 226, 0.14) 34%,
+      transparent 66%
+    );
+  mix-blend-mode: screen;
+  opacity: 0.18;
+  transition: opacity 220ms ease;
+}
+
+.yld-holo-card.is-tilting .yld-holo-silver-foil {
+  opacity: 0.46;
+}
+
+.yld-holo-sheen {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 42%,
+    rgba(238, 245, 255, 0.22) 50%,
+    rgba(182, 202, 236, 0.14) 55%,
+    transparent 64%
+  );
+  transform: translateX(-110%);
+  animation: yldHoloSheen 6.2s ease-in-out infinite;
+}
+
+@keyframes yldHoloSheen {
+  0%, 58% { transform: translateX(-115%); }
+  90%, 100% { transform: translateX(115%); }
+}
+
+.yld-holo-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.yld-holo-spark {
+  position: absolute;
+  animation: yldSparkTwinkle 3.8s ease-in-out infinite;
+}
+
+.yld-holo-spark.is-silver {
+  color: rgba(244, 248, 255, 0.88);
+  filter: drop-shadow(0 0 3px rgba(72, 102, 152, 0.6));
+}
+
+.yld-holo-spark.is-mist {
+  color: rgba(196, 212, 242, 0.82);
+  filter: drop-shadow(0 0 3px rgba(56, 82, 128, 0.48));
+}
+
+@keyframes yldSparkTwinkle {
+  0%, 100% { opacity: 0.22; transform: scale(0.72) rotate(0deg); }
+  50% { opacity: 0.78; transform: scale(1.08) rotate(14deg); }
+}
+
+.yld-holo-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 36%),
+    rgba(240, 246, 255, 0.24) 0%,
+    rgba(176, 198, 234, 0.08) 38%,
+    transparent 68%
+  );
+}
+
+.yld-holo-card.is-tilting .yld-holo-glare {
+  opacity: 1;
+}
+
+.yld-holo-select-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 44%, rgba(240, 246, 255, 0.52), rgba(142, 168, 214, 0.2) 52%, transparent 76%);
+  animation: yldSelectFlash 0.6s ease-out forwards;
+}
+
+@keyframes yldSelectFlash {
+  0% { opacity: 0.85; transform: scale(0.88); }
+  100% { opacity: 0; transform: scale(1.14); }
+}
+
+.yld-holo-frame {
+  position: absolute;
+  inset: 5px;
+  border-radius: 11px;
+  border: 1px solid rgba(226, 236, 252, 0.56);
+  box-shadow: inset 0 0 0 1px rgba(42, 62, 98, 0.28);
+  pointer-events: none;
+}
+
+.yld-holo-burst {
+  background: radial-gradient(circle, rgba(232, 240, 255, 0.62) 0%, rgba(114, 142, 192, 0.28) 46%, transparent 72%) !important;
+}
+
+.yld-holo-aura {
+  box-shadow: 0 0 24px rgba(72, 98, 146, 0.36) !important;
+}
+
+.yld-modal-showcase {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background:
+    radial-gradient(60% 56% at 86% 18%, rgba(248, 250, 255, 0.9) 0%, transparent 66%),
+    linear-gradient(148deg, #eff3fa 0%, #dce4f3 55%, #c9d6eb 100%);
+  border: 1px solid rgba(82, 106, 150, 0.38);
+  color: #1d2e4c;
+}
+
+.yld-modal-showcase-copy p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #364b70;
+}
+
+.yld-modal-showcase-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1a2b4a;
+}
+
+/* ── 5. 破框动态头像 & 专属苗银蝶冠银鱼流苏头像框 ── */
+.role-avatar.is-yld-breakout {
+  position: relative;
+  overflow: visible !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.yld-breakout-ring {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 2px;
+  background: linear-gradient(145deg, #ffffff 0%, #c6e0ef 48%, #5283a0 100%);
+  box-shadow:
+    0 4px 14px rgba(36, 74, 98, 0.3),
+    0 0 12px rgba(154, 198, 224, 0.46);
+}
+
+.yld-breakout-ring-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 34%, #f4fafd 0%, #b7d7e8 100%);
+}
+
+.yld-breakout-portrait,
+.yld-breakout-svg {
+  width: 112%;
+  height: 112%;
+  margin: -8% 0 0 -6%;
+  object-fit: cover;
+  display: block;
+}
+
+.yld-breakout-frame-svg {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 2px 5px rgba(38, 76, 100, 0.34));
+}
+
+.yld-avatar-fish-tassel {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: yldTasselSway 3.6s ease-in-out infinite;
+}
+
+.yld-avatar-scale {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: yldScaleFloat 4.0s ease-in-out infinite;
+}
+
+@keyframes yldTasselSway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes yldScaleFloat {
+  0%, 100% { transform: translateY(0) scale(0.94); opacity: 0.78; }
+  50% { transform: translateY(-3px) scale(1.08); opacity: 1; }
+}
+
+/* 【洄游】倒序期间头像外环泛起克制花青冷银流光 */
+.role-avatar.is-yld-breakout.is-yld-reversed .yld-breakout-ring {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 16px 3px rgba(82, 134, 166, 0.68),
+    0 0 26px 5px rgba(176, 214, 236, 0.45);
+  animation: yldReversedHalo 2.8s ease-in-out infinite;
+}
+
+@keyframes yldReversedHalo {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.12); }
+}
+
+/* ── 6. 专属座位底座（青蓝冷银水波柔光）& 回合倒计时条（苗银冷白至花青流光+银色水花拖尾） ── */
+.seat.is-yld-seat {
+  position: relative;
+  background: linear-gradient(156deg, rgba(246, 251, 254, 0.9) 0%, rgba(218, 236, 246, 0.92) 100%);
+  border-color: rgba(86, 136, 166, 0.56);
+  box-shadow:
+    0 6px 18px rgba(42, 82, 108, 0.16),
+    inset 0 -3px 12px rgba(128, 178, 206, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: #183a50;
+}
+
+.seat.is-yld-seat::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -2px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.92) 24%,
+    #78adc9 50%,
+    rgba(255, 255, 255, 0.92) 76%,
+    transparent 100%
+  );
+  filter: blur(0.8px);
+  pointer-events: none;
+}
+
+.seat.is-yld-seat.is-yld-reversed {
+  border-color: #4a7e9c;
+  box-shadow:
+    0 0 0 1.5px rgba(74, 126, 156, 0.55),
+    0 0 18px rgba(114, 168, 198, 0.44),
+    inset 0 -4px 14px rgba(114, 168, 198, 0.28);
+}
+
+.seat.is-yld-seat .seat-timer-bar,
+.seat.is-yld-seat .seat-turn-bar,
+html[data-table='yin-lin-du'] .my-turn-bar-fill,
+html[data-table='yin-lin-du'] .seat-turn-progress-fill {
+  background: linear-gradient(90deg, #4b7d99 0%, #8ebbd4 52%, #ffffff 100%) !important;
+  box-shadow:
+    0 0 8px rgba(84, 138, 168, 0.52),
+    0 0 14px rgba(182, 220, 240, 0.45);
+  position: relative;
+}
+
+.seat.is-yld-seat .seat-timer-bar::after,
+html[data-table='yin-lin-du'] .my-turn-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: #ffffff;
+  box-shadow:
+    0 0 8px 2px rgba(118, 174, 204, 0.85),
+    -6px 0 7px 1px rgba(76, 123, 150, 0.55);
+}
+
+/* ── 7. 专属开局横幅 / 登场播报：写意宣纸水墨向两侧荡开 + 银鱼掠光 ── */
+.yld-entrance-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px 10px 14px;
+  border-radius: 16px;
+  background:
+    radial-gradient(64% 84% at 86% 20%, rgba(255, 255, 255, 0.96) 0%, transparent 66%),
+    linear-gradient(122deg, rgba(246, 251, 254, 0.97) 0%, rgba(218, 236, 246, 0.96) 56%, rgba(184, 214, 232, 0.95) 100%);
+  border: 1.5px solid rgba(76, 123, 150, 0.56);
+  box-shadow:
+    0 14px 36px rgba(34, 72, 96, 0.24),
+    0 0 22px rgba(164, 206, 228, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  overflow: hidden;
+  pointer-events: none;
+  animation: yldBannerIn 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes yldBannerIn {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+  14% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
+}
+
+.yld-entrance-wave-sweep {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    112deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.85) 48%,
+    rgba(130, 180, 208, 0.38) 58%,
+    transparent 72%
+  );
+  transform: translateX(-120%);
+  animation: yldWaveSweep 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
+@keyframes yldWaveSweep {
+  to { transform: translateX(120%); }
+}
+
+.yld-entrance-silver-dust {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 24% 26%, rgba(255, 255, 255, 0.9) 0 1.6px, transparent 2.4px),
+    radial-gradient(circle at 76% 32%, rgba(92, 146, 178, 0.65) 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 62% 78%, rgba(255, 255, 255, 0.85) 0 1.8px, transparent 2.6px);
+  pointer-events: none;
+}
+
+.yld-entrance-bust {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1.5px solid rgba(76, 123, 150, 0.56);
+  background: radial-gradient(circle, #ffffff 0%, #c6dfee 100%);
+  flex: none;
+  position: relative;
+  z-index: 2;
+}
+
+.yld-entrance-bust-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.yld-entrance-meta {
+  position: relative;
+  z-index: 2;
+}
+
+.yld-entrance-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yld-entrance-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #173a50;
+}
+
+.yld-entrance-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #3d6b86;
+}
+
+/* ── 8. 专属牌桌桌布：「清波银纱」（写意水墨苗疆动态画卷 + 宣纸月白高对比可读 HUD） ── */
+html[data-table='yin-lin-du'] {
+  --skin-table-bg: #eef5f9;
+}
+
+html[data-table='yin-lin-du'],
+html[data-table='yin-lin-du'] body {
+  background-color: #eef5f9;
+}
+
+.game:has(.yld-table-ambient-layer),
+html[data-table='yin-lin-du'] .game {
+  position: relative;
+  z-index: 0;
+  background: #eef5f9;
+}
+
+.yld-table-ambient-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.yld-bg-scene {
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  will-change: transform;
+  background-image:
+    radial-gradient(56% 48% at 50% 48%, rgba(255, 255, 255, 0.18) 0%, rgba(236, 245, 250, 0.04) 68%, rgba(56, 98, 124, 0.14) 100%),
+    url('/skins/yinlindu/table.jpg?v=1');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* 流动山岚水墨云雾与柔和呼吸天光（纯渐变无全屏 blur 滤镜，保持高帧率） */
+.yld-bg-mist {
+  position: absolute;
+  inset: -6% -10%;
+  pointer-events: none;
+  background:
+    radial-gradient(44% 28% at 32% 28%, rgba(255, 255, 255, 0.34) 0%, rgba(206, 230, 244, 0.14) 46%, transparent 72%),
+    radial-gradient(42% 26% at 72% 36%, rgba(255, 255, 255, 0.28) 0%, rgba(180, 214, 234, 0.12) 48%, transparent 74%);
+  will-change: transform, opacity;
+  animation: yldMistDriftA 28s ease-in-out infinite alternate;
+}
+
+@keyframes yldMistDriftA {
+  0% { transform: translate3d(-2.5%, 0, 0); opacity: 0.72; }
+  100% { transform: translate3d(2.5%, 1%, 0); opacity: 0.94; }
+}
+
+.yld-bg-ray {
+  position: absolute;
+  top: -14%;
+  left: 26%;
+  width: 48vw;
+  height: 92vh;
+  transform: rotate(-12deg);
+  background: radial-gradient(
+    52% 68% at 50% 18%,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(216, 236, 248, 0.14) 44%,
+    transparent 76%
+  );
+  will-change: opacity;
+  animation: yldRayBreath 9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes yldRayBreath {
+  0%, 100% { opacity: 0.52; }
+  50% { opacity: 0.88; }
+}
+
+.yld-ambient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 【洄游】倒序常驻轻薄月暮青蓝意境幕（配合可见牌桌区 Canvas 流光边框与浪涌，一眼感知正/倒序） */
+.yld-reversed-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    62% 52% at 50% 48%,
+    rgba(196, 224, 242, 0.05) 0%,
+    rgba(48, 86, 130, 0.19) 68%,
+    rgba(30, 56, 94, 0.28) 100%
+  );
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 380ms ease;
+}
+
+.yld-table-ambient-layer.is-reversed .yld-reversed-veil {
+  opacity: 1;
+}
+
+/* 炸弹聚光柔和花青墨晕遮罩 & 独立 Canvas VFX 浮层 */
+.yld-spotlight-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 1170;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, rgba(44, 78, 102, 0.06) 0%, rgba(28, 56, 76, 0.36) 100%);
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 180ms ease;
+}
+
+.yld-spotlight-dim.is-active {
+  opacity: 1;
+}
+
+.yld-spotlight-dim.is-releasing {
+  opacity: 0;
+  transition: opacity 640ms ease;
+}
+
+.yld-vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1180;
+  pointer-events: none;
+}
+
+/* 【洄游】银鱼水纹环层级置于其他大牌/技能特效与弹窗之下，绝不压盖其他演出 */
+.yld-vfx-canvas.is-huiyou {
+  z-index: 20;
+}
+
+/* 写意浅色水墨桌布下顶部/底部/右侧栏高对比清透玻璃风格，预提升牌桌合成层以实现零卡顿震屏 */
+html[data-table='yin-lin-du'] .game-table {
+  background: transparent !important;
+  will-change: transform;
+}
+
+html[data-table='yin-lin-du'] .order-badge {
+  background: linear-gradient(126deg, #273d63 0%, #3d5b8a 56%, #567aa8 100%);
+  border: 1px solid rgba(226, 238, 255, 0.78);
+  color: #f6faff;
+  box-shadow:
+    0 3px 12px rgba(28, 48, 82, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+html[data-table='yin-lin-du'] .game-top {
+  background: rgba(246, 251, 254, 0.88);
+  border-bottom-color: rgba(86, 136, 166, 0.28);
+  color: #193e56;
+}
+
+html[data-table='yin-lin-du'] .game-top .btn-ghost,
+html[data-table='yin-lin-du'] .game-code,
+html[data-table='yin-lin-du'] .game-counts em,
+html[data-table='yin-lin-du'] .deck-count {
+  color: #1e4863;
+}
+
+html[data-table='yin-lin-du'] .game-bottom {
+  background: linear-gradient(180deg, rgba(245, 251, 254, 0.82) 0%, rgba(234, 245, 251, 0.94) 100%);
+  border-top-color: rgba(86, 136, 166, 0.34);
+  color: #193e56;
+}
+
+html[data-table='yin-lin-du'] .game-bottom-myturn {
+  box-shadow: inset 0 2px 0 rgba(76, 123, 150, 0.62);
+}
+
+html[data-table='yin-lin-du'] .table-empty,
+html[data-table='yin-lin-du'] .game-bottom :is(.my-name, .my-handcount, .preview-empty, .organize-hint, .my-skill-desc) {
+  color: #193e56;
+}
+
+html[data-table='yin-lin-du'] .game-bottom :is(.my-handcount, .my-skill-chip, .my-self-summary) {
+  color: #193e56;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(86, 136, 166, 0.42);
+}
+
+html[data-table='yin-lin-du'] .game-bottom :is(.organize-bar, .game-actions, .skill-actions) .btn-ghost,
+html[data-table='yin-lin-du'] .game-bottom .btn-secondary {
+  color: #193e56;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(86, 136, 166, 0.46);
+  box-shadow: 0 2px 8px rgba(42, 82, 108, 0.12);
+}
+
+html[data-table='yin-lin-du'] .game-bottom :is(.organize-bar, .game-actions, .skill-actions) .btn-ghost:hover:not(:disabled),
+html[data-table='yin-lin-du'] .game-bottom .btn-secondary:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #4c7b96;
+  color: #123145;
+}
+
+html[data-table='yin-lin-du'] .game-bottom .organize-bar .btn-ghost.organize-on {
+  background: rgba(76, 123, 150, 0.18);
+  border-color: #4c7b96;
+  color: #14364b;
+}
+
+html[data-table='yin-lin-du'] .round-history,
+html[data-table='yin-lin-du'] .round-history-side {
+  position: relative;
+  z-index: 2;
+  background: rgba(247, 252, 255, 0.9);
+  border: 1px solid rgba(86, 136, 166, 0.36);
+  box-shadow: 0 8px 24px rgba(42, 82, 108, 0.12);
+  color: #193e56;
+}
+
+html[data-table='yin-lin-du'] .round-history-head {
+  color: #26526d;
+  border-bottom-color: rgba(86, 136, 166, 0.24);
+}
+
+html[data-table='yin-lin-du'] .round-history-empty,
+html[data-table='yin-lin-du'] .round-history-name {
+  color: #365f78;
+}
+
+html[data-table='yin-lin-du'] .round-history-skills {
+  border-top-color: rgba(86, 136, 166, 0.24);
+}
+
+html[data-table='yin-lin-du'] .skill-log-entry {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(96, 146, 176, 0.3);
+  border-left-color: #4c7b96;
+  color: #1b4057;
+}
+
+html[data-table='yin-lin-du'] .skill-log-actor {
+  color: #14364b;
+}
+
+html[data-table='yin-lin-du'] .skill-log-verb {
+  color: #4f7790;
+}
+
+html[data-table='yin-lin-du'] .skill-log-skill {
+  color: #2a5d7c;
+}
+
+html[data-table='yin-lin-du'] .skill-log-target {
+  color: #3f6e8a;
+}
+
+html[data-table='yin-lin-du'] .skill-log-effect {
+  color: #244b63;
+}
+
+/* ── 9. 牌背 & 牌面样式 ── */
+html[data-cardback='yin-lin-du'] {
+  --skin-cardback-a: #e8f3f9;
+  --skin-cardback-b: #bdd9ea;
+  --skin-cardback-border: rgba(76, 123, 150, 0.72);
+  --skin-cardback-mark: #2c5772;
+  --skin-cardback-bg:
+    url('/skins/cardbacks/yin-lin-du.svg') center / cover no-repeat,
+    linear-gradient(155deg, #f5fafd 0%, #d2e6f2 56%, #9ac2da 100%);
+}
+
+html[data-cardback='yin-lin-du'] .card-back-mark {
+  opacity: 0;
+}
+
+html[data-cardback='yin-lin-du'] .deck-back::after {
+  display: none;
+}
+
+html[data-cardface='yin-lin-du'] {
+  --skin-cardface-bg: linear-gradient(160deg, #ffffff 0%, #f5fafd 64%, #e6f2f9 100%);
+  --skin-cardface-border: rgba(92, 142, 172, 0.62);
+}
+
+html[data-cardface='yin-lin-du'] .hand-card.sel,
+html[data-cardface='yin-lin-du'] .card.sel,
+html[data-cardface='yin-lin-du'] .card-selected {
+  border-color: #4c7b96;
+  box-shadow:
+    0 0 0 2px rgba(132, 182, 210, 0.64),
+    0 8px 20px rgba(64, 114, 144, 0.24);
+}
+
+/* ── 10. 专属胜利 / 结算底板与氛围：写意水墨苗疆画卷动态底幕 + 飘落苗银鱼鳞与淡墨光斑 ── */
+.finish-modal.is-yld-victory {
+  position: relative;
+  overflow: hidden;
+  background-color: #eef6fb !important;
+  border: 1.5px solid rgba(86, 136, 166, 0.68) !important;
+  color: #173a50;
+  box-shadow:
+    0 24px 64px rgba(30, 64, 88, 0.28),
+    0 0 34px rgba(154, 198, 224, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.finish-modal.is-yld-victory > *:not(.yld-victory-backdrop) {
+  position: relative;
+  z-index: 2;
+}
+
+.finish-modal.is-yld-victory h2 {
+  color: #15384e;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+.finish-modal.is-yld-victory h3 {
+  color: #365f78;
+}
+
+.finish-modal.is-yld-victory .score-table {
+  background: rgba(252, 254, 255, 0.78);
+  border-radius: 10px;
+  border: 1px solid rgba(92, 142, 172, 0.34);
+  backdrop-filter: blur(6px);
+}
+
+.finish-modal.is-yld-victory .score-table th,
+.finish-modal.is-yld-victory .score-table td {
+  color: #1b4057;
+  border-color: rgba(92, 142, 172, 0.22);
+}
+
+.finish-modal.is-yld-victory .score-row-winner {
+  background: rgba(154, 198, 224, 0.24);
+}
+
+.finish-yld-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.yld-victory-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.yld-victory-scroll-bg {
+  position: absolute;
+  inset: -4%;
+  background-image: url('/skins/yinlindu/table.jpg?v=1');
+  background-size: cover;
+  background-position: center;
+  opacity: 0.62;
+  animation: yldVictoryScrollDrift 18s ease-in-out infinite alternate;
+}
+
+@keyframes yldVictoryScrollDrift {
+  0% { transform: scale(1.03) translate3d(-1%, 0, 0); }
+  100% { transform: scale(1.07) translate3d(1%, -1%, 0); }
+}
+
+.yld-victory-wash-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(66% 58% at 50% 48%, rgba(255, 255, 255, 0.72) 0%, rgba(236, 245, 250, 0.44) 68%, rgba(164, 202, 224, 0.26) 100%);
+}
+
+.yld-victory-scales {
+  position: absolute;
+  inset: 0;
+}
+
+.yld-victory-scale {
+  position: absolute;
+  top: -18px;
+  width: 9px;
+  height: 13px;
+  border-radius: 65% 35% 65% 35%;
+  animation: yldVictoryScaleFall linear infinite;
+}
+
+.yld-victory-scale.is-silver {
+  background: linear-gradient(145deg, #ffffff 0%, #d2e6f2 62%, #8bb7d0 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(82, 134, 166, 0.3);
+}
+
+.yld-victory-scale.is-ink {
+  background: linear-gradient(145deg, #b8d8ea 0%, #5a8aa6 100%);
+  box-shadow: 0 2px 8px rgba(56, 98, 124, 0.26);
+}
+
+@keyframes yldVictoryScaleFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.86; }
+  88% { opacity: 0.74; }
+  100% { transform: translate3d(-24px, 460px, 0) rotate(220deg); opacity: 0; }
+}
+
+.yld-victory-mists {
+  position: absolute;
+  inset: 0;
+}
+
+.yld-victory-mist-spot {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(176, 214, 236, 0.32) 48%,
+    transparent 100%
+  );
+  filter: blur(8px);
+  animation: yldMistSpotBreath 4.4s ease-in-out infinite;
+}
+
+@keyframes yldMistSpotBreath {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 0.92; transform: scale(1.16); }
+}
+
+.yld-victory-filigree {
+  position: absolute;
+  inset: 8px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(86, 136, 166, 0.52);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.62);
+}

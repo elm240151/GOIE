@@ -5,9 +5,12 @@ import {
   CLIENT_EVENTS,
   SERVER_EVENTS,
   cardColor,
+  classifyYinLinDuBigPlay,
   defaultRules,
   getRole,
+  isBigPlayCombo,
   isJoker,
+  shouldPlayYinLinDuHuiYouVfx,
   type AdminDeletePlayerAck,
   type AdminGrantAllPointsAck,
   type AdminListPlayersAck,
@@ -61,6 +64,8 @@ import {
 } from './skinConfigs/doggieFengYeCi';
 import { MU_YUN_YAO_CONFIG, isMuYunYaoSkin } from './skinConfigs/juyuanMuYunYao';
 import type { MuYunYaoVfxPayload } from './components/MuYunYaoCanvas';
+import { YIN_LIN_DU_CONFIG, YIN_LIN_DU_SKIN_ID, isYinLinDuSkin } from './skinConfigs/fishyYinLinDu';
+import type { YinLinDuVfxPayload } from './components/YinLinDuCanvas';
 import { getSeasonSkinById } from './skinConfigs/seasonSkins';
 import {
   resolveDunhuangSkillFx,
@@ -261,6 +266,7 @@ interface AppStore {
     intensity: 'normal' | 'epic';
     label: string;
     sub?: string;
+    reversed?: boolean;
   } | null;
   /** 钢蛋【染红】足球黄牌 / 两黄变一红裁判举牌特效 */
   footballCardVfx: { id: number; kind: 'yellow' | 'red' | 'clear'; text: string } | null;
@@ -284,6 +290,10 @@ interface AppStore {
   muYunYaoVfx: MuYunYaoVfxPayload | null;
   /** 巨渊《牧云谣》BP 锁定 / 开局绘本翻开登场横幅 */
   muYunYaoBanner: { id: number; playerName: string } | null;
+  /** 海棠《银鳞渡》局内专属技能与大牌特效触发信号 */
+  yinLinDuVfx: YinLinDuVfxPayload | null;
+  /** 海棠《银鳞渡》BP 锁定 / 开局水墨展开登场横幅 */
+  yinLinDuBanner: { id: number; playerName: string } | null;
   /** 敦煌壁画赛季皮肤 4 大通用特效原语触发信号 */
   dunhuangFx: DunhuangFxTriggerPayload | null;
   /** 最近淘汰时间戳（座位抖动动画用） */
@@ -331,6 +341,8 @@ interface AppStore {
   clearFengYeCiBanner(): void;
   clearMuYunYaoVfx(id?: number): void;
   clearMuYunYaoBanner(): void;
+  clearYinLinDuVfx(id?: number): void;
+  clearYinLinDuBanner(): void;
   clearDunhuangFx(id?: number): void;
   toggleMyDoggieForm(): boolean;
   setScreen(screen: Screen): void;
@@ -942,6 +954,8 @@ function enqueueGachaBroadcast(ev: GachaBroadcastEvent) {
   }
 }
 
+let lastOtherVfxAt = 0;
+
 export const useStore = create<AppStore>((set, get) => ({
   screen: readUrlBpRoomCode() ? 'bp' : 'lobby',
   connected: false,
@@ -1001,6 +1015,8 @@ export const useStore = create<AppStore>((set, get) => ({
   fengYeCiBanner: null,
   muYunYaoVfx: null,
   muYunYaoBanner: null,
+  yinLinDuVfx: null,
+  yinLinDuBanner: null,
   dunhuangFx: null,
   eliminatedAt: {},
   petrifyAnim: {},
@@ -1507,6 +1523,17 @@ export const useStore = create<AppStore>((set, get) => ({
 
   clearMuYunYaoBanner() {
     set({ muYunYaoBanner: null });
+  },
+
+  clearYinLinDuVfx(id?: number) {
+    set((s) => {
+      if (id !== undefined && s.yinLinDuVfx && s.yinLinDuVfx.id !== id) return s;
+      return { yinLinDuVfx: null };
+    });
+  },
+
+  clearYinLinDuBanner() {
+    set({ yinLinDuBanner: null });
   },
 
   clearDunhuangFx(id?: number) {
@@ -2216,6 +2243,26 @@ export const useStore = create<AppStore>((set, get) => ({
           if (get().muYunYaoBanner?.id === bid) set({ muYunYaoBanner: null });
         }, MU_YUN_YAO_CONFIG.entranceBannerMs);
       }
+      const yldPlayer = room.players.find((p) => {
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isYinLinDuSkin(p.roleId, sid);
+      });
+      const yldOpeningBanner = yldPlayer
+        ? {
+            id: Date.now() + Math.floor(Math.random() * 1000) + 19,
+            playerName: yldPlayer.name,
+          }
+        : null;
+      if (yldOpeningBanner) {
+        const bid = yldOpeningBanner.id;
+        setTimeout(() => {
+          if (get().yinLinDuBanner?.id === bid) set({ yinLinDuBanner: null });
+        }, YIN_LIN_DU_CONFIG.entranceBannerMs);
+      }
       set({
         tablePlayerId: null,
         passedAt: {},
@@ -2233,9 +2280,11 @@ export const useStore = create<AppStore>((set, get) => ({
         doggieFormAnimLockUntil: 0,
         fengYeCiVfx: null,
         muYunYaoVfx: null,
+        yinLinDuVfx: null,
         dunhuangFx: null,
         ...(openingBanner ? { fengYeCiBanner: openingBanner } : {}),
         ...(myyOpeningBanner ? { muYunYaoBanner: myyOpeningBanner } : {}),
+        ...(yldOpeningBanner ? { yinLinDuBanner: yldOpeningBanner } : {}),
         eliminatedAt: {},
         flippedCardId: null,
         peekedHands: [],
@@ -2301,6 +2350,28 @@ export const useStore = create<AppStore>((set, get) => ({
           if (get().muYunYaoBanner?.id === bid) set({ muYunYaoBanner: null });
         }, MU_YUN_YAO_CONFIG.entranceBannerMs);
       }
+      const newlyLockedYld = room.players.find((p) => {
+        const prevRole = prev.players.find((op) => op.id === p.id)?.roleId ?? '';
+        if (prevRole === p.roleId || p.roleId !== 'fishy') return false;
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myIdNow, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+          skinsNow,
+        );
+        return isYinLinDuSkin(p.roleId, sid);
+      });
+      if (newlyLockedYld) {
+        const bid = Date.now() + Math.floor(Math.random() * 1000) + 29;
+        set({
+          yinLinDuBanner: {
+            id: bid,
+            playerName: newlyLockedYld.name,
+          },
+        });
+        setTimeout(() => {
+          if (get().yinLinDuBanner?.id === bid) set({ yinLinDuBanner: null });
+        }, YIN_LIN_DU_CONFIG.entranceBannerMs);
+      }
     } else if (room.phase === 'playing') {
       // 同步其他玩家手动切换的《枫夜辞》形态（不覆盖本人本地即时状态）
       const myIdNow = get().myId;
@@ -2353,6 +2424,8 @@ export const useStore = create<AppStore>((set, get) => ({
         fengYeCiBanner: null,
         muYunYaoVfx: null,
         muYunYaoBanner: null,
+        yinLinDuVfx: null,
+        yinLinDuBanner: null,
         dunhuangFx: null,
         eliminatedAt: {},
         flippedCardId: null,
@@ -2543,7 +2616,61 @@ export const useStore = create<AppStore>((set, get) => ({
       }
     }
 
-    set({
+    if (muYunYaoSealVfx) {
+      lastOtherVfxAt = Date.now();
+    }
+
+    // 海棠《银鳞渡》【洄游】银鱼逆流：
+    // 1. 海棠为起牌者（或起牌首手）时不播放银鱼环，仅由桌布水流反向与边框反馈；
+    // 2. 只要有其他大牌 / 技能 / 翻牌特效在播或刚触发，自动让路跳过，仅由桌布反馈；无冷却。
+    let yinLinDuHuiYouVfx: YinLinDuVfxPayload | undefined;
+    const orderFlippedInRound = Boolean(
+      prevSnap && prevSnap.roundSeq === snap.roundSeq && prevSnap.orderReversed !== snap.orderReversed,
+    );
+    if (orderFlippedInRound) {
+      const skinsNowSnap = loadSkins();
+      const domTableSnap = typeof document !== 'undefined' ? document.documentElement.dataset.table : undefined;
+      const roomNowSnap = get().room;
+      const yldFishy = snap.players.find((p) => {
+        if (p.roleId !== 'fishy') return false;
+        const rp = roomNowSnap?.players.find((x) => x.id === p.id);
+        const sid = resolvePlayerSkinId(
+          p.roleId,
+          { isMe: p.id === myId, isBot: rp?.isBot ?? false, remoteSkinId: rp?.roleSkinId },
+          skinsNowSnap,
+        );
+        return isYinLinDuSkin(p.roleId, sid);
+      });
+      if (yldFishy || domTableSnap === YIN_LIN_DU_SKIN_ID) {
+        const flipperId = yldFishy?.id ?? snap.tableOwnerId ?? myId;
+        const isLeaderOrLeadPlay = Boolean(
+          (yldFishy && snap.roundLeaderId === yldFishy.id) || prevSnap?.table === null,
+        );
+        const curState = get();
+        const hasOtherActiveVfx = Boolean(
+          muYunYaoSealVfx ||
+            revealedNext ||
+            curState.revealStaging ||
+            curState.skinVfx ||
+            curState.fengYeCiVfx ||
+            curState.muYunYaoVfx ||
+            curState.dunhuangFx ||
+            curState.footballCardVfx ||
+            (curState.yinLinDuVfx && curState.yinLinDuVfx.kind !== 'hui-you') ||
+            Date.now() - lastOtherVfxAt < 500,
+        );
+        if (shouldPlayYinLinDuHuiYouVfx({ orderFlippedInRound, isLeaderOrLeadPlay, hasOtherActiveVfx })) {
+          yinLinDuHuiYouVfx = {
+            id: Date.now() + Math.floor(Math.random() * 1000) + 51,
+            kind: 'hui-you',
+            actorId: flipperId,
+            reversed: snap.orderReversed,
+          };
+        }
+      }
+    }
+
+    set((s) => ({
       snap,
       roundPlayLog: reconciled.roundPlayLog,
       judgedCards: reconciled.judgedCards,
@@ -2562,7 +2689,12 @@ export const useStore = create<AppStore>((set, get) => ({
       curseActiveIds: curActive,
       curseBaselineLeader: snap.roundLeaderId,
       ...(muYunYaoSealVfx ? { muYunYaoVfx: muYunYaoSealVfx } : {}),
-    });
+      ...(yinLinDuHuiYouVfx
+        ? { yinLinDuVfx: yinLinDuHuiYouVfx }
+        : (muYunYaoSealVfx || revealedNext) && s.yinLinDuVfx?.kind === 'hui-you'
+          ? { yinLinDuVfx: null }
+          : {}),
+    }));
   },
 
   applyEvent(e) {
@@ -2604,14 +2736,7 @@ export const useStore = create<AppStore>((set, get) => ({
         const actorId = e.playerId as string;
         const isSelfFollow = e.selfFollow === true;
         const rev = get().snap?.orderReversed ?? false;
-        const isBigPlay =
-          isSelfOrBeliever(actorId) &&
-          (combo.type === 'bomb' ||
-            combo.type === 'straight' ||
-            combo.type === 'consecutivePairs' ||
-            combo.type === 'singleJoker' ||
-            combo.type === 'jokerPair' ||
-            ((combo.type === 'single' || combo.type === 'pair') && (combo.rank === 15 || (rev && combo.rank === 3))));
+        const isBigPlay = isSelfOrBeliever(actorId) && isBigPlayCombo(combo, rev);
 
         // 修勾《枫夜辞》【狂吠】与双形态大牌特效判定
         const actorObj = playerObjOf(actorId);
@@ -2627,6 +2752,7 @@ export const useStore = create<AppStore>((set, get) => ({
           : undefined;
         const actorIsFyc = Boolean(actorRoleId && isFengYeCiSkin(actorRoleId, actorSkin));
         const actorIsMyy = Boolean(actorRoleId && isMuYunYaoSkin(actorRoleId, actorSkin));
+        const actorIsYld = Boolean(actorRoleId && isYinLinDuSkin(actorRoleId, actorSkin));
         const wasMyyBallotPending =
           actorIsMyy &&
           get().snap?.pendingAsk?.kind === 'ballot' &&
@@ -2649,6 +2775,16 @@ export const useStore = create<AppStore>((set, get) => ({
           !kuangFeiNextForm &&
           !isFycBigPlay &&
           (actorIsMyy || domTableNow === 'mu-yun-yao');
+        const yldBigPlayPlan =
+          isBigPlay &&
+          !wasMyyBallotPending &&
+          !kuangFeiNextForm &&
+          !isFycBigPlay &&
+          !isMyyBigPlay &&
+          (actorIsYld || domTableNow === YIN_LIN_DU_SKIN_ID)
+            ? classifyYinLinDuBigPlay(combo, rev)
+            : null;
+        const isYldBigPlay = yldBigPlayPlan !== null;
         const bigPlayFycForm: FengYeCiForm = actorIsFyc
           ? (get().doggieForms[actorId] ?? 'A')
           : domTableNow === 'feng-ye-ci-b'
@@ -2669,6 +2805,15 @@ export const useStore = create<AppStore>((set, get) => ({
             : null;
 
         const nowTs = Date.now();
+        const triggersOtherPlayVfx = Boolean(
+          wasMyyBallotPending ||
+            isMyyBigPlay ||
+            kuangFeiNextForm ||
+            isFycBigPlay ||
+            isBigPlay ||
+            dunhuangPlayGlow,
+        );
+        if (triggersOtherPlayVfx || isYldBigPlay) lastOtherVfxAt = nowTs;
         set((s) => {
           // 只撤销出牌者自己的「过」气泡；其他人的气泡按各自 2.6s 计时自然消失
           // （此前整体清空 passedAt 会让真正过牌的人闪一下就没，2026-12-06 用户反馈）
@@ -2700,6 +2845,19 @@ export const useStore = create<AppStore>((set, get) => ({
                     },
                   }
                 : {}),
+            ...(yldBigPlayPlan
+              ? {
+                  yinLinDuVfx: {
+                    id: nowTs + Math.floor(Math.random() * 1000) + 37,
+                    kind: yldBigPlayPlan.kind,
+                    actorId,
+                    reversed: rev,
+                    isPair: yldBigPlayPlan.isPair,
+                  },
+                }
+              : triggersOtherPlayVfx && s.yinLinDuVfx?.kind === 'hui-you'
+                ? { yinLinDuVfx: null }
+                : {}),
             ...(kuangFeiNextForm
               ? {
                   doggieForms: { ...s.doggieForms, [actorId]: kuangFeiNextForm },
@@ -2722,7 +2880,7 @@ export const useStore = create<AppStore>((set, get) => ({
                     },
                   }
                 : {}),
-            ...(isBigPlay && !kuangFeiNextForm && !isFycBigPlay && !isMyyBigPlay
+            ...(isBigPlay && !kuangFeiNextForm && !isFycBigPlay && !isMyyBigPlay && !isYldBigPlay
               ? {
                   skinVfx: {
                     id: nowTs + Math.floor(Math.random() * 1000),
@@ -2730,6 +2888,7 @@ export const useStore = create<AppStore>((set, get) => ({
                     intensity: bigPlayIntensity,
                     label: combo.label,
                     sub: playerNameOf(actorId),
+                    reversed: rev,
                   },
                 }
               : {}),
@@ -2938,6 +3097,23 @@ export const useStore = create<AppStore>((set, get) => ({
             }
           }
         }
+        // 海棠《银鳞渡》【隐匿】潜波重铸特效
+        let yldSkillVfx: YinLinDuVfxPayload | undefined;
+        if (e.roleId === 'fishy' && e.skillId === 'yin-ni') {
+          const actorRoom = room?.players.find((rp) => rp.id === actorId);
+          const actorSkin = resolvePlayerSkinId(
+            'fishy',
+            { isMe: actorId === get().myId, isBot: actorRoom?.isBot ?? false, remoteSkinId: actorRoom?.roleSkinId },
+            loadSkins(),
+          );
+          if (isYinLinDuSkin('fishy', actorSkin)) {
+            yldSkillVfx = {
+              id: now + Math.floor(Math.random() * 1000) + 47,
+              kind: 'yin-ni',
+              actorId,
+            };
+          }
+        }
         // 敦煌壁画赛季皮肤 10 角色技能钩子：命中已装备对应皮肤的发动者时派发 4 大特效原语
         let dunhuangSkillFx: DunhuangFxTriggerPayload | null = null;
         if (typeof e.roleId === 'string' && typeof e.skillId === 'string') {
@@ -2960,6 +3136,10 @@ export const useStore = create<AppStore>((set, get) => ({
             );
           }
         }
+        const triggersOtherSkillVfx = Boolean(
+          footballCardVfx || daYiVfx || myySkillVfx || dunhuangSkillFx || triggerSkillVfx,
+        );
+        if (triggersOtherSkillVfx || yldSkillVfx) lastOtherVfxAt = now;
         set((s) => {
           const nextHits = { ...s.skillHitAt };
           for (const tid of targetIds) nextHits[tid] = { at: now, tone };
@@ -2970,8 +3150,13 @@ export const useStore = create<AppStore>((set, get) => ({
             ...(footballCardVfx ? { footballCardVfx } : {}),
             ...(daYiVfx ? { fengYeCiVfx: daYiVfx } : {}),
             ...(myySkillVfx ? { muYunYaoVfx: myySkillVfx } : {}),
+            ...(yldSkillVfx
+              ? { yinLinDuVfx: yldSkillVfx }
+              : triggersOtherSkillVfx && s.yinLinDuVfx?.kind === 'hui-you'
+                ? { yinLinDuVfx: null }
+                : {}),
             ...(dunhuangSkillFx ? { dunhuangFx: dunhuangSkillFx } : {}),
-            ...(triggerSkillVfx && !daYiVfx && !myySkillVfx && !dunhuangSkillFx
+            ...(triggerSkillVfx && !daYiVfx && !myySkillVfx && !yldSkillVfx && !dunhuangSkillFx
               ? {
                   skinVfx: {
                     id: now + Math.floor(Math.random() * 1000),
@@ -3077,7 +3262,9 @@ export const useStore = create<AppStore>((set, get) => ({
         if (bId) believerNameCache.set(bId, bName);
         toast('info', `【${e.kind === 'native' ? '信徒' : '感化'}】召唤了 ${bName}！`);
         if (e.ownerId === get().myId) {
-          set({
+          lastOtherVfxAt = Date.now();
+          set((s) => ({
+            ...(s.yinLinDuVfx?.kind === 'hui-you' ? { yinLinDuVfx: null } : {}),
             skinVfx: {
               id: Date.now() + Math.floor(Math.random() * 1000),
               kind: 'summon',
@@ -3085,7 +3272,7 @@ export const useStore = create<AppStore>((set, get) => ({
               label: e.kind === 'native' ? '飞莺降临' : '感化 · 飞莺寄生',
               sub: bName,
             },
-          });
+          }));
         }
         break;
       }
@@ -3098,6 +3285,8 @@ export const useStore = create<AppStore>((set, get) => ({
       case 'cards:revealed': {
         const cards = (e.cards as Card[] | undefined) ?? [];
         if (cards.length > 0) {
+          lastOtherVfxAt = Date.now();
+          if (get().yinLinDuVfx?.kind === 'hui-you') set({ yinLinDuVfx: null });
           const purpose =
             (e.purpose as string | undefined) ?? get().revealed?.purpose ?? STR.game.defaultRevealPurpose;
           const source: 'deck' | 'hand' = (e.source as 'deck' | 'hand' | undefined) ?? 'deck';

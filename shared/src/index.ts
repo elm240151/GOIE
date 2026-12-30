@@ -17,3 +17,4 @@ export * from './bp/rules';
 export * from './bp/skills';
 export * from './bp/standings';
 export * from './skins/catalog';
+export * from './skins/bigPlayVfx';

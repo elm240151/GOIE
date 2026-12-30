@@ -119,6 +119,7 @@ export const SKIN_CATALOG: readonly SkinCatalogItem[] = [
 
   // 珍品传说（1188 点数 / 258 积分）
   entry('mu-yun-yao', 'juyuan', '巨渊', '牧云谣', 'precious', '羊年限定'),
+  entry('yin-lin-du', 'fishy', '海棠', '银鳞渡', 'precious', '珍品传说'),
 
   // 传说品质（888 点数 / 178 积分）
   entry('qiyang-xilu', 'ying-jiang', '莺酱', '启阳晞露', 'legendary', 'FMVP'),

@@ -7,6 +7,13 @@ import RoleAvatar, { preloadRoleAvatars } from '../components/RoleAvatar';
 import HolographicSkinCard from '../components/HolographicSkinCard';
 import { MuYunYaoHoloCard, MuYunYaoPlayerIdentity, SheepLimitedTierBadge } from '../components/MuYunYaoShowcase';
 import { isMuYunYaoSkin } from '../skinConfigs/juyuanMuYunYao';
+import {
+  PreciousSilverTierBadge,
+  YinLinDuEntranceBanner,
+  YinLinDuHoloCard,
+  YinLinDuPlayerIdentity,
+} from '../components/YinLinDuShowcase';
+import { isYinLinDuSkin } from '../skinConfigs/fishyYinLinDu';
 import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import {
   FengYeCiEntranceBanner,
@@ -374,6 +381,7 @@ export default function Room() {
   return (
     <div className="screen room-page">
       <FengYeCiEntranceBanner />
+      <YinLinDuEntranceBanner />
       <div className="room-layout">
         {/* 顶栏 + 准备进度条 */}
         <header className="room-banner">
@@ -483,6 +491,16 @@ export default function Room() {
                         ),
                       ) ? (
                       <MuYunYaoPlayerIdentity name={p.name} compact />
+                    ) : pRole &&
+                      isYinLinDuSkin(
+                        pRole.id,
+                        resolvePlayerSkinId(
+                          pRole.id,
+                          { isMe: p.id === myId, isBot: p.isBot, remoteSkinId: p.roleSkinId },
+                          skins,
+                        ),
+                      ) ? (
+                      <YinLinDuPlayerIdentity name={p.name} compact />
                     ) : (
                       <span className="seat-pill-name">{p.name}</span>
                     )}
@@ -846,6 +864,10 @@ export default function Room() {
                                 <div className="detail-portrait-stage is-sheep-limited" key={`portrait-${form.id}-${activeSkin}`}>
                                   <MuYunYaoHoloCard compact selectFlash />
                                 </div>
+                              ) : isYinLinDuSkin(form.id, activeSkin) ? (
+                                <div className="detail-portrait-stage is-precious-silver" key={`portrait-${form.id}-${activeSkin}`}>
+                                  <YinLinDuHoloCard compact selectFlash />
+                                </div>
                               ) : (
                                 <div
                                   className={`detail-portrait-stage${isFmvp ? ' is-fmvp-foil' : ''}`}
@@ -904,6 +926,8 @@ export default function Room() {
                                     {activeSkinDef.tier &&
                                       (skinTone === 'sheep-limited' ? (
                                         <SheepLimitedTierBadge compact />
+                                      ) : skinTone === 'precious-silver' ? (
+                                        <PreciousSilverTierBadge compact />
                                       ) : (
                                         <span
                                           className={`skin-tier-badge is-compact is-tone-${skinTone}${isFmvp ? ' is-fmvp' : ''}`}

@@ -8,6 +8,7 @@ import './editorial.css';
 import './themes.css';
 import './styles/fengyeci.css';
 import './styles/muyunyao.css';
+import './styles/yinlindu.css';
 import './styles/dunhuang.css';
 
 applySkins();

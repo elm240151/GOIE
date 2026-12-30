@@ -11,11 +11,13 @@ import Card from './Card';
 import StatusBadges from './StatusBadges';
 import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
 import { isMuYunYaoSkin } from '../skinConfigs/juyuanMuYunYao';
+import { isYinLinDuSkin } from '../skinConfigs/fishyYinLinDu';
 import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import { DunhuangTokenBadge } from './DunhuangFxPrimitives';
 import { dunhuangAccentStyle } from './DunhuangSkinLayer';
 import { useWushuangSerial, WushuangPlayerIdentity } from './WushuangShowcase';
 import { MuYunYaoPlayerIdentity } from './MuYunYaoShowcase';
+import { YinLinDuPlayerIdentity } from './YinLinDuShowcase';
 
 interface Props {
   player: GameSnapshot['players'][number];
@@ -93,6 +95,8 @@ function PlayerSeat({
   const fycSerial = isMe ? myWushuangSerial : (roomPlayer?.roleSkinSerial ?? 'No.001');
   const isMyy = !player.believer && isMuYunYaoSkin(role?.id, resolvedSkinId);
   const myyJinShengActive = isMyy && !player.eliminated && player.handCount >= 7;
+  const isYld = !player.believer && isYinLinDuSkin(role?.id, resolvedSkinId);
+  const yldReversed = Boolean(isYld && snap?.orderReversed);
 
   // 过牌气泡两阶段：入场弹起 → 2.2s 淡出 → 2.6s 卸载
   const passedTs = passedAt[player.id];
@@ -261,7 +265,7 @@ function PlayerSeat({
   const isBelieverControlling = isTurn && player.believer?.ownerId === myId;
   return (
     <div
-      className={`seat ${isFyc ? `is-fyc-seat is-fyc-form-${fycForm}` : ''} ${isMyy ? `is-myy-seat${myyJinShengActive ? ' is-myy-jinsheng' : ''}` : ''} ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
+      className={`seat ${isFyc ? `is-fyc-seat is-fyc-form-${fycForm}` : ''} ${isMyy ? `is-myy-seat${myyJinShengActive ? ' is-myy-jinsheng' : ''}` : ''} ${isYld ? `is-yld-seat${yldReversed ? ' is-yld-reversed' : ''}` : ''} ${isTurn ? 'seat-turn' : ''} ${isBelieverControlling ? 'seat-believer-controlling' : ''} ${isMe ? 'seat-me' : ''} ${player.eliminated ? 'seat-eliminated' : ''} ${elimPop ? 'seat-shake' : ''} ${playPulse ? 'seat-played-pulse' : ''} ${actorPulse ? 'seat-skill-actor' : ''} ${hitTone ? `seat-skill-hit-${hitTone}` : ''} ${isPetrified ? 'seat-petrified' : ''} ${petrifyAnim?.phase === 'enter' ? 'vfx-petrify-enter' : ''} ${petrifyAnim?.phase === 'shatter' ? 'vfx-petrify-shatter' : ''} ${isAsleep ? 'seat-asleep' : ''} ${curseActive ? 'seat-cursed-active' : ''} ${isRestrictTarget ? 'seat-restrict-target' : ''} ${isSkillsLost ? 'seat-skills-lost' : ''} ${isBpProtected ? 'seat-bp-aura' : ''} ${onView || pickTarget ? 'seat-clickable' : ''} ${isMe && isAsked ? 'seat-ask-glow' : ''} ${giveTarget ? 'seat-give-target' : ''} ${giveOver ? 'seat-give-over' : ''} ${pickTarget ? 'seat-pick-target' : ''}`}
       // 拖拽分牌的落点标记（只有可接牌的座位才带，普通对局不会误命中）
       data-give-seat={giveTarget ? player.id : undefined}
       data-seat-id={player.id}
@@ -327,6 +331,8 @@ function PlayerSeat({
               fengYeCiForm={isFyc ? fycForm : undefined}
               muYunYaoBreakout={isMyy}
               jinShengActive={myyJinShengActive}
+              yinLinDuBreakout={isYld}
+              orderReversed={yldReversed}
               className="seat-role-avatar"
             />
             {player.eliminated && (
@@ -349,6 +355,8 @@ function PlayerSeat({
           <WushuangPlayerIdentity name={player.name} serial={fycSerial} compact />
         ) : isMyy ? (
           <MuYunYaoPlayerIdentity name={player.name} compact />
+        ) : isYld ? (
+          <YinLinDuPlayerIdentity name={player.name} compact />
         ) : (
           player.name
         )}
@@ -360,7 +368,7 @@ function PlayerSeat({
       {isFyc && isTurn && turnDeadline > 0 && (
         <FycTurnProgressBar deadline={turnDeadline} form={fycForm} />
       )}
-      {isMyy && isTurn && turnDeadline > 0 && (
+      {(isMyy || isYld) && isTurn && turnDeadline > 0 && (
         <MyyTurnProgressBar deadline={turnDeadline} />
       )}
       <div className="seat-meta">

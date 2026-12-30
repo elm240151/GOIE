@@ -22,6 +22,7 @@ import SkinVfxOverlay from '../components/SkinVfxOverlay';
 import DunhuangVfxOverlay from '../components/DunhuangVfxOverlay';
 import FengYeCiCanvas from '../components/FengYeCiCanvas';
 import MuYunYaoCanvas from '../components/MuYunYaoCanvas';
+import YinLinDuCanvas from '../components/YinLinDuCanvas';
 import HolographicSkinCard from '../components/HolographicSkinCard';
 import {
   FengYeCiEntranceBanner,
@@ -35,8 +36,15 @@ import {
   MuYunYaoPlayerIdentity,
   SheepLimitedTierBadge,
 } from '../components/MuYunYaoShowcase';
+import {
+  PreciousSilverTierBadge,
+  YinLinDuEntranceBanner,
+  YinLinDuHoloCard,
+  YinLinDuPlayerIdentity,
+} from '../components/YinLinDuShowcase';
 import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi';
 import { isMuYunYaoSkin, MU_YUN_YAO_SKIN_ID } from '../skinConfigs/juyuanMuYunYao';
+import { isYinLinDuSkin, YIN_LIN_DU_SKIN_ID } from '../skinConfigs/fishyYinLinDu';
 import StatusBadges from '../components/StatusBadges';
 import AskPanel, { isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
@@ -202,6 +210,7 @@ export default function GameTable() {
   const myFycActive = isFengYeCiSkin(myRoleId, mySkinId);
   const myMyyActive = isMuYunYaoSkin(myRoleId, mySkinId);
   const myMyyJinSheng = myMyyActive && Boolean(me && !me.eliminated && me.handCount >= 7);
+  const myYldActive = isYinLinDuSkin(myRoleId, mySkinId);
   const myFycForm: FengYeCiForm = doggieForms[myId] ?? 'A';
   const [fycCooldownLeft, setFycCooldownLeft] = useState(0);
 
@@ -262,6 +271,7 @@ export default function GameTable() {
   const showFycTableAmbient =
     myFycActive || skins.table === 'feng-ye-ci-a' || skins.table === 'feng-ye-ci-b';
   const showMyyTableAmbient = myMyyActive || skins.table === MU_YUN_YAO_SKIN_ID;
+  const showYldTableAmbient = myYldActive || skins.table === YIN_LIN_DU_SKIN_ID;
   const anyMyyJinShengActive = Boolean(
     snap?.players.some((p) => {
       if (p.believer || p.eliminated || p.handCount < 7) return false;
@@ -1299,8 +1309,10 @@ export default function GameTable() {
       <Banner />
       <FengYeCiEntranceBanner />
       <MuYunYaoEntranceBanner />
+      <YinLinDuEntranceBanner />
       <FengYeCiCanvas showTableAmbient={showFycTableAmbient} tableForm={activeFycTableForm} />
       <MuYunYaoCanvas showTableAmbient={showMyyTableAmbient} jinShengActive={anyMyyJinShengActive} />
+      <YinLinDuCanvas showTableAmbient={showYldTableAmbient} orderReversed={Boolean(snap?.orderReversed)} />
       {activeDunhuangSkin && <DunhuangTableBackdrop skin={activeDunhuangSkin} />}
       <SkinVfxOverlay />
       <DunhuangVfxOverlay />
@@ -1868,6 +1880,8 @@ export default function GameTable() {
                         fengYeCiForm={myFycActive ? myFycForm : undefined}
                         muYunYaoBreakout={myMyyActive}
                         jinShengActive={myMyyJinSheng}
+                        yinLinDuBreakout={myYldActive}
+                        orderReversed={Boolean(myYldActive && snap?.orderReversed)}
                         className="my-bar-avatar"
                       />
                       {me?.eliminated && (
@@ -1893,6 +1907,8 @@ export default function GameTable() {
                       <WushuangPlayerIdentity name={me?.name ?? ''} serial={myWushuangSerial} compact />
                     ) : myMyyActive ? (
                       <MuYunYaoPlayerIdentity name={me?.name ?? ''} compact />
+                    ) : myYldActive ? (
+                      <YinLinDuPlayerIdentity name={me?.name ?? ''} compact />
                     ) : (
                       me?.name
                     )}
@@ -2913,6 +2929,7 @@ function FinishedModal() {
     : undefined;
   const isWushuangVictory = Boolean(winner && isFengYeCiSkin(winner.roleId, winnerSkinId));
   const isMuYunYaoVictory = Boolean(winner && isMuYunYaoSkin(winner.roleId, winnerSkinId));
+  const isYinLinDuVictory = Boolean(winner && isYinLinDuSkin(winner.roleId, winnerSkinId));
   const winnerSerial =
     winner?.id === myId ? myWushuangSerial : (winner?.roleSkinSerial ?? 'No.001');
   const voted = room.rematchVotes.includes(myId);
@@ -2922,10 +2939,11 @@ function FinishedModal() {
   return (
     <div className="modal-overlay overlay-in">
       <div
-        className={`modal finish-modal modal-in${isWushuangVictory ? ' is-wushuang-victory' : ''}${isMuYunYaoVictory ? ' is-myy-victory' : ''}`}
+        className={`modal finish-modal modal-in${isWushuangVictory ? ' is-wushuang-victory' : ''}${isMuYunYaoVictory ? ' is-myy-victory' : ''}${isYinLinDuVictory ? ' is-yld-victory' : ''}`}
       >
         {isWushuangVictory && <HolographicSkinCard variant="backdrop" autoCycle />}
         {isMuYunYaoVictory && <MuYunYaoHoloCard variant="backdrop" />}
+        {isYinLinDuVictory && <YinLinDuHoloCard variant="backdrop" />}
         {isWushuangVictory && (
           <div className="finish-wushuang-head">
             <WushuangTierBadge />
@@ -2938,6 +2956,11 @@ function FinishedModal() {
         {isMuYunYaoVictory && (
           <div className="finish-myy-head">
             <SheepLimitedTierBadge />
+          </div>
+        )}
+        {isYinLinDuVictory && (
+          <div className="finish-yld-head">
+            <PreciousSilverTierBadge />
           </div>
         )}
         <h2 className={winner ? 'finish-win' : 'finish-draw'}>
@@ -2964,6 +2987,7 @@ function FinishedModal() {
               );
               const pIsWushuang = isFengYeCiSkin(p.roleId, pSkinId);
               const pIsMuYunYao = isMuYunYaoSkin(p.roleId, pSkinId);
+              const pIsYinLinDu = isYinLinDuSkin(p.roleId, pSkinId);
               const pSerial = p.id === myId ? myWushuangSerial : (p.roleSkinSerial ?? 'No.001');
               return (
                 <tr key={p.id} className={p.id === room.winnerId ? 'score-row-winner' : ''}>
@@ -2972,6 +2996,8 @@ function FinishedModal() {
                       <WushuangPlayerIdentity name={p.name} serial={pSerial} compact />
                     ) : pIsMuYunYao ? (
                       <MuYunYaoPlayerIdentity name={p.name} compact />
+                    ) : pIsYinLinDu ? (
+                      <YinLinDuPlayerIdentity name={p.name} compact />
                     ) : (
                       p.name
                     )}

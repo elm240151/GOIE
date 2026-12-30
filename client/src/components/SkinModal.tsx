@@ -22,8 +22,10 @@ import HolographicSkinCard from './HolographicSkinCard';
 import { useWushuangSerial } from './WushuangShowcase';
 import { FENG_YE_CI_ROLE_ID, FENG_YE_CI_SKIN_ID, saveWushuangSerial } from '../skinConfigs/doggieFengYeCi';
 import { MU_YUN_YAO_CONFIG, MU_YUN_YAO_ROLE_ID, MU_YUN_YAO_SKIN_ID } from '../skinConfigs/juyuanMuYunYao';
+import { YIN_LIN_DU_CONFIG, YIN_LIN_DU_ROLE_ID, YIN_LIN_DU_SKIN_ID } from '../skinConfigs/fishyYinLinDu';
 import { getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import { MuYunYaoHoloCard, SheepLimitedTierBadge } from './MuYunYaoShowcase';
+import { PreciousSilverTierBadge, YinLinDuHoloCard } from './YinLinDuShowcase';
 
 interface Props {
   open: boolean;
@@ -207,6 +209,8 @@ export default function SkinModal({ open, onClose, onOpenShop }: Props) {
                                   {sk.tier &&
                                     (sk.tierTone === 'sheep-limited' ? (
                                       <SheepLimitedTierBadge compact />
+                                    ) : sk.tierTone === 'precious-silver' ? (
+                                      <PreciousSilverTierBadge compact />
                                     ) : (
                                       <em
                                         className={`skin-tier-badge is-compact${sk.tierTone ? ` is-tone-${sk.tierTone}` : ''}${sk.tier === 'FMVP' ? ' is-fmvp' : ''}`}
@@ -255,6 +259,20 @@ export default function SkinModal({ open, onClose, onOpenShop }: Props) {
                             </div>
                             <p>
                               法式古典童话绘本风次顶级限定：含 3D 全息烫金书封闪卡、破框动态头像、立体童话书牌桌、三处「云朵小羊」技能交互与晴窗丁达尔结算底板。
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {roleId === YIN_LIN_DU_ROLE_ID && activeSkin === YIN_LIN_DU_SKIN_ID && (
+                        <div className="yld-modal-showcase">
+                          <YinLinDuHoloCard compact />
+                          <div className="yld-modal-showcase-copy">
+                            <div className="yld-modal-showcase-title">
+                              <span>{YIN_LIN_DU_CONFIG.name}</span>
+                              <PreciousSilverTierBadge compact />
+                            </div>
+                            <p>
+                              苗疆青蓝银墨写意画卷珍品传说全配置：含 3D 苗银拉丝闪卡、蝶冠银鱼破框头像、动态水墨牌桌、双技能【洄游】【隐匿】与全套适配牌序倒转的大牌特效及专属画卷结算底板。
                             </p>
                           </div>
                         </div>
