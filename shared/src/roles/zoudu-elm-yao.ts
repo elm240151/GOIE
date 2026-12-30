@@ -167,7 +167,7 @@ const zouduElmYao: RoleDef = {
       const a = ctx.answer;
       const rankOpts = rankChoicesFor(played, ctx.game.orderReversed());
       if (!a) {
-        const options = [...(canSelfFollow ? ['响应自己打出的手牌'] : []), ...rankOpts, '放弃'];
+        const options = [...(canSelfFollow ? ['响应自己打出的手牌'] : []), ...rankOpts];
         return {
           ok: true,
           ask: {

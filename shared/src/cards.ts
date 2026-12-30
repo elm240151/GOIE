@@ -103,6 +103,102 @@ export function forcedSuitOverlap(c: Card, suits: Set<number>): boolean {
   return opts.every((s) => suits.has(s));
 }
 
+export interface SuitCardOption {
+  suit: Suit;
+  cards: Card[];
+}
+
+/**
+ * 老虎【司洁】：「重铸手中任意一种花色的所有手牌」。
+ * 王的花色按全局口径取对老虎最有利的一种（小王 ∈ {♠,♣}、大王 ∈ {♥,♦}）：
+ * - 手中任意已拥有的普通花色均可选，且该颜色的王可自动按另一花色避开、保王不白扔；
+ * - 若某花色无普通牌但手中有该颜色的王，也可选择仅重铸 1 张该颜色的王。
+ */
+export function tigerSiJieSuitOptions(hand: readonly Card[]): SuitCardOption[] {
+  if (hand.length === 0) return [];
+  const ord: [Card[], Card[], Card[], Card[]] = [[], [], [], []];
+  const smallJokers: Card[] = [];
+  const bigJokers: Card[] = [];
+  for (const c of hand) {
+    if (c.rank === JOKER_SMALL) smallJokers.push(c);
+    else if (c.rank === JOKER_BIG) bigJokers.push(c);
+    else ord[c.suit]!.push(c);
+  }
+  const out: SuitCardOption[] = [];
+  for (let s = 0; s < 4; s++) {
+    if (ord[s]!.length > 0) {
+      out.push({ suit: s as Suit, cards: [...ord[s]!] });
+    } else {
+      const jPool = s === 0 || s === 2 ? smallJokers : bigJokers;
+      if (jPool.length > 0) {
+        out.push({ suit: s as Suit, cards: [jPool[0]!] });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 老虎【值日】：「选择你手中非数量最多的一种花色，将该花色的所有手牌交给该角色（若你的手牌均为同一花色，则不可发动此交牌效果）」。
+ * 王的花色按全局口径取对老虎最有利的一种：
+ * - 若手牌在某合法王分配下仅有 1 种花色则不可交；
+ * - 若存在 ≥2 种花色且张数有差异，仅允许选择严格少于最大张数的花色；
+ * - 若 ≥2 种花色全部并列同张数（如 ♠1 ♥1 ♣1 ♦1），任选其一均合法且永不交空手牌；
+ * - 在合法前提下优先将最少张数的王归入被交花色（尽量保王）。
+ */
+export function tigerZhiRiGiveOptions(hand: readonly Card[]): SuitCardOption[] {
+  if (hand.length < 2) return [];
+  const ord: [Card[], Card[], Card[], Card[]] = [[], [], [], []];
+  const smallJokers: Card[] = [];
+  const bigJokers: Card[] = [];
+  for (const c of hand) {
+    if (c.rank === JOKER_SMALL) smallJokers.push(c);
+    else if (c.rank === JOKER_BIG) bigJokers.push(c);
+    else ord[c.suit]!.push(c);
+  }
+  const nS = smallJokers.length;
+  const nB = bigJokers.length;
+  const out: SuitCardOption[] = [];
+
+  for (let s = 0; s < 4; s++) {
+    let bestJokers = Infinity;
+    for (let kS = 0; kS <= nS; kS++) {
+      for (let kB = 0; kB <= nB; kB++) {
+        const counts = [
+          ord[0].length + kS,
+          ord[1].length + kB,
+          ord[2].length + (nS - kS),
+          ord[3].length + (nB - kB),
+        ];
+        if (counts[s]! === 0) continue;
+        let presentCount = 0;
+        let minPos = Infinity;
+        let maxPos = 0;
+        for (let t = 0; t < 4; t++) {
+          const v = counts[t]!;
+          if (v > 0) {
+            presentCount++;
+            if (v < minPos) minPos = v;
+            if (v > maxPos) maxPos = v;
+          }
+        }
+        if (presentCount < 2) continue;
+        if (minPos < maxPos && counts[s]! >= maxPos) continue;
+        const jokersInS = s === 0 ? kS : s === 2 ? nS - kS : s === 1 ? kB : nB - kB;
+        if (jokersInS < bestJokers) bestJokers = jokersInS;
+      }
+    }
+    if (bestJokers < Infinity) {
+      const jList = (s === 0 || s === 2 ? smallJokers : bigJokers).slice(0, bestJokers);
+      const cards = [...ord[s]!, ...jList];
+      if (cards.length > 0 && cards.length < hand.length) {
+        out.push({ suit: s as Suit, cards });
+      }
+    }
+  }
+  return out;
+}
+
 
 /**
  * 点数计算（楠王回味等技能用）：2 记作 2、A 记作 1、其余按牌面点数（J=11 Q=12 K=13）。

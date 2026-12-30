@@ -75,6 +75,8 @@ export interface SkillAsk {
   prompt: string;
   /** suit / choice 的候选项 / confirm 无 */
   options?: string[];
+  /** 可选（UI 预览）：suit / choice 各选项对应要抬起高亮的己方手牌 id 映射（如老虎【司洁】【值日】点花色预览再点确定） */
+  optionCardIds?: Record<string, number[]>;
   /** pickCards 的可选牌（自己/目标手牌或展示牌） */
   cards?: Card[];
   /** pickCards 盲抽：客户端只显示牌背（如骚骚摸对面牌）。服务端经 currentAsk 下发时会把牌面掩码 */
@@ -216,8 +218,14 @@ export interface EngineFacade {
   roundLastPlayerId(): string | null;
   /** 下家座位（skip 用于向后数，自动跳过被淘汰者） */
   nextSeatOf(id: string, skip?: number): string;
-  /** 原始摸牌（不走钩子、不吃 drawBonus） */
-  draw(playerId: string, n: number): void;
+  /** 原始摸牌（不走钩子、不吃 drawBonus）；opts.recast=true 表示纯重铸（不计入技能摸牌、不被老虎【值日】拦截）；
+   *  opts.recastCount 表示本次摸牌中有几张属于重铸（如静仔【妄灾】摸 n+1 张中 n 张为重铸、1 张为额外摸牌）；
+   *  opts.isDrawPhase=true 表示摸牌阶段替代（不被【值日】拦截） */
+  draw(
+    playerId: string,
+    n: number,
+    opts?: { recast?: boolean; recastCount?: number; isDrawPhase?: boolean }
+  ): void;
   /** 从某人手中移除指定牌（偷牌类技能前半段） */
   giveFrom(playerId: string, cardIds: number[]): void;
   /** 给某人塞牌（必须配合 giveFrom 使用，角色作者自己保证来源合法） */
@@ -231,8 +239,8 @@ export interface EngineFacade {
     cardOwners?: { playerId: string; playerName: string; badge?: string }[],
     revealerId?: string,
   ): Card[];
-  /** 展示区指定牌 → 某玩家手牌（判定牌，本回合不计入手牌上限） */
-  takeRevealed(playerId: string, cardIds: number[]): void;
+  /** 展示区指定牌 → 某玩家手牌（判定牌，本回合不计入手牌上限；opts.allowZhiRi 表示可被老虎【值日】代替摸回） */
+  takeRevealed(playerId: string, cardIds: number[], opts?: { allowZhiRi?: boolean }): void;
   /** 展示区指定牌 → 某玩家手牌（普通拿取，正常计入手牌上限） */
   giveRevealed(playerId: string, cardIds: number[]): void;
   /** 展示区指定牌（缺省全部）→ 弃牌堆 */
@@ -476,8 +484,8 @@ export interface EngineFacade {
   playPivotWeiMian(mingCombo: Combo, anCombo: Combo): void;
   /** 纳什零世【记念】：令全场玩家失去技能持续 rounds 轮（不受任何技能影响） */
   setGlobalSkillsDisabled(rounds: number): void;
-  /** 纳什零世【朽绩】/ 萧望【数略】：弃置全部手牌并重摸 drawCount 张牌 */
-  replaceAllHandWithDraw(playerId: string, drawCount: number): number;
+  /** 纳什零世【朽绩】/ 萧望【数略】/ 吉吉【了解】：弃置全部手牌并重摸 drawCount 张牌 */
+  replaceAllHandWithDraw(playerId: string, drawCount: number, opts?: { recast?: boolean }): number;
   /** 纳什零世【朽绩】：令指定玩家随机弃置 1 张手牌 */
   discardRandomCard(playerId: string): Card | null;
   /** 萧望【谋算】：查询某玩家的活跃上家与下家 id */
@@ -516,6 +524,10 @@ export interface EngineFacade {
   roundNormalResponseCount(): number;
   /** 谋·小花【鬼才】：本回合一切接牌响应的总次数（不含起牌领出，含正常接牌、技能接牌与吃饼） */
   roundTotalResponseCount(): number;
+  /** 老虎【司洁】：本回合内场上是否出现过非规则接牌（2/倒序 3 与常规炸弹属于规则接牌，不计入） */
+  roundHadNonStandardResponse(): boolean;
+  /** 老虎【司洁】：本回合内场上是否有角色因技能摸牌（不含发牌、常规摸牌阶段与纯重铸；含【值日】代摸） */
+  roundHadSkillDraw(): boolean;
   /** 走读无名【只身】：设置/清除某玩家每次出牌的最少总张数限制（0 = 无限制） */
   setMinPlayCards(playerId: string, min: number): void;
   /** 走读无名【无名】：用实体手牌 + count 个虚拟王牌（离桌消散保 162 守恒）组合打出；校验通过后先执行 onBeforeCommit 再提交出牌 */
@@ -524,8 +536,8 @@ export interface EngineFacade {
     virtualWildCount: number,
     onBeforeCommit?: () => void
   ): { ok: true } | { ok: false; reason: string };
-  /** 摸 n 张牌并返回摸到的具体牌 */
-  drawAndReturn(playerId: string, n: number): Card[];
+  /** 摸 n 张牌并返回摸到的具体牌（若被【值日】延迟拦截则可通过 onDrawn 在原摸牌兑现时回调） */
+  drawAndReturn(playerId: string, n: number, opts?: { onDrawn?: (cards: Card[]) => void }): Card[];
   /** 双方各随机抽取对方 1 张手牌交换 */
   randomSwapOneCard(p1: string, p2: string): { fromP1: Card; fromP2: Card } | null;
   /** 两面（屿昕）：叠加复制一名老师角色的技能 rounds 轮（共享原老师的 roleState） */
@@ -893,6 +905,11 @@ export interface RoleDef {
    * 剔除部分可选交还令其摸牌的来源玩家（否则弃置），剩余收入手牌再判上限。
    */
   mouXiaoHuaBianCai?: boolean;
+  /**
+   * 值日（老虎）：每回合限一次，当其他角色即将因技能额外摸牌时（不含发牌、轮末常规摸牌与重铸），
+   * 可代替其摸等量的牌，随后可选手中非数量最多的一种花色全部交给该角色（手牌均为同一花色时不可交牌）。
+   */
+  tigerZhiRi?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

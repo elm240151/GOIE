@@ -22,7 +22,7 @@ function yinNiFlow(ctx: HookContext, st: FishyState): HookResult | void {
     const card = cardId !== undefined ? ctx.game.handOf(ctx.self.id).find((c) => c.id === cardId) : undefined;
     if (card) {
       ctx.game.discardFromHand(ctx.self.id, [card.id]);
-      ctx.game.draw(ctx.self.id, 1);
+      ctx.game.draw(ctx.self.id, 1, { recast: true });
       ctx.game.announce('fishy', 'yin-ni', '【隐匿】重铸了一张手牌');
     }
     return;

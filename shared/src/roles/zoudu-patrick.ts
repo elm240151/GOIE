@@ -181,7 +181,6 @@ const zouduPatrick: RoleDef = {
         if (st.duMarks >= 2) {
           st.actionStage = 'pickCount';
           const options = Array.from({ length: st.duMarks }, (_, i) => `消耗 ${i + 1} 个「独」作王`);
-          options.push('放弃');
           return {
             ok: true,
             ask: {

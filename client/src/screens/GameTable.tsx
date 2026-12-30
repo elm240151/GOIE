@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
-import { handLimitLabel, useStore } from '../store';
+import { handLimitLabel, isLocalPlayerRevealer, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useActiveSeasonSkin, useSkins } from '../skins';
 import { DUNHUANG_TABLE_ID, getSeasonSkinById } from '../skinConfigs/seasonSkins';
 import { DunhuangTableBackdrop } from '../components/DunhuangSkinLayer';
@@ -46,7 +46,7 @@ import { isFengYeCiSkin, type FengYeCiForm } from '../skinConfigs/doggieFengYeCi
 import { isMuYunYaoSkin, MU_YUN_YAO_SKIN_ID } from '../skinConfigs/juyuanMuYunYao';
 import { isYinLinDuSkin, YIN_LIN_DU_SKIN_ID } from '../skinConfigs/fishyYinLinDu';
 import StatusBadges from '../components/StatusBadges';
-import AskPanel, { isDirectHandPick } from '../components/AskPanel';
+import AskPanel, { getAskDeclineAction, isDirectHandPick } from '../components/AskPanel';
 import Toast from '../components/Toast';
 
 /** 按解析顺序还原一手牌的实体牌面（王标出所当点数，与 ComboBadge 同口径）——中央暂存区用真实牌面展示 */
@@ -103,6 +103,7 @@ export default function GameTable() {
   const allocStep = useStore((s) => s.allocStep);
   const askExchange = useStore((s) => s.askExchange);
   const setAskExchange = useStore((s) => s.setAskExchange);
+  const askPreviewOption = useStore((s) => s.askPreviewOption);
   const petrifyAnim = useStore((s) => s.petrifyAnim);
   const curseActiveIds = useStore((s) => s.curseActiveIds);
 
@@ -340,6 +341,17 @@ export default function GameTable() {
   }, [askId, lastPlayAt]);
 
   const activeAsk = askShown ? skillAsk : null;
+  const askDeclineAction = !finished && !revealStaging ? getAskDeclineAction(activeAsk) : null;
+  const previewOptionCardIds = useMemo<number[]>(() => {
+    if (!activeAsk?.optionCardIds || !activeAsk.options?.length) return [];
+    const opt =
+      activeAsk.options.length === 1
+        ? activeAsk.options[0]!
+        : askPreviewOption && activeAsk.options.includes(askPreviewOption)
+          ? askPreviewOption
+          : null;
+    return opt ? (activeAsk.optionCardIds[opt] ?? []) : [];
+  }, [activeAsk, askPreviewOption]);
 
   // ── 统一直接操作模式判定（全部派生自 activeAsk，不改任何规则语义）──
   const giveAsk =
@@ -678,6 +690,7 @@ export default function GameTable() {
 
   const canDeckFlip =
     revealMode === 'manual' &&
+    isLocalPlayerRevealer(revealed, myId, players) &&
     !finished &&
     !!revealed &&
     revealed.source === 'deck' &&
@@ -1213,9 +1226,11 @@ export default function GameTable() {
       : []
     : directHandPickAsk || handComboAsk
       ? askPickedIds
-      : organize && organizeSel !== null
-        ? [organizeSel]
-        : selectedCardIds;
+      : previewOptionCardIds.length > 0
+        ? previewOptionCardIds
+        : organize && organizeSel !== null
+          ? [organizeSel]
+          : selectedCardIds;
   // 秋小姐「秋」标记详情弹窗（小徽章点开）
   const [qiuDetailOpen, setQiuDetailOpen] = useState(false);
   const [jingDetailOpen, setJingDetailOpen] = useState(false);
@@ -1779,6 +1794,7 @@ export default function GameTable() {
           )}
           <AskPanel
             shown={askShown}
+            hideInlineDecline={!!askDeclineAction}
             onDraftPointerDown={exchangeAsk ? onDraftPointerDown : undefined}
             selectedDraftId={selectedDraftId}
             onSelectDraft={setSelectedDraftId}
@@ -2266,12 +2282,26 @@ export default function GameTable() {
             {controlledBeliever ? '信徒出牌' : STR.game.play}
           </button>
           <button
-            className={`btn btn-big ${passArmed ? 'btn-warn' : 'btn-secondary'}`}
-            disabled={!myTurn || finished || isLeader || noPass || !!skillAsk}
-            title={isLeader ? '新一轮起牌者必须出牌' : undefined}
-            onClick={onPassClick}
+            className={`btn btn-big ${askDeclineAction ? 'btn-ask-decline' : passArmed ? 'btn-warn' : 'btn-secondary'}`}
+            disabled={!askDeclineAction && (!myTurn || finished || isLeader || noPass || !!skillAsk)}
+            title={
+              askDeclineAction
+                ? STR.game.askDeclineShortcutHint
+                : isLeader
+                  ? '新一轮起牌者必须出牌'
+                  : undefined
+            }
+            onClick={() => {
+              if (askDeclineAction && activeAsk?.askId) {
+                setPassArmed(false);
+                void answerSkill({ askId: activeAsk.askId, choice: askDeclineAction.choice });
+                return;
+              }
+              onPassClick();
+            }}
           >
             {(() => {
+              if (askDeclineAction) return askDeclineAction.label;
               const myUnoActiveNow =
                 myTurn &&
                 !controlledBeliever &&

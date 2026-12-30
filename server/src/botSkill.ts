@@ -367,9 +367,16 @@ function decideConfirm(prompt: string, snap: GameSnapshot, sit: BotSituation): '
     if (handPressure >= 0.8 || deckCount < 3) return 'decline';
     return 'yes';
   }
-  if (prompt.includes('隐匿') || prompt.includes('重铸')) {
+  if (prompt.includes('隐匿') || prompt.includes('重铸') || prompt.includes('司洁')) {
     if (aboutToWin || myMoves <= 1 || deckCount === 0) return 'decline';
     return 'yes';
+  }
+  if (prompt.includes('值日')) {
+    const m = /额外摸\s*(\d+)/.exec(prompt);
+    const drawN = m ? Number(m[1]) : 1;
+    // 手牌快爆或即将获胜时避免替别人摸太多牌
+    if (aboutToWin || myHandCount + drawN >= handLimit - 2) return 'decline';
+    return drawN <= 2 || sit.urgentThreat || myHandCount <= 4 ? 'yes' : 'decline';
   }
   if (prompt.includes('织命')) {
     const myPivot = snap.starPivots?.find((s) => s.playerId === me.id)?.count ?? 0;
@@ -701,6 +708,28 @@ export function planBotAskAnswer(
     case 'suit': {
       const opts = ask.options ?? [];
       if (opts.length === 0) return { askId, choice: 'decline' };
+      // 老虎【司洁】/【值日】：借助 optionCardIds 精确避开含王选项
+      if (ask.optionCardIds && (prompt.includes('司洁') || prompt.includes('值日'))) {
+        if (prompt.includes('司洁') && sit && (sit.aboutToWin || sit.myMoves <= 1 || sit.deckCount === 0)) {
+          return { askId, choice: 'decline' };
+        }
+        const handById = new Map(myHand.map((c) => [c.id, c]));
+        const nonJoker = opts.filter((o) => {
+          const ids = ask.optionCardIds?.[o] ?? [];
+          return ids.length > 0 && ids.every((id) => {
+            const c = handById.get(id);
+            return c ? !isJoker(c) : true;
+          });
+        });
+        if (nonJoker.length === 0) return { askId, choice: 'decline' };
+        if (prompt.includes('值日')) {
+          const ranked = [...nonJoker].sort(
+            (a, b) => (ask.optionCardIds?.[b]?.length ?? 0) - (ask.optionCardIds?.[a]?.length ?? 0),
+          );
+          return { askId, choice: ranked[0] };
+        }
+        return { askId, choice: nonJoker[0] };
+      }
       // 选自己手牌里出现最多的花色（单王转色方便自己续牌；判定声明也一致）
       const counts = new Map<string, number>();
       for (const c of myHand) {

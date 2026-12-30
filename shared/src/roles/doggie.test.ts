@@ -44,7 +44,7 @@ describe('修勾（答疑）', () => {
     expect(r.ok && r.suspended).toBe(true);
     const ask = r.ok ? (r.pendingAsk as SkillAsk) : null;
     expect(ask?.kind).toBe('choice');
-    expect(ask?.options).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '放弃']);
+    expect(ask?.options).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']);
     const a = engine.resolveAsk('p0', { askId: ask!.askId!, choice: '9' });
     expect(a.ok).toBe(true);
     expect(a.ok && a.events.some((e) => e.type === 'skill:triggered' && e.skillId === 'da-yi')).toBe(true);

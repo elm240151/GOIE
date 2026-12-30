@@ -97,7 +97,7 @@ export function inferRoleTimings(def: RoleDef): SkillTiming[] {
   if (def.initialHandCount !== undefined || def.greedy || def.doubleSupply || def.mystic) {
     out.add(SKILL_TIMING.GAME_START);
   }
-  if (def.doubleSupply || def.mystic) {
+  if (def.doubleSupply || def.mystic || def.tigerZhiRi) {
     out.add(SKILL_TIMING.DRAW_PHASE);
   }
   if (
@@ -121,7 +121,7 @@ export function inferRoleTimings(def: RoleDef): SkillTiming[] {
   ) {
     out.add(SKILL_TIMING.PLAY_PHASE);
   }
-  if (def.yaoWu || def.bloodPressure || def.zhangMu || def.publicHand || def.mystic) {
+  if (def.yaoWu || def.bloodPressure || def.zhangMu || def.publicHand || def.mystic || def.tigerZhiRi) {
     out.add(SKILL_TIMING.ANYTIME);
   }
   return [...out];

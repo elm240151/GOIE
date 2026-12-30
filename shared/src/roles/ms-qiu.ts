@@ -291,7 +291,7 @@ const msQiu: RoleDef = {
         // 随机重铸：指定玩家后由系统随机弃一张（不能让对方自选，2026-12-07 用户定稿）
         const card = hand[Math.floor(ctx.rng() * hand.length)]!;
         ctx.game.discardFromHand(target, [card.id]);
-        ctx.game.draw(target, 1);
+        ctx.game.draw(target, 1, { recast: true });
         st.marks--;
         st.spent++;
         const pname = ctx.game.players().find((p) => p.id === target)?.name ?? '该玩家';

@@ -228,6 +228,16 @@ body {
   color: #fff;
   text-shadow: 0 1px 1px rgba(61, 35, 12, 0.25);
 }
+.btn-ask-decline {
+  background: linear-gradient(180deg, #faf1e4, #efe0cc);
+  border: 1px solid #c9925c;
+  color: #7c3f18;
+  box-shadow: 0 1px 4px rgba(145, 86, 36, 0.14);
+}
+.btn-ask-decline:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fdf6ec, #f3e4cf);
+  border-color: #b8783e;
+}
 
 /* ---------- 大厅 ---------- */
 .lobby {
@@ -3932,6 +3942,11 @@ body.is-card-dragging {
 }
 .ask-suit-red {
   color: var(--card-red) !important;
+}
+.ask-option-selected {
+  box-shadow: 0 0 0 2px #8f5624, 0 2px 8px rgba(143, 86, 36, 0.28);
+  transform: translateY(-2px);
+  filter: brightness(1.06);
 }
 /* 外部牌盘 / 盲抽 / 党委博学换牌：轻浮在询问条上方，限高可滚动不遮牌桌 */
 .ask-inline-tray {

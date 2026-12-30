@@ -39,8 +39,8 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
     ctx.game.announce('yy-xue', 'ju-shi', `【巨石】判定成功！驱逐 ${ownerName}，雪灾天使获得牌权`);
     return { ok: true, modify: { eliminate: [owner], seizeLead: true } };
   }
-  // 判定失败：判定牌摸回（takeRevealed 豁免本回合手牌上限）
-  ctx.game.takeRevealed(ctx.self.id, [card.id]);
+  // 判定失败：判定牌摸回（takeRevealed 豁免本回合手牌上限，且可由老虎【值日】代替摸回）
+  ctx.game.takeRevealed(ctx.self.id, [card.id], { allowZhiRi: true });
   ctx.game.discardRevealed();
   ctx.game.announce('yy-xue', 'ju-shi', '【巨石】判定失败，判定牌摸回');
   if (st.used < ctx.game.realPlayerCount() + 1 && ctx.game.phase() === 'playing' && !ctx.game.eliminated(owner)) {

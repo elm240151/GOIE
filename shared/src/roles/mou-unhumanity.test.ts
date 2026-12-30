@@ -54,7 +54,18 @@ describe('角色：谋·儒艮 Unhumanity', () => {
     expect(engine.pass('m').ok).toBe(true);
     const ask1 = engine.currentAsk('m')!;
     expect(ask1.kind).toBe('confirm');
-    expect(engine.resolveAsk('m', { askId: ask1.askId!, choice: 'yes' }).ok).toBe(true);
+    const rJudge = engine.resolveAsk('m', { askId: ask1.askId!, choice: 'yes' });
+    expect(rJudge.ok).toBe(true);
+    const judgeEvents = [...(rJudge.ok ? rJudge.events : []), ...engine.drainEvents()].filter(
+      (e) => e.type === 'cards:revealed' && e.purpose === '黑脸判定',
+    );
+    expect(judgeEvents.length).toBe(3);
+    for (const ev of judgeEvents) {
+      if (ev.type === 'cards:revealed') {
+        expect(ev.playerId).toBe('m');
+        expect(ev.cardOwners).toBeUndefined();
+      }
+    }
 
     // 判定出 2 黑 + 1 红，询问红牌去向 → 选「交给牌权拥有者」
     const ask2 = engine.currentAsk('m')!;

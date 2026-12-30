@@ -122,7 +122,7 @@ function advanceJieHuo(ctx: HookContext, st: DirectorState, idx: number): HookRe
     flow.k = 0;
     flow.selfPickIds = [];
     const stuName = ctx.game.players().find((p) => p.id === tid)?.name ?? tid;
-    const opts = ['不交换', ...Array.from({ length: maxK }, (_, n) => `${n + 1} 张`)];
+    const opts = Array.from({ length: maxK }, (_, n) => `${n + 1} 张`);
     return {
       ok: true,
       ask: {

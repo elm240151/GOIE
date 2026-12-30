@@ -4,7 +4,7 @@
 // - 手牌/暗牌展示（source='hand'）直接亮面展示；store 清空时先播 0.4s 淡出再卸载。
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Card as CardT } from '@gdys/shared';
-import { useStore } from '../store';
+import { isLocalPlayerRevealer, useStore } from '../store';
 import { STR } from '../strings';
 import { flyDeckTopToRevealSlot } from '../utils/flyCard';
 import Card from './Card';
@@ -13,6 +13,7 @@ export interface RevealedStream {
   cards: CardT[];
   purpose: string;
   source: 'deck' | 'hand';
+  actorId?: string;
   actorName?: string;
   cardOwners?: { playerId: string; playerName: string; badge?: string }[];
 }
@@ -26,6 +27,8 @@ export const REVEAL_STEP_MS = 850;
 export const REVEAL_HOLD_MS = 2800;
 
 function RevealPanel({ revealed }: Props) {
+  const myId = useStore((s) => s.myId);
+  const players = useStore((s) => s.snap?.players);
   const revealMode = useStore((s) => s.revealMode);
   const flippedCount = useStore((s) => s.revealFlippedCount);
   const flipNextRevealed = useStore((s) => s.flipNextRevealed);
@@ -58,13 +61,15 @@ function RevealPanel({ revealed }: Props) {
 
   const total = last?.cards.length ?? 0;
   const isDeckSource = last?.source === 'deck';
+  const isMyReveal = isLocalPlayerRevealer(last, myId, players);
+  const effectiveManual = revealMode === 'manual' && isMyReveal;
   // 退场淡出或手牌直接亮牌时展示全部；牌堆翻牌模式严格只渲染「已经翻出来」的牌，零总数剧透！
   const displayFlipped = closing || !isDeckSource ? total : Math.min(flippedCount, total);
   const inProgress = isDeckSource && !closing && displayFlipped < total;
 
-  // 自动翻牌模式：自动替玩家按节奏从牌堆顶一张张翻牌（同样零总数剧透）
+  // 自动翻牌模式（或本次翻牌归属其他玩家时）：自动按节奏从牌堆顶一张张翻牌（同样零总数剧透）
   useEffect(() => {
-    if (revealMode !== 'auto') return;
+    if (effectiveManual) return;
     if (!last || !isDeckSource || closing || total === 0) return;
     if (flippedCount >= total) return;
     const wait = flippedCount === 0 ? REVEAL_INITIAL_DELAY_MS : REVEAL_STEP_MS;
@@ -72,7 +77,7 @@ function RevealPanel({ revealed }: Props) {
       flipNextRevealed();
     }, wait);
     return () => clearTimeout(t);
-  }, [revealMode, last, isDeckSource, closing, total, flippedCount, flipNextRevealed]);
+  }, [effectiveManual, last, isDeckSource, closing, total, flippedCount, flipNextRevealed]);
 
   // 每翻出一张新牌：触发从中央牌堆顶飞落到该槽位的 WAAPI 实体卡背飞行动画
   const streamKey = last ? `${last.source}|${last.purpose}|${last.cards[0]?.id ?? ''}` : '';
@@ -102,7 +107,7 @@ function RevealPanel({ revealed }: Props) {
   let statusText: string;
   if (!isDeckSource || !inProgress) {
     statusText = ` · ${STR.game.revealDoneCount.replace('{n}', String(last.cards.length))}`;
-  } else if (revealMode === 'manual') {
+  } else if (effectiveManual) {
     statusText =
       displayFlipped === 0
         ? ` · ${STR.game.revealManualPrompt}`
@@ -110,13 +115,13 @@ function RevealPanel({ revealed }: Props) {
   } else {
     statusText =
       displayFlipped === 0
-        ? ' · 翻牌中…'
+        ? ` · ${!isMyReveal && last.actorName ? `${last.actorName} 翻牌中…` : '翻牌中…'}`
         : ` · ${STR.game.revealAutoFlipping.replace('{done}', String(displayFlipped))}`;
   }
 
   return (
     <div
-      className={`reveal-panel ${closing ? 'reveal-closing' : ''}${isDeckSource && inProgress && revealMode === 'manual' ? ' reveal-panel-manual' : ''}`}
+      className={`reveal-panel ${closing ? 'reveal-closing' : ''}${isDeckSource && inProgress && effectiveManual ? ' reveal-panel-manual' : ''}`}
     >
       <div className="reveal-head">
         <span className="reveal-label">
@@ -180,7 +185,7 @@ function RevealPanel({ revealed }: Props) {
         </div>
       ) : (
         isDeckSource &&
-        revealMode === 'manual' && (
+        effectiveManual && (
           <button
             type="button"
             className="reveal-empty-cue"

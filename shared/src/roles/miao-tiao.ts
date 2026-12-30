@@ -180,7 +180,6 @@ const miaoTiao: RoleDef = {
           const options: string[] = [];
           if (hand.length >= 2) options.push('范文（至多 4 张花色互不相同）');
           options.push('尖叫鸡（至多 3 张花色相同）');
-          options.push('放弃');
           return {
             ok: true,
             ask: { kind: 'choice', prompt: '【尖叫】选择扣置类型：', options },

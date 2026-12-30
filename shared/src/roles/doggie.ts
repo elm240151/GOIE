@@ -89,7 +89,7 @@ const doggie: RoleDef = {
           ask: {
             kind: 'choice',
             prompt: `【答疑】为这手牌（${played.label}）答疑：不改变牌型，把判定点数改为你选的值（顺子/连对改起点，限合法范围；每回合限一次，弃权不消耗）`,
-            options: [...rankChoicesFor(played, ctx.game.orderReversed()), '放弃'],
+            options: [...rankChoicesFor(played, ctx.game.orderReversed())],
             timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };

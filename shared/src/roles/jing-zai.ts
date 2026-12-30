@@ -113,7 +113,7 @@ const jingZai: RoleDef = {
       }
       for (const { id, n } of refill) {
         if (ctx.game.phase() !== 'playing') break;
-        ctx.game.draw(id, n + 1);
+        ctx.game.draw(id, n + 1, { recastCount: n });
       }
       // 2026-12-07 用户定稿：只扣掉这次发动需要的 X 个，多余的「Jing」留着
       st.marks -= x;

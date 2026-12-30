@@ -61,17 +61,11 @@ const mouUnhumanity: RoleDef = {
       }
       if (ctx.answer.choice !== 'yes') return;
 
-      const leaderName = ctx.game.players().find((p) => p.id === lastPlayerId)?.name ?? lastPlayerId;
       const blacks: Card[] = [];
       let red: Card | null = null;
       while (ctx.game.deckCount() + ctx.game.discardCount() > 0 && !red) {
-        // 将牌权拥有者的摸牌改为判定：由牌权拥有者本人翻牌
-        const top = ctx.game.revealTop(
-          1,
-          '黑脸判定',
-          [{ playerId: lastPlayerId, playerName: leaderName }],
-          lastPlayerId,
-        );
+        // 黑脸由谋·儒艮自己翻牌判定
+        const top = ctx.game.revealTop(1, '黑脸判定');
         const c = top[0];
         if (!c) break;
         if (cardColor(c) === 'red') red = c;

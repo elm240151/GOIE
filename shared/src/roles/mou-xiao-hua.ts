@@ -12,7 +12,7 @@ import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type Skil
 
 const GUI_CAI_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_ROUND, max: 1 };
 
-const PREDICT_OPTIONS = ['0 次', '1 次', '2 次', '3 次', '4 次', '5 次', '6 次', '7 次及以上', '放弃'] as const;
+const PREDICT_OPTIONS = ['0 次', '1 次', '2 次', '3 次', '4 次', '5 次', '6 次', '7 次及以上'] as const;
 
 interface MouXiaoHuaState {
   /** 本回合暗中预测的响应次数（null=未预测，-1=7次及以上，0..6=精确次数） */
@@ -217,7 +217,7 @@ const mouXiaoHua: RoleDef = {
           ask: {
             kind: 'choice',
             prompt: `【鬼才】对 ${tName} 执行哪一项？（放弃则不发动）`,
-            options: ['令其摸 1 张牌', ...(canDiscard ? ['令其弃 1 张牌'] : []), '放弃'],
+            options: ['令其摸 1 张牌', ...(canDiscard ? ['令其弃 1 张牌'] : [])],
             timeoutMs: ASK_TIMEOUT.QUICK,
           },
         };

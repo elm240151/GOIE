@@ -150,7 +150,7 @@ function boXueStep(ctx: HookContext, st: QueenState): HookResult | void {
     const x = Math.max(1, ctx.game.realPlayerCount());
     if (!Number.isFinite(n) || n < 1 || n > x) return askCount(ctx);
     const before = new Set(ctx.game.handOf(ctx.self.id).map((c) => c.id));
-    ctx.game.draw(ctx.self.id, n);
+    ctx.game.draw(ctx.self.id, n, { isDrawPhase: true });
     st.drafted = ctx.game
       .handOf(ctx.self.id)
       .filter((c) => !before.has(c.id))

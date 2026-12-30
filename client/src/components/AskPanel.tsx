@@ -350,6 +350,35 @@ function PickGrid({
   );
 }
 
+const EXPLICIT_DECLINE_OPTIONS = ['放弃', '不发动', '不交牌', '不交换'] as const;
+
+/** 计算某个技能询问是否可放弃及其提交载荷（AskPanel 与底部「过→放弃」快捷键共用口径） */
+export function getAskDeclineAction(ask: SkillAsk | null): { choice: string; label: string } | null {
+  if (!ask || !ask.askId) return null;
+  if (ask.kind === 'ballot' || ask.kind === 'guess' || ask.kind === 'devSwap') return null;
+  if (ask.kind === 'distribute') {
+    // 党委【博学】用「换完了」；水题/共舞为强制分配；仅显式 declineAllowed=true 的拖牌分配可放弃
+    if (ask.assignCards && ask.assignOptional) return null;
+    if (!ask.assignCards) return null;
+    return ask.declineAllowed === true ? { choice: 'decline', label: STR.game.decline } : null;
+  }
+  if (ask.kind === 'pickTarget') {
+    return ask.declineAllowed === true ? { choice: 'decline', label: STR.game.decline } : null;
+  }
+  if (ask.declineAllowed === false) {
+    // 组长【处分】等为免重复按钮设 declineAllowed:false，但选项本身含显式放弃项
+    if (ask.kind === 'choice' && ask.options?.length) {
+      const explicit = EXPLICIT_DECLINE_OPTIONS.find((opt) => ask.options!.includes(opt));
+      if (explicit) return { choice: explicit, label: explicit };
+    }
+    return null;
+  }
+  return {
+    choice: 'decline',
+    label: ask.kind === 'proxyPlay' ? STR.game.declineProxy : STR.game.decline,
+  };
+}
+
 /** 判断本次 pickCards 是否可以直接在玩家真实手牌中完成 */
 export function isDirectHandPick(ask: SkillAsk | null, myHand: readonly CardT[]): boolean {
   if (!ask || ask.kind !== 'pickCards' || ask.hidden) return false;
@@ -361,6 +390,8 @@ export function isDirectHandPick(ask: SkillAsk | null, myHand: readonly CardT[])
 export interface AskPanelProps {
   /** 是否已过「先出牌、后询问」延迟闸门 */
   shown: boolean;
+  /** 底部「过」键已切换为当前询问的「放弃/不出」快捷键时，隐藏内联询问条上的重复放弃按钮 */
+  hideInlineDecline?: boolean;
   /** 党委【博学】拖牌到座位：按下刚摸到的牌开始拖拽 */
   onDraftPointerDown?: (cardId: number, ev: ReactPointerEvent<HTMLButtonElement>) => void;
   /** 党委【博学】点选 fallback：当前高亮准备点座位换出的牌 id */
@@ -368,7 +399,7 @@ export interface AskPanelProps {
   onSelectDraft?: (cardId: number | null) => void;
 }
 
-function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }: AskPanelProps) {
+function AskPanel({ shown, hideInlineDecline = false, onDraftPointerDown, selectedDraftId, onSelectDraft }: AskPanelProps) {
   const ask = useStore((s) => s.skillAsk);
   const snap = useStore((s) => s.snap);
   const myId = useStore((s) => s.myId);
@@ -381,6 +412,8 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
   const allocEven = useStore((s) => s.allocEven);
   const askExchange = useStore((s) => s.askExchange);
   const setAskExchange = useStore((s) => s.setAskExchange);
+  const askPreviewOption = useStore((s) => s.askPreviewOption);
+  const setAskPreviewOption = useStore((s) => s.setAskPreviewOption);
   const revealStaging = useStore((s) => s.revealStaging);
   const drawBusy = useStore((s) => s.drawBusy);
   const timerPaused = !shown || revealStaging || drawBusy;
@@ -470,7 +503,7 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
   const timeoutMs = last.timeoutMs ?? 0;
 
   const declineButton = (cls: string) =>
-    showDecline ? (
+    !hideInlineDecline && showDecline ? (
       <button type="button" className={cls} onClick={() => answer({ choice: 'decline' })}>
         {last.kind === 'proxyPlay' ? STR.game.declineProxy : STR.game.decline}
       </button>
@@ -486,7 +519,21 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
   const isExchange = last.kind === 'distribute' && !!last.assignCards && !!last.assignOptional;
   const isCountDist = last.kind === 'distribute' && !last.assignCards;
   const isInlineOptions = last.kind === 'suit' || last.kind === 'choice';
-  const options = isInlineOptions ? (last.options ?? []) : [];
+  const rawOptions = isInlineOptions ? (last.options ?? []) : [];
+  // 当底部「过」键已负责放弃当前询问时，同步隐藏 choice 选项里的显式「放弃/不发动/不交牌/不交换」，保证全屏只有一个放弃键
+  const options =
+    hideInlineDecline && getAskDeclineAction(last)
+      ? rawOptions.filter((o) => !EXPLICIT_DECLINE_OPTIONS.includes(o as (typeof EXPLICIT_DECLINE_OPTIONS)[number]))
+      : rawOptions;
+  const hasOptionPreview = isInlineOptions && !!last.optionCardIds;
+  const activePreviewOpt = hasOptionPreview
+    ? options.length === 1
+      ? options[0]!
+      : askPreviewOption && options.includes(askPreviewOption)
+        ? askPreviewOption
+        : null
+    : null;
+  const previewCardCount = activePreviewOpt ? (last.optionCardIds?.[activePreviewOpt]?.length ?? 0) : 0;
   const needSheet = last.kind === 'guess' || last.kind === 'order' || last.kind === 'devSwap';
 
   // 数量分配（星劫水题 / 秋小姐共舞余数）统计
@@ -813,23 +860,53 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
                 ))
               ))}
 
-            {/* suit / choice（≤4 个放同行；>4 个放下方紧凑胶囊行） */}
+            {/* suit / choice（≤4 个放同行；>4 个放下方紧凑胶囊行；带 optionCardIds 时先点选抬牌预览再点确定） */}
             {isInlineOptions && options.length <= 4 && (
               <>
-                {options.map((o) => (
+                {options.map((o) => {
+                  const isSel = hasOptionPreview && activePreviewOpt === o;
+                  return (
+                    <button
+                      key={o}
+                      type="button"
+                      className={`btn btn-gold ask-quick-option${last.kind === 'suit' && isRedSuitOption(o) ? ' ask-suit-red' : ''}${isSel ? ' ask-option-selected' : ''}`}
+                      aria-pressed={hasOptionPreview ? isSel : undefined}
+                      onClick={() => (hasOptionPreview ? setAskPreviewOption(o) : answer({ choice: o }))}
+                    >
+                      {o}
+                    </button>
+                  );
+                })}
+                {hasOptionPreview && (
                   <button
-                    key={o}
                     type="button"
-                    className={`btn btn-gold ask-quick-option${last.kind === 'suit' && isRedSuitOption(o) ? ' ask-suit-red' : ''}`}
-                    onClick={() => answer({ choice: o })}
+                    className="btn btn-primary"
+                    disabled={!activePreviewOpt}
+                    onClick={() => activePreviewOpt && answer({ choice: activePreviewOpt })}
                   >
-                    {o}
+                    {STR.game.confirm}
+                    {previewCardCount > 0 ? `（${previewCardCount}张）` : ''}
                   </button>
-                ))}
+                )}
                 {declineButton('btn btn-secondary')}
               </>
             )}
-            {isInlineOptions && options.length > 4 && declineButton('btn btn-secondary')}
+            {isInlineOptions && options.length > 4 && (
+              <>
+                {hasOptionPreview && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!activePreviewOpt}
+                    onClick={() => activePreviewOpt && answer({ choice: activePreviewOpt })}
+                  >
+                    {STR.game.confirm}
+                    {previewCardCount > 0 ? `（${previewCardCount}张）` : ''}
+                  </button>
+                )}
+                {declineButton('btn btn-secondary')}
+              </>
+            )}
 
             {/* pickTarget：座位直接高亮可点 + 选自己/快捷胶囊 + 放弃 */}
             {last.kind === 'pickTarget' && (
@@ -990,11 +1067,20 @@ function AskPanel({ shown, onDraftPointerDown, selectedDraftId, onSelectDraft }:
         {/* >4 个选项（如修勾答疑 3~A / 党委摸 1..6）：直接折行平铺在条内，免开弹窗 */}
         {isInlineOptions && options.length > 4 && (
           <div className="ask-bar-pills">
-            {options.map((o) => (
-              <button key={o} type="button" className="btn btn-gold btn-small" onClick={() => answer({ choice: o })}>
-                {o}
-              </button>
-            ))}
+            {options.map((o) => {
+              const isSel = hasOptionPreview && activePreviewOpt === o;
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  className={`btn btn-gold btn-small${isSel ? ' ask-option-selected' : ''}`}
+                  aria-pressed={hasOptionPreview ? isSel : undefined}
+                  onClick={() => (hasOptionPreview ? setAskPreviewOption(o) : answer({ choice: o }))}
+                >
+                  {o}
+                </button>
+              );
+            })}
           </div>
         )}
 

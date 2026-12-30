@@ -42,7 +42,7 @@ function applyLiaoJie(ctx: HookContext, st: JiJiState, targetId: string): HookRe
   const target = ctx.game.players().find((p) => p.id === targetId);
   const count = ctx.game.handOf(targetId).length;
   if (count < 3) return { ok: true };
-  const drew = ctx.game.replaceAllHandWithDraw(targetId, count);
+  const drew = ctx.game.replaceAllHandWithDraw(targetId, count, { recast: true });
   st.liaoJieUsed++;
   ctx.game.announce(
     'ji-ji',

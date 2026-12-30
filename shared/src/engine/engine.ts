@@ -5,7 +5,7 @@
 // - 技能优先：每个判定点 = 基础规则校验 → 角色钩子覆写（allowAnyway 放行 / ok:false 否决）
 // - 角色只能通过 EngineFacade + ActionMods 有界改牌，无法破坏引擎不变量
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
-import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, type Card, type CardRank, type Rank } from '../cards';
+import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, tigerZhiRiGiveOptions, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
 import { canBeat, canMake24, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
@@ -169,6 +169,26 @@ export class GameEngine {
   private roundNormalResponseCountVal = 0;
   /** 谋·小花【鬼才】：本回合一切接牌响应总次数（不含起牌领出，含正常接牌、技能接牌与吃饼） */
   private roundTotalResponseCountVal = 0;
+  /** 老虎【司洁】：本回合内是否发生过非规则接牌（2/倒序 3 与常规炸弹属于规则接牌，不计入） */
+  private roundNonStandardResponseVal = false;
+  /** 老虎【司洁】：本回合内是否有角色因技能摸牌（不含发牌、常规摸牌阶段与纯重铸；含【值日】代摸） */
+  private roundSkillDrawOccurredVal = false;
+  /** 老虎【值日】：本回合已消耗【值日】的玩家集合（放弃或障目猜错不计入，轮末新轮重置） */
+  private zhiRiUsedRound = new Set<string>();
+  /** 老虎【值日】：拒绝/障目失败后正常补摸时绕过拦截防重入 */
+  private inZhiRiBypass = false;
+  /** 老虎【值日】：待处理的技能额外摸牌 / 判定牌摸回拦截队列 */
+  private pendingZhiRiDraws: {
+    targetId: string;
+    count: number;
+    sourcePlayerId: string | null;
+    revealedCards?: Card[];
+    exemptHandLimit?: boolean;
+    onOriginalDrawn?: (cards: Card[]) => void;
+    onSettled?: (originalDrew: number) => void;
+  }[] = [];
+  /** 老虎【值日】：当前询问挂起中的待交接判定牌（终局兜底弃置保 162/216 牌守恒） */
+  private zhiRiActiveCards: Card[] = [];
   /** 谋·小花【辩才】：当前是否处于轮末摸牌阶段（摸牌阶段不触发辩才） */
   private inRoundEndDraw = false;
   /** 谋·小花【辩才】：拒绝辩才后正常补摸时绕过拦截防重入 */
@@ -649,6 +669,9 @@ export class GameEngine {
       return fail(`【只身】拥有「独」标记时，每次至少打出 ${minCards} 张手牌`);
     }
     const isNormalRuleResp = this.tableCombo !== null && baseLegal && !ouYaLegal && !guiCaiLegal;
+    const stdCombo = this.tableCombo !== null ? parseCombo(cards, this.cfg, rev, false) : null;
+    const isStandardRuleResp =
+      this.tableCombo !== null && stdCombo !== null && canBeat(stdCombo, this.tableCombo, this.cfg, rev);
     return this.runBeforePlayHooks(
       playerId,
       combo,
@@ -656,7 +679,7 @@ export class GameEngine {
       0,
       false,
       finishSpecial,
-      (pid, c) => this.commitPlay(pid, c, undefined, isNormalRuleResp)
+      (pid, c) => this.commitPlay(pid, c, undefined, isNormalRuleResp, isStandardRuleResp)
     );
   }
 
@@ -1358,7 +1381,7 @@ export class GameEngine {
     const insertIdx = this.turnDirectionVal === 1 ? hostIdx : hostIdx + 1;
     this.players.splice(insertIdx, 0, player);
     this.hands.set(id, []);
-    const drawn = this.rawDraw(id, opts.initialCards);
+    const drawn = this.rawDraw(id, opts.initialCards, null, { isInitialDeal: true });
     this.lastHandCounts.set(id, drawn);
     if (this.phase === 'playing' && drawn > 0) {
       this.emit({ type: 'cards:drawn', playerId: id, count: drawn });
@@ -2832,12 +2855,19 @@ export class GameEngine {
   }
 
   /** 出牌执行（上一手被压的牌进弃牌堆）→ afterPlay → 打断钩子 → 获胜判定 */
-  private commitPlay(playerId: string, combo: Combo, attrOwner?: string, isNormalRuleResponse = false): ActionResult {
+  private commitPlay(
+    playerId: string,
+    combo: Combo,
+    attrOwner?: string,
+    isNormalRuleResponse = false,
+    isStandardRuleResponse = isNormalRuleResponse
+  ): ActionResult {
     const revBefore = this.orderReversed();
     const prevCombo = this.tableCombo;
     if (prevCombo !== null) {
       this.roundTotalResponseCountVal++;
       if (isNormalRuleResponse) this.roundNormalResponseCountVal++;
+      if (!isStandardRuleResponse) this.roundNonStandardResponseVal = true;
     }
     const beatenPivotOwner = this.consumeBeatenPivotDarkOwner();
     const dirPlay = this.consumeDirectorStudentPlay(playerId, combo, prevCombo, revBefore);
@@ -2954,6 +2984,7 @@ export class GameEngine {
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.roundTotalResponseCountVal++;
+    this.roundNonStandardResponseVal = true;
     const deferredDown = this.deferEndsRound && this.deferConsumed && this.deferredResponderId === playerId;
     const actorForZoudu = effOwner ?? playerId;
     const zouduResp = prevComboBeforeFlip !== null && this.isZouduActive(actorForZoudu);
@@ -3042,12 +3073,32 @@ export class GameEngine {
             return;
           }
           if (outcome.result?.ask) {
+            if (this.pendingZhiRiDraws.length > 0 && !this.pendingAsk) {
+              const nextAsk = outcome.result.ask;
+              this.flushZhiRiDraws(() => {
+                if (this.phase !== 'playing') return;
+                if (!this.eliminated.has(entry.playerId) && !this.isPetrified(entry.playerId)) {
+                  this.suspend(entry.playerId, entry, 'onPlayInterrupt', [combo], resume, nextAsk);
+                } else {
+                  this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
+                }
+              });
+              return;
+            }
             // 多阶段询问：重挂起
             this.suspend(entry.playerId, entry, 'onPlayInterrupt', [combo], resume, outcome.result.ask);
             return;
           }
           this.applyOutcome(entry, outcome);
           if (this.phase !== 'playing') return;
+          if (this.pendingZhiRiDraws.length > 0 && !this.pendingAsk) {
+            this.flushZhiRiDraws(() => {
+              if (this.phase === 'playing') {
+                this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
+              }
+            });
+            return;
+          }
           this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
         };
         this.suspend(entry.playerId, entry, 'onPlayInterrupt', [combo], resume, r.result.ask);
@@ -3056,6 +3107,14 @@ export class GameEngine {
       if (!r.vetoed && r.result?.modify) {
         this.applyMods(entry.playerId, r.result.modify);
         if (this.phase !== 'playing') return this.ok();
+      }
+      if (this.pendingZhiRiDraws.length > 0 && !this.pendingAsk) {
+        this.flushZhiRiDraws(() => {
+          if (this.phase === 'playing') {
+            this.finishResumed(this.runInterruptHooks(playerId, combo, i + 1, hooks), playerId);
+          }
+        });
+        return this.pendingAsk ? this.suspendedOk() : this.ok();
       }
     }
     return this.afterPlayCommitted(playerId);
@@ -3202,7 +3261,12 @@ export class GameEngine {
           // 夺权即「新回合正常起牌」：谁起牌谁摸牌（2026-12-08 用户反馈：巨石驱逐出牌者后没摸牌就起牌）
           // 与轮末摸牌同口径（roundEnd.lastPlayerDraws + drawCount），走 drawCards 以保留 drawBonus/双倍等钩子
           if (this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
-            this.drawCards(p.id, this.cfg.roundEnd.drawCount);
+            this.inRoundEndDraw = true;
+            try {
+              this.drawCards(p.id, this.cfg.roundEnd.drawCount);
+            } finally {
+              this.inRoundEndDraw = false;
+            }
           }
           if (this.phase === 'playing') this.startRound(p.id);
         }
@@ -3235,7 +3299,13 @@ export class GameEngine {
     // 别人打光手牌先于吃饼询问（R费拦不住）
     // 空手口径 = 手牌 + 扣置全空（扣置牌也算手牌——尖叫苗条：实体打光但扣置仍在时不算打完，
     // 苗条技照常摸牌，2026-10-06 用户修正）
-    if (!wasBeliever && !this.eliminated.has(playerId) && this.handHeldTotal(playerId) === 0 && !this.pendingBianCaiDraws.some((d) => d.playerId === playerId)) {
+    if (
+      !wasBeliever &&
+      !this.eliminated.has(playerId) &&
+      this.handHeldTotal(playerId) === 0 &&
+      !this.pendingBianCaiDraws.some((d) => d.playerId === playerId) &&
+      !this.pendingZhiRiDraws.some((d) => d.targetId === playerId)
+    ) {
       this.finishGame(playerId);
       return this.ok();
     }
@@ -3574,35 +3644,52 @@ export class GameEngine {
   private revealAndDrawPancake(rf: string, combo: Combo): ActionResult {
     const n = this.tableCombo!.length || this.effectiveTableCards().length;
     this.emit({ type: 'cards:revealed', playerId: rf, cards: combo.cards, purpose: '吐饼亮牌', source: 'hand' });
+    const continueAfterDraw = (drawn: number): ActionResult => {
+      if (this.phase !== 'playing' || this.eliminated.has(rf)) {
+        this.pancakeStage = 0;
+        this.requeue(this.afterPlayTail());
+        return this.ok();
+      }
+      this.pancakeFlipCount = drawn;
+      if (drawn === 0) return this.finishPancake(rf, []); // 没摸到牌（含被老虎【值日】代摸）：无饼可倒，直接结算
+      this.pancakeStage = 2;
+      this.suspend(
+        rf,
+        null,
+        null,
+        [],
+        () => {},
+        {
+          kind: 'pickCards',
+          cards: [...this.hands.get(rf)!],
+          min: drawn,
+          max: drawn,
+          declineAllowed: false,
+          prompt: `【吐饼】选择 ${drawn} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
+          timeoutMs: ASK_TIMEOUT.EXTENDED,
+        },
+        'pancake'
+      );
+      return this.ok();
+    };
+    // 若老虎【值日】可拦截此次吐饼摸牌，先挂起【值日】再按实际摸到的张数决定倒置成饼张数
+    if (this.phase === 'playing' && n > 0 && this.findEligibleZhiRiTiger(rf)) {
+      this.roundSkillDrawOccurredVal = true;
+      this.pendingZhiRiDraws.push({
+        targetId: rf,
+        count: n,
+        sourcePlayerId: null,
+        onSettled: (actualDrawn) => {
+          this.requeue(continueAfterDraw(actualDrawn));
+        },
+      });
+      this.flushZhiRiDraws();
+      return this.ok();
+    }
     // 从牌堆摸 N 张（N = 桌面那手牌的张数；牌堆不足摸 min(N, 牌堆)；超手牌上限照常淘汰，淘汰即败）
     const drawn = this.rawDraw(rf, n);
     if (drawn > 0) this.emit({ type: 'cards:drawn', playerId: rf, count: drawn });
-    if (this.phase !== 'playing' || this.eliminated.has(rf)) {
-      this.pancakeStage = 0;
-      this.requeue(this.afterPlayTail());
-      return this.ok();
-    }
-    this.pancakeFlipCount = drawn;
-    if (drawn === 0) return this.finishPancake(rf, []); // 没摸到牌：无饼可倒，直接结算
-    this.pancakeStage = 2;
-    this.suspend(
-      rf,
-      null,
-      null,
-      [],
-      () => {},
-      {
-        kind: 'pickCards',
-        cards: [...this.hands.get(rf)!],
-        min: drawn,
-        max: drawn,
-        declineAllowed: false,
-        prompt: `【吐饼】选择 ${drawn} 张牌倒置成饼（牌背朝上、公开张数、永久留桌，牌面对所有人不可见）`,
-        timeoutMs: ASK_TIMEOUT.EXTENDED,
-      },
-      'pancake'
-    );
-    return this.ok();
+    return continueAfterDraw(drawn);
   }
 
   /** 吐饼答案（多阶段）：确认 → 自选亮一组恰好牌 → 摸 N 张 → 自选 N 张倒置成饼 → 立即检查获胜 */
@@ -3696,6 +3783,7 @@ export class GameEngine {
     }
     // 轮末牌权暂存给吃饼者（桌面归属不变）；吃过饼后本手轮到他不能再过（不冲掉 tempSelfFollow/deferRoundEnd）
     this.roundTotalResponseCountVal++;
+    this.roundNonStandardResponseVal = true;
     this.provisionalLeadId = rf;
     this.pancakeNoPassId = rf;
     this.passCount = 0;
@@ -3909,6 +3997,7 @@ export class GameEngine {
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.roundTotalResponseCountVal++;
+    this.roundNonStandardResponseVal = true;
     const deferredDown = this.deferEndsRound && this.deferConsumed && this.deferredResponderId === playerId;
     const actorForZoudu = effOwner ?? playerId;
     const zouduResp = prevCombo !== null && this.isZouduActive(actorForZoudu);
@@ -4136,6 +4225,7 @@ export class GameEngine {
     this.roundLastPlayerId = playerId;
     this.roundPlayCount++;
     this.roundTotalResponseCountVal++;
+    this.roundNonStandardResponseVal = true;
     const deferredDown = this.deferEndsRound && this.deferConsumed && this.deferredResponderId === playerId;
     const actorForZoudu = effOwner ?? playerId;
     const zouduResp = prevCombo !== null && this.isZouduActive(actorForZoudu);
@@ -4181,6 +4271,12 @@ export class GameEngine {
           }
           this.applyOutcome(entry, outcome);
           if (this.phase !== 'playing') return;
+          if (this.pendingZhiRiDraws.length > 0 && !this.pendingAsk) {
+            this.flushZhiRiDraws(() => {
+              if (this.phase === 'playing') this.runRoundEndHooks(lastId, i + 1, hooks);
+            });
+            return;
+          }
           this.runRoundEndHooks(lastId, i + 1, hooks);
         };
         this.suspend(entry.playerId, entry, 'onRoundEnd', [lastId], resume, r.result.ask);
@@ -4189,6 +4285,12 @@ export class GameEngine {
       if (!r.vetoed && r.result?.modify) {
         this.applyMods(entry.playerId, r.result.modify);
         if (this.phase !== 'playing') return;
+      }
+      if (this.pendingZhiRiDraws.length > 0 && !this.pendingAsk) {
+        this.flushZhiRiDraws(() => {
+          if (this.phase === 'playing') this.runRoundEndHooks(lastId, i + 1, hooks);
+        });
+        return;
       }
     }
     // 吐饼（R.F）：轮末钩子（隐匿等）结算后立即判定获胜（2026-10-06 用户定稿）
@@ -4405,6 +4507,14 @@ export class GameEngine {
       this.bianCaiRemoved = [];
     }
     this.pendingBianCaiDraws = [];
+    for (const d of this.pendingZhiRiDraws) {
+      if (d.revealedCards?.length) this.discardCards(d.revealedCards);
+    }
+    this.pendingZhiRiDraws = [];
+    if (this.zhiRiActiveCards.length > 0) {
+      this.discardCards(this.zhiRiActiveCards);
+      this.zhiRiActiveCards = [];
+    }
     this.phase = 'finished';
     this.winnerId = winnerId;
     this.turnPlayerId = null;
@@ -4439,6 +4549,14 @@ export class GameEngine {
       this.bianCaiRemoved = [];
     }
     this.pendingBianCaiDraws = [];
+    for (const d of this.pendingZhiRiDraws) {
+      if (d.revealedCards?.length) this.discardCards(d.revealedCards);
+    }
+    this.pendingZhiRiDraws = [];
+    if (this.zhiRiActiveCards.length > 0) {
+      this.discardCards(this.zhiRiActiveCards);
+      this.zhiRiActiveCards = [];
+    }
     this.phase = 'finished';
     this.turnPlayerId = null;
     const deltas: Record<string, number> = {};
@@ -4480,14 +4598,61 @@ export class GameEngine {
 
   /** 原始摸牌（不走钩子、不吃 drawBonus）；两倍（玊）：一切从牌堆摸的牌 ×2（发牌/轮末/技能摸牌；
    *  拿回特定牌与别人给牌走 takeRevealed/giveRevealed，不翻倍——2026-10-04 用户确认） */
-  private rawDraw(playerId: string, n: number, sourcePlayerId: string | null = null): number {
+  private rawDraw(
+    playerId: string,
+    n: number,
+    sourcePlayerId: string | null = null,
+    opts?: {
+      recast?: boolean;
+      recastCount?: number;
+      isDrawPhase?: boolean;
+      isInitialDeal?: boolean;
+      isZhiRiSub?: boolean;
+      onOriginalDrawn?: (cards: Card[]) => void;
+    }
+  ): number {
     if (n <= 0) return 0;
     if (this.eliminated.has(playerId) || this.isPetrified(playerId)) return 0; // 淘汰/石化不能摸牌
     if (!this.hands.has(playerId)) return 0;
+    const isSkillDraw =
+      this.phase === 'playing' &&
+      !this.inRoundEndDraw &&
+      !opts?.isDrawPhase &&
+      !opts?.isInitialDeal &&
+      !opts?.recast;
+    const recastPart = opts?.recast ? n : Math.min(n, Math.max(0, opts?.recastCount ?? 0));
+    const extraPart = n - recastPart;
+    // 老虎【值日】：其他角色即将因技能额外摸牌时，拦截转入队列询问是否由老虎代替摸等量牌并可选交牌
+    if (
+      isSkillDraw &&
+      extraPart > 0 &&
+      !opts?.isZhiRiSub &&
+      !this.inZhiRiBypass &&
+      !this.inBianCaiBypass &&
+      this.findEligibleZhiRiTiger(playerId)
+    ) {
+      let recastDrew = 0;
+      if (recastPart > 0) {
+        recastDrew = this.rawDraw(playerId, recastPart, sourcePlayerId, { recast: true });
+      }
+      this.roundSkillDrawOccurredVal = true;
+      this.pendingZhiRiDraws.push({
+        targetId: playerId,
+        count: extraPart,
+        sourcePlayerId,
+        onOriginalDrawn: opts?.onOriginalDrawn,
+      });
+      return recastDrew;
+    }
+    if (isSkillDraw && extraPart > 0) {
+      this.roundSkillDrawOccurredVal = true;
+    }
     // 谋·小花【辩才】：除摸牌阶段与开局发牌外需要摸牌时，拦截转入延迟队列由玩家决定是否改摸 5 张凑 24 点
     if (
       this.phase === 'playing' &&
       !this.inRoundEndDraw &&
+      !opts?.isDrawPhase &&
+      !opts?.isInitialDeal &&
       !this.inBianCaiBypass &&
       !this.eliminated.has(playerId) &&
       this.mouBianCaiActiveFor(playerId)
@@ -4516,7 +4681,11 @@ export class GameEngine {
       return (
         take +
         (rest > 0 && this.phase === 'playing' && !this.eliminated.has(playerId)
-          ? this.rawDraw(playerId, rest, sourcePlayerId)
+          ? this.rawDraw(playerId, rest, sourcePlayerId, {
+              ...opts,
+              recastCount: Math.max(0, recastPart - take),
+              isZhiRiSub: true, // 已在入口判定过【值日】，剩余段不再重复拦截
+            })
           : 0)
       );
     }
@@ -4839,6 +5008,7 @@ export class GameEngine {
       if (this.eliminated.has(p.id) || this.isPetrified(p.id) || this.hasSkillsDisabled(p.id)) continue;
       if (!this.hasRoleFlag(p.id, 'pancake')) continue;
       if (this.pendingBianCaiDraws.some((d) => d.playerId === p.id)) continue;
+      if (this.pendingZhiRiDraws.some((d) => d.targetId === p.id)) continue;
       if ((this.pancakes.get(p.id)?.length ?? 0) >= (this.hands.get(p.id)?.length ?? 0)) return p;
     }
     return null;
@@ -4863,6 +5033,7 @@ export class GameEngine {
       if (this.eliminated.has(p.id)) continue;
       if (p.believer) continue; // 信徒永不获胜
       if (this.pendingBianCaiDraws.some((d) => d.playerId === p.id)) continue; // 谋·小花【辩才】待补摸时不得抢跑判空手胜
+      if (this.pendingZhiRiDraws.some((d) => d.targetId === p.id)) continue; // 老虎【值日】待结算摸牌时不得抢跑判空手胜
       if (this.handHeldTotal(p.id) === 0) return p;
     }
     return null;
@@ -4889,8 +5060,13 @@ export class GameEngine {
     return [...cards];
   }
 
-  /** 展示区指定牌 → 手牌（exempt = 判定牌，本回合不计上限） */
-  private moveRevealedToHand(playerId: string, cardIds: number[], exempt: boolean): void {
+  /** 展示区指定牌 → 手牌（exempt = 判定牌，本回合不计上限；allowZhiRi = 允许老虎【值日】代替摸回） */
+  private moveRevealedToHand(
+    playerId: string,
+    cardIds: number[],
+    exempt: boolean,
+    opts?: { allowZhiRi?: boolean },
+  ): void {
     const ids = new Set(cardIds);
     const taken = this.revealedPool.filter((c) => ids.has(c.id));
     if (taken.length === 0) return;
@@ -4899,6 +5075,22 @@ export class GameEngine {
     // 石化（幻·乐山）：被石化的人不能获得任何牌 → 直接进弃牌堆
     if (!hand || this.isPetrified(playerId)) {
       this.discardCards(taken);
+      return;
+    }
+    // 老虎【值日】：允许拦截的判定牌摸回（如雪灾【巨石】判定失败摸回），挂起交由老虎决定是否代替摸回
+    if (
+      !this.inZhiRiBypass &&
+      this.phase === 'playing' &&
+      opts?.allowZhiRi &&
+      this.findEligibleZhiRiTiger(playerId) !== null
+    ) {
+      this.pendingZhiRiDraws.push({
+        targetId: playerId,
+        count: taken.length,
+        sourcePlayerId: null,
+        revealedCards: taken,
+        exemptHandLimit: exempt,
+      });
       return;
     }
     hand.push(...taken);
@@ -5100,8 +5292,8 @@ export class GameEngine {
       passCount: () => engine.passCount,
       roundLastPlayerId: () => engine.roundLastPlayerId,
       nextSeatOf: (id, skip = 0) => engine.nextSeat(id, skip),
-      draw: (id, n) => {
-        engine.rawDraw(id, n, playerId === id ? null : playerId);
+      draw: (id, n, drawOpts) => {
+        engine.rawDraw(id, n, playerId === id ? null : playerId, drawOpts);
       },
       giveFrom: (id, cardIds) => {
         const hand = engine.hands.get(id) ?? [];
@@ -5148,7 +5340,7 @@ export class GameEngine {
           });
         return cards;
       },
-      takeRevealed: (id, cardIds) => engine.moveRevealedToHand(id, cardIds, true),
+      takeRevealed: (id, cardIds, takeOpts) => engine.moveRevealedToHand(id, cardIds, true, takeOpts),
       giveRevealed: (id, cardIds) => engine.moveRevealedToHand(id, cardIds, false),
       discardRevealed: (cardIds) => engine.discardRevealed(cardIds),
       revealCards: (cards, purpose) => {
@@ -5349,7 +5541,8 @@ export class GameEngine {
       setGlobalSkillsDisabled: (rounds) => {
         engine.globalSkillsDisabledRounds = Math.max(engine.globalSkillsDisabledRounds, rounds);
       },
-      replaceAllHandWithDraw: (id, drawCount) => engine.replaceAllHandWithDraw(id, drawCount, playerId === id ? null : playerId),
+      replaceAllHandWithDraw: (id, drawCount, replaceOpts) =>
+        engine.replaceAllHandWithDraw(id, drawCount, playerId === id ? null : playerId, replaceOpts),
       discardRandomCard: (id) => engine.discardRandomCard(id),
       prevAndNextSeats: (id) => engine.prevAndNextSeats(id),
       roundOthersPlayedCards: (excludeId) => engine.roundOthersPlayedCards(excludeId),
@@ -5369,13 +5562,15 @@ export class GameEngine {
       },
       roundNormalResponseCount: () => engine.roundNormalResponseCountVal,
       roundTotalResponseCount: () => engine.roundTotalResponseCountVal,
+      roundHadNonStandardResponse: () => engine.roundNonStandardResponseVal,
+      roundHadSkillDraw: () => engine.roundSkillDrawOccurredVal,
       setMinPlayCards: (id, min) => {
         if (min > 1) engine.minPlayCardCount.set(id, min);
         else engine.minPlayCardCount.delete(id);
       },
       playWithVirtualWilds: (realCardIds, virtualWildCount, onBeforeCommit) =>
         engine.playWithVirtualWilds(playerId, realCardIds, virtualWildCount, onBeforeCommit),
-      drawAndReturn: (id, n) => engine.drawAndReturn(id, n),
+      drawAndReturn: (id, n, drawOpts) => engine.drawAndReturn(id, n, drawOpts),
       randomSwapOneCard: (p1, p2) => engine.randomSwapOneCard(p1, p2),
       copyTeacherSkills: (sourceId, rounds) => engine.copyTeacherSkills(playerId, sourceId, rounds),
       sealStudentSkills: (targetId, rounds) => engine.sealStudentSkills(playerId, targetId, rounds),
@@ -5873,8 +6068,13 @@ export class GameEngine {
     }
   }
 
-  /** 纳什零世【朽绩】/ 萧望【数略】：弃置全部手牌并重摸 drawCount 张 */
-  private replaceAllHandWithDraw(playerId: string, drawCount: number, sourcePlayerId: string | null = null): number {
+  /** 纳什零世【朽绩】/ 萧望【数略】/ 吉吉【了解】：弃置全部手牌并重摸 drawCount 张 */
+  private replaceAllHandWithDraw(
+    playerId: string,
+    drawCount: number,
+    sourcePlayerId: string | null = null,
+    opts?: { recast?: boolean }
+  ): number {
     if (this.eliminated.has(playerId) || this.isPetrified(playerId)) return 0;
     const hand = this.hands.get(playerId);
     if (!hand) return 0;
@@ -5886,7 +6086,7 @@ export class GameEngine {
         this.hands.set(playerId, []);
         this.trackHandCount(playerId);
       }
-      const drew = drawCount > 0 ? this.rawDraw(playerId, drawCount, sourcePlayerId) : 0;
+      const drew = drawCount > 0 ? this.rawDraw(playerId, drawCount, sourcePlayerId, opts) : 0;
       if (drew > 0 && this.phase === 'playing') {
         this.emit({ type: 'cards:drawn', playerId, count: drew });
       }
@@ -7057,6 +7257,240 @@ export class GameEngine {
     return this.hasRoleFlag(playerId, 'mouXiaoHuaBoShi');
   }
 
+  /** 老虎【值日】：查找当前可拦截 targetId 技能额外摸牌的老虎玩家（每回合限一次，遵守四层保护） */
+  private findEligibleZhiRiTiger(targetId: string): string | null {
+    if (this.phase !== 'playing') return null;
+    if (this.eliminated.has(targetId) || this.isPetrified(targetId)) return null;
+    const leaderIdx = this.roundLeaderId ? this.players.findIndex((p) => p.id === this.roundLeaderId) : 0;
+    const base = leaderIdx >= 0 ? leaderIdx : 0;
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[(base + i) % this.players.length]!;
+      if (p.id === targetId) continue;
+      if (this.eliminated.has(p.id) || this.isPetrified(p.id) || this.hasSkillsDisabled(p.id)) continue;
+      if (!this.hasRoleFlag(p.id, 'tigerZhiRi')) continue;
+      if (this.zhiRiUsedRound.has(p.id)) continue;
+      if (!this.canTargetFor(p.id, targetId)) continue;
+      return p.id;
+    }
+    return null;
+  }
+
+  /** 老虎【值日】延迟队列结算：先问是否代摸 → 过辛歼【障目】→ 代摸等量牌 → 可选交出非数量最多花色所有手牌 */
+  private flushZhiRiDraws(onDone?: () => void): void {
+    if (this.phase !== 'playing' || this.pendingAsk) return;
+    if (this.pendingZhiRiDraws.length === 0) {
+      onDone?.();
+      return;
+    }
+    const item = this.pendingZhiRiDraws.shift()!;
+    const { targetId, count, sourcePlayerId, revealedCards, exemptHandLimit } = item;
+    if (revealedCards?.length) this.zhiRiActiveCards = [...revealedCards];
+    const consumeActiveRevealed = (): Card[] => {
+      const cards = this.zhiRiActiveCards;
+      this.zhiRiActiveCards = [];
+      return cards;
+    };
+    const deliverRevealed = (recipientId: string, cards: Card[], exempt: boolean): number => {
+      if (cards.length === 0) return 0;
+      const hand = this.hands.get(recipientId);
+      if (this.phase !== 'playing' || !hand || this.eliminated.has(recipientId) || this.isPetrified(recipientId)) {
+        this.discardCards(cards);
+        return 0;
+      }
+      hand.push(...cards);
+      if (exempt) this.handLimitExempt.set(recipientId, (this.handLimitExempt.get(recipientId) ?? 0) + cards.length);
+      this.trackHandCount(recipientId);
+      this.checkHandLimit(recipientId);
+      if (this.phase === 'playing') this.checkYaoWu();
+      return cards.length;
+    };
+    const finishItem = (originalDrew: number): void => {
+      if (this.phase === 'playing' && !this.pendingAsk) {
+        if (this.checkPancakeWin()) return;
+        if (this.checkEmptyHandWin()) return;
+      }
+      if (item.onSettled) {
+        item.onSettled(originalDrew);
+        return;
+      }
+      if (this.phase === 'playing' && !this.pendingAsk) this.flushZhiRiDraws(onDone);
+    };
+    const doOriginalDraw = (): void => {
+      let drew = 0;
+      if (revealedCards?.length) {
+        const cards = consumeActiveRevealed();
+        drew = deliverRevealed(targetId, cards, !!exemptHandLimit);
+        finishItem(drew);
+        return;
+      }
+      if (this.phase === 'playing' && !this.eliminated.has(targetId) && !this.isPetrified(targetId)) {
+        const prevIds = item.onOriginalDrawn ? new Set((this.hands.get(targetId) ?? []).map((c) => c.id)) : null;
+        this.inZhiRiBypass = true;
+        try {
+          drew = this.rawDraw(targetId, count, sourcePlayerId);
+          if (drew > 0) this.emit({ type: 'cards:drawn', playerId: targetId, count: drew });
+        } finally {
+          this.inZhiRiBypass = false;
+        }
+        if (prevIds && item.onOriginalDrawn && drew > 0) {
+          const newly = (this.hands.get(targetId) ?? []).filter((c) => !prevIds.has(c.id));
+          item.onOriginalDrawn(newly);
+        }
+      }
+      finishItem(drew);
+    };
+
+    if (this.eliminated.has(targetId) || this.isPetrified(targetId)) {
+      if (revealedCards?.length) this.discardCards(consumeActiveRevealed());
+      finishItem(0);
+      return;
+    }
+    const tigerId = this.findEligibleZhiRiTiger(targetId);
+    if (!tigerId) {
+      doOriginalDraw();
+      return;
+    }
+
+    const tigerName = this.players.find((p) => p.id === tigerId)?.name ?? tigerId;
+    const targetName = this.players.find((p) => p.id === targetId)?.name ?? targetId;
+    const revealedLabels = revealedCards?.length ? revealedCards.map(cardLabel).join('、') : '';
+
+    this.suspendEngine(
+      tigerId,
+      {
+        kind: 'confirm',
+        prompt: revealedCards?.length
+          ? `【值日】${targetName} 即将摸回判定牌 ${revealedLabels}，是否代替其摸回？（每回合限一次，放弃不消耗）`
+          : `【值日】${targetName} 即将因技能额外摸 ${count} 张牌，是否代替其摸等量的牌？（每回合限一次，放弃不消耗）`,
+        timeoutMs: ASK_TIMEOUT.QUICK,
+      },
+      (ans) => {
+        if (this.phase !== 'playing') {
+          if (this.zhiRiActiveCards.length > 0) this.discardCards(consumeActiveRevealed());
+          return;
+        }
+        if (ans.choice !== 'yes') {
+          doOriginalDraw();
+          return;
+        }
+        const onZhiRiPassed = (): ActionResult => {
+          if (this.phase !== 'playing') {
+            if (this.zhiRiActiveCards.length > 0) this.discardCards(consumeActiveRevealed());
+            return this.ok();
+          }
+          if (
+            this.eliminated.has(tigerId) ||
+            this.isPetrified(tigerId) ||
+            this.hasSkillsDisabled(tigerId) ||
+            this.zhiRiUsedRound.has(tigerId) ||
+            !this.canTargetFor(tigerId, targetId)
+          ) {
+            doOriginalDraw();
+            return this.ok();
+          }
+          this.zhiRiUsedRound.add(tigerId);
+          const rst = this.roleStates.get(tigerId);
+          if (rst && typeof rst === 'object') (rst as { zhiRiUsed?: boolean }).zhiRiUsed = true;
+          this.roundSkillDrawOccurredVal = true;
+          let subDrew = 0;
+          if (revealedCards?.length) {
+            const cards = consumeActiveRevealed();
+            subDrew = deliverRevealed(tigerId, cards, !!exemptHandLimit);
+            if (subDrew > 0) this.emit({ type: 'cards:drawn', playerId: tigerId, count: subDrew });
+            this.emit({
+              type: 'skill:triggered',
+              playerId: tigerId,
+              roleId: 'tiger',
+              skillId: 'zhi-ri',
+              text: `【值日】${tigerName} 代替 ${targetName} 摸回了判定牌 ${revealedLabels}！`,
+            });
+          } else {
+            subDrew = this.rawDraw(tigerId, count, null, { isZhiRiSub: true });
+            if (subDrew > 0) this.emit({ type: 'cards:drawn', playerId: tigerId, count: subDrew });
+            this.emit({
+              type: 'skill:triggered',
+              playerId: tigerId,
+              roleId: 'tiger',
+              skillId: 'zhi-ri',
+              text: `【值日】${tigerName} 代替 ${targetName} 摸了 ${subDrew} 张牌！`,
+            });
+          }
+          if (
+            this.phase !== 'playing' ||
+            this.eliminated.has(tigerId) ||
+            this.eliminated.has(targetId) ||
+            this.isPetrified(targetId)
+          ) {
+            finishItem(0);
+            return this.ok();
+          }
+          const tigerHand = this.hands.get(tigerId) ?? [];
+          const giveOpts = tigerZhiRiGiveOptions(tigerHand);
+          if (giveOpts.length === 0) {
+            finishItem(0);
+            return this.ok();
+          }
+          const suitOpts = giveOpts.map((o) => SUITS[o.suit]!);
+          const optionCardIds: Record<string, number[]> = {};
+          for (const o of giveOpts) {
+            optionCardIds[SUITS[o.suit]!] = o.cards.map((c) => c.id);
+          }
+          this.suspendEngine(
+            tigerId,
+            {
+              kind: 'suit',
+              prompt: `【值日】点选一种非数量最多的花色预览手牌，再点确定交给 ${targetName}`,
+              options: suitOpts,
+              optionCardIds,
+              declineAllowed: true,
+              timeoutMs: ASK_TIMEOUT.NORMAL,
+            },
+            (giveAns) => {
+              if (this.phase !== 'playing') return;
+              const chosen = giveAns.choice ? giveOpts.find((o) => SUITS[o.suit] === giveAns.choice) : undefined;
+              if (chosen && !this.eliminated.has(tigerId) && !this.eliminated.has(targetId) && !this.isPetrified(targetId)) {
+                const curHand = this.hands.get(tigerId) ?? [];
+                const giveIds = new Set(chosen.cards.map((c) => c.id));
+                const actualGive = curHand.filter((c) => giveIds.has(c.id));
+                if (actualGive.length > 0 && actualGive.length < curHand.length) {
+                  this.hands.set(
+                    tigerId,
+                    curHand.filter((c) => !giveIds.has(c.id))
+                  );
+                  this.trackHandCount(tigerId);
+                  this.ensureBelieverMinHands();
+                  const targetHand = this.hands.get(targetId);
+                  if (targetHand) {
+                    targetHand.push(...actualGive);
+                    this.trackHandCount(targetId);
+                    this.checkHandLimit(targetId);
+                    if (this.phase === 'playing') this.checkYaoWu();
+                  } else {
+                    this.discardCards(actualGive);
+                  }
+                  this.emit({
+                    type: 'skill:triggered',
+                    playerId: tigerId,
+                    roleId: 'tiger',
+                    skillId: 'zhi-ri',
+                    text: `【值日】${tigerName} 将全部 ${SUITS[chosen.suit]} 花色手牌（${actualGive.length} 张）交给了 ${targetName}！`,
+                  });
+                }
+              }
+              finishItem(0);
+            }
+          );
+          return this.ok();
+        };
+        const onZhiRiBlocked = (): ActionResult => {
+          doOriginalDraw();
+          return this.ok();
+        };
+        this.zhangMuGateRun(tigerId, targetId, 'zhi-ri', onZhiRiPassed, tigerId, undefined, onZhiRiBlocked);
+      }
+    );
+  }
+
   /** 谋·小花【辩才】：是否启用非摸牌阶段改摸 5 张凑 24 点 */
   private mouBianCaiActiveFor(playerId: string): boolean {
     if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
@@ -7354,15 +7788,17 @@ export class GameEngine {
     this.playerWildCardIds.delete(playerId);
   }
 
-  private drawAndReturn(playerId: string, n: number): Card[] {
+  private drawAndReturn(playerId: string, n: number, opts?: { onDrawn?: (cards: Card[]) => void }): Card[] {
     const hand = this.hands.get(playerId);
     if (!hand || n <= 0) return [];
     const prevIds = new Set(hand.map((c) => c.id));
-    const count = this.rawDraw(playerId, n);
+    const count = this.rawDraw(playerId, n, null, { onOriginalDrawn: opts?.onDrawn });
     if (count <= 0) return [];
     this.emit({ type: 'cards:drawn', playerId, count });
     const after = this.hands.get(playerId) ?? [];
-    return after.filter((c) => !prevIds.has(c.id));
+    const drawn = after.filter((c) => !prevIds.has(c.id));
+    if (drawn.length > 0) opts?.onDrawn?.(drawn);
+    return drawn;
   }
 
   private randomSwapOneCard(p1: string, p2: string): { fromP1: Card; fromP2: Card } | null {
@@ -8014,6 +8450,14 @@ export class GameEngine {
   private resetRoundActivityForNewRound(): void {
     this.roundNormalResponseCountVal = 0;
     this.roundTotalResponseCountVal = 0;
+    this.roundNonStandardResponseVal = false;
+    this.roundSkillDrawOccurredVal = false;
+    this.zhiRiUsedRound.clear();
+    for (const p of this.players) {
+      if (!this.hasRoleFlag(p.id, 'tigerZhiRi')) continue;
+      const rst = this.roleStates.get(p.id);
+      if (rst && typeof rst === 'object') (rst as { zhiRiUsed?: boolean }).zhiRiUsed = false;
+    }
     this.roundPlayedIds.clear();
     this.roundSkillUsedIds.clear();
     this.roundVisiblePoints = [];
@@ -8045,6 +8489,8 @@ export class GameEngine {
     if (this.phase === 'playing' && !this.pendingAsk) this.flushHandOverSeven();
     // 谋·儒艮【黑脸】：手牌跨过 10 阈值触发红牌判定询问
     if (this.phase === 'playing' && !this.pendingAsk) this.flushHandCrossTen();
+    // 老虎【值日】：其他角色技能额外摸牌拦截队列收尾结算（先于【辩才】，代摸成功后不触发目标辩才）
+    if (this.phase === 'playing' && !this.pendingAsk) this.flushZhiRiDraws();
     // 谋·小花【辩才】：非摸牌阶段摸牌拦截队列收尾结算
     if (this.phase === 'playing' && !this.pendingAsk) this.flushBianCaiDraws();
     // 小花【辩才】：手牌数变为 3/7 的倍数触发询问

@@ -922,14 +922,15 @@
       "engine": false
     },
     {
-      "id": "bp:老虎",
+      "id": "tiger",
       "name": "老虎",
+      "engineName": "老虎",
       "faction": "stars",
       "gender": "男",
       "seriesId": "series:老虎",
       "seriesName": "老虎",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "bp:蛮牛",

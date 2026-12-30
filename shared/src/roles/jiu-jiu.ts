@@ -453,7 +453,7 @@ const jiuJiu: RoleDef = {
           const ids = [...new Set(a.cardIds.filter((id) => handSet.has(id)))];
           if (ids.length > 0) {
             ctx.game.discardFromHand(ctx.self.id, ids);
-            ctx.game.draw(ctx.self.id, ids.length);
+            ctx.game.draw(ctx.self.id, ids.length, { recast: true });
           }
         }
         if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) {
@@ -471,7 +471,7 @@ const jiuJiu: RoleDef = {
           const ids = [...new Set(a.cardIds.filter((id) => handSet.has(id)))];
           if (ids.length > 0) {
             ctx.game.discardFromHand(tid, ids);
-            ctx.game.draw(tid, ids.length);
+            ctx.game.draw(tid, ids.length, { recast: true });
           }
         }
         if (ctx.game.phase() !== 'playing') {

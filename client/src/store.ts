@@ -216,6 +216,7 @@ interface AppStore {
     cards: Card[];
     purpose: string;
     source: 'deck' | 'hand';
+    actorId?: string;
     actorName?: string;
     cardOwners?: { playerId: string; playerName: string; badge?: string }[];
   } | null;
@@ -314,6 +315,8 @@ interface AppStore {
   askAlloc: Record<string, number>;
   /** 党委【博学】拖牌/点选换牌映射（cardId -> targetPlayerId，新询问自动清空） */
   askExchange: Record<number, string>;
+  /** 附带 optionCardIds 预览的 suit/choice 询问当前预选选项（如老虎【司洁】【值日】点花色抬起手牌再点确定） */
+  askPreviewOption: string | null;
 
   // 生命周期
   init(): void;
@@ -409,6 +412,7 @@ interface AppStore {
   allocStep(playerId: string, delta: 1 | -1, total: number): void;
   allocEven(targets: readonly string[], total: number): void;
   setAskExchange(cardId: number, playerId: string | null): void;
+  setAskPreviewOption(option: string | null): void;
   askUiReset(): void;
 
   // 手牌整理
@@ -550,6 +554,25 @@ function readRevealMode(): 'manual' | 'auto' {
   } catch {
     return 'manual';
   }
+}
+
+/** 判断本次从牌堆顶翻牌是否应由本端玩家亲自手动翻开（仅翻牌者本人或其信徒才手动点牌堆，旁观/他人翻牌自动逐张播放） */
+export function isLocalPlayerRevealer(
+  revealed: { actorId?: string; cardOwners?: { playerId: string }[] } | null | undefined,
+  myId: string,
+  players?: readonly { id: string; believer?: { ownerId: string } }[],
+): boolean {
+  if (!revealed || !myId) return false;
+  const mine = new Set<string>([myId]);
+  if (players) {
+    for (const p of players) {
+      if (p.believer?.ownerId === myId) mine.add(p.id);
+    }
+  }
+  if (revealed.cardOwners && revealed.cardOwners.length > 0) {
+    return revealed.cardOwners.some((o) => mine.has(o.playerId));
+  }
+  return !!revealed.actorId && mine.has(revealed.actorId);
 }
 
 function scheduleRevealClearAfterFlipped(holdMs = 2800) {
@@ -1027,6 +1050,7 @@ export const useStore = create<AppStore>((set, get) => ({
   askPickedIds: [],
   askAlloc: {},
   askExchange: {},
+  askPreviewOption: null,
 
   init() {
     if (initialized) return;
@@ -2055,9 +2079,13 @@ export const useStore = create<AppStore>((set, get) => ({
     });
   },
 
+  setAskPreviewOption(option) {
+    set({ askPreviewOption: option });
+  },
+
   askUiReset() {
     stopGiveTimer();
-    set({ giveGiven: [], askPickedIds: [], askAlloc: {}, askExchange: {} });
+    set({ giveGiven: [], askPickedIds: [], askAlloc: {}, askExchange: {}, askPreviewOption: null });
   },
 
   toggleOrganize() {
@@ -2550,7 +2578,9 @@ export const useStore = create<AppStore>((set, get) => ({
           cards: nextCards,
           purpose: revealedNext?.purpose ?? STR.game.defaultRevealPurpose,
           source: revealedNext?.source ?? 'hand',
+          actorId: revealedNext?.actorId,
           actorName: revealedNext?.actorName,
+          ...(revealedNext?.cardOwners?.length ? { cardOwners: revealedNext.cardOwners } : {}),
         };
         flippedNext = fresh.length > 0 ? nextCards.length : Math.min(flippedNext, nextCards.length);
       }
@@ -3290,7 +3320,8 @@ export const useStore = create<AppStore>((set, get) => ({
           const purpose =
             (e.purpose as string | undefined) ?? get().revealed?.purpose ?? STR.game.defaultRevealPurpose;
           const source: 'deck' | 'hand' = (e.source as 'deck' | 'hand' | undefined) ?? 'deck';
-          const revealer = playerNameOf(e.playerId as string);
+          const revealerId = e.playerId as string;
+          const revealer = playerNameOf(revealerId);
           const cardOwners = e.cardOwners as { playerId: string; playerName: string; badge?: string }[] | undefined;
 
           if (source === 'hand') {
@@ -3307,7 +3338,14 @@ export const useStore = create<AppStore>((set, get) => ({
               const nextCards = [...base, ...fresh];
               lastRevealAt = Date.now();
               set({
-                revealed: { cards: nextCards, purpose, source: 'hand', actorName: revealer, ...(cardOwners?.length ? { cardOwners } : {}) },
+                revealed: {
+                  cards: nextCards,
+                  purpose,
+                  source: 'hand',
+                  actorId: revealerId,
+                  actorName: revealer,
+                  ...(cardOwners?.length ? { cardOwners } : {}),
+                },
                 revealFlippedCount: nextCards.length,
                 revealStaging: false,
               });
@@ -3344,23 +3382,28 @@ export const useStore = create<AppStore>((set, get) => ({
               : prevOwners.length > 0
                 ? prevOwners
                 : undefined;
+            const nextRevealed = {
+              cards: nextCards,
+              purpose,
+              source: 'deck' as const,
+              actorId: isNewStream ? revealerId : (prev?.actorId ?? revealerId),
+              actorName: isNewStream ? revealer : (prev?.actorName ?? revealer),
+              ...(nextOwners ? { cardOwners: nextOwners } : {}),
+            };
             lastRevealAt = Date.now();
             revealStageActive = true;
             set({
-              revealed: {
-                cards: nextCards,
-                purpose,
-                source: 'deck',
-                actorName: revealer,
-                ...(nextOwners ? { cardOwners: nextOwners } : {}),
-              },
+              revealed: nextRevealed,
               ...(isNewStream ? { revealFlippedCount: 0 } : {}),
               revealStaging: true,
             });
-            // 新流开始仅播报「谁触发了什么判定」，严格隐藏总张数！
+            // 新流开始仅播报「谁触发了什么判定」，严格隐藏总张数；仅翻牌者本人在手动模式下提示点击牌堆
             if (isNewStream) {
+              const isMyReveal = isLocalPlayerRevealer(nextRevealed, get().myId, get().snap?.players);
               const tpl =
-                get().revealMode === 'manual' ? STR.game.revealDeckStartToast : STR.game.revealDeckAutoStartToast;
+                get().revealMode === 'manual' && isMyReveal
+                  ? STR.game.revealDeckStartToast
+                  : STR.game.revealDeckAutoStartToast;
               toast('info', tpl.replace('{name}', revealer).replace('{purpose}', purpose));
             }
           }

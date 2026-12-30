@@ -191,7 +191,6 @@ const qmHou: RoleDef = {
           opts.push(`获得 1 个技能（消耗 ${st.skillCost} 灼）`);
         }
         opts.push('摸 3 张牌（消耗 3 灼）');
-        opts.push('放弃');
         st.chiBaiFlow = 'chooseMode';
         return {
           ok: true,
@@ -226,7 +225,7 @@ const qmHou: RoleDef = {
             ask: {
               kind: 'choice',
               prompt: `【炽白】消耗 ${st.skillCost} 个「灼」标记，选择要永久获得的技能：`,
-              options: [...availSkills.map((o) => o.label), '放弃'],
+              options: availSkills.map((o) => o.label),
             },
           };
         }

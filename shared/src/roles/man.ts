@@ -34,7 +34,6 @@ interface ManState {
 
 const OPT_MOVE = '更换出牌位置（插队+1）';
 const OPT_DRAW = '不换位置摸 1 张（插队+1）';
-const OPT_DECLINE = '放弃';
 
 function rankWeight(c: Card, rev: boolean): number {
   if (isJoker(c)) return c.rank; // 16(小王) < 17(大王)，正倒序均最大
@@ -94,11 +93,14 @@ function finishJinBuAfterHeart(ctx: HookContext, prevId: string, suits: JinBuSui
     }
   }
   if (suits.includes('diamond') && !ctx.game.eliminated(ctx.self.id)) {
-    const drawn = ctx.game.drawAndReturn(ctx.self.id, 1);
-    if (drawn.length > 0) {
-      ctx.game.addWildCard(ctx.self.id, drawn[0]!.id);
-      ctx.game.announce('man', 'jin-bu', '【进步♦】兰登伯爵摸 1 张牌，该牌在手中永久视作王！');
-    }
+    ctx.game.drawAndReturn(ctx.self.id, 1, {
+      onDrawn: (drawn) => {
+        if (drawn.length > 0) {
+          ctx.game.addWildCard(ctx.self.id, drawn[0]!.id);
+          ctx.game.announce('man', 'jin-bu', '【进步♦】兰登伯爵摸 1 张牌，该牌在手中永久视作王！');
+        }
+      },
+    });
   }
 }
 
@@ -169,7 +171,7 @@ const man: RoleDef = {
           .players()
           .filter((p) => p.id !== ctx.self.id && p.id !== prevId && !ctx.game.eliminated(p.id) && !ctx.game.isPetrified(p.id))
           .map((p) => p.id);
-        const options = moveTargets.length > 0 ? [OPT_MOVE, OPT_DRAW, OPT_DECLINE] : [OPT_DRAW, OPT_DECLINE];
+        const options = moveTargets.length > 0 ? [OPT_MOVE, OPT_DRAW] : [OPT_DRAW];
         st.cutFlow = { stage: 'chooseAction' };
         return {
           ok: true,
