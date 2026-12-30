@@ -916,6 +916,17 @@ function reconcileTableLog(
 
   const last = curLog[curLog.length - 1]!;
   if (comboMatchesTable(last.combo, nextSnap.table)) {
+    // 若服务端桌面实体牌已被完全抽离/收回（如神女【金玉良言】/煞蔱【约等】/阻滞等，cards 为空但保留虚拟残影），
+    // 保留原 cards/resolved 供界面通过 tableRemovedCards 渲染带去向文字的逐张残影
+    if (nextSnap.table.cards.length === 0 && last.combo.cards.length > 0) {
+      const mergedCombo: Combo = {
+        ...nextSnap.table,
+        cards: last.combo.cards,
+        resolved: last.combo.resolved,
+      };
+      const nextLog = [...curLog.slice(0, -1), { playerId: nextSnap.tableOwnerId ?? last.playerId, combo: mergedCombo }];
+      return { roundPlayLog: nextLog, judgedCards: curJudged, tablePlayerId: nextSnap.tableOwnerId ?? last.playerId, swept: false };
+    }
     // 同手牌：仅在 label/cards 变更（如洄游重算或密贱抽空）时轻更新末条
     if (last.combo !== nextSnap.table && (last.combo.label !== nextSnap.table.label || last.combo.cards.length !== nextSnap.table.cards.length)) {
       const nextLog = [...curLog.slice(0, -1), { playerId: nextSnap.tableOwnerId ?? last.playerId, combo: nextSnap.table }];

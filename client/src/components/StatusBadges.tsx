@@ -261,6 +261,19 @@ function StatusBadges({
         </span>
       )}
 
+      {player.roleId === 'shen-nv' && (() => {
+        const idn = (player.roleState as { identity?: 'queen' | 'king' | null } | undefined)?.identity;
+        if (!idn) return null;
+        return (
+          <span
+            className="status-badge status-secretary"
+            title={idn === 'queen' ? '【金玉良言】身份：女王（女性）' : '【金玉良言】身份：男王（男性）'}
+          >
+            {idn === 'queen' ? '👑 女王' : '👑 男王'}
+          </span>
+        );
+      })()}
+
       {student && (
         <span
           className={`status-badge ${student.honorary ? 'status-student-honor' : 'status-student'}`}

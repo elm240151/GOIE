@@ -125,9 +125,9 @@ const mouPatrick: RoleDef = {
         return;
       }
       const revealSuits = suitChoices(card);
-      const hit = revealSuits.some(
-        (s) => pending.playedSuits.includes(s) || pending.prevSuits.includes(s),
-      );
+      const hit =
+        !ctx.game.isSuitless(pending.targetId) &&
+        revealSuits.some((s) => pending.playedSuits.includes(s) || pending.prevSuits.includes(s));
       ctx.game.discardRevealed();
       const targetName = ctx.game.players().find((p) => p.id === pending.targetId)?.name ?? pending.targetId;
       if (hit) {

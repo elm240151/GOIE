@@ -145,7 +145,9 @@ const qmHou: RoleDef = {
 
       const played = ctx.game.table();
       if (!played || played.cards.length === 0) return;
-      const matched = played.cards.find((c) => cardMatchesHeld(c, heldCard));
+      const matched = played.cards.find((c) =>
+        played.suitless ? !isJoker(c) && !isJoker(heldCard) && c.rank === heldCard.rank : cardMatchesHeld(c, heldCard),
+      );
       if (!matched) return;
 
       const taken = ctx.game.takeTableCardAsZhuoMark(matched.id);

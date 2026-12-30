@@ -30,10 +30,12 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
   }
   st.used++;
   const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
-  // 判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦），不再"翻到王必然失败"（2026-10-03 用户确认）
-  const hit = isJoker(card)
-    ? jokerSuits(card).some((s) => SUITS[s] === choice)
-    : SUITS[card.suit] === choice;
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦）
+  const hit = ctx.game.isSuitless(owner)
+    ? false
+    : isJoker(card)
+      ? jokerSuits(card).some((s) => SUITS[s] === choice)
+      : SUITS[card.suit] === choice;
   if (hit) {
     ctx.game.discardRevealed();
     ctx.game.announce('yy-xue', 'ju-shi', `【巨石】判定成功！驱逐 ${ownerName}，雪灾天使获得牌权`);
@@ -116,6 +118,7 @@ const yyXue: RoleDef = {
       // 按实体牌判定：答疑（修勾）改点只改判定点数，不改变"打出的是 2"这一事实——
       // 对 2 即使被答疑改点，巨石仍可判定（避免触发与否取决于钩子执行顺序）
       // 倒序镜像（2026-10-03 用户确认）：按"打出这一手时"的牌序取压一切的牌（3 触发、2 不触发）
+      if (played.jinKe) return; // 金科（神女）：通过主动技当任意单牌打出时不触发巨石判定
       const rev = ctx.game.lastPlayOrderReversed();
       const bigRank = rev ? RANK_3 : RANK_2;
       const trigger =

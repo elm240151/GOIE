@@ -291,6 +291,7 @@ const shadowEnvoy: RoleDef = {
       }
 
       // 5. 他人出牌 → 【不屈】（手牌 >10 且手牌无王且花色与打出牌全不相交）
+      if (played.suitless || ctx.game.isSuitless(physicalId)) return;
       const hand = ctx.game.handOf(ctx.self.id);
       if (hand.length <= 10) return;
       if (hand.some((c) => isJoker(c))) return;

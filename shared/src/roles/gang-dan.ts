@@ -51,7 +51,13 @@ const gangDan: RoleDef = {
         const card = batch[0]!;
         ctx.game.discardRevealed();
 
-        if (cardColor(card) === 'red') {
+        if (ctx.game.isSuitless(targetId)) {
+          ctx.game.announce(
+            'gang-dan',
+            'ran-hong',
+            `${ctx.self.name}【染红】翻出 ${cardLabel(card)}（无花色），${targetName} 逃过黄牌警告`
+          );
+        } else if (cardColor(card) === 'red') {
           const next = (st.yellowCards[targetId] ?? 0) + 1;
           st.yellowCards[targetId] = next;
           if (next >= 2) {
@@ -95,7 +101,13 @@ const gangDan: RoleDef = {
         const card = batch[0]!;
         ctx.game.discardRevealed();
 
-        if (cardColor(card) === 'black') {
+        if (ctx.game.isSuitless(responderId)) {
+          ctx.game.announce(
+            'gang-dan',
+            'ran-hong',
+            `${responderName} 响应钢蛋【染红】翻出 ${cardLabel(card)}（无花色），无事发生`
+          );
+        } else if (cardColor(card) === 'black') {
           const curResponderYellow = st.yellowCards[responderId] ?? 0;
           if (curResponderYellow > 0) {
             st.yellowCards[responderId] = curResponderYellow - 1;

@@ -32,7 +32,7 @@ export interface ActionMods {
   eliminate?: string[];
   /** 桌面作废，由技能所有者重新起牌（如巨石驱逐成功） */
   seizeLead?: boolean;
-  /** 约等（煞蔱）：收回她刚打的一手牌，与目标均分手牌——桌面回退上一手、从她下家继续接牌（每回合限一次） */
+  /** 约等（煞蔱）：收回她刚打的一手牌（桌面保留虚拟残影、不回退上一手），与目标均分手牌（每回合限一次） */
   yueDeng?: { targetId: string };
   /** 迷雾（德育·常侍）弃置王：全场本回合不得出牌，直接结束本轮由常侍继续起下一轮 */
   endRoundNow?: boolean;
@@ -353,8 +353,8 @@ export interface EngineFacade {
   playImperialCombo(combo: Combo): void;
   /** 本手桌面牌是否为皇权打出 */
   lastPlayWasImperial(): boolean;
-  /** 石巨（烟·雪灾）：翻牌堆顶 1 张作为目标的烟雾标记（红/黑双色齐全立即淘汰），返回翻出的牌与是否淘汰 */
-  addSmokeMark(targetId: string): { card: Card; color: 'red' | 'black'; eliminated: boolean } | null;
+  /** 石巨（烟·雪灾）：翻牌堆顶 1 张作为目标的烟雾标记（红/黑双色齐全立即淘汰），返回翻出的牌与是否淘汰；对神女【玉律】翻出无花色牌返回 color='none' */
+  addSmokeMark(targetId: string): { card: Card; color: 'red' | 'black' | 'none'; eliminated: boolean } | null;
   /** 石巨（烟·雪灾）：某玩家当前身上的烟雾标记牌 */
   smokeMarksOf(playerId: string): readonly Card[];
   /** 诱瑶（茕莜）：设置/清除「淑瑶」身份（permanent=true 用于第二席及其衍生物） */
@@ -588,6 +588,12 @@ export interface EngineFacade {
     targetId: string,
     opts?: { includeSelf?: boolean; ignoreProtection?: boolean }
   ): boolean;
+  /** 玉律（神女）：某玩家当前是否处于「牌无花色（含对其发动的判定牌）」生效态 */
+  isSuitless(playerId: string): boolean;
+  /** 金科（神女）：将手中 1 张 2 当作非王任意单牌（3~2）打出，豁免留 2 且不触发雪灾判定 */
+  playJinKeSingle(cardId: number, declaredRank: Rank): { ok: true } | { ok: false; reason: string };
+  /** 金玉良言（神女）：收回当前桌面刚打出的实体牌回手牌，桌面保留虚拟残影供后续继续接牌（严格 162/216 牌守恒） */
+  reclaimPlayedCards(playerId: string, label?: string): Card[];
   /** 通用技能次数追踪器门面（按角色实例绑定） */
   usage: SkillUsageFacade;
 }
@@ -910,6 +916,10 @@ export interface RoleDef {
    * 可代替其摸等量的牌，随后可选手中非数量最多的一种花色全部交给该角色（手牌均为同一花色时不可交牌）。
    */
   tigerZhiRi?: boolean;
+  /**
+   * 玉律（神女，锁定技）：你的牌无花色与颜色（包括对你发动的判定牌）；牌交给他人后恢复正常花色。
+   */
+  suitless?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

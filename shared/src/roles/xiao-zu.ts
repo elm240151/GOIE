@@ -56,6 +56,7 @@ function boardCandidates(ctx: HookContext): string[] {
 
 function maybeTriggerThreeSuits(ctx: HookContext, st: XiaoZuState, targetId: string): HookResult {
   if (targetId === ctx.self.id) return { ok: true };
+  if (ctx.game.isSuitless(targetId)) return { ok: true };
   const cards = [...ctx.game.boardCardsOf(targetId, XIAO_ZU_ZONE)];
   if (!hasThreeDistinctSuits(cards)) return { ok: true };
 

@@ -34,10 +34,10 @@ function diTanJudge(ctx: HookContext, st: GuoTTState, played: Combo, owner: stri
     return;
   }
   ctx.game.usage.consume('di-tan', DI_TAN_LIMIT); // 判定失败同样消耗
-  // 判定中的王按颜色算双花色：打出的牌里的王提供 ♠♣/♥♦，翻出的判定牌是王同样按双花色（2026-10-03 用户确认）
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；判定中的王按颜色算双花色
   const playedSuits = new Set<number>(played.cards.flatMap((c) => (isJoker(c) ? jokerSuits(c) : [c.suit])));
   const revealedSuits = isJoker(card) ? jokerSuits(card) : [card.suit];
-  const hit = revealedSuits.some((s) => playedSuits.has(s));
+  const hit = ctx.game.isSuitless(owner) || played.suitless ? false : revealedSuits.some((s) => playedSuits.has(s));
   ctx.game.discardRevealed();
   if (hit) {
     ctx.game.curseNextRound(owner, {

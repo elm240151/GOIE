@@ -410,7 +410,7 @@ const man: RoleDef = {
       if (prevId === ctx.self.id || ctx.game.roundLastPlayerId() !== prevId) return;
 
       const played = ctx.game.table();
-      if (!played) return;
+      if (!played || played.suitless || ctx.game.isSuitless(prevId)) return;
       const { suits, hasClub } = extractSuits(played.cards);
       if (hasClub) {
         applyClubLoss(ctx, st);

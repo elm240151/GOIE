@@ -35,11 +35,17 @@ function wangWangJudge(ctx: HookContext, st: KingNanState, owner: string): HookR
     return;
   }
   ctx.game.usage.consume('wang-wang', WANG_WANG_LIMIT); // 翻到牌才消耗（判定牌一律弃置，成败无关）
-  // 王的花色取对楠王最有利的一种（2026-12-06 用户定稿）：大王 ♥♦ 可当 ♦ → 不算红桃、判定成功
-  const isHeart = suitChoices(card).every((s) => s === 1);
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；王的花色取对楠王最有利的一种
+  const isMiss = ctx.game.isSuitless(owner) || suitChoices(card).every((s) => s === 1);
   ctx.game.discardRevealed(); // 判定牌一律弃置
-  if (isHeart) {
-    ctx.game.announce('king-nan', 'wang-wang', `【旺旺】判定失败（红桃），${name} 不受影响`);
+  if (isMiss) {
+    ctx.game.announce(
+      'king-nan',
+      'wang-wang',
+      ctx.game.isSuitless(owner)
+        ? `【旺旺】判定牌受【玉律】影响无花色，${name} 不受影响`
+        : `【旺旺】判定失败（红桃），${name} 不受影响`,
+    );
     return { ok: true };
   }
   ctx.game.draw(owner, 3);

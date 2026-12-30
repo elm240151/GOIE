@@ -148,8 +148,9 @@ function rewriteZaiWenOwner(ctx: HookContext, st: CaptainState, beater: string):
 function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResult | void {
   const hand = ctx.game.handOf(beater);
   const special = ctx.game.orderReversed() ? 3 : 15;
+  const beaterSuitless = ctx.game.isSuitless(beater);
   const valid = hand.filter(
-    (c) => matchesRankOrSuit(c, ctx.game.table()!) && !(hand.length === 1 && c.rank === special)
+    (c) => matchesRankOrSuit(c, ctx.game.table()!, beaterSuitless) && !(hand.length === 1 && c.rank === special)
   );
   if (valid.length === 0) {
     st.zwBeater = null;
@@ -175,11 +176,12 @@ function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResu
  *  点数按每张牌实际代表的点数（combo.resolved，王按所补的位置）；
  *  花色按「利于技能发动者」口径（2026-12-06 用户定稿）：发动者是阿色，王取对补打者最不利的一种——
  *  所以王只有两种花色都出现在对手的固定花色里才算同花色；阿色手牌里的王不额外贡献花色。 */
-export function matchesRankOrSuit(card: Card, combo: Combo): boolean {
+export function matchesRankOrSuit(card: Card, combo: Combo, cardSuitless = false): boolean {
   for (const c of combo.cards) {
     const repRank = combo.resolved.find((r) => r.cardId === c.id)?.rank ?? c.rank;
     if (card.rank === repRank) return true;
   }
+  if (cardSuitless || combo.suitless) return false;
   const forced = new Set<number>();
   for (const c of combo.cards) if (!isJoker(c)) forced.add(c.suit);
   return forcedSuitOverlap(card, forced);

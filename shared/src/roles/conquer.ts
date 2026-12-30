@@ -88,7 +88,10 @@ const conquer: RoleDef = {
       );
       if (!judge) return;
       ctx.game.usage.consume('da-fo', DA_FO_LIMIT);
-      if (cardColor(judge) === 'black') {
+      if (ctx.game.isSuitless(actorId)) {
+        ctx.game.discardRevealed([judge.id]);
+        ctx.game.announce('conquer', 'da-fo', `【大佛】${nameOf(ctx, actorId)} 判定 ${label(judge.rank, judge.suit)}（无花色）→ 未命中`);
+      } else if (cardColor(judge) === 'black') {
         ctx.game.discardRevealed([judge.id]);
         ctx.game.petrify(actorId, 2, { roleId: 'conquer', skillId: 'da-fo', skillName: '大佛' });
         ctx.game.announce('conquer', 'da-fo', `【大佛】${nameOf(ctx, actorId)} 判定 ${label(judge.rank, judge.suit)}（黑）→ 石化两轮`);
@@ -132,7 +135,9 @@ const conquer: RoleDef = {
         );
         if (!judge) continue;
         ctx.game.discardRevealed([judge.id]);
-        if (cardColor(judge) === 'black') {
+        if (ctx.game.isSuitless(p.id)) {
+          // 玉律（神女）：判定牌无花色无颜色，既不石化也不摸牌
+        } else if (cardColor(judge) === 'black') {
           // onRoundEnd 之后立即 finishRoundEnd -> tickPetrify() 会减 1，传 3 保证完整石化两轮
           ctx.game.petrify(p.id, 3, { roleId: 'conquer', skillId: 'hei-zhou', skillName: '黑肘' });
           petrified.push(p.name);

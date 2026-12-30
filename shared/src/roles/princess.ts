@@ -202,7 +202,7 @@ const princess: RoleDef = {
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (st.cursed) return;
       if (ctx.game.prevTableOwnerId() !== ctx.self.id) return; // 被压的才是她
-      if (!beatenByBlackOrMixed(combo)) return;
+      if (combo.suitless || !beatenByBlackOrMixed(combo)) return;
       st.cursed = true;
       ctx.game.setDeferredResponder(ctx.self.id);
       ctx.game.announce('princess', 'lou-lan', '【楼兰】被黑色/杂色牌压，获得「干尸的诅咒」（最后一个接牌）');

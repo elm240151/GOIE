@@ -30,6 +30,10 @@ export interface Combo {
   label: string;
   /** 皇权（烟·杰杰）：将同点数 J/Q/K/A 当作「大于 2、小于无穷大」的牌打出 */
   imperial?: boolean;
+  /** 金科（神女）：将单张 2 当作非王任意单牌打出（豁免留 2，不触发雪灾判定） */
+  jinKe?: boolean;
+  /** 玉律（神女）：本手牌无花色与颜色 */
+  suitless?: boolean;
 }
 
 export const comboKey = (c: Combo): string => `${c.type}:${c.rank}:${c.length}`;
@@ -1240,6 +1244,7 @@ export function isUnoSingleBeat(
   if (table.type !== 'single' && table.type !== 'singleJoker') {
     if (!allowMultiSuitMatch || table.length < 3) return false;
     if (isJoker(card)) return true;
+    if (table.suitless) return false;
     return table.cards.some((tc) => suitChoices(tc).includes(card.suit));
   }
   if (isJoker(card)) return true;
@@ -1247,11 +1252,14 @@ export function isUnoSingleBeat(
     return card.suit === tableUnoSuit;
   }
   const top = table.cards[0];
+  if (table.suitless) {
+    return card.rank === table.rank;
+  }
   if (!top) return true;
   if (table.type === 'singleJoker' || isJoker(top)) {
     return suitChoices(top).includes(card.suit);
   }
-  return card.suit === top.suit || card.rank === top.rank;
+  return card.suit === top.suit || card.rank === table.rank;
 }
 
 /** 神阿毛【AH！NO】单王指定花色：打出的牌中须包含至少一张该花色牌（王按颜色算花色） */

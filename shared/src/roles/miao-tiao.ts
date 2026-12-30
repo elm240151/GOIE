@@ -64,8 +64,10 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
   if (groups.length === 0) return;
   if (!ctx.game.canSkillAffect(ctx.self.id, physical, { includeSelf: true })) return; // 血压/定向禁技/不可指定统一拦截
   const playedSuits = new Set<number>();
-  for (const c of played.cards) {
-    for (const s of jokerSuitsOf(c)) playedSuits.add(s);
+  if (!played.suitless) {
+    for (const c of played.cards) {
+      for (const s of jokerSuitsOf(c)) playedSuits.add(s);
+    }
   }
   const playedRanks = new Set<CardRank>();
   for (const c of played.cards) {

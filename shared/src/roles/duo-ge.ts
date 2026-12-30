@@ -92,6 +92,8 @@ const duoGe: RoleDef = {
       }
       // 只对算自己打出的手生效（自己实际打出 + 亢奋归属）
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
+      // 玉律无花色牌不含任何花色
+      if (combo.suitless) return;
       // 至少两种不同花色（王按包含花色双计：小王 ♠♣、大王 ♥♦）
       const suits = new Set<number>();
       for (const c of combo.cards) {

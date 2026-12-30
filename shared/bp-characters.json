@@ -609,14 +609,15 @@
       "engine": true
     },
     {
-      "id": "bp:神女",
+      "id": "shen-nv",
       "name": "神女",
+      "engineName": "神女",
       "faction": "stars",
       "gender": "自定",
       "seriesId": "series:神女",
       "seriesName": "神女",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "bp:叶龙",

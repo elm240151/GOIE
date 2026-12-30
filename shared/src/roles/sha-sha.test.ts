@@ -1,8 +1,8 @@
 // 角色测试：煞蔱 Sharry —— 技能【约等】+【直播】（均非亡语，2026-10-06 用户裁定）。
 // 【约等】每回合一次：压别人的手牌时（触发 A），或拥有牌权时（触发 B，本回合相当于出了 0 张牌、
-//   不用摸牌），可收回刚打的那一手牌（桌面退回被压的一手），选择一名角色均分手牌
-//   （她拿 ⌊X/2⌋、对方拿其余；2026-10-07 用户修正：由煞蔱选人、不再随机），从她下家继续接牌
-//   （桌面空则她重新起牌）。弃权不消耗。
+//   不用摸牌），可收回刚打的那一手牌（桌面保留虚拟残影、不回退上一手；轮末拥有牌权时清桌重起），
+//   选择一名角色均分手牌（她拿 ⌊X/2⌋、对方拿其余；2026-10-07 用户修正：由煞蔱选人、不再随机），
+//   从她下家继续接牌（触发 B 清桌后由她重新起牌）。弃权不消耗。
 // 【直播】每当她打出大于一张的牌后有人压她的牌：交给对方一张牌（不能给出最后一张），或令对方摸两张牌。
 //   障目（辛歼）：指向性技能以辛歼为目标先猜手牌数——猜中照常 + 摸 1-3；猜错直播失效。
 import { describe, expect, it } from 'vitest';
@@ -59,7 +59,7 @@ function assertConserved(engine: GameEngine): void {
 }
 
 describe('煞蔱：约等 + 直播', () => {
-  it('约等触发 A：弃权不消耗，可再次触发；收回刚压的一手并均分，桌面回退、从下家继续接牌', () => {
+  it('约等触发 A：弃权不消耗，可再次触发；收回刚压的一手并均分，桌面保留虚拟残影不回退、从下家继续接牌', () => {
     const hands = {
       p0: [deck[1]!, deck[3]!, deck[4]!], // 煞蔱：♠4 压、♠6 压（收回）、♠7 陪洗
       p1: [deck[0]!, deck[2]!, deck[28]!], // ♠3 起牌、♠5 压、♣5 陪洗
@@ -85,17 +85,20 @@ describe('煞蔱：约等 + 直播', () => {
     const snap = engine.snapshotFor('p0');
     expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(1);
     expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(2);
-    expect(snap.tableOwnerId).toBe('p1'); // 桌面回退到被压的一手 ♠5
-    expect(snap.table?.rank).toBe(5);
+    // 桌面不回退：保留煞蔱刚打出的 ♠6 虚拟残影（实体牌已离桌收回，归属仍为 p0）
+    expect(snap.tableOwnerId).toBe('p0');
+    expect(snap.table?.rank).toBe(6);
+    expect(snap.table?.cards.length).toBe(0);
+    expect(snap.tableRemovedCards?.[deck[3]!.id]).toBe('约等收回');
     expect(snap.turnPlayerId).toBe('p1'); // 从她下家继续接牌（2 人局下家 = p1）
     expect((snap.players.find((p) => p.id === 'p0')!.roleState as { yueDengUsed: boolean }).yueDengUsed).toBe(true); // 生效才消耗
     assertConserved(engine);
   });
 
-  it('约等回退后牌权归煞蔱（2026-10-07 用户反馈）：对面接不上 → 煞蔱起牌', () => {
+  it('约等保留虚拟残影后牌权归煞蔱：对面面对残影炸弹接不上 → 煞蔱起牌', () => {
     const hands = {
       p0: [deck[4]!, deck[17]!, deck[30]!, deck[43]!, deck[1]!], // 煞蔱：4×7 炸弹压对2、♠4 留手（留手才会问约等）
-      p1: [deck[12]!, deck[25]!, deck[0]!], // 对面：对 2 领出、♠3 留手（均分后拿 3 张也组不出对2/炸弹）
+      p1: [deck[12]!, deck[25]!, deck[0]!], // 对面：对 2 领出、♠3 留手（均分后拿 3 张也组不出炸弹）
     };
     const engine = mkEngine(hands, { p0: shaSha }, 'p1');
     expect(engine.playCards('p1', [deck[12]!.id, deck[25]!.id]).ok).toBe(true); // 对面领出对 2
@@ -105,11 +108,14 @@ describe('煞蔱：约等 + 直播', () => {
     expect(pick.kind).toBe('pickTarget');
     expect(pick.prompt).toContain('约等');
     expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
-    // 回退后：桌面 = 对 2、轮到对面接牌
+    // 不回退：桌面保留 4×7 炸弹虚拟残影（不回退到对 2）、轮到对面接牌
     let s = engine.snapshotFor('p0');
     expect(s.turnPlayerId).toBe('p1');
-    expect(s.table?.cards.length).toBe(2);
-    // 对面接不上（3 张无对 2/炸弹）→ 过 → 牌权回煞蔱：她重新起牌
+    expect(s.table?.type).toBe('bomb');
+    expect(s.table?.rank).toBe(7);
+    expect(s.table?.length).toBe(4);
+    expect(s.table?.cards.length).toBe(0);
+    // 对面接不上（3 张无炸弹）→ 过 → 牌权归煞蔱：她摸牌并重新起牌
     expect(engine.pass('p1').ok).toBe(true);
     s = engine.snapshotFor('p0');
     expect(s.table).toBeNull();
@@ -188,7 +194,56 @@ describe('煞蔱：约等 + 直播', () => {
     expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(2);
     expect(snap.players.find((p) => p.id === 'p2')!.handCount).toBe(3);
     expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(2);
-    expect(snap.tableOwnerId).toBe('p1'); // 桌面回退到 ♠3
+    expect(snap.tableOwnerId).toBe('p0'); // 桌面不回退：保留煞蔱 ♠4 虚拟残影
+    expect(snap.table?.rank).toBe(4);
+    expect(snap.table?.cards.length).toBe(0);
+    expect(snap.tableRemovedCards?.[deck[1]!.id]).toBe('约等收回');
+    assertConserved(engine);
+  });
+
+  it('约等触发 A 保留残影后，下家必须按残影点数接牌（不能按上一步点数接牌）且可正常压过', () => {
+    const hands = {
+      p0: [deck[1]!, deck[7]!], // 煞蔱：♠4 压、♠10 陪洗
+      p1: [deck[0]!, deck[14]!, deck[2]!, deck[10]!], // p1：♠3 领出、♥4（不可压残影4）、♠5（可压残影4）、♠K 留手
+      p2: [deck[6]!, deck[8]!], // p2：陪洗（煞蔱选 p2 均分，保留 p1 手牌不变以便精准验证）
+    };
+    const engine = mkEngine(hands, { p0: shaSha }, 'p1');
+    expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true); // p1 出 ♠3
+    expect(engine.pass('p2').ok).toBe(true);
+    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4
+    const pick = ask(engine);
+    expect(engine.resolveAsk('p0', { askId: pick.askId!, targetPlayerId: 'p2' }).ok).toBe(true);
+    // 桌面仍为残影 ♠4（未回退到 ♠3），轮到 p1
+    expect(engine.snapshotFor('p0').turnPlayerId).toBe('p1');
+    expect(engine.snapshotFor('p0').table?.rank).toBe(4);
+    // ♥4 无法压残影 ♠4（若回退到 ♠3 则会被放行）
+    expect(engine.playCards('p1', [deck[14]!.id]).ok).toBe(false);
+    // ♠5 可以正常压过残影 ♠4
+    expect(engine.playCards('p1', [deck[2]!.id]).ok).toBe(true);
+    expect(engine.snapshotFor('p0').table?.rank).toBe(5);
+    assertConserved(engine);
+  });
+
+  it('约等触发 B（压牌后弃权触发 A、轮末拥牌权再发动）：不回退上一手，直接清桌不摸牌重新起牌', () => {
+    const hands = {
+      p0: [deck[1]!, deck[9]!], // 煞蔱：♠4 压、♠Q 留手
+      p1: [deck[0]!, deck[8]!], // p1：♠3 领出、♠J 留手
+    };
+    const engine = mkEngine(hands, { p0: shaSha }, 'p1');
+    expect(engine.playCards('p1', [deck[0]!.id]).ok).toBe(true); // p1 领出 ♠3
+    expect(engine.playCards('p0', [deck[1]!.id]).ok).toBe(true); // 煞蔱压 ♠4 → 触发 A
+    const pickA = ask(engine);
+    expect(engine.resolveAsk('p0', { askId: pickA.askId!, choice: 'decline' }).ok).toBe(true); // 放弃触发 A
+    expect(engine.pass('p1').ok).toBe(true); // p1 过 → 轮末触发 B
+    const pickB = ask(engine);
+    expect(pickB.prompt).toContain('牌权');
+    expect(engine.resolveAsk('p0', { askId: pickB.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+    // 收回 ♠4（2 张）与 p1（1 张）均分：X = 3 → 煞蔱 1、p1 2；不摸牌、不回退到 ♠3，直接清空桌面由煞蔱起新轮
+    const snap = engine.snapshotFor('p0');
+    expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(1);
+    expect(snap.players.find((p) => p.id === 'p1')!.handCount).toBe(2);
+    expect(snap.table).toBeNull();
+    expect(snap.turnPlayerId).toBe('p0');
     assertConserved(engine);
   });
 
@@ -322,7 +377,8 @@ describe('煞蔱：约等 + 直播', () => {
     expect(engine.resolveAsk('p1', { askId: d.askId!, choice: '摸 3 张' }).ok).toBe(true);
     const snap = engine.snapshotFor('p0');
     expect(snap.players.find((p) => p.id === 'p0')!.handCount).toBe(2); // 均分没把新摸的牌算进去
-    expect(snap.table?.rank).toBe(3); // 桌面回退到 ♠3
+    expect(snap.table?.rank).toBe(4); // 桌面不回退：保留煞蔱 ♠4 虚拟残影
+    expect(snap.table?.cards.length).toBe(0);
     expect(snap.turnPlayerId).toBe('p1'); // 从煞蔱下家继续接牌
     // 神秘对别人隐藏手牌数：用辛歼自己的视角看
     expect(engine.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(6); // 均分 3 + 障目摸 3

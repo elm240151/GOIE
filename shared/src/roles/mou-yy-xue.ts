@@ -37,7 +37,7 @@ const mouYyXue: RoleDef = {
         const card = revealed[0];
         if (!card) return;
 
-        const validSuits = suitChoices(card).map((s) => SUITS[s]!);
+        const validSuits = ctx.game.isSuitless(targetId) ? [] : suitChoices(card).map((s) => SUITS[s]!);
         const ownerName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
         let casterHit = false;
         let ownerExtraDraw = 0;
@@ -87,6 +87,7 @@ const mouYyXue: RoleDef = {
       const ownerPlayer = ctx.game.players().find((p) => p.id === owner);
       const ownerName = ownerPlayer?.name ?? owner;
       const ownerRole = ownerPlayer?.roleId;
+      if (played.jinKe) return; // 金科（神女）：不触发谋·巨石判定
       const rev = ctx.game.lastPlayOrderReversed();
       const bigRank = rev ? RANK_3 : RANK_2;
       const trigger =

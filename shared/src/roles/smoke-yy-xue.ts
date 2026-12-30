@@ -77,6 +77,7 @@ const smokeYyXue: RoleDef = {
       const ownerPlayer = ctx.game.players().find((p) => p.id === owner);
       const ownerName = ownerPlayer?.name ?? owner;
       const ownerRole = ownerPlayer?.roleId;
+      if (played.jinKe) return; // 金科（神女）：不触发石巨判定
       const rev = ctx.game.lastPlayOrderReversed();
       const bigRank = rev ? RANK_3 : RANK_2;
       const trigger =
@@ -113,6 +114,14 @@ const smokeYyXue: RoleDef = {
           ? '大王'
           : '小王'
         : `${SUITS[res.card.suit]}${rankLabel(res.card.rank)}`;
+      if (res.color === 'none') {
+        ctx.game.announce(
+          'smoke-yy-xue',
+          'shi-ju',
+          `【石巨】对 ${ownerName} 翻出 ${cardStr}，受【玉律】影响无花色与颜色，未附加烟雾标记`,
+        );
+        return;
+      }
       const colorStr = res.color === 'red' ? '红' : '黑';
       if (res.eliminated) {
         st.smokeRemaining++;

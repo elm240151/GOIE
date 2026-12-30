@@ -1099,6 +1099,10 @@ export default function GameTable() {
       const zp = me?.roleState as { duMarks?: number; inZoudu?: boolean; wuMingUsedRound?: boolean } | undefined;
       if (zp && !zp.inZoudu && (zp.duMarks ?? 0) > 0 && !zp.wuMingUsedRound) return false;
     }
+    // 神女手握 2 且桌面为非 2/非 3 压一切单牌时可主动发动【金科】接牌，不自动过牌抢节奏
+    if (myRole?.id === 'shen-nv' && snap.table.type === 'single' && myHand.some((c) => c.rank === 15)) {
+      return false;
+    }
     const playableList = playableWithWild(
       myHand,
       snap.table,

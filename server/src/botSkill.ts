@@ -528,6 +528,21 @@ function pickSmartTarget(
     return { askId, targetPlayerId: ranked[0] };
   }
 
+  // 5b. 神女【金玉良言】：优先选异性（含无性别/白板）以同时摸 1 并收回牌
+  if (prompt.includes('金玉良言')) {
+    const me = snap.players.find((p) => p.id === botId);
+    const idn = (me?.roleState as { identity?: 'queen' | 'king' | null } | undefined)?.identity ?? 'queen';
+    const isOpp = (pid: string): boolean => {
+      const p = snap.players.find((x) => x.id === pid);
+      const g = p ? getRoleMeta(p.roleId)?.gender : undefined;
+      if (!g || g === 'none' || g === 'custom') return true;
+      return idn === 'queen' ? g !== 'female' : g !== 'male';
+    };
+    const opp = cands.find(isOpp);
+    if (opp) return { askId, targetPlayerId: opp };
+    return { askId, targetPlayerId: cands[0] };
+  }
+
   // 6. 常规控制/限制/淘汰/封技/盲抽（抽你/见习/锁喉/踢出/两面/传道/窃笑/好问等）：
   //    优先针对手牌最少的对手（同手牌优先下家），排除自己
   const others = cands.filter((id) => id !== botId);
@@ -613,6 +628,31 @@ function pickSmartChoice(ask: SkillAsk, snap: GameSnapshot, sit: BotSituation): 
     if (sit.urgentThreat && banOpt) return { askId, choice: banOpt };
     if (sit.handPressure < 0.6 && takeOpt) return { askId, choice: takeOpt };
     if (banOpt) return { askId, choice: banOpt };
+  }
+
+  // 8. 神女【金玉良言】开局选身份：统计场上其余玩家性别，挑「异性」更多的身份
+  if (prompt.includes('金玉良言') && opts.some((o) => o.includes('女王'))) {
+    let females = 0;
+    let males = 0;
+    for (const p of snap.players) {
+      if (p.id === sit.me.id) continue;
+      const g = getRoleMeta(p.roleId)?.gender;
+      if (g === 'female') females++;
+      else if (g === 'male') males++;
+    }
+    const wantKing = females > males;
+    const pick = opts.find((o) => (wantKing ? o.includes('男王') : o.includes('女王')));
+    if (pick) return { askId, choice: pick };
+  }
+
+  // 9. 神女【金玉良言】同性二选一：手牌压力低时优先摸 1，否则收回刚打出的牌
+  if (prompt.includes('金玉良言') && opts.includes('摸 1 张牌') && opts.includes('收回打出的牌')) {
+    return { askId, choice: sit.handPressure >= 0.65 ? '收回打出的牌' : '摸 1 张牌' };
+  }
+
+  // 10. 神女【金科】选单牌点数：起牌选最小点数，跟牌优先选首个合法点数
+  if (prompt.includes('金科')) {
+    return { askId, choice: opts[0] };
   }
 
   return { askId, choice: opts[0] };
@@ -1135,6 +1175,15 @@ export function scoreBotSkillAction(
       if (hasCheapNormalFollow && !urgentThreat) return -35;
       if (handPressure >= 0.75) return -60;
       return !canBeatNormally || urgentThreat ? 45 : -15;
+    }
+    case 'jin-ke': {
+      const hasTwo = myHand.some((c) => c.rank === RANK_2);
+      if (!hasTwo) return -100;
+      // 只剩 1 张 2（常规留 2 不能收尾）→ 必发动金科直接获胜！
+      if (myHandCount === 1) return 120;
+      if (snap.table && snap.table.type !== 'single') return -100;
+      if (!canBeatNormally) return 45;
+      return -15;
     }
     case 'jian-jiao':
       // 苗条尖叫收回按钮一般 hidden，不主动乱收
