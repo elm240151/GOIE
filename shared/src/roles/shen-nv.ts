@@ -7,9 +7,9 @@
 //   神女的牌交到别人手中后恢复正常花色）。
 // ·【金玉良言】每回合限一次：游戏开始时选择身份「女王」（女性）或「男王」（男性）。
 //   每回合自己出牌后可指定一名其他角色（过四层保护与辛歼【障目】；无性别角色与白板人机均视为异性）：
-//   ① 同性：由神女选择「摸 1 张牌」或「收回刚打出的牌」；
-//   ② 异性：神女摸 1 张牌并收回刚打出的牌。
-//   收回打出的牌后桌面保留虚拟残影继续轮转（162/216 牌守恒）。（鏖战组队模式联动暂留待未来模式扩展）
+//   ① 同性：由神女二选一——令目标摸 1 张牌，或令目标拿走神女刚打出的牌；
+//   ② 异性：令目标摸 1 张牌并拿走神女刚打出的牌。
+//   牌给目标后立即恢复正常花色，桌面保留虚拟残影供下家正常接牌（162/216 牌守恒）。（鏖战组队模式联动暂留待未来模式扩展）
 import { RANK_2, rankLabel, type Card, type Rank } from '../cards';
 import { canBeat, type Combo } from '../engine/combos';
 import { getRoleMeta } from './meta';
@@ -69,33 +69,33 @@ function applyLiangYanEffect(
   st.lyUsedRound = true;
   ctx.game.usage.consume('jin-yu-liang-yan', LIANG_YAN_LIMIT);
   if (mode === 'draw') {
-    ctx.game.draw(ctx.self.id, 1);
-    ctx.game.announce('shen-nv', 'jin-yu-liang-yan', `【金玉良言】指定同性 ${tName}，神女选择摸 1 张牌`);
+    ctx.game.draw(targetId, 1);
+    ctx.game.announce('shen-nv', 'jin-yu-liang-yan', `【金玉良言】指定同性 ${tName}，令其摸 1 张牌`);
     return { ok: true };
   }
   if (mode === 'reclaim') {
-    const reclaimed = ctx.game.reclaimPlayedCards(ctx.self.id, '金玉良言收回');
+    const taken = ctx.game.reclaimPlayedCards(targetId, '金玉良言拿走');
     ctx.game.announce(
       'shen-nv',
       'jin-yu-liang-yan',
-      reclaimed.length > 0
-        ? `【金玉良言】指定同性 ${tName}，神女收回刚打出的 ${reclaimed.length} 张牌（桌面保留残影）`
-        : `【金玉良言】指定同性 ${tName}，桌面实体牌已移走，无牌可收回`,
+      taken.length > 0
+        ? `【金玉良言】指定同性 ${tName}，令其拿走神女刚打出的 ${taken.length} 张牌`
+        : `【金玉良言】指定同性 ${tName}，桌面实体牌已移走，无牌可拿走`,
     );
     return { ok: true };
   }
-  ctx.game.draw(ctx.self.id, 1);
-  if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(ctx.self.id)) {
-    ctx.game.announce('shen-nv', 'jin-yu-liang-yan', `【金玉良言】指定异性 ${tName}，神女摸 1 张牌`);
+  ctx.game.draw(targetId, 1);
+  if (ctx.game.phase() !== 'playing' || ctx.game.eliminated(targetId)) {
+    ctx.game.announce('shen-nv', 'jin-yu-liang-yan', `【金玉良言】指定异性 ${tName}，令其摸 1 张牌`);
     return { ok: true };
   }
-  const reclaimed = ctx.game.reclaimPlayedCards(ctx.self.id, '金玉良言收回');
+  const taken = ctx.game.reclaimPlayedCards(targetId, '金玉良言拿走');
   ctx.game.announce(
     'shen-nv',
     'jin-yu-liang-yan',
-    reclaimed.length > 0
-      ? `【金玉良言】指定异性 ${tName}，神女摸 1 张牌并收回刚打出的 ${reclaimed.length} 张牌（桌面保留残影）`
-      : `【金玉良言】指定异性 ${tName}，神女摸 1 张牌`,
+    taken.length > 0
+      ? `【金玉良言】指定异性 ${tName}，令其摸 1 张牌并拿走神女刚打出的 ${taken.length} 张牌`
+      : `【金玉良言】指定异性 ${tName}，令其摸 1 张牌`,
   );
   return { ok: true };
 }
@@ -112,8 +112,8 @@ function resolveLiangYanTarget(ctx: HookContext, st: ShenNvState, targetId: stri
     ok: true,
     ask: {
       kind: 'choice',
-      prompt: `【金玉良言】${target.name} 与你同性，请选择一项执行：`,
-      options: ['摸 1 张牌', '收回打出的牌'],
+      prompt: `【金玉良言】${target.name} 与你同性，请选择一项令其执行：`,
+      options: ['令其摸 1 张牌', '令其拿走打出的牌'],
       declineAllowed: false,
       timeoutMs: ASK_TIMEOUT.QUICK,
     },
@@ -147,7 +147,7 @@ const shenNv: RoleDef = {
       limit: LIANG_YAN_LIMIT,
       remaining: (state) => ((state as ShenNvState | undefined)?.lyUsedRound ? 0 : 1),
       description:
-        '每回合限一次。游戏开始时选择身份「女王」或「男王」。每回合自己出牌时可指定一名其他角色：① 同性由你选择摸 1 张牌或收回刚打出的牌；② 异性（含无性别）你摸 1 张牌并收回刚打出的牌（桌面保留残影继续出牌）。',
+        '每回合限一次。游戏开始时选择身份「女王」或「男王」。每回合自己出牌时可指定一名其他角色：① 同性由你选择令其摸 1 张牌或拿走你刚打出的牌；② 异性（含无性别）令其摸 1 张牌并拿走你刚打出的牌。',
     },
   ],
   skillActions: [
@@ -253,7 +253,7 @@ const shenNv: RoleDef = {
         const tid = st.lyTargetId;
         st.lyStage = null;
         st.lyTargetId = null;
-        const mode = ctx.answer.choice === '收回打出的牌' ? 'reclaim' : 'draw';
+        const mode = ctx.answer.choice === '令其拿走打出的牌' ? 'reclaim' : 'draw';
         return applyLiangYanEffect(ctx, st, tid, mode);
       }
 
@@ -304,7 +304,7 @@ const shenNv: RoleDef = {
         ok: true,
         ask: {
           kind: 'pickTarget',
-          prompt: `【金玉良言】（当前身份：${identityLabel}）指定一名角色：同性选摸1或收回打出的牌，异性(含无性别)摸1并收回`,
+          prompt: `【金玉良言】（当前身份：${identityLabel}）指定一名角色：同性选令其摸 1 张或拿走打出的牌，异性(含无性别)令其摸 1 张并拿走`,
           targetCandidates: cands,
           declineAllowed: true,
           timeoutMs: ASK_TIMEOUT.QUICK,

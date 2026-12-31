@@ -528,7 +528,7 @@ function pickSmartTarget(
     return { askId, targetPlayerId: ranked[0] };
   }
 
-  // 5b. 神女【金玉良言】：优先选异性（含无性别/白板）以同时摸 1 并收回牌
+  // 5b. 神女【金玉良言】：优先选异性（含无性别/白板）令其同时摸 1 并拿走神女刚打出的牌；同优先级针对手牌最少的对手
   if (prompt.includes('金玉良言')) {
     const me = snap.players.find((p) => p.id === botId);
     const idn = (me?.roleState as { identity?: 'queen' | 'king' | null } | undefined)?.identity ?? 'queen';
@@ -538,9 +538,15 @@ function pickSmartTarget(
       if (!g || g === 'none' || g === 'custom') return true;
       return idn === 'queen' ? g !== 'female' : g !== 'male';
     };
-    const opp = cands.find(isOpp);
-    if (opp) return { askId, targetPlayerId: opp };
-    return { askId, targetPlayerId: cands[0] };
+    const ranked = [...cands].sort((a, b) => {
+      const oa = isOpp(a) ? 0 : 1;
+      const ob = isOpp(b) ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      const pa = snap.players.find((p) => p.id === a);
+      const pb = snap.players.find((p) => p.id === b);
+      return (pa ? visibleHand(pa) : 99) - (pb ? visibleHand(pb) : 99);
+    });
+    return { askId, targetPlayerId: ranked[0] };
   }
 
   // 6. 常规控制/限制/淘汰/封技/盲抽（抽你/见习/锁喉/踢出/两面/传道/窃笑/好问等）：
@@ -645,9 +651,9 @@ function pickSmartChoice(ask: SkillAsk, snap: GameSnapshot, sit: BotSituation): 
     if (pick) return { askId, choice: pick };
   }
 
-  // 9. 神女【金玉良言】同性二选一：手牌压力低时优先摸 1，否则收回刚打出的牌
-  if (prompt.includes('金玉良言') && opts.includes('摸 1 张牌') && opts.includes('收回打出的牌')) {
-    return { askId, choice: sit.handPressure >= 0.65 ? '收回打出的牌' : '摸 1 张牌' };
+  // 9. 神女【金玉良言】同性二选一：刚打出 ≥2 张牌时塞给对手牌收益更大，否则令其摸 1 张牌
+  if (prompt.includes('金玉良言') && opts.includes('令其摸 1 张牌') && opts.includes('令其拿走打出的牌')) {
+    return { askId, choice: (snap.table?.length ?? 1) >= 2 ? '令其拿走打出的牌' : '令其摸 1 张牌' };
   }
 
   // 10. 神女【金科】选单牌点数：起牌选最小点数，跟牌优先选首个合法点数

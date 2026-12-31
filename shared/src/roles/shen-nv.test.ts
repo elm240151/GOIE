@@ -151,7 +151,7 @@ describe('神女 —— 【金科】', () => {
 });
 
 describe('神女 —— 【金玉良言】', () => {
-  it('同性由神女二选一（摸 1 或收回刚打出的牌并留残影）；异性（含无性别未知）摸 1 并收回牌，每回合限一次', () => {
+  it('同性由神女二选一（令目标摸 1 或拿走刚打出的牌）；异性（含无性别未知）令目标摸 1 并拿走牌，每回合限一次', () => {
     // p0=神女(选女王=女性), p1=雪灾(男/异性), p2=楠王(女/同性), p3=未知(无性别→算异性)
     const p0Hand = [pickCard(5, 0), pickCard(7, 0), pickCard(9, 0)];
     const p1Hand = [pickCard(6, 0), pickCard(10, 0)];
@@ -164,17 +164,21 @@ describe('神女 —— 【金玉良言】', () => {
     );
     pickIdentity(e, 'p0', '女王（女性）');
 
-    // 第 1 轮：神女出 ♠5 → 指定异性 p1(男) → 摸 1 张并收回 ♠5（手牌 3-1+1+1 = 4），桌面保留虚拟残影可被 ♠6 正常压过
+    // 第 1 轮：神女出 ♠5 → 指定异性 p1(男) → 令 p1 摸 1 张并拿走神女打出的 ♠5
+    // （神女手牌 3-1 = 2；p1 手牌 2+1+1 = 4 且含 ♠5），桌面保留虚拟残影可被 ♠6 正常压过
     expect(e.playCards('p0', [p0Hand[0]!.id]).ok).toBe(true);
     const ly1 = e.currentAsk('p0')!;
     expect(ly1.kind).toBe('pickTarget');
     expect(e.resolveAsk('p0', { askId: ly1.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
 
     const p0After1 = e.snapshotFor('p0').players.find((p) => p.id === 'p0')!.hand!;
-    expect(p0After1).toHaveLength(4);
-    expect(p0After1.some((c) => c.id === p0Hand[0]!.id)).toBe(true);
+    const p1After1 = e.snapshotFor('p1').players.find((p) => p.id === 'p1')!.hand!;
+    expect(p0After1).toHaveLength(2);
+    expect(p0After1.some((c) => c.id === p0Hand[0]!.id)).toBe(false);
+    expect(p1After1).toHaveLength(4);
+    expect(p1After1.some((c) => c.id === p0Hand[0]!.id)).toBe(true);
     expect(e.snapshotFor('p1').table?.rank).toBe(5);
-    expect(e.snapshotFor('p1').tableRemovedCards?.[p0Hand[0]!.id]).toBe('金玉良言收回');
+    expect(e.snapshotFor('p1').tableRemovedCards?.[p0Hand[0]!.id]).toBe('金玉良言拿走');
     expect(totalCards(e)).toBe(162);
 
     // 下家 p1 照常出 ♠6 压过残影单 5 → p2 过、p3 过、p0 压 ♠7（本轮已用过金玉良言不再询问）
@@ -187,19 +191,37 @@ describe('神女 —— 【金玉良言】', () => {
     expect(e.pass('p2').ok).toBe(true);
     expect(e.pass('p3').ok).toBe(true);
 
-    // 第 2 轮：p0 摸 1 张起牌（此时手牌 4）→ 出 ♠5 → 指定同性 p2(女) → 弹二选一 → 选「收回打出的牌」
-    const beforeSame = e.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount;
-    expect(e.playCards('p0', [p0Hand[0]!.id]).ok).toBe(true);
+    // 第 2 轮：p0 摸 1 张起牌 → 出 ♠9 → 指定同性 p2(女) → 弹二选一 → 选「令其拿走打出的牌」
+    const p0BeforeSame = e.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount;
+    const p2BeforeSame = e.snapshotFor('p2').players.find((p) => p.id === 'p2')!.handCount;
+    expect(e.playCards('p0', [p0Hand[2]!.id]).ok).toBe(true);
     const ly2 = e.currentAsk('p0')!;
     expect(e.resolveAsk('p0', { askId: ly2.askId!, targetPlayerId: 'p2' }).ok).toBe(true);
     const sameChoice = e.currentAsk('p0')!;
     expect(sameChoice.kind).toBe('choice');
-    expect(sameChoice.options).toEqual(['摸 1 张牌', '收回打出的牌']);
-    expect(e.resolveAsk('p0', { askId: sameChoice.askId!, choice: '收回打出的牌' }).ok).toBe(true);
-    expect(e.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(beforeSame);
+    expect(sameChoice.options).toEqual(['令其摸 1 张牌', '令其拿走打出的牌']);
+    expect(e.resolveAsk('p0', { askId: sameChoice.askId!, choice: '令其拿走打出的牌' }).ok).toBe(true);
+    expect(e.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(p0BeforeSame - 1);
+    const p2AfterSame = e.snapshotFor('p2').players.find((p) => p.id === 'p2')!.hand!;
+    expect(p2AfterSame).toHaveLength(p2BeforeSame + 1);
+    expect(p2AfterSame.some((c) => c.id === p0Hand[2]!.id)).toBe(true);
     expect(totalCards(e)).toBe(162);
 
-    // 单独验证无性别角色（unknown）视为异性：直接摸 1 并收回，不弹二选一
+    // 单独验证同性选「令其摸 1 张牌」：由目标摸 1 张、神女不摸
+    const m0 = [pickCard(5, 2), pickCard(9, 2)];
+    const m1 = [pickCard(6, 2), pickCard(10, 2)];
+    const eSameDraw = mkEngine({ p0: m0, p1: m1 }, { p0: shenNv, p1: kingNan }, 'p0');
+    pickIdentity(eSameDraw, 'p0', '女王（女性）');
+    expect(eSameDraw.playCards('p0', [m0[0]!.id]).ok).toBe(true);
+    const lyS = eSameDraw.currentAsk('p0')!;
+    expect(eSameDraw.resolveAsk('p0', { askId: lyS.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
+    const optS = eSameDraw.currentAsk('p0')!;
+    expect(eSameDraw.resolveAsk('p0', { askId: optS.askId!, choice: '令其摸 1 张牌' }).ok).toBe(true);
+    expect(eSameDraw.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(1);
+    expect(eSameDraw.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(3);
+    expect(totalCards(eSameDraw)).toBe(162);
+
+    // 单独验证无性别角色（unknown）视为异性：直接令目标摸 1 并拿走牌，不弹二选一
     const u0 = [pickCard(5, 1), pickCard(9, 1)];
     const u1 = [pickCard(6, 1), pickCard(10, 1)];
     const eU = mkEngine({ p0: u0, p1: u1 }, { p0: shenNv, p1: unknown }, 'p0');
@@ -208,7 +230,9 @@ describe('神女 —— 【金玉良言】', () => {
     const lyU = eU.currentAsk('p0')!;
     expect(eU.resolveAsk('p0', { askId: lyU.askId!, targetPlayerId: 'p1' }).ok).toBe(true);
     expect(eU.currentAsk('p0')).toBeNull();
-    expect(eU.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(3); // 2 - 1 + 1 + 1
+    expect(eU.snapshotFor('p0').players.find((p) => p.id === 'p0')!.handCount).toBe(1); // 2 - 1
+    expect(eU.snapshotFor('p1').players.find((p) => p.id === 'p1')!.handCount).toBe(4); // 2 + 1 + 1
+    expect(eU.snapshotFor('p1').players.find((p) => p.id === 'p1')!.hand!.some((c) => c.id === u0[0]!.id)).toBe(true);
     expect(totalCards(eU)).toBe(162);
   });
 
