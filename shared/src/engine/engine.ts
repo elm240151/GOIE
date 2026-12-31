@@ -7,7 +7,7 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, tigerZhiRiGiveOptions, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, canMake24, canSingleBeatPair, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, canDdzBeat, canMake24, canSingleBeatPair, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, listPlayableDdz, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, parseDdzCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
@@ -489,15 +489,19 @@ export class GameEngine {
         const roleDef = this.roles.get(p.roleId);
         const n = roleDef?.greedy
           ? this.realPlayerCount * 2
-          : roleDef?.initialHandMult !== undefined
-            ? this.realPlayerCount * roleDef.initialHandMult
-            : roleDef?.initialHandCount !== undefined
-              ? roleDef.initialHandCount
-              : roleDef?.initialHandPlus !== undefined
-                ? this.realPlayerCount + roleDef.initialHandPlus
-                : p.id === this.startPlayerId
-                  ? this.cfg.deal.leaderCards
-                  : this.cfg.deal.others;
+          : roleDef?.initialHandFirst !== undefined && roleDef?.initialHandOther !== undefined
+            ? p.id === this.startPlayerId
+              ? roleDef.initialHandFirst
+              : roleDef.initialHandOther
+            : roleDef?.initialHandMult !== undefined
+              ? this.realPlayerCount * roleDef.initialHandMult
+              : roleDef?.initialHandCount !== undefined
+                ? roleDef.initialHandCount
+                : roleDef?.initialHandPlus !== undefined
+                  ? this.realPlayerCount + roleDef.initialHandPlus
+                  : p.id === this.startPlayerId
+                    ? this.cfg.deal.leaderCards
+                    : this.cfg.deal.others;
         this.rawDraw(p.id, n); // 两倍（玊）：发牌 ×2（先手 6×2=12、其余 5×2=10）在 rawDraw 内统一处理
       }
     }
@@ -643,14 +647,17 @@ export class GameEngine {
     } else if (unoHand20 && !unoSingleLegal && this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
       return fail(`【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
     }
+    const ddzActive = this.gengZiDdzActiveFor(playerId);
     const baseLegal =
       unoActive && !unoHand20
         ? unoSingleLegal || (unoAwakened && cards.length >= 3 && canBeat(combo, this.tableCombo, this.cfg, rev))
         : unoHand20
           ? unoSingleLegal || canBeat(combo, this.tableCombo, this.cfg, rev)
-          : exactMatch && this.tableCombo
-            ? isExactSameCombo(combo, this.tableCombo)
-            : canBeat(combo, this.tableCombo, this.cfg, rev);
+          : ddzActive
+            ? canDdzBeat(combo, this.tableCombo, this.cfg, rev)
+            : exactMatch && this.tableCombo
+              ? isExactSameCombo(combo, this.tableCombo)
+              : canBeat(combo, this.tableCombo, this.cfg, rev);
     // 呕哑（玊）：接牌时可打出包含桌面全部实际点数的任意合法牌型，无视管牌规则（单王/对王桌面不可发动）
     const ouYaLegal =
       !this.hasSkillsDisabled(playerId) &&
@@ -666,9 +673,10 @@ export class GameEngine {
       !!this.tableCombo &&
       !!matchGuiCaiDivisorMultiple(cards, this.tableCombo);
     // 留 X 禁止收尾：以单 2/对 2（倒序：单 3/对 3）打完手牌 → 拒绝（技能优先：钩子可 allowAnyway 放行；
-    // 辛歼【神秘】豁免）
+    // 辛歼【神秘】与耿子【拙算】斗地主规则手豁免）
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
+      !ddzActive &&
       cards.length === hand.length &&
       (combo.type === 'single' || combo.type === 'pair') &&
       combo.rank === (rev ? RANK_3 : RANK_2);
@@ -1691,6 +1699,7 @@ export class GameEngine {
           card: m.card,
         }));
       })(),
+      gengZiDdzActive: this.gengZiDdzActiveFor(viewerId) || undefined,
       guiCaiArmedId: this.guiCaiArmedId,
       turnDirection: this.turnDirectionVal,
       tableUnoSuit: this.tableUnoSuit,
@@ -1975,6 +1984,10 @@ export class GameEngine {
    */
   private parseForPlayer(playerId: string, cards: Card[]): Combo | null {
     const rev = this.orderReversed();
+    // 拙算（耿子）：本回合首次出牌且手牌为全场最多（含并列）→ 完整斗地主出牌规则（王不当百搭，4 张起炸）
+    if (this.gengZiDdzActiveFor(playerId)) {
+      return parseDdzCombo(cards, rev);
+    }
     const solo = this.soloJokerAllowed(playerId) || this.unoActiveFor(playerId);
     const asBomb = this.straightAsBombFor(playerId);
     const wrap = (c: Combo | null): Combo | null => (c && asBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
@@ -2024,6 +2037,21 @@ export class GameEngine {
     const wild = this.wildIdsOf(playerId);
     if (this.mouBoShiActiveFor(playerId) && table && table.type !== 'single') {
       return [];
+    }
+    if (this.gengZiDdzActiveFor(playerId)) {
+      let ddzOut = listPlayableDdz(hand, table, this.cfg, rev);
+      if (this.roundFogCard) {
+        ddzOut = ddzOut.filter((c) => !this.fogBlockedReason(c.cards, c.resolved));
+      }
+      if (this.tableUnoSuit !== null) {
+        const fs = this.tableUnoSuit;
+        ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+      }
+      const minCards = this.minPlayCardsFor(playerId);
+      if (minCards > 1) {
+        ddzOut = ddzOut.filter((c) => c.length >= minCards);
+      }
+      return ddzOut;
     }
     if (this.unoActiveFor(playerId)) {
       const unoHand20 = hand.length === 20;
@@ -2772,11 +2800,17 @@ export class GameEngine {
         this.applyMods(entry.playerId, r.result.modify);
         if (this.phase !== 'playing') return;
       }
+      if (this.phase !== 'playing') return;
     }
     // 吐饼（R.F）：回合开始钩子（反力矩被动等）结算后立即判定获胜（2026-10-06 用户定稿）
     if (this.checkPancakeWin()) return;
     // 空手获胜：手牌+扣置全空 → 立即判胜（同上口径，2026-10-06 用户定稿）
     if (this.checkEmptyHandWin()) return;
+    // 若当前行动者在 onTurnStart 期间被淘汰（如耿子【自疑】摸第 31 张爆牌淘汰），顺延到下一位响应者
+    if (this.eliminated.has(id)) {
+      if (this.tableCombo !== null) this.advanceAfterPass();
+      return;
+    }
     // 吐饼（R.F）：吃过饼后轮到自己且没有 2/炸弹可打 → 自动过（有的话出牌，过牌会被拒）
     const pancakeForcedPass = this.pancakeNoPassId === id && this.restrictedFollows(id).length === 0;
     // 强制过（技能效果）；红楼梦（地坛）/ 锁喉 / 滚出去 / 睡眠（含失技期间引擎兜底）自动过（血压保护者豁免禁打）。
@@ -4162,10 +4196,13 @@ export class GameEngine {
     if (minCards > 1 && combo.length < minCards) {
       return this.reaskProxyPlay(p, `【只身】拥有「独」标记时，每次至少打出 ${minCards} 张手牌`);
     }
+    const ddzActive = this.gengZiDdzActiveFor(playerId);
     const baseLegal = this.tableCombo
-      ? exactMatch
-        ? isExactSameCombo(combo, this.tableCombo)
-        : canBeat(combo, this.tableCombo, this.cfg, rev)
+      ? ddzActive
+        ? canDdzBeat(combo, this.tableCombo, this.cfg, rev)
+        : exactMatch
+          ? isExactSameCombo(combo, this.tableCombo)
+          : canBeat(combo, this.tableCombo, this.cfg, rev)
       : true;
     // 呕哑（玊）：代打者本人的技能同样可用（技能优先，受封技/石化约束）
     const ouYaLegal =
@@ -4176,9 +4213,10 @@ export class GameEngine {
       ouYaCovers(combo, this.tableCombo);
     const xianChongLegal =
       this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
-    // 留 X 禁止收尾：代打者同样不能以单 2/对 2（倒序单 3/对 3）打完自己的手牌（辛歼【神秘】豁免）
+    // 留 X 禁止收尾：代打者同样不能以单 2/对 2（倒序单 3/对 3）打完自己的手牌（辛歼【神秘】与耿子【拙算】斗地主手豁免）
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
+      !ddzActive &&
       cards.length === hand.length &&
       (combo.type === 'single' || combo.type === 'pair') &&
       combo.rank === (rev ? RANK_3 : RANK_2);
@@ -4545,7 +4583,7 @@ export class GameEngine {
           );
           return;
         }
-        const drawN = this.roundDrawCountOverride ?? this.cfg.roundEnd.drawCount;
+        const drawN = this.roundDrawCountOverride ?? this.roundStartDrawCountFor(drawId);
         this.roundDrawCountOverride = null;
         this.inRoundEndDraw = true;
         let drew = 0;
@@ -5052,10 +5090,14 @@ export class GameEngine {
     const exempt = (this.handLimitExempt.get(playerId) ?? 0) + (this.handLimitExemptPrev.get(playerId) ?? 0);
     // 尖叫（苗条）：扣置牌也算手牌（手牌 + 扣置 > 上限即淘汰；收回只是挪回手里，总数不变）
     const heldCount = (this.held.get(playerId) ?? []).reduce((s, g) => s + g.cards.length, 0);
-    // 贪婪（阿摩）：上限 30；两倍（玊）：20×2=40；超出均照常淘汰
-    const limit = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '')?.greedy
-      ? 30
-      : this.cfg.hand.limit * (this.doubleSupplyFor(playerId) ? 2 : 1);
+    // 自定义上限（耿子 30）/ 贪婪（阿摩 30）/ 两倍（玊 40）；超出均照常淘汰
+    const pRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
+    const limit =
+      pRole?.handLimit !== undefined
+        ? pRole.handLimit
+        : pRole?.greedy
+          ? 30
+          : this.cfg.hand.limit * (this.doubleSupplyFor(playerId) ? 2 : 1);
     if (hand.length + heldCount - exempt > limit) this.eliminate(playerId, '手牌超过上限');
   }
 
@@ -5703,6 +5745,9 @@ export class GameEngine {
       getDeYuMark: (ownerId) => engine.getDeYuMark(ownerId),
       clearDeYuMark: (ownerId) => engine.clearDeYuMark(ownerId),
       canRewindRound: () => engine.roundCheckpoint !== null,
+      isMaxHand: (id) => engine.isMaxHand(id),
+      isGengZiDdzActive: (id) => engine.gengZiDdzActiveFor(id),
+      hasLegalResponse: (id) => engine.legalResponses(id).length > 0,
       usage: {
         canUse: (skillId, limit?: SkillUsageLimit) => engine.usage.canUse(usageOwner, skillId, limit),
         remaining: (skillId, limit?: SkillUsageLimit) => engine.usage.remaining(usageOwner, skillId, limit),
@@ -5888,6 +5933,33 @@ export class GameEngine {
   private singleBeatsPairFor(playerId: string): boolean {
     if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
     return this.hasRoleFlag(playerId, 'singleBeatsPair');
+  }
+
+  /** 拙算 / 自疑（耿子）：手牌数是否为全场最多（并列最多也算，按服务端真实手牌+扣置口径） */
+  private isMaxHand(playerId: string): boolean {
+    if (this.eliminated.has(playerId) || this.isPetrified(playerId) || this.hasSkillsDisabled(playerId)) return false;
+    const mine = this.handHeldTotal(playerId);
+    for (const p of this.players) {
+      if (p.id === playerId || this.eliminated.has(p.id)) continue;
+      if (this.handHeldTotal(p.id) > mine) return false;
+    }
+    return true;
+  }
+
+  /** 拙算（耿子）：本回合首次出牌且手牌为全场最多（含并列）→ 启用完整斗地主出牌规则 */
+  private gengZiDdzActiveFor(playerId: string): boolean {
+    if (this.phase !== 'playing') return false;
+    if (!this.hasRoleFlag(playerId, 'gengZiDdz')) return false;
+    if (this.roundPlayedIds.has(playerId)) return false;
+    return this.isMaxHand(playerId);
+  }
+
+  /** 轮末获得牌权时的默认摸牌数：耿子【拙算】全场最多时摸 2 张，非全场最多降回常规 1 张 */
+  private roundStartDrawCountFor(drawId: string): number {
+    if (this.hasRoleFlag(drawId, 'gengZiDdz') && this.isMaxHand(drawId)) {
+      return Math.max(2, this.cfg.roundEnd.drawCount);
+    }
+    return this.cfg.roundEnd.drawCount;
   }
 
   /** 德育（狄唙）：同步清理已失效的虚拟贴牌标记（实体牌已离手、或施法者/目标已淘汰） */
@@ -6250,7 +6322,7 @@ export class GameEngine {
           );
           return;
         }
-        const drawN = cp.roundDrawCountOverride ?? this.cfg.roundEnd.drawCount;
+        const drawN = cp.roundDrawCountOverride ?? this.roundStartDrawCountFor(drawId);
         this.roundDrawCountOverride = null;
         this.inRoundEndDraw = true;
         let drew = 0;

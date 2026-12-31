@@ -354,6 +354,15 @@ function StatusBadges({
         </span>
       )}
 
+      {isSelfBar && snap.gengZiDdzActive && (
+        <span
+          className="status-badge status-wild"
+          title="【拙算】当前手牌为全场最多且本回合尚未出牌：本手启用完整斗地主规则（王不当百搭、4 张起炸、豁免留 2，支持光三/三带一/三带二/飞机/四带二/王炸）"
+        >
+          🃏 斗地主
+        </span>
+      )}
+
       {duMarks > 0 && (
         <span
           className="status-badge status-du-marks"

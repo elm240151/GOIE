@@ -16,6 +16,7 @@ import {
   getRoleMeta,
   isJoker,
   listPlayable,
+  listPlayableDdz,
   pointValue,
   RANK_2,
   RANK_3,
@@ -72,8 +73,9 @@ function visibleHand(p: PlayerPublic): number {
 }
 
 function handLimitOf(me: PlayerPublic, skillsDisabled: boolean): number {
-  if (skillsDisabled) return defaultRules.hand.limit;
   const role = getRole(me.roleId);
+  if (role?.handLimit !== undefined) return role.handLimit;
+  if (skillsDisabled) return defaultRules.hand.limit;
   if (role?.noHandLimit) return 999;
   if (role?.greedy) return 30;
   if (role?.doubleSupply) return defaultRules.hand.limit * 2;
@@ -127,7 +129,9 @@ export function analyzeBotSituation(
 
   const normalPlays =
     myHand.length > 0
-      ? listPlayable(myHand, snap.table, defaultRules, rev, effSolo, liu2Exempt)
+      ? snap.gengZiDdzActive
+        ? listPlayableDdz(myHand, snap.table, defaultRules, rev)
+        : listPlayable(myHand, snap.table, defaultRules, rev, effSolo, liu2Exempt)
       : [];
   const finishRank = rev ? RANK_3 : RANK_2;
   const canBeatNormally = snap.table === null ? myHand.length > 0 : normalPlays.length > 0;

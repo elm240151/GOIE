@@ -13,6 +13,7 @@ const TYPE_CLASS: Record<Combo['type'], string> = {
   singleJoker: 'combo-single',
   jokerPair: 'combo-pair',
   gap: 'combo-gap',
+  ddz: 'combo-straight',
 };
 
 interface Props {
@@ -27,14 +28,22 @@ interface Props {
 }
 
 export default function ComboBadge({ combo, small, retagged, onCardClick, flippedCardId }: Props) {
-  // 按解析结果重建牌面顺序（王放到它补的位置），复用 resolved 顺序（缺牌安全跳过防白屏）
-  const cards = combo.resolved.flatMap((r) => {
+  // 按解析结果重建牌面顺序（王放到它补的位置）；斗地主/单王/对王/王炸直接展示原牌面不补「当 X」
+  const plainJoker = !!combo.ddz || combo.type === 'singleJoker' || combo.type === 'jokerPair';
+  const usedIds = new Set<number>();
+  const cards: (Combo['cards'][number] & { asRank?: Combo['rank'] })[] = [];
+  for (const r of combo.resolved) {
     const c = combo.cards.find((x) => x.id === r.cardId);
-    if (!c) return [];
-    return [isJoker(c) ? { ...c, asRank: r.rank } : { ...c, asRank: undefined }];
-  });
+    if (!c) continue;
+    usedIds.add(c.id);
+    cards.push(isJoker(c) && !plainJoker && r.rank <= 15 ? { ...c, asRank: r.rank } : { ...c, asRank: undefined });
+  }
+  for (const c of combo.cards) {
+    if (!usedIds.has(c.id)) cards.push({ ...c, asRank: undefined });
+  }
+  const typeCls = combo.ddzKind === 'rocket' ? 'combo-bomb' : TYPE_CLASS[combo.type];
   return (
-    <span className={`combo-badge ${TYPE_CLASS[combo.type]} ${small ? 'combo-small' : ''} ${retagged ? 'combo-retagged' : ''}`}>
+    <span className={`combo-badge ${typeCls} ${small ? 'combo-small' : ''} ${retagged ? 'combo-retagged' : ''}`}>
       <span className="combo-label">{combo.label}</span>
       <span className="combo-cards">
         {cards.map((c, i) => {

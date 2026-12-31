@@ -606,6 +606,12 @@ export interface EngineFacade {
   clearDeYuMark(ownerId: string): boolean;
   /** 嘉宾（狄唙）：当前是否存在可回溯的回合初时间快照 */
   canRewindRound(): boolean;
+  /** 拙算 / 自疑（耿子）：某玩家当前手牌数是否为全场最多（并列最多也算，按真实手牌含扣置口径） */
+  isMaxHand(playerId: string): boolean;
+  /** 拙算（耿子）：某玩家当前是否处于本回合首次斗地主出牌规则生效态 */
+  isGengZiDdzActive(playerId: string): boolean;
+  /** 自疑（耿子）：某玩家对当前桌面牌是否存在任意合法响应（含当前可用的斗地主规则） */
+  hasLegalResponse(playerId: string): boolean;
   /** 通用技能次数追踪器门面（按角色实例绑定） */
   usage: SkillUsageFacade;
 }
@@ -936,6 +942,19 @@ export interface RoleDef {
    * 现充（狄唙）：可以用单牌接对子（正序大一级或单 2，倒序小一级或单 3，不含对王）。
    */
   singleBeatsPair?: boolean;
+  /**
+   * 拙算（耿子）：自定义常驻手牌上限（如 30 张）。
+   */
+  handLimit?: number;
+  /**
+   * 拙算（耿子）：先手 / 非先手自定义初始手牌张数（如先手 20、非先手 17）。
+   */
+  initialHandFirst?: number;
+  initialHandOther?: number;
+  /**
+   * 拙算（耿子，锁定技）：手牌为全场最多（含并列）时，每回合第一次出牌采用完整斗地主出牌规则（王不当百搭、4 张起炸、豁免留 2），且获牌权摸 2 张。
+   */
+  gengZiDdz?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

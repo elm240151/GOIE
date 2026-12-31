@@ -85,6 +85,7 @@ const smokeYyXue: RoleDef = {
         played.type === 'bomb' ||
         played.type === 'singleJoker' ||
         played.type === 'jokerPair' ||
+        played.ddzKind === 'rocket' ||
         played.imperial === true ||
         ((played.type === 'single' || played.type === 'pair') &&
           played.rank === 12 &&

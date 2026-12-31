@@ -6,6 +6,7 @@ import {
   GameEngine,
   getRoleMeta,
   getRoleOriginId,
+  listPlayableDdz,
   mulberry32,
   SERVER_EVENTS,
   type ActionResult,
@@ -1279,7 +1280,27 @@ export class Room {
       })
     );
     let r: ActionResult | null = null;
-    if (plan.pass) {
+    // 耿子【拙算】斗地主规则激活时：直接从斗地主合法牌型中选最优出牌（起牌优先走多张组合，跟牌优先非炸最小压牌）
+    if (mySnap.gengZiDdzActive) {
+      const myHand = mySnap.players.find((p) => p.id === botId)?.hand ?? [];
+      const ddzPlays = listPlayableDdz(myHand, mySnap.table, defaultRules, mySnap.orderReversed);
+      const isBombLike = (c: Combo) => c.type === 'bomb' || c.ddzKind === 'rocket';
+      const sortedDdz = [...ddzPlays].sort((a, b) => {
+        const ba = isBombLike(a) ? 1 : 0;
+        const bb = isBombLike(b) ? 1 : 0;
+        if (ba !== bb) return ba - bb;
+        if (mySnap.table === null && b.length !== a.length) return b.length - a.length;
+        return a.rank - b.rank;
+      });
+      for (const combo of sortedDdz) {
+        const t = engine.playCards(botId, combo.cards.map((c) => c.id));
+        if (t.ok) {
+          r = t;
+          break;
+        }
+      }
+    }
+    if (!r && plan.pass) {
       const p = engine.pass(botId);
       if (p.ok) r = p;
     }

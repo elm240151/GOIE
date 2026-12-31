@@ -144,6 +144,8 @@ export interface GameSnapshot {
   boardCards?: { playerId: string; zone: string; cards: Card[] }[];
   /** 德育（狄唙）：当前正置在他人面前的虚拟贴牌标记（实体牌仍留在狄唙手牌内，明置公开） */
   deYuMarks?: { ownerId: string; targetId: string; card: Card }[];
+  /** 拙算（耿子）：查看者当前是否满足「全场最多（含并列）且本回合首次出牌」的斗地主规则激活态（服务端权威计算） */
+  gengZiDdzActive?: boolean;
   /** 小花【鬼才】当前处于一次性约数/倍数响应武装中的玩家 id */
   guiCaiArmedId?: string | null;
   /** 神阿毛【AH！NO】单 J 全局出牌方向（1 = 顺时针，-1 = 逆时针，跨轮保持至再次打出单 J） */

@@ -1293,14 +1293,15 @@
       "engine": false
     },
     {
-      "id": "bp:耿子",
+      "id": "geng-zi",
       "name": "耿子",
+      "engineName": "耿子",
       "faction": "teachers",
       "gender": "女",
       "seriesId": "series:耿子",
       "seriesName": "耿子",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "bao-guo",

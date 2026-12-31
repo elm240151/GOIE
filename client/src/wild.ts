@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, canSingleBeatPair, cardMatchesUnoForcedSuit, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, mouXiaoHuaMod13Combo, parseCombo, RANK_2, RANK_3, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, canSingleBeatPair, cardMatchesUnoForcedSuit, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, listPlayableDdz, mouXiaoHuaMod13Combo, parseCombo, parseDdzCombo, RANK_2, RANK_3, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -35,8 +35,10 @@ export function parseComboWithWild(
   elmySplitResponse?: boolean,
   extraWildIds?: readonly number[],
   guiCaiArmed?: boolean,
-  mouXiaoHuaBoShi?: boolean
+  mouXiaoHuaBoShi?: boolean,
+  gengZiDdzActive?: boolean
 ): Combo | null {
+  if (gengZiDdzActive) return parseDdzCombo(cards, rev);
   const wrap = (c: Combo | null): Combo | null => (c && straightAsBomb && c.type === 'straight' ? straightAsBombCombo(c) : c);
   const plain = wrap(parseCombo(cards, defaultRules, rev, soloJoker));
   const wild = wildIdsOf(hand, wildRanks, extraWildIds);
@@ -83,9 +85,18 @@ export function playableWithWild(
   guiCaiArmed?: boolean,
   unoState?: { active: boolean; awakened: boolean; tableUnoSuit: number | null; allowMultiSuitMatch?: boolean },
   mouXiaoHuaBoShi?: boolean,
-  singleBeatsPair?: boolean
+  singleBeatsPair?: boolean,
+  gengZiDdzActive?: boolean
 ): Combo[] {
   if (mouXiaoHuaBoShi && table && table.type !== 'single') return [];
+  if (gengZiDdzActive) {
+    let ddzOut = listPlayableDdz(hand, table, defaultRules, rev);
+    if (unoState?.tableUnoSuit != null) {
+      const fs = unoState.tableUnoSuit;
+      ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+    }
+    return ddzOut;
+  }
   const wild = wildIdsOf(hand, wildRanks, extraWildIds);
   const key = (c: Combo) => `${c.type}:${c.rank}:${c.length}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
   if (unoState?.active) {

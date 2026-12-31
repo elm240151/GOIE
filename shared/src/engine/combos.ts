@@ -13,10 +13,21 @@
 // - 留 X 禁止收尾：正序单 2/对 2、倒序单 3/对 3（含王补），打出后手牌清空 → 不可出（listPlayable 直接排除）
 // - 翻面接（轴承端庄，type 'gap'）：剩余非法牌型被后继接出的桌面（如 345 翻 4 → 接 46）——不是可解析的牌型，
 //   只能由引擎经 validateFlipResponse 构造；只有炸弹能压（特殊技能例外），枚举（listPlayable）只给炸弹
-import { RANK_2, RANK_3, RANK_A, isJoker, isRank, pointValue, rankLabel, suitChoices, type Card, type CardRank, type Rank } from '../cards';
+import { JOKER_BIG, JOKER_SMALL, RANK_2, RANK_3, RANK_A, isJoker, isRank, pointValue, rankLabel, suitChoices, type Card, type CardRank, type Rank } from '../cards';
 import type { RuleConfig } from '../config';
 
-export type ComboType = 'single' | 'pair' | 'straight' | 'consecutivePairs' | 'bomb' | 'singleJoker' | 'jokerPair' | 'gap';
+export type ComboType = 'single' | 'pair' | 'straight' | 'consecutivePairs' | 'bomb' | 'singleJoker' | 'jokerPair' | 'gap' | 'ddz';
+
+export type DdzKind =
+  | 'triple'
+  | 'tripleOne'
+  | 'triplePair'
+  | 'plane'
+  | 'planeSingle'
+  | 'planePair'
+  | 'fourTwo'
+  | 'fourTwoPairs'
+  | 'rocket';
 
 export interface Combo {
   type: ComboType;
@@ -34,9 +45,16 @@ export interface Combo {
   jinKe?: boolean;
   /** 玉律（神女）：本手牌无花色与颜色 */
   suitless?: boolean;
+  /** 拙算（耿子）：斗地主规则打出的牌型标记 */
+  ddz?: boolean;
+  /** 拙算（耿子）：斗地主专属牌型子类型 */
+  ddzKind?: DdzKind;
+  /** 拙算（耿子）：飞机连组数（如 333444 为 2） */
+  ddzCoreLen?: number;
 }
 
-export const comboKey = (c: Combo): string => `${c.type}:${c.rank}:${c.length}`;
+export const comboKey = (c: Combo): string =>
+  `${c.type}${c.ddzKind ? `:${c.ddzKind}:${c.ddzCoreLen ?? 1}` : ''}:${c.rank}:${c.length}`;
 
 /** 格式化小数均数点数（德育·常侍【无问】：如 4 → "4"，4.5 → "4.5"，13 → "K"，11.5 → "J.5"） */
 export function formatAvgRank(avg: number): string {
@@ -363,6 +381,14 @@ export function isExactSameCombo(combo: Combo, table: Combo | null): boolean {
 
 export function canBeat(combo: Combo, table: Combo | null, cfg: RuleConfig, rev = false): boolean {
   if (table === null) return true;
+  // 拙算（耿子）斗地主专属牌型：王炸最大不可被炸；其余光三/三带/飞机/四带二对常规玩家只能炸掉
+  if (table.type === 'ddz') {
+    if (table.ddzKind === 'rocket') return false;
+    return combo.type === 'bomb' || combo.ddzKind === 'rocket';
+  }
+  if (combo.type === 'ddz') {
+    return combo.ddzKind === 'rocket';
+  }
   // 翻面接（轴承端庄）接出的非法牌型桌面：只有炸弹能压（其余响应经技能豁免，如斜视的 allowAnyway 不作用于 gap）
   if (table.type === 'gap') return combo.type === 'bomb';
   if (combo.type === 'gap') return false; // gap 组合只作为桌面出现（防御）
@@ -478,7 +504,7 @@ export function exactFollows(
  * 单王/对王桌面（王类牌型，点数无穷）无实际点数 → 不可发动；起牌（无桌面）不可发动。
  */
 export function ouYaCovers(combo: Combo, table: Combo | null): boolean {
-  if (!table) return false;
+  if (!table || table.ddzKind === 'rocket') return false;
   const need = new Set<number>();
   for (const r of table.resolved) if (isRank(r.rank)) need.add(r.rank);
   if (need.size === 0) return false;
@@ -858,6 +884,7 @@ export function validateFlipResponse(
   allowSoloJoker = false
 ): FlipResponse {
   if (!table) return { ok: false, reason: '起牌时不能发动【端庄】（只能在响应时翻面）' };
+  if (table.ddzKind === 'rocket') return { ok: false, reason: '王炸为最大牌型，无法翻面响应' };
   const flipped = table.cards.find((c) => c.id === flippedCardId);
   if (!flipped) return { ok: false, reason: '翻面的牌不在桌面上' };
   if (cards.length === 0) return { ok: false, reason: '请选择要出的牌' };
@@ -923,7 +950,7 @@ export function validateFlipResponse(
 
 /** 提取一手桌面牌逐张的判定点数列表（用于界·柱神【巨能柱】逐张差 0/1 响应） */
 function tableTargetRanks(table: Combo, rev: boolean): number[] | null {
-  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  if (table.type === 'singleJoker' || table.type === 'jokerPair' || table.ddzKind === 'rocket') return null;
   const effLen = Math.max(table.length, table.cards.length);
   if (table.resolved.length === effLen) {
     return table.resolved.map((r) => r.rank);
@@ -1014,6 +1041,7 @@ export function elmySplitResponseCombo(
   rev = false,
   allowSoloJoker = false,
 ): Combo | null {
+  if (table?.ddzKind === 'rocket') return null;
   const resolved = matchElementwiseDiff1(cards, table, rev);
   if (!resolved) return null;
   const std = parseCombo(cards, cfg, rev, allowSoloJoker);
@@ -1117,7 +1145,7 @@ export function matchGuiCaiDivisorMultiple(
   table: Combo | null,
 ): { cardId: number; rank: Rank }[] | null {
   if (!table || cards.length !== table.length || cards.length === 0) return null;
-  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  if (table.type === 'singleJoker' || table.type === 'jokerPair' || table.ddzKind === 'rocket') return null;
   const targets = table.resolved.map((r) => ({ rank: r.rank, pt: pointValue(r.rank) }));
   if (targets.length !== cards.length) return null;
 
@@ -1187,7 +1215,7 @@ export function findOneGuiCaiCombo(
   allowSoloJoker = false,
 ): Combo | null {
   if (!table || hand.length < table.length || table.length === 0) return null;
-  if (table.type === 'singleJoker' || table.type === 'jokerPair') return null;
+  if (table.type === 'singleJoker' || table.type === 'jokerPair' || table.ddzKind === 'rocket') return null;
   const targets = table.resolved.map((r) => pointValue(r.rank));
   const m = targets.length;
   const h = hand.length;
@@ -1414,4 +1442,620 @@ export function canSingleBeatPair(combo: Combo, table: Combo | null, _cfg: RuleC
   if (combo.rank === topRank) return true;
   const step = reversed ? -1 : 1;
   return combo.rank === table.rank + step;
+}
+
+// ---------- 拙算（耿子）：完整斗地主出牌规则 ----------
+
+/** 斗地主普通点数大小序（3..2，倒序时镜像反转：2 < A < ... < 4 < 3） */
+function ddzRankOrder(rank: number, rev: boolean): number {
+  if (rank === JOKER_BIG) return 101;
+  if (rank === JOKER_SMALL) return 100;
+  return rev ? 20 - rank : rank;
+}
+
+function ddzResolved(cards: readonly Card[]): { cardId: number; rank: Rank }[] {
+  return cards.filter((c) => isRank(c.rank)).map((c) => ({ cardId: c.id, rank: c.rank as Rank }));
+}
+
+function ddzAllPairs(cards: readonly Card[]): boolean {
+  if (cards.length === 0 || cards.length % 2 !== 0) return false;
+  const counts = new Map<number, number>();
+  for (const c of cards) {
+    if (isJoker(c)) return false;
+    counts.set(c.rank, (counts.get(c.rank) ?? 0) + 1);
+  }
+  for (const cnt of counts.values()) {
+    if (cnt % 2 !== 0) return false;
+  }
+  return true;
+}
+
+/**
+ * 耿子【拙算】斗地主牌型解析（王不当百搭，4 张起炸，光三非炸弹）：
+ * 支持单张（含单小王/单大王）、对子、光三、三带一、三带二、顺子（≥5）、连对（≥3对）、
+ * 飞机（不带/带单/带对，≥2 连续三张不含 2）、四带两单、四带两对、4 张及以上炸弹、王炸（小王+大王）。
+ */
+export function parseDdzCombo(cards: readonly Card[], rev = false): Combo | null {
+  const n = cards.length;
+  if (n === 0) return null;
+  const sorted = [...cards].sort((a, b) => a.rank - b.rank || a.id - b.id);
+
+  // 1. 单张（含单小王 / 单大王）
+  if (n === 1) {
+    const c = sorted[0]!;
+    if (isJoker(c)) {
+      return {
+        type: 'singleJoker',
+        cards: sorted,
+        rank: c.rank as Rank,
+        length: 1,
+        resolved: [{ cardId: c.id, rank: c.rank as Rank }],
+        label: c.rank === JOKER_BIG ? '大王（斗地主）' : '小王（斗地主）',
+        ddz: true,
+      };
+    }
+    return {
+      type: 'single',
+      cards: sorted,
+      rank: c.rank as Rank,
+      length: 1,
+      resolved: [{ cardId: c.id, rank: c.rank as Rank }],
+      label: rankLabel(c.rank),
+      ddz: true,
+    };
+  }
+
+  // 2. 王炸（小王 + 大王）、对小王 / 对大王、普通对子
+  if (n === 2) {
+    const a = sorted[0]!;
+    const b = sorted[1]!;
+    if (a.rank === JOKER_SMALL && b.rank === JOKER_BIG) {
+      return {
+        type: 'ddz',
+        ddz: true,
+        ddzKind: 'rocket',
+        cards: sorted,
+        rank: JOKER_BIG as unknown as Rank,
+        length: 2,
+        resolved: sorted.map((c) => ({ cardId: c.id, rank: c.rank as Rank })),
+        label: '王炸',
+      };
+    }
+    if (isJoker(a) && isJoker(b) && a.rank === b.rank) {
+      return {
+        type: 'jokerPair',
+        ddz: true,
+        cards: sorted,
+        rank: a.rank as Rank,
+        length: 2,
+        resolved: sorted.map((c) => ({ cardId: c.id, rank: c.rank as Rank })),
+        label: a.rank === JOKER_BIG ? '对大王' : '对小王',
+      };
+    }
+    if (!isJoker(a) && !isJoker(b) && a.rank === b.rank) {
+      return {
+        type: 'pair',
+        ddz: true,
+        cards: sorted,
+        rank: a.rank as Rank,
+        length: 2,
+        resolved: ddzResolved(sorted),
+        label: `对${rankLabel(a.rank)}`,
+      };
+    }
+    return null;
+  }
+
+  // 统计非王点数频次与王数量
+  const counts = new Map<Rank, Card[]>();
+  let jokerCount = 0;
+  for (const c of sorted) {
+    if (isJoker(c)) {
+      jokerCount++;
+    } else if (isRank(c.rank)) {
+      const arr = counts.get(c.rank) ?? [];
+      arr.push(c);
+      counts.set(c.rank, arr);
+    }
+  }
+
+  // 3. 炸弹（4 张及以上同点非王牌）
+  if (jokerCount === 0 && counts.size === 1 && n >= 4) {
+    const [r] = [...counts.keys()];
+    return {
+      type: 'bomb',
+      ddz: true,
+      cards: sorted,
+      rank: r!,
+      length: n,
+      resolved: ddzResolved(sorted),
+      label: `炸弹 ${n}×${rankLabel(r!)}`,
+    };
+  }
+
+  // 4. 光三（3 张同点非王牌，非炸弹）
+  if (jokerCount === 0 && counts.size === 1 && n === 3) {
+    const [r] = [...counts.keys()];
+    return {
+      type: 'ddz',
+      ddz: true,
+      ddzKind: 'triple',
+      ddzCoreLen: 1,
+      cards: sorted,
+      rank: r!,
+      length: 3,
+      resolved: ddzResolved(sorted),
+      label: `三张 ${rankLabel(r!)}`,
+    };
+  }
+
+  // 5. 三带一（3 张同点非王 + 任意 1 张异点牌，可带王）
+  if (n === 4) {
+    for (const [r, arr] of counts) {
+      if (arr.length === 3) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'tripleOne',
+          ddzCoreLen: 1,
+          cards: sorted,
+          rank: r,
+          length: 4,
+          resolved: ddzResolved(sorted),
+          label: `三带一 ${rankLabel(r)}`,
+        };
+      }
+    }
+    return null;
+  }
+
+  // 6. 三带二（3 张同点非王 + 1 对非王对子）
+  if (n === 5 && jokerCount === 0 && counts.size === 2) {
+    let triRank: Rank | null = null;
+    let hasPair = false;
+    for (const [r, arr] of counts) {
+      if (arr.length === 3) triRank = r;
+      else if (arr.length === 2) hasPair = true;
+    }
+    if (triRank !== null && hasPair) {
+      return {
+        type: 'ddz',
+        ddz: true,
+        ddzKind: 'triplePair',
+        ddzCoreLen: 1,
+        cards: sorted,
+        rank: triRank,
+        length: 5,
+        resolved: ddzResolved(sorted),
+        label: `三带二 ${rankLabel(triRank)}`,
+      };
+    }
+  }
+
+  // 7. 顺子（≥5 张连续非王非 2 单牌）
+  if (jokerCount === 0 && n >= 5 && counts.size === n && !counts.has(RANK_2)) {
+    const ranks = [...counts.keys()].sort((a, b) => a - b);
+    if (ranks[ranks.length - 1]! - ranks[0]! + 1 === n) {
+      const display = rev ? [...ranks].reverse() : ranks;
+      const orderedCards = display.map((r) => counts.get(r)![0]!);
+      return {
+        type: 'straight',
+        ddz: true,
+        cards: orderedCards,
+        rank: (rev ? ranks[ranks.length - 1]! : ranks[0]!) as Rank,
+        length: n,
+        resolved: ddzResolved(orderedCards),
+        label: `顺子 ${display.map(rankLabel).join('-')}`,
+      };
+    }
+  }
+
+  // 8. 连对（≥3 对连续非王非 2 对子）
+  if (jokerCount === 0 && n >= 6 && n % 2 === 0 && !counts.has(RANK_2)) {
+    const pairs = n / 2;
+    if (counts.size === pairs && [...counts.values()].every((arr) => arr.length === 2)) {
+      const ranks = [...counts.keys()].sort((a, b) => a - b);
+      if (ranks[ranks.length - 1]! - ranks[0]! + 1 === pairs) {
+        const display = rev ? [...ranks].reverse() : ranks;
+        const orderedCards = display.flatMap((r) => counts.get(r)!);
+        return {
+          type: 'consecutivePairs',
+          ddz: true,
+          cards: orderedCards,
+          rank: (rev ? ranks[ranks.length - 1]! : ranks[0]!) as Rank,
+          length: n,
+          resolved: ddzResolved(orderedCards),
+          label: `连对 ${display.map((r) => `${rankLabel(r)}${rankLabel(r)}`).join('')}`,
+        };
+      }
+    }
+  }
+
+  // 9. 飞机（≥2 连续非王非 2 三张：光飞机 / 飞机带单 / 飞机带对）
+  const tripleRanks = [...counts.entries()]
+    .filter(([r, arr]) => r !== RANK_2 && arr.length >= 3)
+    .map(([r]) => r)
+    .sort((a, b) => a - b);
+
+  if (tripleRanks.length >= 2) {
+    // 枚举所有长度 k >= 2 的连续三张段（按最长且主体最大优先）
+    const runs: Rank[][] = [];
+    for (let i = 0; i < tripleRanks.length; i++) {
+      const run: Rank[] = [tripleRanks[i]!];
+      for (let j = i + 1; j < tripleRanks.length; j++) {
+        if (tripleRanks[j]! === run[run.length - 1]! + 1) {
+          run.push(tripleRanks[j]!);
+          runs.push([...run]);
+        } else {
+          break;
+        }
+      }
+    }
+    runs.sort((a, b) => {
+      if (b.length !== a.length) return b.length - a.length;
+      const ra = rev ? a[a.length - 1]! : a[0]!;
+      const rb = rev ? b[b.length - 1]! : b[0]!;
+      return ddzRankOrder(rb, rev) - ddzRankOrder(ra, rev);
+    });
+
+    for (const run of runs) {
+      const k = run.length;
+      if (n !== 3 * k && n !== 4 * k && n !== 5 * k) continue;
+      // 扣除主体 3k 张后检查剩余翅膀
+      const coreIds = new Set<number>();
+      for (const r of run) {
+        const arr = counts.get(r)!;
+        for (let idx = 0; idx < 3; idx++) coreIds.add(arr[idx]!.id);
+      }
+      const wings = sorted.filter((c) => !coreIds.has(c.id));
+      const headRank = (rev ? run[run.length - 1]! : run[0]!) as Rank;
+      const coreLabel = (rev ? [...run].reverse() : run).map(rankLabel).join('-');
+
+      if (n === 3 * k && wings.length === 0) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'plane',
+          ddzCoreLen: k,
+          cards: sorted,
+          rank: headRank,
+          length: n,
+          resolved: ddzResolved(sorted),
+          label: `飞机 ${coreLabel}`,
+        };
+      }
+      if (n === 4 * k && wings.length === k) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'planeSingle',
+          ddzCoreLen: k,
+          cards: sorted,
+          rank: headRank,
+          length: n,
+          resolved: ddzResolved(sorted),
+          label: `飞机带单 ${coreLabel}`,
+        };
+      }
+      if (n === 5 * k && wings.length === 2 * k && ddzAllPairs(wings)) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'planePair',
+          ddzCoreLen: k,
+          cards: sorted,
+          rank: headRank,
+          length: n,
+          resolved: ddzResolved(sorted),
+          label: `飞机带对 ${coreLabel}`,
+        };
+      }
+    }
+  }
+
+  // 10. 四带二（四带两单 6 张 / 四带两对 8 张）
+  if (n === 6 || n === 8) {
+    const quadRanks = [...counts.entries()]
+      .filter(([, arr]) => arr.length >= 4)
+      .map(([r]) => r)
+      .sort((a, b) => ddzRankOrder(b, rev) - ddzRankOrder(a, rev));
+    for (const qr of quadRanks) {
+      const quadIds = new Set(counts.get(qr)!.slice(0, 4).map((c) => c.id));
+      const wings = sorted.filter((c) => !quadIds.has(c.id));
+      if (n === 6 && wings.length === 2) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'fourTwo',
+          ddzCoreLen: 1,
+          cards: sorted,
+          rank: qr,
+          length: 6,
+          resolved: ddzResolved(sorted),
+          label: `四带两单 ${rankLabel(qr)}`,
+        };
+      }
+      if (n === 8 && wings.length === 4 && ddzAllPairs(wings)) {
+        return {
+          type: 'ddz',
+          ddz: true,
+          ddzKind: 'fourTwoPairs',
+          ddzCoreLen: 1,
+          cards: sorted,
+          rank: qr,
+          length: 8,
+          resolved: ddzResolved(sorted),
+          label: `四带两对 ${rankLabel(qr)}`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 耿子【拙算】斗地主比大小（不限恰好大 1 级，任意更大同型即可压；4 张+炸弹压非炸；王炸最大；倒序同步反转）。
+ */
+export function canDdzBeat(combo: Combo, table: Combo | null, _cfg: RuleConfig, rev = false): boolean {
+  if (table === null) return true;
+  if (table.type === 'ddz' && table.ddzKind === 'rocket') return false;
+  if (combo.type === 'ddz' && combo.ddzKind === 'rocket') return true;
+  if (table.type === 'gap') return combo.type === 'bomb';
+  if (combo.type === 'bomb') {
+    if (table.type !== 'bomb') return true;
+    if (combo.length !== table.length) return combo.length > table.length;
+    if (combo.imperial && !table.imperial) return true;
+    if (table.imperial && !combo.imperial) return false;
+    return rev ? combo.rank < table.rank : combo.rank > table.rank;
+  }
+  if (table.type === 'bomb') return false;
+
+  // 单牌与单王（小王 < 大王，正倒序均大于普通单牌）
+  if (
+    (combo.type === 'single' || combo.type === 'singleJoker') &&
+    (table.type === 'single' || table.type === 'singleJoker')
+  ) {
+    if (table.imperial && !combo.imperial && combo.type !== 'singleJoker') return false;
+    const cRank = combo.type === 'singleJoker' ? (combo.cards[0]?.rank ?? combo.rank) : combo.rank;
+    const tRank = table.type === 'singleJoker' ? (table.cards[0]?.rank ?? table.rank) : table.rank;
+    return ddzRankOrder(cRank, rev) > ddzRankOrder(tRank, rev);
+  }
+
+  // 对子与对王（对大王 > 对小王 > 一切普通对子含对 2/对 3）
+  if (
+    (combo.type === 'pair' || combo.type === 'jokerPair') &&
+    (table.type === 'pair' || table.type === 'jokerPair')
+  ) {
+    if (table.imperial && !combo.imperial && combo.type !== 'jokerPair') return false;
+    const cRank = combo.type === 'jokerPair' ? (combo.cards[0]?.rank ?? combo.rank) : combo.rank;
+    const tRank = table.type === 'jokerPair' ? (table.cards[0]?.rank ?? table.rank) : table.rank;
+    return ddzRankOrder(cRank, rev) > ddzRankOrder(tRank, rev);
+  }
+
+  if (combo.type !== table.type) return false;
+
+  if (combo.type === 'straight' || combo.type === 'consecutivePairs') {
+    if (combo.length !== table.length) return false;
+    return ddzRankOrder(combo.rank, rev) > ddzRankOrder(table.rank, rev);
+  }
+
+  if (combo.type === 'ddz') {
+    if (combo.ddzKind !== table.ddzKind) return false;
+    if ((combo.ddzCoreLen ?? 1) !== (table.ddzCoreLen ?? 1)) return false;
+    if (combo.length !== table.length) return false;
+    return ddzRankOrder(combo.rank, rev) > ddzRankOrder(table.rank, rev);
+  }
+
+  return false;
+}
+
+/** 耿子【拙算】枚举当前手牌在斗地主规则下的合法可出牌组合（供 playableOf / 自疑 / 人机 / autoPass 共用） */
+export function listPlayableDdz(
+  hand: readonly Card[],
+  table: Combo | null,
+  cfg: RuleConfig,
+  rev = false,
+): Combo[] {
+  if (hand.length === 0) return [];
+  if (table?.type === 'ddz' && table.ddzKind === 'rocket') return [];
+
+  const byRank = new Map<Rank, Card[]>();
+  const smallJokers: Card[] = [];
+  const bigJokers: Card[] = [];
+  for (const c of [...hand].sort((a, b) => a.rank - b.rank || a.id - b.id)) {
+    if (c.rank === JOKER_SMALL) smallJokers.push(c);
+    else if (c.rank === JOKER_BIG) bigJokers.push(c);
+    else if (isRank(c.rank)) {
+      const arr = byRank.get(c.rank) ?? [];
+      arr.push(c);
+      byRank.set(c.rank, arr);
+    }
+  }
+
+  const out: Combo[] = [];
+  const seen = new Set<string>();
+  const pushIfValid = (cards: readonly Card[]) => {
+    const parsed = parseDdzCombo(cards, rev);
+    if (!parsed) return;
+    if (!canDdzBeat(parsed, table, cfg, rev)) return;
+    const k = `${comboKey(parsed)}|${parsed.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(parsed);
+    }
+  };
+
+  // 王炸（永远可出，压除王炸外一切）
+  if (smallJokers.length > 0 && bigJokers.length > 0) {
+    pushIfValid([smallJokers[0]!, bigJokers[0]!]);
+  }
+  // 4 张及以上炸弹
+  for (const arr of byRank.values()) {
+    for (let len = 4; len <= arr.length; len++) {
+      pushIfValid(arr.slice(0, len));
+    }
+  }
+
+  const needAll = table === null;
+
+  // 单牌（含单王）
+  if (needAll || table.type === 'single' || table.type === 'singleJoker') {
+    for (const arr of byRank.values()) pushIfValid([arr[0]!]);
+    if (smallJokers.length > 0) pushIfValid([smallJokers[0]!]);
+    if (bigJokers.length > 0) pushIfValid([bigJokers[0]!]);
+  }
+
+  // 对子（含对小王 / 对大王）
+  if (needAll || table.type === 'pair' || table.type === 'jokerPair') {
+    for (const arr of byRank.values()) {
+      if (arr.length >= 2) pushIfValid(arr.slice(0, 2));
+    }
+    if (smallJokers.length >= 2) pushIfValid([smallJokers[0]!, smallJokers[1]!]);
+    if (bigJokers.length >= 2) pushIfValid([bigJokers[0]!, bigJokers[1]!]);
+  }
+
+  // 顺子（≥5 张）
+  if (needAll || (table.type === 'straight' && table.length >= 5)) {
+    const minLen = needAll ? 5 : table.length;
+    const maxLen = needAll ? 12 : table.length;
+    for (let len = minLen; len <= maxLen; len++) {
+      for (let start = RANK_3; start + len - 1 <= RANK_A; start++) {
+        const picked: Card[] = [];
+        let ok = true;
+        for (let r = start; r < start + len; r++) {
+          const arr = byRank.get(r as Rank);
+          if (!arr || arr.length === 0) {
+            ok = false;
+            break;
+          }
+          picked.push(arr[0]!);
+        }
+        if (ok) pushIfValid(picked);
+      }
+    }
+  }
+
+  // 连对（≥3 对）
+  if (needAll || (table.type === 'consecutivePairs' && table.length >= 6)) {
+    const minPairs = needAll ? 3 : table.length / 2;
+    const maxPairs = needAll ? 12 : table.length / 2;
+    for (let pairs = minPairs; pairs <= maxPairs; pairs++) {
+      for (let start = RANK_3; start + pairs - 1 <= RANK_A; start++) {
+        const picked: Card[] = [];
+        let ok = true;
+        for (let r = start; r < start + pairs; r++) {
+          const arr = byRank.get(r as Rank);
+          if (!arr || arr.length < 2) {
+            ok = false;
+            break;
+          }
+          picked.push(arr[0]!, arr[1]!);
+        }
+        if (ok) pushIfValid(picked);
+      }
+    }
+  }
+
+  // 光三 / 三带一 / 三带二
+  if (needAll || (table.type === 'ddz' && (table.ddzKind === 'triple' || table.ddzKind === 'tripleOne' || table.ddzKind === 'triplePair'))) {
+    const needTriple = needAll || table.ddzKind === 'triple';
+    const needOne = needAll || table.ddzKind === 'tripleOne';
+    const needPair = needAll || table.ddzKind === 'triplePair';
+    for (const [r, arr] of byRank) {
+      if (arr.length < 3) continue;
+      const tri = arr.slice(0, 3);
+      if (needTriple) pushIfValid(tri);
+      if (needOne) {
+        const kicker = hand.find((c) => c.rank !== r);
+        if (kicker) pushIfValid([...tri, kicker]);
+      }
+      if (needPair) {
+        for (const [pr, parr] of byRank) {
+          if (pr !== r && parr.length >= 2) {
+            pushIfValid([...tri, parr[0]!, parr[1]!]);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 飞机（光飞机 / 飞机带单 / 飞机带对）
+  if (needAll || (table.type === 'ddz' && (table.ddzKind === 'plane' || table.ddzKind === 'planeSingle' || table.ddzKind === 'planePair'))) {
+    const minK = needAll ? 2 : (table.ddzCoreLen ?? 2);
+    const maxK = needAll ? 12 : (table.ddzCoreLen ?? 2);
+    for (let k = minK; k <= maxK; k++) {
+      for (let start = RANK_3; start + k - 1 <= RANK_A; start++) {
+        const core: Card[] = [];
+        const coreIds = new Set<number>();
+        let ok = true;
+        for (let r = start; r < start + k; r++) {
+          const arr = byRank.get(r as Rank);
+          if (!arr || arr.length < 3) {
+            ok = false;
+            break;
+          }
+          for (let i = 0; i < 3; i++) {
+            core.push(arr[i]!);
+            coreIds.add(arr[i]!.id);
+          }
+        }
+        if (!ok) continue;
+        if (needAll || table.ddzKind === 'plane') pushIfValid(core);
+        const rem = hand.filter((c) => !coreIds.has(c.id));
+        if ((needAll || table.ddzKind === 'planeSingle') && rem.length >= k) {
+          pushIfValid([...core, ...rem.slice(0, k)]);
+        }
+        if ((needAll || table.ddzKind === 'planePair') && rem.length >= 2 * k) {
+          const pairCards: Card[] = [];
+          const remByRank = new Map<Rank, Card[]>();
+          for (const c of rem) {
+            if (!isRank(c.rank)) continue;
+            const list = remByRank.get(c.rank) ?? [];
+            list.push(c);
+            remByRank.set(c.rank, list);
+          }
+          for (const list of remByRank.values()) {
+            for (let i = 0; i + 1 < list.length && pairCards.length < 2 * k; i += 2) {
+              pairCards.push(list[i]!, list[i + 1]!);
+            }
+          }
+          if (pairCards.length === 2 * k) pushIfValid([...core, ...pairCards]);
+        }
+      }
+    }
+  }
+
+  // 四带两单 / 四带两对
+  if (needAll || (table.type === 'ddz' && (table.ddzKind === 'fourTwo' || table.ddzKind === 'fourTwoPairs'))) {
+    for (const [r, arr] of byRank) {
+      if (arr.length < 4) continue;
+      const quad = arr.slice(0, 4);
+      const quadIds = new Set(quad.map((c) => c.id));
+      const rem = hand.filter((c) => !quadIds.has(c.id));
+      if ((needAll || table.ddzKind === 'fourTwo') && rem.length >= 2) {
+        const two = rem.filter((c) => c.rank !== r).slice(0, 2);
+        if (two.length === 2) pushIfValid([...quad, ...two]);
+      }
+      if ((needAll || table.ddzKind === 'fourTwoPairs') && rem.length >= 4) {
+        const pairCards: Card[] = [];
+        const remByRank = new Map<Rank, Card[]>();
+        for (const c of rem) {
+          if (!isRank(c.rank) || c.rank === r) continue;
+          const list = remByRank.get(c.rank) ?? [];
+          list.push(c);
+          remByRank.set(c.rank, list);
+        }
+        for (const list of remByRank.values()) {
+          for (let i = 0; i + 1 < list.length && pairCards.length < 4; i += 2) {
+            pairCards.push(list[i]!, list[i + 1]!);
+          }
+        }
+        if (pairCards.length === 4) pushIfValid([...quad, ...pairCards]);
+      }
+    }
+  }
+
+  return out;
 }

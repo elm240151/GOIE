@@ -451,10 +451,11 @@ function stopGiveTimer(): void {
   }
 }
 
-/** 手牌上限（与引擎 checkHandLimit 同口径：无上限 ∞ → 贪婪 30 → 两倍 40 → 默认 20） */
+/** 手牌上限（与引擎 checkHandLimit 同口径：无上限 ∞ → 自定义上限如耿子 30 → 贪婪 30 → 两倍 40 → 默认 20） */
 export function handLimitOf(roleId: string): number {
   const role = getRole(roleId);
   if (role?.noHandLimit) return Number.POSITIVE_INFINITY;
+  if (role?.handLimit !== undefined) return role.handLimit;
   if (role?.greedy) return 30;
   if (role?.doubleSupply) return defaultRules.hand.limit * 2;
   return defaultRules.hand.limit;

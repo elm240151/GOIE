@@ -127,6 +127,7 @@ const yyXue: RoleDef = {
         played.type === 'bomb' ||
         played.type === 'singleJoker' || // 橐驼单王：带"2 性质"压一切单张，正倒序都触发（2026-10-03 用户确认）
         played.type === 'jokerPair' || // 橐驼对王：压一切对子，正倒序都触发（2026-10-03 用户确认）
+        played.ddzKind === 'rocket' || // 拙算王炸（耿子）：最大牌型，同属炸弹性质触发巨石
         played.imperial === true || // 皇权（烟·杰杰）：同属压一切性质牌型
         (((played.type === 'single' && played.cards[0]!.rank === 12) ||
           (played.type === 'pair' && played.cards.every((c) => isJoker(c) || c.rank === 12))) &&

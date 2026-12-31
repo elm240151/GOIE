@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { canSingleBeatPair, cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { canDdzBeat, canSingleBeatPair, cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, isLocalPlayerRevealer, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useActiveSeasonSkin, useSkins } from '../skins';
 import { DUNHUANG_TABLE_ID, getSeasonSkinById } from '../skinConfigs/seasonSkins';
@@ -51,11 +51,19 @@ import Toast from '../components/Toast';
 
 /** 按解析顺序还原一手牌的实体牌面（王标出所当点数，与 ComboBadge 同口径）——中央暂存区用真实牌面展示 */
 function comboFaces(combo: Combo): { card: CardT; asRank?: Rank }[] {
-  return combo.resolved.flatMap((r) => {
+  const used = new Set<number>();
+  const out: { card: CardT; asRank?: Rank }[] = [];
+  const plainJoker = !!combo.ddz || combo.type === 'singleJoker' || combo.type === 'jokerPair';
+  for (const r of combo.resolved) {
     const c = combo.cards.find((x) => x.id === r.cardId);
-    if (!c) return [];
-    return [isJoker(c) ? { card: c, asRank: r.rank as Rank } : { card: c }];
-  });
+    if (!c) continue;
+    used.add(c.id);
+    out.push(isJoker(c) && !plainJoker && r.rank <= 15 ? { card: c, asRank: r.rank as Rank } : { card: c });
+  }
+  for (const c of combo.cards) {
+    if (!used.has(c.id)) out.push({ card: c });
+  }
+  return out;
 }
 
 export default function GameTable() {
@@ -591,13 +599,13 @@ export default function GameTable() {
         const dragGuiCai = snap?.guiCaiArmedId === myId;
         if (inSelection) {
           const pickedCards = myHand.filter((c) => selectedCardIds.includes(c.id));
-          if (parseComboWithWild(myHand, pickedCards, orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai)) {
+          if (parseComboWithWild(myHand, pickedCards, orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai, undefined, !!snap?.gengZiDdzActive)) {
             void play();
             return true;
           }
           return false;
         }
-        const singleCombo = parseComboWithWild(myHand, [card], orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai);
+        const singleCombo = parseComboWithWild(myHand, [card], orderRev, dragSoloJoker, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, dragGuiCai, undefined, !!snap?.gengZiDdzActive);
         if (singleCombo) {
           useStore.setState({ selectedCardIds: [cardId] });
           void play();
@@ -934,8 +942,9 @@ export default function GameTable() {
     if (myMouBoShiActive && snap?.table && snap.table.type !== 'single') {
       return { selected, combo: null, hint: '【博识】你只能响应单牌' };
     }
-    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】/小花【鬼才】/谋·小花【博识】
-    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed, myMouBoShiActive);
+    const myGengZiDdz = !!snap?.gengZiDdzActive;
+    // 党委【闪击】：3 可当王用；德育·常侍【无问】：顺子视作同张数均数炸弹；界·柱神【巨能柱】/小花【鬼才】/谋·小花【博识】/耿子【拙算】斗地主
+    const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed, myMouBoShiActive, myGengZiDdz);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
     const fog = snap?.fogCard ?? null;
@@ -953,8 +962,15 @@ export default function GameTable() {
         return { selected, combo: null, hint: STR.game.fogBlockedRank.replace('{rank}', fogRank) };
       }
     }
-    const finish = finishHint(combo, myHand.length, rev);
-    const warn = finish ?? beatReason(combo, snap?.table ?? null, rev);
+    const finish = myGengZiDdz ? null : finishHint(combo, myHand.length, rev);
+    const warn = myGengZiDdz
+      ? snap?.table && !canDdzBeat(combo, snap.table, defaultRules, rev)
+        ? '【拙算】斗地主规则下压不过桌面牌型'
+        : null
+      : finish ?? beatReason(combo, snap?.table ?? null, rev);
+    if (myGengZiDdz && !warn) {
+      return { selected, combo, hint: `【拙算】斗地主：${combo.label}`, wuWen: true };
+    }
     // 走读无名【只身】：拥有「独」标记时，起牌与接牌每次至少打出 2 张
     if (snap?.minPlayCards && snap.minPlayCards > 1 && combo.length < snap.minPlayCards) {
       return { selected, combo, hint: `【只身】拥有「独」标记时，每次至少打出 ${snap.minPlayCards} 张手牌` };
@@ -1091,7 +1107,7 @@ export default function GameTable() {
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -1148,11 +1164,12 @@ export default function GameTable() {
         !(snap?.skillsLostIds?.includes(myId)) &&
         !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
         !(snap?.sealedSkillIds?.includes(myId)) &&
-        (snap?.globalSkillsDisabledRounds ?? 0) === 0
+        (snap?.globalSkillsDisabledRounds ?? 0) === 0,
+      !!snap?.gengZiDdzActive
     );
     const minPlay = snap?.minPlayCards ?? 0;
     return (minPlay > 1 ? playableList.filter((c) => c.length >= minPlay) : playableList).length === 0;
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, myId]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive, myId]);
   const autoPassing = useRef(false);
   /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
   const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
