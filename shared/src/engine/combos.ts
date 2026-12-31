@@ -1400,3 +1400,18 @@ export function findOneMouXiaoHuaMod13Combo(
   }
   return null;
 }
+
+/**
+ * 现充（狄唙）：可以用单牌接对子（不含对王 jokerPair）。
+ * 点数口径与单牌压单牌同构：
+ * - 正序：恰好大 1 级（如单 6 压对 5、单 2 压对 A），且单 2 可压任意非 2 对子；
+ * - 倒序：恰好小 1 级（如单 4 压对 5、单 3 压对 4），且单 3 可压任意非 3 对子。
+ */
+export function canSingleBeatPair(combo: Combo, table: Combo | null, _cfg: RuleConfig, reversed = false): boolean {
+  if (!table || combo.type !== 'single' || table.type !== 'pair') return false;
+  const topRank = reversed ? RANK_3 : RANK_2;
+  if (table.rank === topRank) return false;
+  if (combo.rank === topRank) return true;
+  const step = reversed ? -1 : 1;
+  return combo.rank === table.rank + step;
+}

@@ -12,6 +12,7 @@ const HandCardSlot = memo(function HandCardSlot({
   selected,
   isDim,
   wildMarked,
+  tagLabel,
   canInteract,
   isFresh,
   isFogBlocked,
@@ -26,6 +27,7 @@ const HandCardSlot = memo(function HandCardSlot({
   selected: boolean;
   isDim: boolean;
   wildMarked: boolean;
+  tagLabel?: string;
   canInteract: boolean;
   isFresh: boolean;
   isFogBlocked: boolean;
@@ -68,6 +70,7 @@ const HandCardSlot = memo(function HandCardSlot({
           selected={selected}
           dimmed={isDim}
           wildMarked={wildMarked}
+          tagLabel={tagLabel}
           disabled={!canInteract}
           onClick={canInteract && interactiveToggle ? handleClick : undefined}
           onPointerDown={canInteract && interactivePointerDown ? handlePointerDown : undefined}
@@ -111,9 +114,11 @@ interface Props {
   wildIds?: readonly number[];
   /** 迷雾禁令下被禁出的牌 id（叠加雾化半透明 + 禁用斜纹角标） */
   fogBlockedIds?: readonly number[];
+  /** 牌 id → 附加技能角标（如狄唙【德育】虚拟贴牌去向） */
+  cardTags?: Record<number, string>;
 }
 
-function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, swipeSelect, maxSelect, wildIds, fogBlockedIds }: Props) {
+function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCardPointerDown, givenIds, disabledIds, giveMode, swipeSelect, maxSelect, wildIds, fogBlockedIds, cardTags }: Props) {
   const sorted = useMemo(
     () =>
       order
@@ -395,6 +400,7 @@ function Hand({ cards, selectedIds, onToggle, order, enteredIds, freshIds, onCar
             selected={selectedSet.has(c.id)}
             isDim={isDim}
             wildMarked={wildSet.has(c.id)}
+            tagLabel={cardTags?.[c.id]}
             canInteract={canInteract}
             isFresh={freshSet.has(c.id)}
             isFogBlocked={isFogBlocked}

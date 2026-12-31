@@ -2,7 +2,7 @@
 // 为什么客户端也要算：出牌预览（能否出）与自动过牌都走 parseCombo / listPlayable，
 // 不带上「视作王」的解释就会出现「服务端其实能出、客户端却提示不是合法牌型 / 按钮灰着」的错觉
 // （2026-12-08 用户反馈：党委的 3 没有正常当成王使用）。
-import { canBeat, cardMatchesUnoForcedSuit, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, mouXiaoHuaMod13Combo, parseCombo, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
+import { canBeat, canSingleBeatPair, cardMatchesUnoForcedSuit, defaultRules, elmySplitResponseCombo, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, mouXiaoHuaMod13Combo, parseCombo, RANK_2, RANK_3, straightAsBombCombo, type Card, type Combo, type Rank } from '@gdys/shared';
 
 const EMPTY: ReadonlySet<number> = new Set<number>();
 
@@ -82,7 +82,8 @@ export function playableWithWild(
   exactMatchResponse?: boolean,
   guiCaiArmed?: boolean,
   unoState?: { active: boolean; awakened: boolean; tableUnoSuit: number | null; allowMultiSuitMatch?: boolean },
-  mouXiaoHuaBoShi?: boolean
+  mouXiaoHuaBoShi?: boolean,
+  singleBeatsPair?: boolean
 ): Combo[] {
   if (mouXiaoHuaBoShi && table && table.type !== 'single') return [];
   const wild = wildIdsOf(hand, wildRanks, extraWildIds);
@@ -166,6 +167,20 @@ export function playableWithWild(
   if (mouXiaoHuaBoShi && table?.type === 'single') {
     const m13 = findOneMouXiaoHuaMod13Combo(hand, table, rev, liu2Exempt);
     if (m13 && !seen.has(key(m13))) out.push(m13);
+  }
+  if (singleBeatsPair && table?.type === 'pair') {
+    const topRank = rev ? RANK_3 : RANK_2;
+    for (const c of hand) {
+      if (isJoker(c)) continue;
+      if (!liu2Exempt && hand.length === 1 && c.rank === topRank) continue;
+      const single = parseCombo([c], defaultRules, rev, soloJoker);
+      if (!single || !canSingleBeatPair(single, table, defaultRules, rev)) continue;
+      const k = key(single);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(single);
+      }
+    }
   }
   if (guiCaiArmed && table) {
     const gc = findOneGuiCaiCombo(hand, table, defaultRules, rev, soloJoker);

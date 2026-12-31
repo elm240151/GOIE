@@ -7,13 +7,13 @@
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
 import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, tigerZhiRiGiveOptions, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
-import { canBeat, canMake24, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
+import { canBeat, canMake24, canSingleBeatPair, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
 import { type GameEvent, type GameEventData } from './events';
 import { type Rng } from './rng';
 import { type BelieverMeta, type GameSnapshot } from './snapshot';
-import { SkillUsageTracker } from './usageTracker';
-import { ASK_TIMEOUT } from '../roles/skillTiming';
+import { SkillUsageTracker, type UsageBucket } from './usageTracker';
+import { ASK_TIMEOUT, USAGE_SCOPE } from '../roles/skillTiming';
 import {
   type ActionMods,
   type AskAnswer,
@@ -420,6 +420,25 @@ export class GameEngine {
     masterId: null,
     permanent: false,
   };
+  /** 德育（狄唙）：正置在他人面前的虚拟贴牌标记（ownerId → { targetId, cardId, card }；实体牌仍留在手牌内，离手自动清除） */
+  private deYuMarks = new Map<string, { targetId: string; cardId: number; card: Card }>();
+  /** 嘉宾（狄唙）：本回合开始前的全量状态快照（供真时间倒流回溯，保留牌堆顺序与全场状态） */
+  private roundCheckpoint: {
+    hasRoundDraw: boolean;
+    lastId: string;
+    drawId: string;
+    takeoverKind?: 'curse' | 'forceLeader' | 'eliminated';
+    takeoverSkillName?: string;
+    suppressDraw: boolean;
+    roundDrawCountOverride: number | null;
+    rewindFlipCount: number;
+    state: Record<string, unknown>;
+    usageState: Map<string, UsageBucket>;
+  } | null = null;
+  /** 嘉宾（狄唙）：下一轮 startRound 注入的初始牌序反转计数（0=正序，1=倒序） */
+  private pendingRewindOrderFlip = 0;
+  /** 嘉宾（狄唙）：处于回溯重开回合流程中（避免覆盖正在使用的 roundCheckpoint） */
+  private inRewindStart = false;
 
   constructor(cfg: RuleConfig, players: EnginePlayer[], opts: EngineOptions) {
     if (players.length < cfg.players.min || players.length > cfg.players.max)
@@ -638,6 +657,9 @@ export class GameEngine {
       !this.isPetrified(playerId) &&
       this.hasRoleFlag(playerId, 'ouYa') &&
       ouYaCovers(combo, this.tableCombo);
+    // 现充（狄唙）：可以用单牌接对子（不含对王）
+    const xianChongLegal =
+      this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
     // 鬼才（小花）：开启限定技后当手允许逐张约数/倍数响应（无视普通管牌规则）
     const guiCaiLegal =
       this.guiCaiArmedId === playerId &&
@@ -672,14 +694,14 @@ export class GameEngine {
     if (minCards > 1 && combo.length < minCards) {
       return fail(`【只身】拥有「独」标记时，每次至少打出 ${minCards} 张手牌`);
     }
-    const isNormalRuleResp = this.tableCombo !== null && baseLegal && !ouYaLegal && !guiCaiLegal;
+    const isNormalRuleResp = this.tableCombo !== null && baseLegal && !ouYaLegal && !xianChongLegal && !guiCaiLegal;
     const stdCombo = this.tableCombo !== null ? parseCombo(cards, this.cfg, rev, false) : null;
     const isStandardRuleResp =
       this.tableCombo !== null && stdCombo !== null && canBeat(stdCombo, this.tableCombo, this.cfg, rev);
     return this.runBeforePlayHooks(
       playerId,
       combo,
-      (baseLegal || ouYaLegal || guiCaiLegal) && !finishSpecial,
+      (baseLegal || ouYaLegal || xianChongLegal || guiCaiLegal) && !finishSpecial,
       0,
       false,
       finishSpecial,
@@ -730,6 +752,8 @@ export class GameEngine {
       !this.isPetrified(playerId) &&
       this.hasRoleFlag(playerId, 'ouYa') &&
       ouYaCovers(combo, this.tableCombo);
+    const xianChongLegal =
+      this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
       cards.length === hand.length &&
@@ -751,7 +775,7 @@ export class GameEngine {
       );
     }
     // 消费本轮【暂信】次数与发起投票前先预检出牌合法性（干跑 beforePlay：仅当存在可能放行/询问的钩子时允许进入投票）
-    if (!(baseLegal || ouYaLegal) || finishSpecial) {
+    if (!(baseLegal || ouYaLegal || xianChongLegal) || finishSpecial) {
       let mayAllow = false;
       for (const entry of this.orderedHooks('beforePlay', playerId)) {
         const r = this.runHook(entry, [{ combo, table: this.tableCombo }], { dryRun: true });
@@ -763,7 +787,7 @@ export class GameEngine {
       if (!mayAllow) return fail(this.beatFailReason(combo, finishSpecial));
     }
     const play = (): ActionResult =>
-      this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal) && !finishSpecial, 0, false, finishSpecial);
+      this.runBeforePlayHooks(playerId, combo, (baseLegal || ouYaLegal || xianChongLegal) && !finishSpecial, 0, false, finishSpecial);
     this.declareUsedRound.add(playerId);
     // 【晋升】：手牌 ≥7 时盖下的牌不能被质疑
     if (hand.length >= 7) {
@@ -979,7 +1003,10 @@ export class GameEngine {
     // 失去所有技能或被封技时不能使用主动技
     if (this.hasSkillsDisabled(playerId)) return fail('当前已失去所有技能，无法发动');
     let role = this.roles.get(this.players.find((p) => p.id === playerId)!.roleId);
-    let action = role?.skillActions?.find((a) => a.skillId === req.skillId);
+    let action =
+      role?.skillActions?.find(
+        (a) => a.skillId === req.skillId && (!a.visible || a.visible(this.roleStates.get(playerId), this.realPlayerCount)),
+      ) ?? role?.skillActions?.find((a) => a.skillId === req.skillId);
     let stateOwnerId: string | undefined;
     if (!action) {
       for (const rec of this.copiedRoles.get(playerId) ?? []) {
@@ -1156,6 +1183,8 @@ export class GameEngine {
         !this.isPetrified(playerId) &&
         this.hasRoleFlag(playerId, 'ouYa') &&
         ouYaCovers(combo, this.tableCombo);
+      const xianChongLegal =
+        this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
       const finishSpecial =
         !this.liu2ExemptFor(playerId) &&
         cards.length === hand.length &&
@@ -1176,7 +1205,7 @@ export class GameEngine {
       const r = this.runBeforePlayHooks(
         playerId,
         combo,
-        (baseLegal || ouYaLegal) && !finishSpecial,
+        (baseLegal || ouYaLegal || xianChongLegal) && !finishSpecial,
         0,
         false,
         finishSpecial,
@@ -1653,6 +1682,15 @@ export class GameEngine {
             cards: [...cards],
           };
         }),
+      deYuMarks: (() => {
+        this.pruneDeYuMarks();
+        if (this.deYuMarks.size === 0) return undefined;
+        return [...this.deYuMarks.entries()].map(([ownerId, m]) => ({
+          ownerId,
+          targetId: m.targetId,
+          card: m.card,
+        }));
+      })(),
       guiCaiArmedId: this.guiCaiArmedId,
       turnDirection: this.turnDirectionVal,
       tableUnoSuit: this.tableUnoSuit,
@@ -2103,6 +2141,20 @@ export class GameEngine {
         }
       }
     }
+    if (this.singleBeatsPairFor(playerId) && table?.type === 'pair') {
+      const topRank = rev ? RANK_3 : RANK_2;
+      for (const c of hand) {
+        if (isJoker(c)) continue;
+        if (!liu2Exempt && hand.length === 1 && c.rank === topRank) continue;
+        const single = parseCombo([c], this.cfg, rev, solo);
+        if (!single || !canSingleBeatPair(single, table, this.cfg, rev)) continue;
+        const key = `${comboKey(single)}|${c.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(single);
+        }
+      }
+    }
     if (this.guiCaiArmedId === playerId && table) {
       const gc = findOneGuiCaiCombo(hand, table, this.cfg, rev, solo);
       if (gc) {
@@ -2518,7 +2570,8 @@ export class GameEngine {
       this.zhangMuPending.clear(); // 障目（辛歼）：门控状态只持续本回合
       this.zhangMuPassed.clear();
       this.zhangMuBlocked.clear();
-      this.orderFlipCount = 0; // 洄游：每轮恢复正序（隐匿在轮末结算读的是本轮的计数，清零发生在结算之后）
+      this.orderFlipCount = this.pendingRewindOrderFlip; // 洄游：每轮恢复正序；嘉宾回溯则按反转计数开局
+      this.pendingRewindOrderFlip = 0;
       this.roundPlayCount = 0; // 如痴（呓述者）：每轮出牌次数归零
       // 先设 turnPlayerId：死锁守卫干跑 beforePlay 时技能能识别"自己起牌"
       this.turnPlayerId = leaderId;
@@ -2562,6 +2615,15 @@ export class GameEngine {
             nextVisited.add(nextLeader);
             this.startRound(nextLeader, nextVisited, true);
             return;
+          }
+          if (!this.inRewindStart) {
+            this.captureRoundCheckpoint({
+              hasRoundDraw: false,
+              lastId: this.roundLeaderId,
+              drawId: this.roundLeaderId,
+              suppressDraw: true,
+              roundDrawCountOverride: null,
+            });
           }
           this.beginTurn();
         });
@@ -3926,6 +3988,8 @@ export class GameEngine {
       !this.isPetrified(playerId) &&
       this.hasRoleFlag(playerId, 'ouYa') &&
       ouYaCovers(combo, this.tableCombo);
+    const xianChongLegal =
+      this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
     // 留 X 禁止收尾：狂吠同样不能以单 2/对 2（倒序单 3/对 3）打完手牌（辛歼【神秘】豁免）
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
@@ -3935,7 +3999,7 @@ export class GameEngine {
     const r = this.runBeforePlayHooks(
       playerId,
       combo,
-      (baseLegal || ouYaLegal) && !finishSpecial,
+      (baseLegal || ouYaLegal || xianChongLegal) && !finishSpecial,
       0,
       false,
       finishSpecial,
@@ -3944,7 +4008,7 @@ export class GameEngine {
     if (!r.ok) {
       return this.reaskSelfFollow(
         playerId,
-        !baseLegal && !ouYaLegal && !finishSpecial ? '压不过自己的牌' : r.reason
+        !baseLegal && !ouYaLegal && !xianChongLegal && !finishSpecial ? '压不过自己的牌' : r.reason
       );
     }
     this.requeue(r);
@@ -4110,6 +4174,8 @@ export class GameEngine {
       this.hasRoleFlag(playerId, 'ouYa') &&
       !!this.tableCombo &&
       ouYaCovers(combo, this.tableCombo);
+    const xianChongLegal =
+      this.singleBeatsPairFor(playerId) && canSingleBeatPair(combo, this.tableCombo, this.cfg, rev);
     // 留 X 禁止收尾：代打者同样不能以单 2/对 2（倒序单 3/对 3）打完自己的手牌（辛歼【神秘】豁免）
     const finishSpecial =
       !this.liu2ExemptFor(playerId) &&
@@ -4119,7 +4185,7 @@ export class GameEngine {
     const r = this.runBeforePlayHooks(
       playerId,
       combo,
-      (baseLegal || ouYaLegal) && !finishSpecial,
+      (baseLegal || ouYaLegal || xianChongLegal) && !finishSpecial,
       0,
       false,
       finishSpecial,
@@ -4319,6 +4385,17 @@ export class GameEngine {
   }
 
   private finishRoundEnd(lastId: string): void {
+    // 嘉宾（狄唙）：轮末选择回溯时间至本回合开始（优先级最高，所有本轮结算一并倒流）
+    for (const p of this.players) {
+      const rMods = this.pendingMods.get(p.id);
+      if (rMods?.rewindRound) {
+        const casterId = rMods.rewindRound.casterId;
+        delete rMods.rewindRound;
+        if (Object.keys(rMods).length === 0) this.pendingMods.delete(p.id);
+        if (this.phase === 'playing') this.executeRoundRewind(casterId);
+        return;
+      }
+    }
     const mods = this.pendingMods.get(lastId);
     // 约等（煞蔱）拥有牌权：收回本回合最后打出的手牌并均分——她出 0 张不用摸牌，直接重新起牌（不回退上一手）
     if (mods?.yueDeng) {
@@ -4428,6 +4505,18 @@ export class GameEngine {
           delete lastMods.suppressDraw;
           if (Object.keys(lastMods).length === 0) this.pendingMods.delete(lastId);
         }
+      }
+      // 嘉宾（狄唙）：在轮初摸牌之前捕获本回合开始前的全量状态快照（连同摸牌与牌堆顺序一并回溯）
+      if (!this.inRewindStart) {
+        this.captureRoundCheckpoint({
+          hasRoundDraw: true,
+          lastId,
+          drawId,
+          takeoverKind,
+          takeoverSkillName,
+          suppressDraw: suppress,
+          roundDrawCountOverride: this.roundDrawCountOverride,
+        });
       }
       if (!suppress && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
         // 神秘（辛歼）：摸牌阶段自选 1 或 2 张（超时默认 1）
@@ -4834,6 +4923,7 @@ export class GameEngine {
     if (mods.endRoundNow) cur.endRoundNow = true;
     if (mods.seizeLead) cur.seizeLead = true;
     if (mods.yueDeng) cur.yueDeng = mods.yueDeng; // 约等（煞蔱）：afterPlayCommitted 消费
+    if (mods.rewindRound) cur.rewindRound = mods.rewindRound; // 嘉宾（狄唙）：finishRoundEnd 消费
     if (Object.keys(cur).length === 0) this.pendingMods.delete(playerId);
     else this.pendingMods.set(playerId, cur);
   }
@@ -4855,6 +4945,7 @@ export class GameEngine {
       if (r.vetoed) return;
     }
     this.eliminated.add(playerId);
+    this.pruneDeYuMarks();
     // 桌面一手牌的主人被淘汰：其响应限制随之解除（手牌仍留在桌上等别人压）
     if (this.tableOwnerId === playerId) this.tableResponderRestrict = null;
     const hand = this.hands.get(playerId) ?? [];
@@ -5607,6 +5698,11 @@ export class GameEngine {
       isSuitless: (id) => engine.isSuitless(id),
       playJinKeSingle: (cardId, declaredRank) => engine.playJinKeSingle(playerId, cardId, declaredRank),
       reclaimPlayedCards: (id, label) => engine.reclaimPlayedCards(id, label),
+      handHeldTotal: (id) => engine.handHeldTotal(id),
+      setDeYuMark: (ownerId, targetId, cardId) => engine.setDeYuMark(ownerId, targetId, cardId),
+      getDeYuMark: (ownerId) => engine.getDeYuMark(ownerId),
+      clearDeYuMark: (ownerId) => engine.clearDeYuMark(ownerId),
+      canRewindRound: () => engine.roundCheckpoint !== null,
       usage: {
         canUse: (skillId, limit?: SkillUsageLimit) => engine.usage.canUse(usageOwner, skillId, limit),
         remaining: (skillId, limit?: SkillUsageLimit) => engine.usage.remaining(usageOwner, skillId, limit),
@@ -5786,6 +5882,391 @@ export class GameEngine {
     this.checkHandLimit(playerId);
     if (this.phase === 'playing') this.checkYaoWu();
     return physical;
+  }
+
+  /** 现充（狄唙）：当前是否允许用单牌接对子（受封技/石化约束） */
+  private singleBeatsPairFor(playerId: string): boolean {
+    if (this.hasSkillsDisabled(playerId) || this.isPetrified(playerId)) return false;
+    return this.hasRoleFlag(playerId, 'singleBeatsPair');
+  }
+
+  /** 德育（狄唙）：同步清理已失效的虚拟贴牌标记（实体牌已离手、或施法者/目标已淘汰） */
+  private pruneDeYuMarks(): void {
+    for (const [ownerId, mark] of [...this.deYuMarks.entries()]) {
+      const hand = this.hands.get(ownerId);
+      const valid =
+        !this.eliminated.has(ownerId) &&
+        !this.eliminated.has(mark.targetId) &&
+        this.players.some((p) => p.id === mark.targetId) &&
+        !!hand &&
+        hand.some((c) => c.id === mark.cardId);
+      if (!valid) {
+        this.deYuMarks.delete(ownerId);
+        const rst = this.roleStates.get(ownerId);
+        if (rst && typeof rst === 'object' && 'hasActiveDeYu' in rst) {
+          (rst as { hasActiveDeYu?: boolean }).hasActiveDeYu = false;
+        }
+      }
+    }
+  }
+
+  /** 德育（狄唙）：在目标面前挂一张虚拟贴牌标记（实体牌留在 ownerId 手牌内） */
+  private setDeYuMark(ownerId: string, targetId: string, cardId: number): boolean {
+    this.pruneDeYuMarks();
+    if (this.eliminated.has(ownerId) || this.eliminated.has(targetId)) return false;
+    if (!this.canTargetFor(ownerId, targetId)) return false;
+    const card = this.hands.get(ownerId)?.find((c) => c.id === cardId);
+    if (!card) return false;
+    this.deYuMarks.set(ownerId, { targetId, cardId: card.id, card: { ...card } });
+    const rst = this.roleStates.get(ownerId);
+    if (rst && typeof rst === 'object' && 'hasActiveDeYu' in rst) {
+      (rst as { hasActiveDeYu?: boolean }).hasActiveDeYu = true;
+    }
+    return true;
+  }
+
+  /** 德育（狄唙）：读取当前有效虚拟贴牌标记 */
+  private getDeYuMark(ownerId: string): { targetId: string; cardId: number; card: Card } | null {
+    this.pruneDeYuMarks();
+    const m = this.deYuMarks.get(ownerId);
+    return m ? { targetId: m.targetId, cardId: m.cardId, card: { ...m.card } } : null;
+  }
+
+  /** 德育（狄唙）：主动清除虚拟贴牌标记（实体牌留在手牌内不动） */
+  private clearDeYuMark(ownerId: string): boolean {
+    this.pruneDeYuMarks();
+    const existed = this.deYuMarks.delete(ownerId);
+    const rst = this.roleStates.get(ownerId);
+    if (rst && typeof rst === 'object' && 'hasActiveDeYu' in rst) {
+      (rst as { hasActiveDeYu?: boolean }).hasActiveDeYu = false;
+    }
+    return existed;
+  }
+
+  /** 嘉宾（狄唙）：捕获本回合开始前的全量引擎状态快照，用于真时间倒流 */
+  private captureRoundCheckpoint(meta: {
+    hasRoundDraw: boolean;
+    lastId: string;
+    drawId: string;
+    takeoverKind?: 'curse' | 'forceLeader' | 'eliminated';
+    takeoverSkillName?: string;
+    suppressDraw: boolean;
+    roundDrawCountOverride: number | null;
+  }): void {
+    const snapState: Record<string, unknown> = {
+      players: structuredClone(this.players),
+      believerSeq: this.believerSeq,
+      hands: structuredClone(this.hands),
+      deck: structuredClone(this.deck),
+      discarded: structuredClone(this.discarded),
+      tableCombo: structuredClone(this.tableCombo),
+      tableLogicalCards: structuredClone(this.tableLogicalCards),
+      tableLogicalResolved: structuredClone(this.tableLogicalResolved),
+      tableOwnerId: this.tableOwnerId,
+      tableSide: structuredClone(this.tableSide),
+      tableSideHidden: structuredClone(this.tableSideHidden),
+      stagedDiscards: structuredClone(this.stagedDiscards),
+      roundFogCard: structuredClone(this.roundFogCard),
+      fogJustPlaced: this.fogJustPlaced,
+      privateDeck: structuredClone(this.privateDeck),
+      privateDiscard: structuredClone(this.privateDiscard),
+      privateCardIds: structuredClone(this.privateCardIds),
+      eliminated: structuredClone(this.eliminated),
+      scores: structuredClone(this.scores),
+      scoreDeltas: structuredClone(this.scoreDeltas),
+      roleStates: structuredClone(this.roleStates),
+      activeBan: structuredClone(this.activeBan),
+      activeBanMeta: structuredClone(this.activeBanMeta),
+      pendingBan: structuredClone(this.pendingBan),
+      pendingBanMeta: structuredClone(this.pendingBanMeta),
+      roundBanned: structuredClone(this.roundBanned),
+      roundBannedMeta: structuredClone(this.roundBannedMeta),
+      roundPlayOnlyBan: structuredClone(this.roundPlayOnlyBan),
+      roundPlayOnlyBanMeta: structuredClone(this.roundPlayOnlyBanMeta),
+      roundSkillsDisabled: structuredClone(this.roundSkillsDisabled),
+      roundSkillsDisabledMeta: structuredClone(this.roundSkillsDisabledMeta),
+      petrified: structuredClone(this.petrified),
+      petrifiedMeta: structuredClone(this.petrifiedMeta),
+      skillsLost: structuredClone(this.skillsLost),
+      skillsLostMeta: structuredClone(this.skillsLostMeta),
+      handLimitExempt: structuredClone(this.handLimitExempt),
+      handLimitExemptPrev: structuredClone(this.handLimitExemptPrev),
+      orderFlippers: structuredClone(this.orderFlippers),
+      exciteOwners: structuredClone(this.exciteOwners),
+      pancakes: structuredClone(this.pancakes),
+      held: structuredClone(this.held),
+      asleep: structuredClone(this.asleep),
+      sleepHouse: structuredClone(this.sleepHouse),
+      starPivot: structuredClone(this.starPivot),
+      directorStudents: structuredClone(this.directorStudents),
+      secretaryIdVal: this.secretaryIdVal,
+      secretaryOwnerId: this.secretaryOwnerId,
+      lastHandCounts: structuredClone(this.lastHandCounts),
+      roundDrawCountOverride: this.roundDrawCountOverride,
+      pivotHidden: structuredClone(this.pivotHidden),
+      globalSkillsDisabledRounds: this.globalSkillsDisabledRounds,
+      turnDirectionVal: this.turnDirectionVal,
+      skipNextResponseIds: structuredClone(this.skipNextResponseIds),
+      unoAwakenedIds: structuredClone(this.unoAwakenedIds),
+      unoCallPending: structuredClone(this.unoCallPending),
+      zouduState: structuredClone(this.zouduState),
+      minPlayCardCount: structuredClone(this.minPlayCardCount),
+      virtualCardSeq: this.virtualCardSeq,
+      deferredResponderId: this.deferredResponderId,
+      deferEndsRound: this.deferEndsRound,
+      pendingNoResponseAfterPlay: structuredClone(this.pendingNoResponseAfterPlay),
+      pendingNoResponseMeta: structuredClone(this.pendingNoResponseMeta),
+      roundNoResponsePendingPlay: structuredClone(this.roundNoResponsePendingPlay),
+      roundNoResponseMeta: structuredClone(this.roundNoResponseMeta),
+      roundNoResponseActive: structuredClone(this.roundNoResponseActive),
+      playerWildCardIds: structuredClone(this.playerWildCardIds),
+      copiedRoles: structuredClone(this.copiedRoles),
+      sealedSkills: structuredClone(this.sealedSkills),
+      yuxinBiShengRounds: structuredClone(this.yuxinBiShengRounds),
+      zhuoMarks: structuredClone(this.zhuoMarks),
+      boardCards: structuredClone(this.boardCards),
+      grantedSkills: structuredClone(this.grantedSkills),
+      grantedSkillStates: structuredClone(this.grantedSkillStates),
+      smokeMarks: structuredClone(this.smokeMarks),
+      shuYao: structuredClone(this.shuYao),
+      deYuMarks: structuredClone(this.deYuMarks),
+      roundLeaderId: this.roundLeaderId,
+    };
+    this.roundCheckpoint = {
+      ...meta,
+      rewindFlipCount: 0,
+      state: snapState,
+      usageState: this.usage.exportState(),
+    };
+  }
+
+  /** 嘉宾（狄唙）：执行真时间倒流——恢复本回合初全量状态并反转本回合出牌点数顺序（保留嘉宾已消耗次数） */
+  private executeRoundRewind(casterId: string): void {
+    const cp = this.roundCheckpoint;
+    if (!cp || this.phase !== 'playing') return;
+    const nextFlip = (cp.rewindFlipCount + 1) % 2;
+    const curState = this.roleStates.get(casterId) as { jiaBinUsed?: number } | undefined;
+    const newJiaBinUsed = (curState?.jiaBinUsed ?? 0) + 1;
+    // 在恢复 usage 前先对当前引擎消费嘉宾次数，随后 importState 保留该 key 不被回滚
+    this.usage.consume(casterId, 'jia-bin', { scope: USAGE_SCOPE.PER_GAME, max: (n) => n });
+
+    const s = structuredClone(cp.state) as Record<string, unknown>;
+    this.players.splice(0, this.players.length, ...(s.players as EnginePlayer[]));
+    this.believerSeq = s.believerSeq as number;
+    this.hands = s.hands as Map<string, Card[]>;
+    this.deck = s.deck as Card[];
+    this.discarded = s.discarded as Card[];
+    this.tableCombo = s.tableCombo as Combo | null;
+    this.tableLogicalCards = s.tableLogicalCards as Card[];
+    this.tableLogicalResolved = s.tableLogicalResolved as Combo['resolved'];
+    this.tableOwnerId = s.tableOwnerId as string;
+    this.tableSide = s.tableSide as Card[];
+    this.tableSideHidden = s.tableSideHidden as number[];
+    this.stagedDiscards = s.stagedDiscards as { playerId: string; cards: Card[] }[];
+    this.roundFogCard = s.roundFogCard as Card | null;
+    this.fogJustPlaced = s.fogJustPlaced as boolean;
+    this.privateDeck = s.privateDeck as Card[];
+    this.privateDiscard = s.privateDiscard as Card[];
+    this.privateCardIds = s.privateCardIds as Set<number>;
+    this.eliminated = s.eliminated as Set<string>;
+    this.scores = s.scores as Record<string, number>;
+    this.scoreDeltas = s.scoreDeltas as Record<string, number>;
+    this.roleStates = s.roleStates as Map<string, unknown>;
+    this.activeBan = s.activeBan as Set<string>;
+    this.activeBanMeta = s.activeBanMeta as Map<string, SkillOriginMeta>;
+    this.pendingBan = s.pendingBan as Map<string, string>;
+    this.pendingBanMeta = s.pendingBanMeta as Map<string, SkillOriginMeta>;
+    this.roundBanned = s.roundBanned as Set<string>;
+    this.roundBannedMeta = s.roundBannedMeta as Map<string, SkillOriginMeta>;
+    this.roundPlayOnlyBan = s.roundPlayOnlyBan as Set<string>;
+    this.roundPlayOnlyBanMeta = s.roundPlayOnlyBanMeta as Map<string, SkillOriginMeta>;
+    this.roundSkillsDisabled = s.roundSkillsDisabled as Set<string>;
+    this.roundSkillsDisabledMeta = s.roundSkillsDisabledMeta as Map<string, SkillOriginMeta>;
+    this.petrified = s.petrified as Map<string, number>;
+    this.petrifiedMeta = s.petrifiedMeta as Map<string, SkillOriginMeta>;
+    this.skillsLost = s.skillsLost as Set<string>;
+    this.skillsLostMeta = s.skillsLostMeta as Map<string, SkillOriginMeta>;
+    this.handLimitExempt = s.handLimitExempt as Map<string, number>;
+    this.handLimitExemptPrev = s.handLimitExemptPrev as Map<string, number>;
+    this.orderFlippers = s.orderFlippers as Set<string>;
+    this.exciteOwners = s.exciteOwners as Set<string>;
+    this.pancakes = s.pancakes as Map<string, Card[]>;
+    this.held = s.held as Map<string, HeldGroup[]>;
+    this.asleep = s.asleep as Set<string>;
+    this.sleepHouse = s.sleepHouse as Map<string, Card[]>;
+    this.starPivot = s.starPivot as Map<string, Card[]>;
+    this.directorStudents = s.directorStudents as Map<string, { directorId: string; shouYe: boolean; honorary: boolean }>;
+    this.secretaryIdVal = s.secretaryIdVal as string | null;
+    this.secretaryOwnerId = s.secretaryOwnerId as string | null;
+    this.lastHandCounts = s.lastHandCounts as Map<string, number>;
+    this.roundDrawCountOverride = s.roundDrawCountOverride as number | null;
+    this.pivotHidden = s.pivotHidden as { ownerId: string; combo: Combo; revealed: boolean } | null;
+    this.globalSkillsDisabledRounds = s.globalSkillsDisabledRounds as number;
+    this.turnDirectionVal = s.turnDirectionVal as 1 | -1;
+    this.skipNextResponseIds = s.skipNextResponseIds as Map<string, SkillOriginMeta & { disableSkills?: boolean }>;
+    this.unoAwakenedIds = s.unoAwakenedIds as Set<string>;
+    this.unoCallPending = s.unoCallPending as Set<string>;
+    this.zouduState = s.zouduState as typeof this.zouduState;
+    this.minPlayCardCount = s.minPlayCardCount as Map<string, number>;
+    this.virtualCardSeq = s.virtualCardSeq as number;
+    this.deferredResponderId = s.deferredResponderId as string | null;
+    this.deferEndsRound = s.deferEndsRound as boolean;
+    this.pendingNoResponseAfterPlay = s.pendingNoResponseAfterPlay as Set<string>;
+    this.pendingNoResponseMeta = s.pendingNoResponseMeta as Map<string, SkillOriginMeta>;
+    this.roundNoResponsePendingPlay = s.roundNoResponsePendingPlay as Set<string>;
+    this.roundNoResponseMeta = s.roundNoResponseMeta as Map<string, SkillOriginMeta>;
+    this.roundNoResponseActive = s.roundNoResponseActive as Set<string>;
+    this.playerWildCardIds = s.playerWildCardIds as Map<string, Set<number>>;
+    this.copiedRoles = s.copiedRoles as Map<string, { sourcePlayerId: string; roleId: string; roundsLeft: number }[]>;
+    this.sealedSkills = s.sealedSkills as Map<string, { byPlayerId: string; roundsLeft: number }>;
+    this.yuxinBiShengRounds = s.yuxinBiShengRounds as Map<string, number>;
+    this.zhuoMarks = s.zhuoMarks as Map<string, Card[]>;
+    this.boardCards = s.boardCards as Map<string, Card[]>;
+    this.grantedSkills = s.grantedSkills as Map<string, Set<GrantedSkillKey>>;
+    this.grantedSkillStates = s.grantedSkillStates as Map<string, unknown>;
+    this.smokeMarks = s.smokeMarks as Map<string, Card[]>;
+    this.shuYao = s.shuYao as { targetId: string | null; masterId: string | null; permanent: boolean };
+    this.deYuMarks = s.deYuMarks as Map<string, { targetId: string; cardId: number; card: Card }>;
+    this.roundLeaderId = s.roundLeaderId as string;
+
+    // 恢复次数追踪器，但永久保留嘉宾自身的消耗计数
+    this.usage.importState(cp.usageState, [`${casterId}:jia-bin`]);
+    const restoredCasterState = this.roleStates.get(casterId);
+    if (restoredCasterState && typeof restoredCasterState === 'object') {
+      (restoredCasterState as { jiaBinUsed?: number }).jiaBinUsed = newJiaBinUsed;
+    }
+
+    // 清理本轮运行态临时缓冲（不回退 roundSeq，让客户端干净重刷桌面）
+    this.tableRemovedCards.clear();
+    this.tableResponderRestrict = null;
+    this.prevTableOwnerId = null;
+    this.prevTableSuits = new Set();
+    this.prevTableCombo = null;
+    this.tableRankNote = null;
+    this.lastPlayPhysicalId = null;
+    this.lastPlayWasCutIn = false;
+    this.aftermathMode = 'normal';
+    this.cutInVictimId = null;
+    this.pendingAsk = null;
+    this.pendingMods.clear();
+    this.forcedPass.clear();
+    this.revealedPool = [];
+    this.peekPools.clear();
+    this.pendingZhiRiDraws = [];
+    this.zhiRiActiveCards = [];
+    this.pendingBianCaiDraws = [];
+    this.bianCaiPool = [];
+    this.bianCaiRemoved = [];
+    this.pendingHandCrossTen = [];
+    this.pendingHandOverSeven.clear();
+    this.pendingHandCountChanged = [];
+    this.zhangMuPending.clear();
+    this.zhangMuPassed.clear();
+    this.zhangMuBlocked.clear();
+    this.zhangMuDrawQueue = [];
+    this.devPending.clear();
+    this.runningEntry = null;
+    this.finishingThisPlay = false;
+    this.roundEndByDeferred = false;
+    this.roundEndByRuChi = false;
+    this.zouduResponsePending = null;
+    this.zouduEndRound = false;
+    this.tempSelfFollow = null;
+    this.cutInDeclinedThisTable.clear();
+    this.forcedLeaderId = null;
+    this.forcedLeaderMeta = null;
+    this.provisionalLeadId = null;
+    this.pancakeNoPassId = null;
+    this.pancakeStage = 0;
+    this.pancakeFlipCount = 0;
+    this.babies.clear();
+    this.babyOwnerId = null;
+    this.guiCaiArmedId = null;
+    this.tableUnoSuit = null;
+    this.unoDrawnThisTurn = false;
+    this.unoStarterAwaitingOthers = false;
+    this.roundPrevCards = [];
+    this.roundPlayedOwnerByCard.clear();
+    this.roundPlayedIds.clear();
+    this.roundSkillUsedIds.clear();
+    this.roundVisiblePoints = [];
+    this.roundNormalResponseCountVal = 0;
+    this.roundTotalResponseCountVal = 0;
+    this.roundNonStandardResponseVal = false;
+    this.roundSkillDrawOccurredVal = false;
+    this.zhiRiUsedRound.clear();
+    this.freeCutInUsedRound.clear();
+    this.freeCutInSkippedRound.clear();
+    this.declareUsedRound.clear();
+    this.roundPlayCount = 0;
+    this.resetPassCount();
+    this.pruneDeYuMarks();
+
+    // 保留同一份回合初快照（允许同轮再次回溯），并翻转下一次的初始牌序
+    cp.rewindFlipCount = nextFlip;
+    this.pendingRewindOrderFlip = nextFlip;
+
+    const casterName = this.players.find((p) => p.id === casterId)?.name ?? casterId;
+    this.emit({
+      type: 'skill:triggered',
+      playerId: casterId,
+      roleId: 'di-di',
+      skillId: 'jia-bin',
+      text: `【嘉宾】${casterName} 回溯时间至本回合开始，本回合出牌点数顺序切换为${nextFlip === 1 ? '倒序' : '正序'}！`,
+      banner: true,
+    });
+
+    this.inRewindStart = true;
+    try {
+      if (cp.hasRoundDraw && !cp.suppressDraw && this.cfg.roundEnd.lastPlayerDraws && this.cfg.roundEnd.drawCount > 0) {
+        const drawId = cp.drawId;
+        if (drawId === this.mysticPlayerId) {
+          this.suspendEngine(
+            drawId,
+            {
+              kind: 'choice',
+              prompt: '【神秘】摸牌阶段（时间回溯）：选择摸 1 张或 2 张',
+              options: ['摸 1 张', '摸 2 张'],
+              declineAllowed: false,
+              timeoutMs: ASK_TIMEOUT.QUICK,
+            },
+            (answer) => {
+              const n = answer.choice === '摸 2 张' ? 2 : 1;
+              this.inRoundEndDraw = true;
+              let drew = 0;
+              try {
+                drew = this.drawCards(drawId, n);
+              } finally {
+                this.inRoundEndDraw = false;
+              }
+              if (this.phase !== 'playing') return;
+              this.inRewindStart = true;
+              try {
+                this.afterRoundEndDraw(cp.lastId, drew, drawId, cp.takeoverKind, cp.takeoverSkillName);
+              } finally {
+                this.inRewindStart = false;
+              }
+            },
+          );
+          return;
+        }
+        const drawN = cp.roundDrawCountOverride ?? this.cfg.roundEnd.drawCount;
+        this.roundDrawCountOverride = null;
+        this.inRoundEndDraw = true;
+        let drew = 0;
+        try {
+          drew = this.drawCards(drawId, drawN);
+        } finally {
+          this.inRoundEndDraw = false;
+        }
+        if (this.phase !== 'playing') return;
+        this.afterRoundEndDraw(cp.lastId, drew, drawId, cp.takeoverKind, cp.takeoverSkillName);
+        return;
+      }
+      this.startRound(cp.drawId, new Set([cp.drawId]), true);
+    } finally {
+      this.inRewindStart = false;
+    }
   }
 
   /** 石巨（烟·雪灾）：翻牌堆顶 1 张牌作为目标的烟雾标记（红+黑双色齐全立即淘汰） */
@@ -6111,6 +6592,7 @@ export class GameEngine {
 
   /** 谋·儒艮【黑脸】/ 纳什零世【朽绩】/ 小花【辩才】/ 神阿毛【勇者/AH！NO】：记录手牌数变化 */
   private trackHandCount(playerId: string): void {
+    this.pruneDeYuMarks();
     const cur = this.hands.get(playerId)?.length ?? 0;
     const prev = this.lastHandCounts.get(playerId) ?? cur;
     this.lastHandCounts.set(playerId, cur);

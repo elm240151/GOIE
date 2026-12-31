@@ -150,4 +150,25 @@ export class SkillUsageTracker {
       if (b.cooldownLeft > 0) b.cooldownLeft--;
     }
   }
+
+  /** 导出当前次数状态快照（供狄唙【嘉宾】时间回溯保存/还原用） */
+  exportState(): Map<string, UsageBucket> {
+    const out = new Map<string, UsageBucket>();
+    for (const [k, v] of this.buckets) out.set(k, { ...v });
+    return out;
+  }
+
+  /** 恢复次数状态快照，同时可保留指定 key 集合（如【嘉宾】自身的消耗次数不可回溯） */
+  importState(saved: Map<string, UsageBucket>, preserveKeys?: readonly string[]): void {
+    const preserved = new Map<string, UsageBucket>();
+    if (preserveKeys) {
+      for (const k of preserveKeys) {
+        const cur = this.buckets.get(k);
+        if (cur) preserved.set(k, { ...cur });
+      }
+    }
+    this.buckets.clear();
+    for (const [k, v] of saved) this.buckets.set(k, { ...v });
+    for (const [k, v] of preserved) this.buckets.set(k, { ...v });
+  }
 }

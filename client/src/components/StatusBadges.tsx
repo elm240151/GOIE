@@ -363,6 +363,21 @@ function StatusBadges({
         </span>
       )}
 
+      {(snap.deYuMarks ?? [])
+        .filter((m) => m.targetId === player.id)
+        .map((m) => {
+          const ownerName = snap.players.find((p) => p.id === m.ownerId)?.name ?? '狄唙';
+          return (
+            <span
+              key={`deyu-${m.ownerId}-${m.card.id}`}
+              className="status-badge status-board-zone"
+              title={`【德育】${ownerName} 将 ${cardLabel(m.card)} 虚拟正置在面前：打出同花色牌时获得此牌，${ownerName} 摸牌（实体牌仍在对方手牌中）`}
+            >
+              📌 德育 {cardLabel(m.card)}
+            </span>
+          );
+        })}
+
       {zoudu && (zoudu.active || zoudu.pending) && (
         <span
           className={`status-badge status-zoudu${zoudu.active ? '' : ' status-zoudu-pending'}`}

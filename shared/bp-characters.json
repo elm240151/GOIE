@@ -903,14 +903,15 @@
       "engine": false
     },
     {
-      "id": "bp:狄唙",
+      "id": "di-di",
       "name": "狄唙",
+      "engineName": "狄唙",
       "faction": "stars",
       "gender": "男",
       "seriesId": "series:狄唙",
       "seriesName": "狄唙",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "bp:陆玖",

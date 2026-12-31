@@ -18,9 +18,11 @@ interface Props {
   dimmed?: boolean;
   /** 技能标记为「视作王」（兰登伯爵【进步】♦） */
   wildMarked?: boolean;
+  /** 附加技能角标（如狄唙【德育】虚拟贴牌去向标注） */
+  tagLabel?: string;
 }
 
-export default memo(function Card({ card, asRank, selected, onClick, disabled, faceDown, onPointerDown, dimmed, wildMarked }: Props) {
+export default memo(function Card({ card, asRank, selected, onClick, disabled, faceDown, onPointerDown, dimmed, wildMarked, tagLabel }: Props) {
   const joker = isJoker(card);
   const red = cardColor(card) === 'red';
   const label = asRank !== undefined ? rankLabel(asRank) : rankLabel(card.rank);
@@ -67,6 +69,7 @@ export default memo(function Card({ card, asRank, selected, onClick, disabled, f
           </span>
           {asRank !== undefined && <em className="card-as-rank">{STR.game.cardAsRank.replace('{label}', label)}</em>}
           {wildMarked && <em className="card-as-rank">视作王</em>}
+          {!wildMarked && tagLabel && <em className="card-as-rank">{tagLabel}</em>}
         </>
       ) : (
         <>
@@ -81,6 +84,7 @@ export default memo(function Card({ card, asRank, selected, onClick, disabled, f
           </span>
           {asRank !== undefined && <em className="card-as-rank">{STR.game.cardAsRank.replace('{label}', label)}</em>}
           {wildMarked && <em className="card-as-rank">视作王</em>}
+          {!wildMarked && tagLabel && <em className="card-as-rank">{tagLabel}</em>}
         </>
       )}
     </button>

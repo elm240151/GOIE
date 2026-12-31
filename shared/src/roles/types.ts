@@ -34,6 +34,8 @@ export interface ActionMods {
   seizeLead?: boolean;
   /** 约等（煞蔱）：收回她刚打的一手牌（桌面保留虚拟残影、不回退上一手），与目标均分手牌（每回合限一次） */
   yueDeng?: { targetId: string };
+  /** 嘉宾（狄唙）：轮末回溯时间至本回合开始，并反转本回合出牌点数顺序 */
+  rewindRound?: { casterId: string };
   /** 迷雾（德育·常侍）弃置王：全场本回合不得出牌，直接结束本轮由常侍继续起下一轮 */
   endRoundNow?: boolean;
 }
@@ -594,6 +596,16 @@ export interface EngineFacade {
   playJinKeSingle(cardId: number, declaredRank: Rank): { ok: true } | { ok: false; reason: string };
   /** 金玉良言（神女）：收回当前桌面刚打出的实体牌回手牌，桌面保留虚拟残影供后续继续接牌（严格 162/216 牌守恒） */
   reclaimPlayedCards(playerId: string, label?: string): Card[];
+  /** 查询某玩家的空手口径总牌数（实体手牌 + 算手牌的扣置牌） */
+  handHeldTotal(playerId: string): number;
+  /** 德育（狄唙）：在目标面前挂一张虚拟贴牌标记（实体牌仍留在 ownerId 手牌内，离手自动清除） */
+  setDeYuMark(ownerId: string, targetId: string, cardId: number): boolean;
+  /** 德育（狄唙）：查询当前有效的虚拟贴牌标记（若实体牌已离手或任一方淘汰会自动清理并返回 null） */
+  getDeYuMark(ownerId: string): { targetId: string; cardId: number; card: Card } | null;
+  /** 德育（狄唙）：主动收回/清除虚拟贴牌标记（实体牌本身就在手牌内不动） */
+  clearDeYuMark(ownerId: string): boolean;
+  /** 嘉宾（狄唙）：当前是否存在可回溯的回合初时间快照 */
+  canRewindRound(): boolean;
   /** 通用技能次数追踪器门面（按角色实例绑定） */
   usage: SkillUsageFacade;
 }
@@ -920,6 +932,10 @@ export interface RoleDef {
    * 玉律（神女，锁定技）：你的牌无花色与颜色（包括对你发动的判定牌）；牌交给他人后恢复正常花色。
    */
   suitless?: boolean;
+  /**
+   * 现充（狄唙）：可以用单牌接对子（正序大一级或单 2，倒序小一级或单 3，不含对王）。
+   */
+  singleBeatsPair?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

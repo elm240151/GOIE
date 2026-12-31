@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { canSingleBeatPair, cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, isLocalPlayerRevealer, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useActiveSeasonSkin, useSkins } from '../skins';
 import { DUNHUANG_TABLE_ID, getSeasonSkinById } from '../skinConfigs/seasonSkins';
@@ -1021,6 +1021,20 @@ export default function GameTable() {
     if (warn && !finish && myRole?.ouYa && snap?.table && ouYaCovers(combo, snap.table)) {
       return { selected, combo, hint: STR.game.ouYaHint, ouYa: true };
     }
+    // 现充（狄唙）：单牌接对子（不含对王；正序大一级或单 2，倒序小一级或单 3）
+    if (
+      warn &&
+      !finish &&
+      myRole?.singleBeatsPair &&
+      !(snap?.skillsLostIds?.includes(myId)) &&
+      !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+      !(snap?.sealedSkillIds?.includes(myId)) &&
+      (snap?.globalSkillsDisabledRounds ?? 0) === 0 &&
+      snap?.table &&
+      canSingleBeatPair(combo, snap.table, defaultRules, rev)
+    ) {
+      return { selected, combo, hint: '【现充】单牌接对子', ouYa: true };
+    }
     // 迟醒（走读柱）：别人出牌后打出包含桌面点数的任意合法牌型（违纪，下 3 回合进入走读）
     if (
       warn &&
@@ -1129,7 +1143,12 @@ export default function GameTable() {
       !!myRole?.mouXiaoHuaBoShi &&
         !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
         (snap?.globalSkillsDisabledRounds ?? 0) === 0 &&
-        !(snap?.skillsLostIds?.includes(myId))
+        !(snap?.skillsLostIds?.includes(myId)),
+      !!myRole?.singleBeatsPair &&
+        !(snap?.skillsLostIds?.includes(myId)) &&
+        !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
+        !(snap?.sealedSkillIds?.includes(myId)) &&
+        (snap?.globalSkillsDisabledRounds ?? 0) === 0
     );
     const minPlay = snap?.minPlayCards ?? 0;
     return (minPlay > 1 ? playableList.filter((c) => c.length >= minPlay) : playableList).length === 0;
@@ -2275,6 +2294,18 @@ export default function GameTable() {
           freshIds={freshCardIds}
           wildIds={snap?.wildCardIds}
           fogBlockedIds={fogBlockedIds}
+          cardTags={
+            snap?.deYuMarks?.some((m) => m.ownerId === myId)
+              ? Object.fromEntries(
+                  snap.deYuMarks
+                    .filter((m) => m.ownerId === myId)
+                    .map((m) => [
+                      m.card.id,
+                      `德育→${snap.players.find((p) => p.id === m.targetId)?.name ?? ''}`,
+                    ]),
+                )
+              : undefined
+          }
         />
 
         <div className="game-actions">

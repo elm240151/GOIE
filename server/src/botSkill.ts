@@ -378,6 +378,11 @@ function decideConfirm(prompt: string, snap: GameSnapshot, sit: BotSituation): '
     if (aboutToWin || myHandCount + drawN >= handLimit - 2) return 'decline';
     return drawN <= 2 || sit.urgentThreat || myHandCount <= 4 ? 'yes' : 'decline';
   }
+  if (prompt.includes('嘉宾')) {
+    // 狄唙【嘉宾】：对手极度危险或自己处于严重劣势时才回溯时间反转牌序，避免无意义拖长回合
+    if (aboutToWin) return 'decline';
+    return (urgentThreat && myHandCount >= 5) || handPressure >= 0.78 ? 'yes' : 'decline';
+  }
   if (prompt.includes('织命')) {
     const myPivot = snap.starPivots?.find((s) => s.playerId === me.id)?.count ?? 0;
     if (myPivot <= 1) return 'decline'; // 留最后一颗星枢，避免失技
@@ -1190,6 +1195,13 @@ export function scoreBotSkillAction(
       if (snap.table && snap.table.type !== 'single') return -100;
       if (!canBeatNormally) return 45;
       return -15;
+    }
+    case 'de-yu': {
+      const hasActive = !!(state as { hasActiveDeYu?: boolean } | undefined)?.hasActiveDeYu;
+      // 场上已有【德育】陷阱时不主动乱收回
+      if (hasActive) return -50;
+      if (aboutToWin || handPressure >= 0.7 || targetableOpps.length === 0 || deckCount === 0) return -60;
+      return 38;
     }
     case 'jian-jiao':
       // 苗条尖叫收回按钮一般 hidden，不主动乱收
