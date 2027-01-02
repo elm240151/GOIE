@@ -90,7 +90,7 @@ function applyXiYuGive(ctx: HookContext, st: QiongState, targetId: string, card:
     return { ok: true };
   }
 
-  const eligible = xiYuEligibleCards(ctx.game.handOf(ctx.self.id), card);
+  const eligible = xiYuEligibleCards(ctx.game.handOf(ctx.self.id), card, ctx.game.isYinYangActive());
   if (eligible.length === 0) {
     st.xiYuPending = null;
     ctx.game.announce('qiong', 'xi-yu', `【细语】${targetName} 交给茕莜 ${cardStr} 并摸 1 张（无可弃同花色牌）`);
@@ -115,12 +115,12 @@ function applyXiYuGive(ctx: HookContext, st: QiongState, targetId: string, card:
   };
 }
 /** 计算茕莜原有手牌中（不含刚收到的牌）与 givenCard 同花色的可弃牌（王按最有利花色取最大匹配集） */
-function xiYuEligibleCards(hand: readonly Card[], givenCard: Card): Card[] {
+function xiYuEligibleCards(hand: readonly Card[], givenCard: Card, yinYang = false): Card[] {
   const others = hand.filter((c) => c.id !== givenCard.id);
-  const choices = suitChoices(givenCard);
+  const choices = suitChoices(givenCard, yinYang);
   let best: Card[] = [];
   for (const s of choices) {
-    const matched = others.filter((c) => suitChoices(c).includes(s));
+    const matched = others.filter((c) => suitChoices(c, yinYang).includes(s));
     if (matched.length > best.length) best = matched;
   }
   return best;

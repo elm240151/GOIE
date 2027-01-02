@@ -5,7 +5,7 @@
 // 王按颜色双花色（小王 ♠♣、大王 ♥♦）计入所当点数（2026-10-07 用户修正），
 // 轮转从无名的下家继续。普通响应（非插队）同样触发：被响应者摸 X，轮转正常继续。
 // 插队机制与加牌由引擎提供（canCutIn），本文件只挂标志 + 播报。
-import { isJoker, jokerSuits } from '../cards';
+import { suitChoices } from '../cards';
 import type { RoleDef } from './types';
 
 const patrick: RoleDef = {
@@ -27,7 +27,8 @@ const patrick: RoleDef = {
       const respondedTo = ctx.game.respondedTo();
       if (respondedTo == null) return;
       const suits = ctx.game.respondedToSuits();
-      const matched = played.cards.some((c) => (isJoker(c) ? jokerSuits(c).some((s) => suits.includes(s)) : suits.includes(c.suit)));
+      const yy = ctx.game.isYinYangActive();
+      const matched = played.cards.some((c) => suitChoices(c, yy).some((s) => suits.includes(s)));
       if (matched) ctx.game.announce('patrick', 'wu-ming', '【无名】响应牌有同花色，被响应者摸 X 张');
     },
   },

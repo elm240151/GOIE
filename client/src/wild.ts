@@ -83,7 +83,7 @@ export function playableWithWild(
   extraWildIds?: readonly number[],
   exactMatchResponse?: boolean,
   guiCaiArmed?: boolean,
-  unoState?: { active: boolean; awakened: boolean; tableUnoSuit: number | null; allowMultiSuitMatch?: boolean },
+  unoState?: { active: boolean; awakened: boolean; tableUnoSuit: number | null; allowMultiSuitMatch?: boolean; yinYang?: boolean },
   mouXiaoHuaBoShi?: boolean,
   singleBeatsPair?: boolean,
   gengZiDdzActive?: boolean
@@ -93,7 +93,7 @@ export function playableWithWild(
     let ddzOut = listPlayableDdz(hand, table, defaultRules, rev);
     if (unoState?.tableUnoSuit != null) {
       const fs = unoState.tableUnoSuit;
-      ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+      ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs, !!unoState.yinYang));
     }
     return ddzOut;
   }
@@ -105,7 +105,7 @@ export function playableWithWild(
     const unoOut: Combo[] = [];
     for (const c of hand) {
       if (hand.length === 1 && isJoker(c)) continue;
-      if (!isUnoSingleBeat(c, table, unoState.tableUnoSuit, !!unoState.allowMultiSuitMatch)) continue;
+      if (!isUnoSingleBeat(c, table, unoState.tableUnoSuit, !!unoState.allowMultiSuitMatch, !!unoState.yinYang)) continue;
       const parsed = parseCombo([c], defaultRules, rev, true);
       if (!parsed) continue;
       const k = `${parsed.type}:${parsed.rank}:1|${c.id}`;
@@ -117,7 +117,7 @@ export function playableWithWild(
     if (unoHand20 || unoState.awakened) {
       for (const c of listPlayable(hand, table, defaultRules, rev, true, liu2Exempt)) {
         if (!unoHand20 && c.length < 3) continue;
-        if (unoState.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(c.cards, unoState.tableUnoSuit)) continue;
+        if (unoState.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(c.cards, unoState.tableUnoSuit, !!unoState.yinYang)) continue;
         const k = key(c);
         if (!seenUno.has(k)) {
           seenUno.add(k);
@@ -199,7 +199,7 @@ export function playableWithWild(
   }
   if (unoState?.tableUnoSuit != null) {
     const fs = unoState.tableUnoSuit;
-    out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+    out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs, !!unoState.yinYang));
   }
   return out;
 }

@@ -307,7 +307,9 @@ const zouduPatrick: RoleDef = {
         if (myCard && opCard && !ctx.game.eliminated(targetId)) {
           ctx.game.revealCards([myCard, opCard], '【无名】博弈亮牌');
           const sameSuit =
-            !ctx.game.isSuitless(targetId) && !ctx.game.isSuitless(ctx.self.id) && canShareSuit(myCard, opCard);
+            !ctx.game.isSuitless(targetId) &&
+            !ctx.game.isSuitless(ctx.self.id) &&
+            canShareSuit(myCard, opCard, ctx.game.isYinYangActive());
           const sum = duelPoint(myCard) + duelPoint(opCard);
           const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
           if (sameSuit) {

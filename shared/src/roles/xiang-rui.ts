@@ -23,11 +23,12 @@ function limit(ctx: HookContext): number {
 
 /** 【引吭】候选：自己手里「和这一手牌的花色全都不同」的牌（王按两种花色算，两种都不能撞） */
 function yinHangCandidates(ctx: HookContext, played: Combo): Card[] {
+  const yy = ctx.game.isYinYangActive();
   const playedSuits = new Set<number>();
   if (!played.suitless) {
-    for (const c of played.cards) for (const s of suitChoices(c)) playedSuits.add(s);
+    for (const c of played.cards) for (const s of suitChoices(c, yy)) playedSuits.add(s);
   }
-  return ctx.game.handOf(ctx.self.id).filter((c) => suitChoices(c).every((s) => !playedSuits.has(s)));
+  return ctx.game.handOf(ctx.self.id).filter((c) => suitChoices(c, yy).every((s) => !playedSuits.has(s)));
 }
 
 const xiangRui: RoleDef = {

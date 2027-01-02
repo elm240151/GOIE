@@ -1,7 +1,7 @@
 // 游戏桌：对手座位 + 中央牌区 + 手牌扇形点选 + 实时牌型预览 + 终局弹窗。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { canDdzBeat, canSingleBeatPair, cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, validateFlipResponse, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
+import { canDdzBeat, canSingleBeatPair, cardColor, cardLabel, cardMatchesUnoForcedSuit, defaultRules, formatAvgRank, getRole, isExactSameCombo, isJoker, isUnoSingleBeat, listPlayable, matchElementwiseDiff1, matchGuiCaiDivisorMultiple, ouYaCovers, parseCombo, rankLabel, SUITS, suitDisplayName, validateFlipResponse, yinYangSuit, type Card as CardT, type Combo, type Rank } from '@gdys/shared';
 import { handLimitLabel, isLocalPlayerRevealer, useStore } from '../store';
 import { getRoleSkinDef, getRoleSkinId, resolvePlayerSkinId, setSkinOverrides, useActiveSeasonSkin, useSkins } from '../skins';
 import { DUNHUANG_TABLE_ID, getSeasonSkinById } from '../skinConfigs/seasonSkins';
@@ -687,14 +687,16 @@ export default function GameTable() {
   const fogBlockedIds = useMemo(() => {
     const fog = snap?.fogCard;
     if (!fog) return undefined;
+    const yy = !!snap?.yinYangActive;
     return myHand
       .filter((c) => {
         if (isJoker(fog)) return true;
+        if (yy) return yinYangSuit(c) === yinYangSuit(fog) || (!isJoker(c) && c.rank === fog.rank);
         if (isJoker(c)) return false;
         return c.suit === fog.suit || c.rank === fog.rank;
       })
       .map((c) => c.id);
-  }, [snap?.fogCard, myHand]);
+  }, [snap?.fogCard, snap?.yinYangActive, myHand]);
 
   const canDeckFlip =
     revealMode === 'manual' &&
@@ -947,12 +949,13 @@ export default function GameTable() {
     const combo = parseComboWithWild(myHand, selected, rev, effSoloJoker || myUnoActive, effWildRanks, snap?.table ?? null, effStraightAsBomb, effElmySplit, snap?.wildCardIds, myGuiCaiArmed, myMouBoShiActive, myGengZiDdz);
     if (!combo) return { selected, combo: null, hint: invalidReason(selected) };
     // 迷雾（德育·常侍）：客户端预览同步校验本回合禁令
+    const yy = !!snap?.yinYangActive;
     const fog = snap?.fogCard ?? null;
     if (fog) {
       if (isJoker(fog)) return { selected, combo: null, hint: STR.game.fogJokerRule };
-      const fogSuit = SUITS[fog.suit] ?? '';
+      const fogSuit = suitDisplayName(fog.suit, yy);
       const fogRank = rankLabel(fog.rank);
-      if (selected.some((c) => !isJoker(c) && c.suit === fog.suit)) {
+      if (selected.some((c) => (yy ? yinYangSuit(c) === yinYangSuit(fog) : !isJoker(c) && c.suit === fog.suit))) {
         return { selected, combo: null, hint: STR.game.fogBlockedSuit.replace('{suit}', fogSuit) };
       }
       if (
@@ -976,8 +979,8 @@ export default function GameTable() {
       return { selected, combo, hint: `【只身】拥有「独」标记时，每次至少打出 ${snap.minPlayCards} 张手牌` };
     }
     // 神阿毛【AH！NO】单王指定花色限制（对非神阿毛玩家生效；神阿毛走下方 UNO 校验）
-    if (!myUnoActive && tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit)) {
-      return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
+    if (!myUnoActive && tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit, yy)) {
+      return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${suitDisplayName(tableUnoSuit, yy)}，打出的牌须包含该花色` };
     }
     // 神阿毛【AH！NO】UNO 规则预览
     if (myUnoActive && !finish) {
@@ -986,7 +989,7 @@ export default function GameTable() {
       }
       const unoHand20 = myHand.length === 20;
       const unoOwnMulti = snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3;
-      const singleOk = selected.length === 1 && isUnoSingleBeat(selected[0]!, snap?.table ?? null, tableUnoSuit, unoOwnMulti);
+      const singleOk = selected.length === 1 && isUnoSingleBeat(selected[0]!, snap?.table ?? null, tableUnoSuit, unoOwnMulti, yy);
       if (singleOk) {
         return { selected, combo, hint: unoOwnMulti ? '【AH！NO】同花色单牌衔接' : '【AH！NO】UNO 单牌响应', wuWen: true };
       }
@@ -998,24 +1001,24 @@ export default function GameTable() {
             hint: unoOwnMulti
               ? '【AH！NO】衔接自己的三张及以上手牌时，须打出含其中任意花色的单牌或王'
               : tableUnoSuit !== null
-                ? `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，只能打出该花色单牌或王`
+                ? `【AH！NO】桌面单王已指定花色 ${suitDisplayName(tableUnoSuit, yy)}，只能打出该花色单牌或王`
                 : '【AH！NO】只能用同花色、同点数或王响应桌面单牌',
           };
         }
-        const suitOk = tableUnoSuit === null || cardMatchesUnoForcedSuit(selected, tableUnoSuit);
+        const suitOk = tableUnoSuit === null || cardMatchesUnoForcedSuit(selected, tableUnoSuit, yy);
         if (!(myUnoAwakened && selected.length >= 3 && !warn && suitOk)) {
           return {
             selected,
             combo,
             hint: !suitOk
-              ? `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit!] ?? ''}，打出的牌须包含该花色`
+              ? `【AH！NO】桌面单王已指定花色 ${suitDisplayName(tableUnoSuit!, yy)}，打出的牌须包含该花色`
               : myUnoAwakened
                 ? '【乱战】仅可打出 UNO 单牌或压过桌面的三张及以上牌型'
                 : '【AH！NO】未觉醒时只能打出单牌',
           };
         }
-      } else if (tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit)) {
-        return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${SUITS[tableUnoSuit] ?? ''}，打出的牌须包含该花色` };
+      } else if (tableUnoSuit !== null && !cardMatchesUnoForcedSuit(selected, tableUnoSuit, yy)) {
+        return { selected, combo, hint: `【AH！NO】桌面单王已指定花色 ${suitDisplayName(tableUnoSuit, yy)}，打出的牌须包含该花色` };
       }
     }
     // 谋·小花【博识】：响应单牌时 2~3 张点数和 mod 13 代替单牌打出
@@ -1107,7 +1110,7 @@ export default function GameTable() {
     // 压不过但端庄可翻面 → 附翻面提示（防止没点桌面牌直接出导致「用不出」）
     const tip = warn && canFlip ? STR.game.flipSuggest : '';
     return { selected, combo, hint: warn ? STR.game.beatWarn.replace('{hint}', warn) + tip : null };
-  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive]);
+  }, [myHand, selectedCardIds, flippedCardId, snap?.table, snap?.prevTable, snap?.fogCard, snap?.yinYangActive, rev, myRole, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, canFlip, tablePlayerId, myTurn, myId, snap?.babyIds, snap?.babyOwnerId, snap?.tableOwnerId, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive]);
 
   // 答疑改点：桌面牌型标签已按新点数重写（金色主显），小标展示原牌型（按实体牌重解析）
   const originalTableLabel =
@@ -1155,6 +1158,7 @@ export default function GameTable() {
         awakened: snap?.unoAwakenedIds?.includes(myId) ?? false,
         tableUnoSuit: snap?.tableUnoSuit ?? null,
         allowMultiSuitMatch: snap?.tableOwnerId === myId && (snap?.table?.length ?? 0) >= 3,
+        yinYang: !!snap?.yinYangActive,
       },
       !!myRole?.mouXiaoHuaBoShi &&
         !(snap?.roundSkillsDisabledIds?.includes(myId)) &&
@@ -1169,7 +1173,7 @@ export default function GameTable() {
     );
     const minPlay = snap?.minPlayCards ?? 0;
     return (minPlay > 1 ? playableList.filter((c) => c.length >= minPlay) : playableList).length === 0;
-  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive, myId]);
+  }, [autoPass, myTurn, finished, skillAsk, snap?.table, snap?.tableOwnerId, snap?.minPlayCards, noPass, myHand, rev, myRole, me?.roleState, effSoloJoker, effWildRanks, effStraightAsBomb, effElmySplit, snap?.wildCardIds, snap?.guiCaiArmedId, snap?.tableUnoSuit, snap?.unoAwakenedIds, snap?.skillsLostIds, snap?.roundSkillsDisabledIds, snap?.sealedSkillIds, snap?.globalSkillsDisabledRounds, snap?.gengZiDdzActive, snap?.yinYangActive, myId]);
   const autoPassing = useRef(false);
   /** 大祖【阻滞】：拖牌直接到头像出牌时的自动续答队列（一步完成出牌 + 将整手牌放到该角色牌上） */
   const pendingDaZuDropRef = useRef<{ seatId: string; cardId: number; at: number } | null>(null);
@@ -1763,7 +1767,7 @@ export default function GameTable() {
                 {isJoker(snap.fogCard)
                   ? STR.game.fogJokerRule
                   : STR.game.fogBanRule
-                      .replace('{suit}', SUITS[snap.fogCard.suit] ?? '')
+                      .replace('{suit}', suitDisplayName(snap.fogCard.suit, !!snap.yinYangActive))
                       .replace('{rank}', rankLabel(snap.fogCard.rank))}
               </span>
             </div>
@@ -1789,11 +1793,26 @@ export default function GameTable() {
             </div>
           </div>
         )}
-        {!finished && (((snap?.globalSkillsDisabledRounds ?? 0) > 0) || rev || snap?.turnDirection === -1 || snap?.tableUnoSuit != null) && (
+        {!finished && (((snap?.globalSkillsDisabledRounds ?? 0) > 0) || rev || snap?.turnDirection === -1 || snap?.tableUnoSuit != null || snap?.yinYangActive) && (
           <div className="table-global-badges">
             {(snap?.globalSkillsDisabledRounds ?? 0) > 0 && (
               <div className="global-seal-badge" title={STR.game.globalSealTitle}>
                 {STR.game.globalSealBadge.replace('{n}', String(snap!.globalSkillsDisabledRounds))}
+              </div>
+            )}
+            {snap?.yinYangActive && (
+              <div
+                className="order-badge"
+                title="老刘【阴阳】生效中：全场红牌（♥♦大王）视为阳，黑牌（♠♣小王）视为阴（神女玉律优先）；右侧显示本回合已打出牌的阴阳状态"
+              >
+                ☯ 阴阳 ·{' '}
+                {snap.roundYinYang === 'pureYang'
+                  ? '纯阳'
+                  : snap.roundYinYang === 'pureYin'
+                    ? '纯阴'
+                    : snap.roundYinYang === 'mixed'
+                      ? '阴阳'
+                      : '未出牌'}
               </div>
             )}
             {rev && (
@@ -1808,7 +1827,7 @@ export default function GameTable() {
             )}
             {snap?.tableUnoSuit != null && (
               <div className="global-seal-badge" title="【AH！NO】单王指定花色：接此单王须按该花色响应">
-                🎯 单王花色 {SUITS[snap.tableUnoSuit] ?? ''}
+                🎯 单王花色 {suitDisplayName(snap.tableUnoSuit, !!snap.yinYangActive)}
               </div>
             )}
           </div>

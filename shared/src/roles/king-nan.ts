@@ -35,8 +35,10 @@ function wangWangJudge(ctx: HookContext, st: KingNanState, owner: string): HookR
     return;
   }
   ctx.game.usage.consume('wang-wang', WANG_WANG_LIMIT); // 翻到牌才消耗（判定牌一律弃置，成败无关）
-  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；王的花色取对楠王最有利的一种
-  const isMiss = ctx.game.isSuitless(owner) || suitChoices(card).every((s) => s === 1);
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；
+  // 阴阳（老刘）：全局仅有阳/阴两花色（无红桃），非红桃判定恒命中（神女玉律优先）；常规王取对楠王最有利的一种
+  const isMiss =
+    ctx.game.isSuitless(owner) || (!ctx.game.isYinYangActive() && suitChoices(card).every((s) => s === 1));
   ctx.game.discardRevealed(); // 判定牌一律弃置
   if (isMiss) {
     ctx.game.announce(

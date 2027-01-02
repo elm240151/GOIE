@@ -33,6 +33,20 @@ export type CardColor = 'red' | 'black';
 export const cardColor = (c: Card): CardColor =>
   isJoker(c) ? (c.rank === JOKER_BIG ? 'red' : 'black') : c.suit === 1 || c.suit === 3 ? 'red' : 'black';
 
+/** 阴阳（老刘）花色：0 = 阴（黑：♠♣ 小王），1 = 阳（红：♥♦ 大王） */
+export type YinYangSuit = 0 | 1;
+export const YIN_YANG_SUITS = ['阴', '阳'] as const;
+export const YIN_YANG_SUIT_LABELS = ['阴（黑）', '阳（红）'] as const;
+
+/** 牌在老刘【阴阳】下的花色编码：0 = 阴（黑），1 = 阳（红） */
+export const yinYangSuit = (c: Card): YinYangSuit => (cardColor(c) === 'red' ? 1 : 0);
+
+/** 花色展示名称（支持老刘【阴阳】2 花色模式） */
+export function suitDisplayName(suit: number, yinYang = false): string {
+  if (yinYang) return suit === 1 || suit === 3 ? '阳' : '阴';
+  return SUITS[suit] ?? '';
+}
+
 /**
  * 王的包含花色：小王双黑 ♠♣，大王双红 ♥♦（2026-10-03 用户确认）。
  * 注意：王「实际当哪一种花色」是灵活的——判定是取一种还是两种，由「对技能发动者是否有利」决定，
@@ -44,16 +58,28 @@ export const jokerSuits = (c: Card): number[] => (c.rank === JOKER_BIG ? [1, 3] 
  * 王的花色口径（2026-12-06 用户定稿）：王实质包含两种花色，但体现出来的只有一种，
  * 体现哪一种灵活切换，一般取对技能发动者最有利的一种。
  * 本函数返回「这张牌可以当成的花色」：王 = 两种，普通牌 = 自身花色。各技能按对自己的利弊挑一种。
+ * 当 yinYang=true（老刘【阴阳】生效）时，全局花色坍缩为 2 种：0 = 阴（♠♣小王）、1 = 阳（♥♦大王）。
  */
-export const suitChoices = (c: Card): number[] => (isJoker(c) ? jokerSuits(c) : [c.suit]);
+export const suitChoices = (c: Card, yinYang = false): number[] =>
+  yinYang ? [yinYangSuit(c)] : isJoker(c) ? jokerSuits(c) : [c.suit];
 
 /** 两张牌能否当成同花色（王任选其一）：企鹅骚骚【骚骚】用 */
-export function canShareSuit(a: Card, b: Card): boolean {
-  return suitChoices(a).some((s) => suitChoices(b).includes(s));
+export function canShareSuit(a: Card, b: Card, yinYang = false): boolean {
+  return suitChoices(a, yinYang).some((s) => suitChoices(b, yinYang).includes(s));
 }
 
-/** 这手牌能否做到「花色两两不同」（王各挑一种）：苗条【范文】合法性（≤4 张，回溯） */
-export function distinctSuitsPossible(cards: Card[]): boolean {
+/** 这手牌能否做到「花色两两不同」（王各挑一种）：苗条【范文】合法性（≤4 张，回溯；阴阳模式下至多 2 张） */
+export function distinctSuitsPossible(cards: Card[], yinYang = false): boolean {
+  if (yinYang) {
+    if (cards.length > 2) return false;
+    const seen = new Set<number>();
+    for (const c of cards) {
+      const s = yinYangSuit(c);
+      if (seen.has(s)) return false;
+      seen.add(s);
+    }
+    return true;
+  }
   const fixed = cards.filter((c) => !isJoker(c)).map((c) => c.suit);
   if (new Set(fixed).size !== fixed.length) return false;
   const used = new Set<number>(fixed);
@@ -72,7 +98,12 @@ export function distinctSuitsPossible(cards: Card[]): boolean {
 }
 
 /** 这手牌最少能凑出几种不同花色（王尽量并入已有花色）：苗条【苗条】摸牌数 */
-export function minSuitCount(cards: Card[]): number {
+export function minSuitCount(cards: Card[], yinYang = false): number {
+  if (yinYang) {
+    const suits = new Set<number>();
+    for (const c of cards) suits.add(yinYangSuit(c));
+    return suits.size;
+  }
   const suits = new Set<number>();
   for (const c of cards) if (!isJoker(c)) suits.add(c.suit);
   for (const c of cards) {
@@ -83,7 +114,12 @@ export function minSuitCount(cards: Card[]): number {
 }
 
 /** 这手牌最多能凑出几种不同花色（王尽量挑未出现的花色）：小尘【涂鸦】摸牌数 */
-export function maxSuitCount(cards: Card[]): number {
+export function maxSuitCount(cards: Card[], yinYang = false): number {
+  if (yinYang) {
+    const suits = new Set<number>();
+    for (const c of cards) suits.add(yinYangSuit(c));
+    return suits.size;
+  }
   const suits = new Set<number>();
   for (const c of cards) if (!isJoker(c)) suits.add(c.suit);
   for (const c of cards) {
@@ -98,8 +134,8 @@ export function maxSuitCount(cards: Card[]): number {
  * 一张牌是否「无法避免」命中这些花色（王可以挑不利花色，只有两种都能命中才算）：
  * 阿色【再问】用——发动者是阿色，王的花色取对补打者最不利、即对阿色最有利的一种。
  */
-export function forcedSuitOverlap(c: Card, suits: Set<number>): boolean {
-  const opts = suitChoices(c);
+export function forcedSuitOverlap(c: Card, suits: Set<number>, yinYang = false): boolean {
+  const opts = suitChoices(c, yinYang);
   return opts.every((s) => suits.has(s));
 }
 
@@ -112,10 +148,19 @@ export interface SuitCardOption {
  * 老虎【司洁】：「重铸手中任意一种花色的所有手牌」。
  * 王的花色按全局口径取对老虎最有利的一种（小王 ∈ {♠,♣}、大王 ∈ {♥,♦}）：
  * - 手中任意已拥有的普通花色均可选，且该颜色的王可自动按另一花色避开、保王不白扔；
- * - 若某花色无普通牌但手中有该颜色的王，也可选择仅重铸 1 张该颜色的王。
+ * - 若某花色无普通牌但手中有该颜色的王，也可选择仅重铸 1 张该颜色的王；
+ * - 老刘【阴阳】生效时，所有牌仅分阴(0)/阳(1)两花色，选该花色重铸全部对应手牌。
  */
-export function tigerSiJieSuitOptions(hand: readonly Card[]): SuitCardOption[] {
+export function tigerSiJieSuitOptions(hand: readonly Card[], yinYang = false): SuitCardOption[] {
   if (hand.length === 0) return [];
+  if (yinYang) {
+    const yin = hand.filter((c) => yinYangSuit(c) === 0);
+    const yang = hand.filter((c) => yinYangSuit(c) === 1);
+    const out: SuitCardOption[] = [];
+    if (yang.length > 0) out.push({ suit: 1, cards: yang });
+    if (yin.length > 0) out.push({ suit: 0, cards: yin });
+    return out;
+  }
   const ord: [Card[], Card[], Card[], Card[]] = [[], [], [], []];
   const smallJokers: Card[] = [];
   const bigJokers: Card[] = [];
@@ -144,10 +189,22 @@ export function tigerSiJieSuitOptions(hand: readonly Card[]): SuitCardOption[] {
  * - 若手牌在某合法王分配下仅有 1 种花色则不可交；
  * - 若存在 ≥2 种花色且张数有差异，仅允许选择严格少于最大张数的花色；
  * - 若 ≥2 种花色全部并列同张数（如 ♠1 ♥1 ♣1 ♦1），任选其一均合法且永不交空手牌；
- * - 在合法前提下优先将最少张数的王归入被交花色（尽量保王）。
+ * - 在合法前提下优先将最少张数的王归入被交花色（尽量保王）；
+ * - 老刘【阴阳】生效时，仅按阴(0)/阳(1)两花色统计并交牌。
  */
-export function tigerZhiRiGiveOptions(hand: readonly Card[]): SuitCardOption[] {
+export function tigerZhiRiGiveOptions(hand: readonly Card[], yinYang = false): SuitCardOption[] {
   if (hand.length < 2) return [];
+  if (yinYang) {
+    const yin = hand.filter((c) => yinYangSuit(c) === 0);
+    const yang = hand.filter((c) => yinYangSuit(c) === 1);
+    if (yin.length === 0 || yang.length === 0) return [];
+    if (yang.length < yin.length) return [{ suit: 1, cards: yang }];
+    if (yin.length < yang.length) return [{ suit: 0, cards: yin }];
+    return [
+      { suit: 1, cards: yang },
+      { suit: 0, cards: yin },
+    ];
+  }
   const ord: [Card[], Card[], Card[], Card[]] = [[], [], [], []];
   const smallJokers: Card[] = [];
   const bigJokers: Card[] = [];

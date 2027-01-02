@@ -105,8 +105,9 @@ const csChampion: RoleDef = {
         if (req.cardIds?.length === 2 && !st.trade) {
           const give = ctx.self.hand.filter((c) => req.cardIds!.includes(c.id));
           if (give.length === 2) {
+            const yy = ctx.game.isYinYangActive();
             const colors = new Set(give.map((c) => cardColor(c)));
-            const canShareSuit = suitChoices(give[0]!).some((s) => give.every((c) => suitChoices(c).includes(s)));
+            const canShareSuit = suitChoices(give[0]!, yy).some((s) => give.every((c) => suitChoices(c, yy).includes(s)));
             if (canShareSuit || colors.size === 1) {
               const sameSuit = canShareSuit;
               st.trade = {
@@ -168,9 +169,10 @@ const csChampion: RoleDef = {
       if (a.cardIds && !st.trade) {
         const give = ctx.self.hand.filter((c) => a.cardIds!.includes(c.id));
         if (give.length !== 2) return { ok: false, reason: '请选择 2 张手牌' };
+        const yy = ctx.game.isYinYangActive();
         const colors = new Set(give.map((c) => cardColor(c)));
         // 王的花色取对企鹅最有利的一种（2026-12-06 用户定稿）：两张牌能都当同一花色就算同花色
-        const canShareSuit = suitChoices(give[0]!).some((s) => give.every((c) => suitChoices(c).includes(s)));
+        const canShareSuit = suitChoices(give[0]!, yy).some((s) => give.every((c) => suitChoices(c, yy).includes(s)));
         if (!canShareSuit && colors.size !== 1) {
           ctx.game.announce('cs-champion', 'sao-sao', '【骚骚】两张牌花色、颜色都不同，无法发动');
           return;

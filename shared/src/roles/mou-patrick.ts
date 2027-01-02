@@ -11,11 +11,11 @@ interface MouPatrickState {
   respondAskPending: { targetId: string; playedSuits: number[]; prevSuits: number[]; x: number } | null;
 }
 
-/** 计算一组牌可能包含的所有花色集合（王按大王 ♥♦ / 小王 ♠♣） */
-function allSuitsOf(cards: readonly { suit: number; rank: number }[]): Set<number> {
+/** 计算一组牌可能包含的所有花色集合（王按大王 ♥♦ / 小王 ♠♣；支持老刘【阴阳】2 花色） */
+function allSuitsOf(cards: readonly { suit: number; rank: number }[], yinYang = false): Set<number> {
   const s = new Set<number>();
   for (const c of cards) {
-    for (const sc of suitChoices(c as Parameters<typeof suitChoices>[0])) s.add(sc);
+    for (const sc of suitChoices(c as Parameters<typeof suitChoices>[0], yinYang)) s.add(sc);
   }
   return s;
 }
@@ -99,8 +99,9 @@ const mouPatrick: RoleDef = {
       if (!prev || !targetId || !ctx.game.canSkillAffect(ctx.self.id, targetId)) return;
 
       if (!ctx.answer) {
-        const playedSuits = [...allSuitsOf(played.cards)];
-        const prevSuits = [...allSuitsOf(prev.cards)];
+        const yy = ctx.game.isYinYangActive();
+        const playedSuits = played.suitless ? [] : [...allSuitsOf(played.cards, yy)];
+        const prevSuits = prev.suitless ? [] : [...allSuitsOf(prev.cards, yy)];
         const x = played.resolved.reduce((sum, r) => sum + pointValue(r.rank), 0);
         st.respondAskPending = { targetId, playedSuits, prevSuits, x };
         const targetName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
@@ -124,7 +125,7 @@ const mouPatrick: RoleDef = {
         ctx.game.announce('mou-patrick', 'mou-wu-ming', '【无名】牌堆无牌可翻');
         return;
       }
-      const revealSuits = suitChoices(card);
+      const revealSuits = suitChoices(card, ctx.game.isYinYangActive());
       const hit =
         !ctx.game.isSuitless(pending.targetId) &&
         revealSuits.some((s) => pending.playedSuits.includes(s) || pending.prevSuits.includes(s));

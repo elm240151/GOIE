@@ -1,6 +1,6 @@
 // 角色：弥诺陶洛斯之勇：暗影之使 / 神阿毛（前八席 · 阿毛衍生物）
 // 技能：【AH！NO】【勇者】【乱战】【不屈】。
-import { SUITS, isJoker, suitChoices } from '../cards';
+import { SUITS, isJoker, suitChoices, suitDisplayName } from '../cards';
 import { SKILL_TIMING } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -100,8 +100,17 @@ const shadowEnvoy: RoleDef = {
       if (st.jokerTargetId) {
         const targetId = st.jokerTargetId;
         st.jokerTargetId = null;
-        const suitIdx = SUITS.indexOf((ctx.answer?.choice ?? '♠') as (typeof SUITS)[number]);
-        const chosenSuit = suitIdx >= 0 ? suitIdx : 0;
+        const yy = ctx.game.isYinYangActive();
+        const choice = ctx.answer?.choice ?? (yy ? '阳（红）' : '♠');
+        let chosenSuit: number;
+        if (choice === '阳（红）' || choice === '阳') {
+          chosenSuit = 1;
+        } else if (choice === '阴（黑）' || choice === '阴') {
+          chosenSuit = 0;
+        } else {
+          const suitIdx = SUITS.indexOf(choice as (typeof SUITS)[number]);
+          chosenSuit = suitIdx >= 0 ? suitIdx : 0;
+        }
         ctx.game.setTableUnoSuit(chosenSuit);
         if (ctx.game.canSkillAffect(ctx.self.id, targetId)) {
           ctx.game.draw(targetId, 4);
@@ -123,7 +132,7 @@ const shadowEnvoy: RoleDef = {
         ctx.game.announce(
           'shadow-envoy',
           'ah-no',
-          `${ctx.self.name} 打出单王！${tName} 摸 4 张并跳过下一次出牌，指定花色为 ${SUITS[chosenSuit]}`,
+          `${ctx.self.name} 打出单王！${tName} 摸 4 张并跳过下一次出牌，指定花色为 ${suitDisplayName(chosenSuit, yy)}`,
           { banner: true }
         );
         return { ok: true };
@@ -227,12 +236,13 @@ const shadowEnvoy: RoleDef = {
           if (nextId === ctx.self.id || ctx.game.eliminated(nextId)) return;
           st.jokerTargetId = nextId;
           const nextName = ctx.game.players().find((p) => p.id === nextId)?.name ?? nextId;
+          const yy = ctx.game.isYinYangActive();
           return {
             ok: true,
             ask: {
               kind: 'suit',
               prompt: `【AH！NO】单王令 ${nextName} 摸 4 张并跳过下一次出牌，请指定此单王的花色`,
-              options: [...SUITS],
+              options: yy ? ['阳（红）', '阴（黑）'] : [...SUITS],
               declineAllowed: false,
             },
           };
@@ -295,10 +305,11 @@ const shadowEnvoy: RoleDef = {
       const hand = ctx.game.handOf(ctx.self.id);
       if (hand.length <= 10) return;
       if (hand.some((c) => isJoker(c))) return;
-      const mySuits = new Set<number>(hand.map((c) => c.suit));
+      const yy = ctx.game.isYinYangActive();
+      const mySuits = new Set<number>(hand.flatMap((c) => suitChoices(c, yy)));
       // 王的花色取对发动者最有利的一种：对方打出的每张牌只要存在至少一个不在手牌花色集合中的可选花色，即视为全不相同
       for (const c of played.cards) {
-        if (suitChoices(c).every((s) => mySuits.has(s))) return;
+        if (suitChoices(c, yy).every((s) => mySuits.has(s))) return;
       }
 
       const options = ['弃置一张牌'];

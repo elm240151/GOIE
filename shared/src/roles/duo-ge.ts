@@ -8,7 +8,7 @@
 // 【法音】每当惰戈打出的牌（含亢奋归属的牌）中至少两种不同花色（王算其包含的两种花色）时，
 //   惰戈可选择一位角色（含自己）弃置一张牌——被弃者自选弃哪张（弃置进弃牌堆）；
 //   惰戈手牌 ≤3 时不能选自己（仍可选别人）；每次打出都可触发，无次数限制；弃权/超时无事发生。
-import { isJoker, jokerSuits } from '../cards';
+import { suitChoices } from '../cards';
 import type { HookContext, HookResult, RoleDef } from './types';
 
 interface DuoGeState {
@@ -94,10 +94,11 @@ const duoGe: RoleDef = {
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return;
       // 玉律无花色牌不含任何花色
       if (combo.suitless) return;
-      // 至少两种不同花色（王按包含花色双计：小王 ♠♣、大王 ♥♦）
+      // 至少两种不同花色（王按包含花色双计：小王 ♠♣、大王 ♥♦；支持老刘【阴阳】2 花色）
+      const yy = ctx.game.isYinYangActive();
       const suits = new Set<number>();
       for (const c of combo.cards) {
-        for (const s of isJoker(c) ? jokerSuits(c) : [c.suit]) suits.add(s);
+        for (const s of suitChoices(c, yy)) suits.add(s);
       }
       if (suits.size < 2) return;
       const a = ctx.answer;

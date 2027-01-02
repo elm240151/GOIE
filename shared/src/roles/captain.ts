@@ -6,7 +6,7 @@
 //   与其那手牌中任意一张同点数或同花色的牌（王按实际代表点数，花色取对阿色最有利的一种），明置桌旁；
 //   打不出/弃权/超时 → 那手牌视作你打出（归属改写：轮转从你下家继续，判定对你生效）。
 //   压牌者已打出最后一张牌时不再问（谁打完谁赢，引擎收尾直接判其获胜）。
-import { forcedSuitOverlap, isJoker, jokerSuits, type Card } from '../cards';
+import { forcedSuitOverlap, isJoker, jokerSuits, yinYangSuit, type Card } from '../cards';
 import type { Combo } from '../engine/combos';
 import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillAsk, type SkillUsageLimit } from './types';
@@ -149,8 +149,9 @@ function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResu
   const hand = ctx.game.handOf(beater);
   const special = ctx.game.orderReversed() ? 3 : 15;
   const beaterSuitless = ctx.game.isSuitless(beater);
+  const yy = ctx.game.isYinYangActive();
   const valid = hand.filter(
-    (c) => matchesRankOrSuit(c, ctx.game.table()!, beaterSuitless) && !(hand.length === 1 && c.rank === special)
+    (c) => matchesRankOrSuit(c, ctx.game.table()!, beaterSuitless, yy) && !(hand.length === 1 && c.rank === special)
   );
   if (valid.length === 0) {
     st.zwBeater = null;
@@ -176,13 +177,17 @@ function zaiWenAsk(ctx: HookContext, st: CaptainState, beater: string): HookResu
  *  点数按每张牌实际代表的点数（combo.resolved，王按所补的位置）；
  *  花色按「利于技能发动者」口径（2026-12-06 用户定稿）：发动者是阿色，王取对补打者最不利的一种——
  *  所以王只有两种花色都出现在对手的固定花色里才算同花色；阿色手牌里的王不额外贡献花色。 */
-export function matchesRankOrSuit(card: Card, combo: Combo, cardSuitless = false): boolean {
+export function matchesRankOrSuit(card: Card, combo: Combo, cardSuitless = false, yinYang = false): boolean {
   for (const c of combo.cards) {
     const repRank = combo.resolved.find((r) => r.cardId === c.id)?.rank ?? c.rank;
     if (card.rank === repRank) return true;
   }
   if (cardSuitless || combo.suitless) return false;
   const forced = new Set<number>();
+  if (yinYang) {
+    for (const c of combo.cards) forced.add(yinYangSuit(c));
+    return forcedSuitOverlap(card, forced, true);
+  }
   for (const c of combo.cards) if (!isJoker(c)) forced.add(c.suit);
   return forcedSuitOverlap(card, forced);
 }
@@ -245,7 +250,11 @@ const captain: RoleDef = {
         const beaterHand = ctx.game.handOf(beater);
         const special = ctx.game.orderReversed() ? 3 : 15;
         const card = a?.cardIds ? beaterHand.find((c) => c.id === a.cardIds![0]) : undefined;
-        if (card && matchesRankOrSuit(card, table) && !(beaterHand.length === 1 && card.rank === special)) {
+        if (
+          card &&
+          matchesRankOrSuit(card, table, ctx.game.isSuitless(beater), ctx.game.isYinYangActive()) &&
+          !(beaterHand.length === 1 && card.rank === special)
+        ) {
           ctx.game.playSideCard(beater, card.id);
           const name = ctx.game.players().find((p) => p.id === beater)?.name ?? beater;
           ctx.game.announce('captain', 'zai-wen', `${name} 补打一张`);

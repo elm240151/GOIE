@@ -14,7 +14,7 @@
 //   亡语门控，【苗条】照常摸 n 张继续打（2026-10-06 用户修正：此前「自动收回全部扣置牌」方案作废）。
 //   苗条可查看扣置牌、任意时刻收回（主动技按钮 anyTime，hidden 不进按钮行）。
 import type { Card, CardRank } from '../cards';
-import { distinctSuitsPossible, isJoker, jokerSuits, minSuitCount } from '../cards';
+import { distinctSuitsPossible, isJoker, minSuitCount, suitChoices } from '../cards';
 import type { Combo } from '../engine/combos';
 import type { HeldGroup, HookContext, HookResult, RoleDef } from './types';
 
@@ -29,22 +29,18 @@ interface MiaoTiaoState {
   gate: { skillId: 'jian-jiao'; targetId: string; groupIdx: number } | null;
 }
 
-/** 范文合法性：至多 4 张且花色互不相同（王可各挑一种花色，取对苗条最有利的挑法） */
-function fanwenValid(cards: Card[]): boolean {
+/** 范文合法性：至多 4 张且花色互不相同（王可各挑一种花色，取对苗条最有利的挑法；阴阳模式至多 2 张） */
+function fanwenValid(cards: Card[], yinYang = false): boolean {
   if (cards.length < 1 || cards.length > 4) return false;
-  return distinctSuitsPossible(cards);
+  return distinctSuitsPossible(cards, yinYang);
 }
 
-/** 尖叫鸡合法性：至多 3 张且至少共享一种花色（王双花色参与） */
-function jianjiaoValid(cards: Card[]): boolean {
+/** 尖叫鸡合法性：至多 3 张且至少共享一种花色（王双花色参与；支持老刘【阴阳】2 花色） */
+function jianjiaoValid(cards: Card[], yinYang = false): boolean {
   if (cards.length < 1 || cards.length > 3) return false;
-  const sets = cards.map((c) => new Set<number>(jokerSuitsOf(c)));
+  const sets = cards.map((c) => new Set<number>(suitChoices(c, yinYang)));
   const first = [...sets[0]!];
   return first.some((s) => sets.every((set) => set.has(s)));
-}
-
-function jokerSuitsOf(c: Card): number[] {
-  return isJoker(c) ? jokerSuits(c) : [c.suit];
 }
 
 /**
@@ -63,10 +59,11 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
   const groups = ctx.game.heldGroups();
   if (groups.length === 0) return;
   if (!ctx.game.canSkillAffect(ctx.self.id, physical, { includeSelf: true })) return; // 血压/定向禁技/不可指定统一拦截
+  const yy = ctx.game.isYinYangActive();
   const playedSuits = new Set<number>();
   if (!played.suitless) {
     for (const c of played.cards) {
-      for (const s of jokerSuitsOf(c)) playedSuits.add(s);
+      for (const s of suitChoices(c, yy)) playedSuits.add(s);
     }
   }
   const playedRanks = new Set<CardRank>();
@@ -102,7 +99,7 @@ function jianJiaoMatch(ctx: HookContext, st: MiaoTiaoState, played: Combo, fromI
       ctx.game.announce('miao-tiao', 'jian-jiao', text);
     };
     if (g.kind === 'fanwen') {
-      const matched = g.cards.filter((c) => jokerSuitsOf(c).some((s) => playedSuits.has(s)));
+      const matched = g.cards.filter((c) => suitChoices(c, yy).some((s) => playedSuits.has(s)));
       if (matched.length > 0) {
         const r = give(matched.map((c) => c.id), `【尖叫】${name} 打出范文花色，摸回 ${matched.length} 张扣置牌`);
         if (r) return r; // 门控挂起（猜牌/摸牌询问）：停止循环，待回答后从记录的下标继续
@@ -147,7 +144,7 @@ const miaoTiao: RoleDef = {
       if (ctx.game.eliminated(ctx.self.id)) return;
       if (ctx.game.roundLastPlayerId() !== ctx.self.id) return; // 归属改写后不算我打出
       if (ctx.game.respondedTo() === null) return; // 起牌（领出）不摸牌
-      const n = miaoTiaoSuitCount(played.cards);
+      const n = miaoTiaoSuitCount(played.cards, ctx.game.isYinYangActive());
       if (n < 1) return;
       const drawN = n + 1;
       ctx.game.draw(ctx.self.id, drawN);
@@ -188,7 +185,8 @@ const miaoTiao: RoleDef = {
           };
         }
         const cards = ids.map((id) => hand.find((c) => c.id === id)!);
-        const ok = (kind === 'fanwen' ? fanwenValid : jianjiaoValid)(cards);
+        const yy = ctx.game.isYinYangActive();
+        const ok = (kind === 'fanwen' ? fanwenValid : jianjiaoValid)(cards, yy);
         if (!ok || cards.length >= hand.length) {
           // 非法提交（或扣后手牌为空）：不消耗次数，提示重新选牌（重发询问）
           ctx.game.announce(

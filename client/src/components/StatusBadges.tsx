@@ -372,6 +372,19 @@ function StatusBadges({
         </span>
       )}
 
+      {player.roleId === 'lao-liu' && (() => {
+        const heMarks = (player.roleState as { heMarks?: number } | undefined)?.heMarks ?? 0;
+        if (heMarks <= 0) return null;
+        return (
+          <span
+            className="status-badge status-du-marks"
+            title={`【怪气】「调和」标记 ×${heMarks}（回合结束时可弃置 6 个标记获得下一回合牌权）`}
+          >
+            ☯ 调和×{heMarks}
+          </span>
+        );
+      })()}
+
       {(snap.deYuMarks ?? [])
         .filter((m) => m.targetId === player.id)
         .map((m) => {

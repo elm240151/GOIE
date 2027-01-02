@@ -183,9 +183,9 @@ const AskCountdownSec = memo(function AskCountdownSec({
   );
 });
 
-/** 判断花色选项是否为红（♥ / ♦ / 红桃 / 方块） */
+/** 判断花色选项是否为红（♥ / ♦ / 红桃 / 方块 / 老刘【阴阳】阳） */
 function isRedSuitOption(label: string): boolean {
-  return label.includes('♥') || label.includes('♦') || label.includes('红') || label.includes('方');
+  return label.includes('♥') || label.includes('♦') || label.includes('红') || label.includes('方') || label.includes('阳');
 }
 
 /** 选牌网格（盲抽牌背 / 外部牌盘 / 抽屉兜底；多选模式支持滑动连续勾选） */

@@ -8,7 +8,7 @@
 // 【诅咒】锁定技：你的王可以直接打出——单王（点数视作无穷）压过一切单张（正序含 2、倒序含 3），
 //   对王（双王）压过一切对子（正序含对 2、倒序含对 3），都只有炸弹能压（王压不了王），
 //   正倒序一致（倒序下无穷小才是最大的，与用户确认 2026-10-03）。
-import { isJoker, jokerSuits } from '../cards';
+import { suitChoices } from '../cards';
 import type { Combo } from '../engine/combos';
 import { ASK_TIMEOUT } from './skillTiming';
 import { USAGE_SCOPE, type HookContext, type HookResult, type RoleDef, type SkillUsageLimit } from './types';
@@ -34,9 +34,10 @@ function diTanJudge(ctx: HookContext, st: GuoTTState, played: Combo, owner: stri
     return;
   }
   ctx.game.usage.consume('di-tan', DI_TAN_LIMIT); // 判定失败同样消耗
-  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；判定中的王按颜色算双花色
-  const playedSuits = new Set<number>(played.cards.flatMap((c) => (isJoker(c) ? jokerSuits(c) : [c.suit])));
-  const revealedSuits = isJoker(card) ? jokerSuits(card) : [card.suit];
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；判定中的王按颜色算双花色；支持老刘【阴阳】2 花色
+  const yy = ctx.game.isYinYangActive();
+  const playedSuits = new Set<number>(played.cards.flatMap((c) => suitChoices(c, yy)));
+  const revealedSuits = suitChoices(card, yy);
   const hit = ctx.game.isSuitless(owner) || played.suitless ? false : revealedSuits.some((s) => playedSuits.has(s));
   ctx.game.discardRevealed();
   if (hit) {

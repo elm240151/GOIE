@@ -16,9 +16,9 @@ interface XiaoZuState {
   gate: { flow: 'afterPlay' | 'roundEnd'; targetId: string } | null;
 }
 
-/** 判断一组牌是否能凑出至少 3 种不同花色（王按对发动者最有利选择花色） */
-function hasThreeDistinctSuits(cards: readonly Card[]): boolean {
-  if (cards.length < 3) return false;
+/** 判断一组牌是否能凑出至少 3 种不同花色（王按对发动者最有利选择花色；老刘【阴阳】下至多 2 种花色永不成立） */
+function hasThreeDistinctSuits(cards: readonly Card[], yinYang = false): boolean {
+  if (yinYang || cards.length < 3) return false;
   const fixed = new Set<number>();
   const wilds: number[][] = [];
   for (const c of cards) {
@@ -58,7 +58,7 @@ function maybeTriggerThreeSuits(ctx: HookContext, st: XiaoZuState, targetId: str
   if (targetId === ctx.self.id) return { ok: true };
   if (ctx.game.isSuitless(targetId)) return { ok: true };
   const cards = [...ctx.game.boardCardsOf(targetId, XIAO_ZU_ZONE)];
-  if (!hasThreeDistinctSuits(cards)) return { ok: true };
+  if (!hasThreeDistinctSuits(cards, ctx.game.isYinYangActive())) return { ok: true };
 
   const nextSteal = (st.stealNextLeadCounts[targetId] ?? 0) + 1;
   st.stealNextLeadCounts[targetId] = nextSteal;
@@ -164,7 +164,8 @@ const xiaoZu: RoleDef = {
       st.selfBoardCount = board.length;
       const hand = [...ctx.game.handOf(ctx.self.id)];
       if (board.length === 0) return { ok: false, reason: '你的角色牌【阻止】区当前没有牌' };
-      const swappableBoard = board.filter((bc) => hand.some((hc) => canShareSuit(bc, hc)));
+      const yy = ctx.game.isYinYangActive();
+      const swappableBoard = board.filter((bc) => hand.some((hc) => canShareSuit(bc, hc, yy)));
       if (swappableBoard.length === 0) {
         return { ok: false, reason: '手牌中没有与角色牌同花色的牌可替换' };
       }
@@ -175,7 +176,7 @@ const xiaoZu: RoleDef = {
         if (swappableBoard.length === 1) {
           const onlyBoard = swappableBoard[0]!;
           st.swapBoardCardId = onlyBoard.id;
-          const matchingHand = hand.filter((hc) => canShareSuit(onlyBoard, hc));
+          const matchingHand = hand.filter((hc) => canShareSuit(onlyBoard, hc, yy));
           return {
             ok: true,
             ask: {
@@ -210,7 +211,7 @@ const xiaoZu: RoleDef = {
         const bId = a.cardIds?.find((id) => swappableBoard.some((c) => c.id === id));
         if (bId === undefined) return { ok: true };
         const bCard = swappableBoard.find((c) => c.id === bId)!;
-        const matchingHand = hand.filter((hc) => canShareSuit(bCard, hc));
+        const matchingHand = hand.filter((hc) => canShareSuit(bCard, hc, yy));
         if (matchingHand.length === 0) return { ok: true };
         st.swapBoardCardId = bId;
         return {
@@ -232,7 +233,7 @@ const xiaoZu: RoleDef = {
       const hId = a.cardIds?.find((id) => hand.some((c) => c.id === id));
       if (!bCard || hId === undefined) return { ok: true };
       const hCard = hand.find((c) => c.id === hId)!;
-      if (!canShareSuit(bCard, hCard)) return { ok: true };
+      if (!canShareSuit(bCard, hCard, yy)) return { ok: true };
       if (ctx.game.swapHandWithBoard(ctx.self.id, hId, bId, XIAO_ZU_ZONE)) {
         ctx.game.announce(
           'xiao-zu',

@@ -5,7 +5,7 @@
 //   集齐 4 个「灼」标记后觉醒【炽白】并解除无法出牌限制（觉醒后仍可继续扣置攒灼）。
 // 【炽白】（觉醒技，随时可点主动技）：弃置 3 个「灼」（选获得技能则每次消耗 +1：3→4→5…）选一项：
 //   （1）获得 1 个技能（中柱/狂吠/无名/观股/隐匿/讲题/暂信/端庄，不重复）；（2）摸 3 张牌（固定耗 3 灼）。
-import { JOKER_BIG, isJoker, jokerSuits, rankLabel, type Card } from '../cards';
+import { JOKER_BIG, isJoker, rankLabel, suitChoices, type Card } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
 import type { GrantedSkillKey, HookContext, RoleDef } from './types';
 
@@ -27,10 +27,10 @@ const SKILL_OPTIONS: { key: GrantedSkillKey; label: string }[] = [
   { key: 'duan-zhuang', label: '端庄' },
 ];
 
-function cardMatchesHeld(card: Card, held: Card): boolean {
+function cardMatchesHeld(card: Card, held: Card, yinYang = false): boolean {
   if (!isJoker(card) && !isJoker(held) && card.rank === held.rank) return true;
-  const s1 = isJoker(card) ? jokerSuits(card) : [card.suit];
-  const s2 = isJoker(held) ? jokerSuits(held) : [held.suit];
+  const s1 = suitChoices(card, yinYang);
+  const s2 = suitChoices(held, yinYang);
   return s1.some((s) => s2.includes(s));
 }
 
@@ -145,8 +145,9 @@ const qmHou: RoleDef = {
 
       const played = ctx.game.table();
       if (!played || played.cards.length === 0) return;
+      const yy = ctx.game.isYinYangActive();
       const matched = played.cards.find((c) =>
-        played.suitless ? !isJoker(c) && !isJoker(heldCard) && c.rank === heldCard.rank : cardMatchesHeld(c, heldCard),
+        played.suitless ? !isJoker(c) && !isJoker(heldCard) && c.rank === heldCard.rank : cardMatchesHeld(c, heldCard, yy),
       );
       if (!matched) return;
 

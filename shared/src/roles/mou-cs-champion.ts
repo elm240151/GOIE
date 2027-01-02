@@ -2,7 +2,7 @@
 // 【骚骚】每轮不限次，但每次轮到你出牌时限发动 1 次（发动后仍可正常出牌或过牌）：
 //   指定一名其他有手牌的角色，由对方声明一种花色（全场可见），
 //   谋·企鹅将手中所有该花色的普通牌交给对方（王因任意性不交出），并从对方暗牌盲抽 1 张。
-import { isJoker, SUITS } from '../cards';
+import { isJoker, SUITS, yinYangSuit } from '../cards';
 import { USAGE_SCOPE, type RoleDef, type SkillUsageLimit } from './types';
 
 const MOU_SAO_SAO_LIMIT: SkillUsageLimit = { scope: USAGE_SCOPE.PER_TURN, max: 1 };
@@ -79,12 +79,13 @@ const mouCsChampion: RoleDef = {
         ctx.game.usage.consume('mou-sao-sao', MOU_SAO_SAO_LIMIT);
         flow.stage = 'suit';
         flow.targetId = tid;
+        const yy = ctx.game.isYinYangActive();
         return {
           ok: true,
           ask: {
             kind: 'suit',
             prompt: `【骚骚】谋·企鹅对你发动了【骚骚】，请声明一种花色（全场可见）：`,
-            options: [...SUITS],
+            options: yy ? ['阳（红）', '阴（黑）'] : [...SUITS],
             askPlayerId: tid,
             declineAllowed: false,
           },
@@ -92,16 +93,26 @@ const mouCsChampion: RoleDef = {
       }
 
       if (flow.stage === 'suit') {
-        const suitStr = ctx.answer?.choice ?? SUITS[0]!;
-        const idx = SUITS.indexOf(suitStr as (typeof SUITS)[number]);
-        const suitIdx = idx >= 0 ? idx : 0;
-        const suitLabel = SUITS[suitIdx]!;
+        const yy = ctx.game.isYinYangActive();
+        const suitStr = ctx.answer?.choice ?? (yy ? '阳（红）' : SUITS[0]!);
+        const isYyChoice = suitStr === '阳（红）' || suitStr === '阴（黑）' || suitStr === '阳' || suitStr === '阴';
+        let suitLabel: string;
+        let giveIds: number[];
+        if (isYyChoice || yy) {
+          const wantYang = suitStr.startsWith('阳');
+          suitLabel = wantYang ? '阳（红）' : '阴（黑）';
+          giveIds = ctx.self.hand.filter((c) => yinYangSuit(c) === (wantYang ? 1 : 0)).map((c) => c.id);
+        } else {
+          const idx = SUITS.indexOf(suitStr as (typeof SUITS)[number]);
+          const suitIdx = idx >= 0 ? idx : 0;
+          suitLabel = SUITS[suitIdx]!;
+          giveIds = ctx.self.hand.filter((c) => !isJoker(c) && c.suit === suitIdx).map((c) => c.id);
+        }
         const targetName = ctx.game.players().find((p) => p.id === flow.targetId)?.name ?? flow.targetId;
         ctx.game.announce('mou-cs-champion', 'mou-sao-sao', `【骚骚】${targetName} 声明了花色 ${suitLabel}！`, {
           banner: true,
         });
 
-        const giveIds = ctx.self.hand.filter((c) => !isJoker(c) && c.suit === suitIdx).map((c) => c.id);
         if (giveIds.length > 0) {
           ctx.game.giveCardsTo(ctx.self.id, flow.targetId, giveIds);
         }

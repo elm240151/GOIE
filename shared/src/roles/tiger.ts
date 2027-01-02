@@ -8,7 +8,7 @@
 //   当其他角色即将因技能额外摸牌时（不含发牌、常规摸牌阶段与重铸），你可以代替其摸等量的牌（视为对该角色的指向技，
 //   受四层技能保护与辛歼【障目】约束）；然后，你可以选择你手中非数量最多的一种花色，将该花色的所有手牌交给该角色
 //   （按代摸后的当前手牌计算，若手牌均为同一花色则不可交牌，保证永不会交空手牌；王的花色取对老虎最有利的一种）。
-import { SUITS, tigerSiJieSuitOptions } from '../cards';
+import { suitDisplayName, tigerSiJieSuitOptions } from '../cards';
 import { ASK_TIMEOUT, SKILL_TIMING } from './skillTiming';
 import { USAGE_SCOPE, type RoleDef } from './types';
 
@@ -54,13 +54,15 @@ const tiger: RoleDef = {
       if (!ctx.game.roundHadSkillDraw() && !ctx.game.roundHadNonStandardResponse()) return;
 
       const hand = ctx.game.handOf(ctx.self.id);
-      const opts = tigerSiJieSuitOptions(hand);
+      const yy = ctx.game.isYinYangActive();
+      const opts = tigerSiJieSuitOptions(hand, yy);
       if (opts.length === 0) return;
 
-      const suitOpts = opts.map((o) => SUITS[o.suit]!);
+      const suitLabel = (s: number) => suitDisplayName(s, yy);
+      const suitOpts = opts.map((o) => suitLabel(o.suit));
       const optionCardIds: Record<string, number[]> = {};
       for (const o of opts) {
-        optionCardIds[SUITS[o.suit]!] = o.cards.map((c) => c.id);
+        optionCardIds[suitLabel(o.suit)] = o.cards.map((c) => c.id);
       }
 
       const a = ctx.answer;
@@ -80,7 +82,7 @@ const tiger: RoleDef = {
 
       if (a.choice === 'decline' || a.choice === '不发动') return;
 
-      const chosen = opts.find((o) => SUITS[o.suit] === a.choice);
+      const chosen = opts.find((o) => suitLabel(o.suit) === a.choice);
       if (!chosen) return;
 
       const handSet = new Set(hand.map((c) => c.id));
@@ -92,7 +94,7 @@ const tiger: RoleDef = {
       ctx.game.announce(
         tiger.id,
         'si-jie',
-        `【司洁】${ctx.self.name} 重铸了手中全部 ${SUITS[chosen.suit]} 花色手牌（共 ${ids.length} 张）`
+        `【司洁】${ctx.self.name} 重铸了手中全部 ${suitLabel(chosen.suit)} 花色手牌（共 ${ids.length} 张）`
       );
       return { ok: true };
     },

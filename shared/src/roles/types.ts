@@ -612,6 +612,12 @@ export interface EngineFacade {
   isGengZiDdzActive(playerId: string): boolean;
   /** 自疑（耿子）：某玩家对当前桌面牌是否存在任意合法响应（含当前可用的斗地主规则） */
   hasLegalResponse(playerId: string): boolean;
+  /** 阴阳（老刘）：全局【阴阳】是否生效（所有非无花色牌坍缩为 2 花色：阳=红 / 阴=黑） */
+  isYinYangActive(): boolean;
+  /** 怪气（老刘）：本回合截至目前已打出含阴阳属性牌的状态（不含判定牌与无花色牌） */
+  roundYinYangState(): 'none' | 'pureYang' | 'pureYin' | 'mixed';
+  /** 查询某玩家下一轮是否处于待生效诅咒禁出态（红楼梦/休学，血压保护者豁免） */
+  isPendingBanNextRound(playerId: string): boolean;
   /** 通用技能次数追踪器门面（按角色实例绑定） */
   usage: SkillUsageFacade;
 }
@@ -955,6 +961,10 @@ export interface RoleDef {
    * 拙算（耿子，锁定技）：手牌为全场最多（含并列）时，每回合第一次出牌采用完整斗地主出牌规则（王不当百搭、4 张起炸、豁免留 2），且获牌权摸 2 张。
    */
   gengZiDdz?: boolean;
+  /**
+   * 阴阳（老刘，锁定技）：场上存活且未石化/失技时，全局所有牌的花色坍缩为 2 种：阳（红：♥♦大王）与阴（黑：♠♣小王）；神女【玉律】优先。
+   */
+  yinYang?: boolean;
 }
 
 export type RoleRegistry = Map<string, RoleDef>;

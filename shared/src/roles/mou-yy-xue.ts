@@ -2,7 +2,7 @@
 // 每当他人打出 2（倒序 3）、炸弹或同性质牌（首席/虚假天空行者 Q、橐驼单王对王、烟·杰杰皇权）时，
 // 可从牌堆顶扣置 1 张牌，令全场未淘汰玩家（含谋·雪灾本人及出牌者本人）同步盲猜其花色（王按 ♥♦ / ♠♣）。
 // 猜错者摸 1 张；除谋·雪灾外的猜对者每人令出牌者摸 1 张（出牌者本人猜对免罚）；谋·雪灾猜对直接淘汰出牌者。
-import { cardLabel, isJoker, RANK_2, RANK_3, SUITS, suitChoices } from '../cards';
+import { cardLabel, isJoker, RANK_2, RANK_3, SUITS, suitChoices, yinYangSuit } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -37,7 +37,12 @@ const mouYyXue: RoleDef = {
         const card = revealed[0];
         if (!card) return;
 
-        const validSuits = ctx.game.isSuitless(targetId) ? [] : suitChoices(card).map((s) => SUITS[s]!);
+        const yy = ctx.game.isYinYangActive() || Object.values(ctx.votes).some((v) => v === '阳（红）' || v === '阴（黑）');
+        const validSuits = ctx.game.isSuitless(targetId)
+          ? []
+          : yy
+            ? [yinYangSuit(card) === 1 ? '阳（红）' : '阴（黑）']
+            : suitChoices(card).map((s) => SUITS[s]!);
         const ownerName = ctx.game.players().find((p) => p.id === targetId)?.name ?? targetId;
         let casterHit = false;
         let ownerExtraDraw = 0;
@@ -130,13 +135,14 @@ const mouYyXue: RoleDef = {
         return;
       }
 
+      const yy = ctx.game.isYinYangActive();
       st.ballotPending = { targetId: owner };
       return {
         ok: true,
         ask: {
           kind: 'ballot',
           prompt: `【巨石】谋·雪灾天使扣置了 1 张牌，请盲猜花色（猜错摸 1；除雪灾外猜对令 ${ownerName} 摸 1；雪灾猜对直接淘汰 ${ownerName}）`,
-          options: [...SUITS],
+          options: yy ? ['阳（红）', '阴（黑）'] : [...SUITS],
           voters,
         },
       };

@@ -1049,14 +1049,15 @@
       "engine": false
     },
     {
-      "id": "bp:老刘",
+      "id": "lao-liu",
       "name": "老刘",
+      "engineName": "老刘",
       "faction": "teachers",
       "gender": "男",
       "seriesId": "series:老刘",
       "seriesName": "老刘",
       "seriesLimit": 1,
-      "engine": false
+      "engine": true
     },
     {
       "id": "leshan",

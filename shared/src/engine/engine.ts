@@ -5,7 +5,7 @@
 // - 技能优先：每个判定点 = 基础规则校验 → 角色钩子覆写（allowAnyway 放行 / ok:false 否决）
 // - 角色只能通过 EngineFacade + ActionMods 有界改牌，无法破坏引擎不变量
 // - 技能询问：钩子可返回 ask 挂起动作，服务端询问玩家后 resolveAsk 重跑提问钩子（钩子须纯：返回 ask 前不得改状态）
-import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, tigerZhiRiGiveOptions, type Card, type CardRank, type Rank } from '../cards';
+import { JOKER_BIG, RANK_2, RANK_3, RANK_A, SUITS, cardColor, cardLabel, isJoker, isRank, jokerSuits, pointValue, rankLabel, suitChoices, suitDisplayName, tigerZhiRiGiveOptions, yinYangSuit, type Card, type CardRank, type Rank } from '../cards';
 import { type RuleConfig } from '../config';
 import { canBeat, canDdzBeat, canMake24, canSingleBeatPair, cardMatchesUnoForcedSuit, comboKey, elmySplitResponseCombo, exactFollows, findOneElmySplitCombo, findOneGuiCaiCombo, findOneMouXiaoHuaMod13Combo, guiCaiResponseCombo, isExactFollow, isExactSameCombo, isInOrderResponse, isUnoSingleBeat, listPlayable, listPlayableDdz, matchGuiCaiDivisorMultiple, mouXiaoHuaMod13Combo, mouXiaoHuaPoint, ouYaCovers, parseCombo, parseDdzCombo, relabelCombo, straightAsBombCombo, validateFlipResponse, yaoWuCovers, type Combo } from './combos';
 import { buildDeck, shuffle } from './deck';
@@ -173,6 +173,9 @@ export class GameEngine {
   private roundNonStandardResponseVal = false;
   /** 老虎【司洁】：本回合内是否有角色因技能摸牌（不含发牌、常规摸牌阶段与纯重铸；含【值日】代摸） */
   private roundSkillDrawOccurredVal = false;
+  /** 老刘【怪气】：本回合截至目前已打出含阳（红）/阴（黑）属性的牌（仅计打出的牌，不含判定牌与神女无花色牌） */
+  private roundPlayedHasYang = false;
+  private roundPlayedHasYin = false;
   /** 老虎【值日】：本回合已消耗【值日】的玩家集合（放弃或障目猜错不计入，轮末新轮重置） */
   private zhiRiUsedRound = new Set<string>();
   /** 老虎【值日】：拒绝/障目失败后正常补摸时绕过拦截防重入 */
@@ -604,12 +607,13 @@ export class GameEngine {
     const unoHand20 = unoActive && hand.length === 20;
     const unoAwakened = unoActive && this.unoAwakenedIds.has(playerId);
     // 神阿毛单王指定花色校验（非神阿毛玩家响应桌面单王时，打出的牌须含指定花色；神阿毛自己走 isUnoSingleBeat；神女无花色无法匹配）
+    const yy = this.isYinYangActive();
     if (
       this.tableUnoSuit !== null &&
       !unoActive &&
-      (this.isSuitless(playerId) || !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit))
+      (this.isSuitless(playerId) || !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yy))
     ) {
-      return fail(`【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+      return fail(`【AH！NO】单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yy)}，打出的牌须包含该花色`);
     }
     const exactMatch = this.exactMatchResponseFor(playerId);
     if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
@@ -622,7 +626,7 @@ export class GameEngine {
     const unoSingleLegal =
       unoActive &&
       cards.length === 1 &&
-      isUnoSingleBeat(cards[0]!, this.tableCombo, this.tableUnoSuit, unoOwnMulti);
+      isUnoSingleBeat(cards[0]!, this.tableCombo, this.tableUnoSuit, unoOwnMulti, yy);
     if (unoActive && !unoHand20) {
       if (cards.length === 1) {
         if (!unoSingleLegal) {
@@ -630,13 +634,13 @@ export class GameEngine {
             unoOwnMulti
               ? '【AH！NO】衔接自己的三张及以上手牌时，须打出含其中任意花色的单牌或王'
               : this.tableUnoSuit !== null
-                ? `【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，只能打出该花色单牌或王`
+                ? `【AH！NO】桌面单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yy)}，只能打出该花色单牌或王`
                 : '【AH！NO】只能用同花色、同点数或王响应桌面单牌'
           );
         }
       } else if (unoAwakened && cards.length >= 3) {
-        if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-          return fail(`【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+        if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yy)) {
+          return fail(`【AH！NO】桌面单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yy)}，打出的牌须包含该花色`);
         }
         if (!canBeat(combo, this.tableCombo, this.cfg, rev)) {
           return fail('【乱战】三张及以上牌型须按正常管牌规则压过桌面');
@@ -644,8 +648,8 @@ export class GameEngine {
       } else {
         return fail(unoAwakened ? '【AH！NO / 乱战】仅可打出单牌或三张及以上合法牌型' : '【AH！NO】未觉醒时只能打出单牌');
       }
-    } else if (unoHand20 && !unoSingleLegal && this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-      return fail(`【AH！NO】桌面单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+    } else if (unoHand20 && !unoSingleLegal && this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yy)) {
+      return fail(`【AH！NO】桌面单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yy)}，打出的牌须包含该花色`);
     }
     const ddzActive = this.gengZiDdzActiveFor(playerId);
     const baseLegal =
@@ -742,8 +746,9 @@ export class GameEngine {
     const fogReason = this.fogBlockedReason(subst, combo.resolved);
     if (fogReason) return fail(fogReason);
     const unoActive = this.unoActiveFor(playerId);
-    if (this.tableUnoSuit !== null && !unoActive && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-      return fail(`【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+    const yyDecl = this.isYinYangActive();
+    if (this.tableUnoSuit !== null && !unoActive && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yyDecl)) {
+      return fail(`【AH！NO】单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yyDecl)}，打出的牌须包含该花色`);
     }
     const exactMatch = this.exactMatchResponseFor(playerId);
     if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
@@ -1174,8 +1179,9 @@ export class GameEngine {
       const fogReason = this.fogBlockedReason(cards, combo.resolved);
       if (fogReason) return this.reaskCutIn(playerId, fogReason);
       const unoActive = this.unoActiveFor(playerId);
-      if (this.tableUnoSuit !== null && !unoActive && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-        return this.reaskCutIn(playerId, `【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+      const yyCut = this.isYinYangActive();
+      if (this.tableUnoSuit !== null && !unoActive && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yyCut)) {
+        return this.reaskCutIn(playerId, `【AH！NO】单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yyCut)}，打出的牌须包含该花色`);
       }
       const exactMatch = this.exactMatchResponseFor(playerId);
       if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
@@ -1700,6 +1706,8 @@ export class GameEngine {
         }));
       })(),
       gengZiDdzActive: this.gengZiDdzActiveFor(viewerId) || undefined,
+      yinYangActive: this.isYinYangActive() || undefined,
+      roundYinYang: this.isYinYangActive() ? this.roundYinYangState() : undefined,
       guiCaiArmedId: this.guiCaiArmedId,
       turnDirection: this.turnDirectionVal,
       tableUnoSuit: this.tableUnoSuit,
@@ -1954,15 +1962,19 @@ export class GameEngine {
     return this.hasRoleFlag(playerId, 'elmySplitResponse');
   }
 
-  /** 迷雾（德育·常侍）：校验一手牌是否违反本回合迷雾禁令（同花色或同点数不得打出） */
+  /** 迷雾（德育·常侍）：校验一手牌是否违反本回合迷雾禁令（同花色或同点数不得打出；支持老刘【阴阳】2 花色） */
   private fogBlockedReason(cards: Card[], resolved?: { cardId: number; rank: CardRank }[]): string | null {
     const fog = this.roundFogCard;
     if (!fog) return null;
     if (isJoker(fog)) return '【迷雾】本回合全场不得打出手牌';
-    const suitSym = ['♠', '♥', '♣', '♦'][fog.suit] ?? '';
+    const yy = this.isYinYangActive();
+    const fogSuit = yy ? yinYangSuit(fog) : fog.suit;
+    const suitSym = suitDisplayName(fogSuit, yy);
     for (const c of cards) {
-      if (!isJoker(c) && c.suit === fog.suit) {
-        return `【迷雾】本回合禁止打出花色 ${suitSym} 的牌`;
+      if (yy ? yinYangSuit(c) === fogSuit : !isJoker(c) && c.suit === fog.suit) {
+        return yy
+          ? `【迷雾】本回合禁止打出「${suitSym}」花色的牌`
+          : `【迷雾】本回合禁止打出花色 ${suitSym} 的牌`;
       }
       if (!isJoker(c) && c.rank === fog.rank) {
         return `【迷雾】本回合禁止打出点数 ${rankLabel(fog.rank)} 的牌`;
@@ -2038,6 +2050,7 @@ export class GameEngine {
     if (this.mouBoShiActiveFor(playerId) && table && table.type !== 'single') {
       return [];
     }
+    const yy = this.isYinYangActive();
     if (this.gengZiDdzActiveFor(playerId)) {
       let ddzOut = listPlayableDdz(hand, table, this.cfg, rev);
       if (this.roundFogCard) {
@@ -2045,7 +2058,7 @@ export class GameEngine {
       }
       if (this.tableUnoSuit !== null) {
         const fs = this.tableUnoSuit;
-        ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+        ddzOut = ddzOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs, yy));
       }
       const minCards = this.minPlayCardsFor(playerId);
       if (minCards > 1) {
@@ -2063,7 +2076,7 @@ export class GameEngine {
       for (const c of hand) {
         if (hand.length === 1 && isJoker(c)) continue;
         if (!liu2Exempt && hand.length === 1 && c.rank === (rev ? RANK_3 : RANK_2)) continue;
-        if (!isUnoSingleBeat(c, table, tableSuit, unoOwnMulti)) continue;
+        if (!isUnoSingleBeat(c, table, tableSuit, unoOwnMulti, yy)) continue;
         const parsed = parseCombo([c], this.cfg, rev, true);
         if (!parsed) continue;
         const key = `${comboKey(parsed)}|${c.id}`;
@@ -2076,7 +2089,7 @@ export class GameEngine {
         const normal = listPlayable(hand, table, this.cfg, rev, true, liu2Exempt);
         for (const c of normal) {
           if (!unoHand20 && c.length < 3) continue;
-          if (tableSuit !== null && !cardMatchesUnoForcedSuit(c.cards, tableSuit)) continue;
+          if (tableSuit !== null && !cardMatchesUnoForcedSuit(c.cards, tableSuit, yy)) continue;
           const key = `${comboKey(c)}|${c.cards.map((x) => x.id).sort((a, b) => a - b).join(',')}`;
           if (!seenUno.has(key)) {
             seenUno.add(key);
@@ -2110,7 +2123,7 @@ export class GameEngine {
       }
       if (this.tableUnoSuit !== null) {
         const fs = this.tableUnoSuit;
-        exactOut = exactOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+        exactOut = exactOut.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs, yy));
       }
       const minCards = this.minPlayCardsFor(playerId);
       if (minCards > 1) {
@@ -2198,7 +2211,7 @@ export class GameEngine {
     }
     if (this.tableUnoSuit !== null) {
       const fs = this.tableUnoSuit;
-      out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs));
+      out = out.filter((c) => cardMatchesUnoForcedSuit(c.cards, fs, yy));
     }
     const minCards = this.minPlayCardsFor(playerId);
     if (minCards > 1) {
@@ -2604,8 +2617,13 @@ export class GameEngine {
       // 先设 turnPlayerId：死锁守卫干跑 beforePlay 时技能能识别"自己起牌"
       this.turnPlayerId = leaderId;
       // 死锁守卫：起牌者无任何可出牌型（含被技能否决，如纯王手牌/末张 Q）→ 自动过，下家起牌
-      // 神阿毛起牌会从牌堆顶翻 1 张作为起始牌，神女手握 2 可发动【金科】起牌，均不走起牌死锁
-      if (!this.unoActiveFor(leaderId) && !this.canJinKeLead(leaderId) && this.legalLeadCombos(leaderId).length === 0) {
+      // 神阿毛起牌会从牌堆顶翻 1 张作为起始牌，神女手握 2 可发动【金科】起牌，裸阳/苗条可随时收回扣置牌起牌，均不走起牌死锁
+      if (
+        !this.unoActiveFor(leaderId) &&
+        !this.canJinKeLead(leaderId) &&
+        !this.canReclaimHeldToLead(leaderId) &&
+        this.legalLeadCombos(leaderId).length === 0
+      ) {
         this.emit({ type: 'passed', playerId: leaderId });
         this.passCount = this.activeCount() - 1;
         const next = this.nextSeat(leaderId);
@@ -3237,15 +3255,16 @@ export class GameEngine {
     return this.afterPlayCommitted(playerId);
   }
 
-  /** 一手牌的花色集合：王按颜色双花色展开（小王 ♠♣、大王 ♥♦）。
-   *  无名同花色判定统一入口（2026-10-07 用户修正：王的点数按包含该颜色的两个花色算）。 */
+  /** 一手牌的花色集合：常规王按颜色双花色展开（小王 ♠♣、大王 ♥♦）；老刘【阴阳】生效时坍缩为 0=阴 / 1=阳 */
   private suitsOf(cards: Card[]): Set<number> {
-    return new Set(cards.flatMap((c) => (isJoker(c) ? jokerSuits(c) : [c.suit])));
+    const yy = this.isYinYangActive();
+    return new Set(cards.flatMap((c) => suitChoices(c, yy)));
   }
 
-  /** 牌是否属于某花色集合（王按颜色双花色命中） */
+  /** 牌是否属于某花色集合（支持老刘【阴阳】2 花色） */
   private suitsMatch(suits: Set<number>, c: Card): boolean {
-    return isJoker(c) ? jokerSuits(c).some((s) => suits.has(s)) : suits.has(c.suit);
+    const yy = this.isYinYangActive();
+    return suitChoices(c, yy).some((s) => suits.has(s));
   }
 
   /** 无名加牌 X：响应牌（当前桌面）中与被压牌同花色的牌点数总和（2 记 2、A 记 1，2026-10-06 用户确认；
@@ -3991,6 +4010,7 @@ export class GameEngine {
       return this.reaskSelfFollow(playerId, `【只身】拥有「独」标记时，每次至少打出 ${minCards} 张手牌`);
     }
     let baseLegal = false;
+    const yySf = this.isYinYangActive();
     if (this.unoActiveFor(playerId)) {
       if (hand.length === 1 && cards.length === 1 && isJoker(cards[0]!)) {
         return this.reaskSelfFollow(playerId, '【AH！NO】最后一张不能留王，不能以单王收尾');
@@ -3998,17 +4018,17 @@ export class GameEngine {
       const unoHand20 = hand.length === 20;
       const tableSuit = this.tableUnoSuit;
       const unoOwnMulti = this.unoOwnMultiTable(playerId);
-      const singleOk = cards.length === 1 && isUnoSingleBeat(cards[0]!, this.tableCombo, tableSuit, unoOwnMulti);
+      const singleOk = cards.length === 1 && isUnoSingleBeat(cards[0]!, this.tableCombo, tableSuit, unoOwnMulti, yySf);
       const normalBeat = canBeat(combo, this.tableCombo, this.cfg, rev);
-      const suitOk = tableSuit === null || cardMatchesUnoForcedSuit(cards, tableSuit);
+      const suitOk = tableSuit === null || cardMatchesUnoForcedSuit(cards, tableSuit, yySf);
       const luanZhanOk = this.unoAwakenedIds.has(playerId) && cards.length >= 3 && normalBeat && suitOk;
       if (!singleOk && !(unoHand20 && normalBeat && suitOk) && !luanZhanOk) {
         return this.reaskSelfFollow(playerId, '【乱战】仅可打出含相同花色的单牌、王或压过桌面的三张及以上牌型');
       }
       baseLegal = true;
     } else {
-      if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-        const sym = ['♠', '♥', '♣', '♦'][this.tableUnoSuit] ?? '';
+      if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yySf)) {
+        const sym = suitDisplayName(this.tableUnoSuit, yySf);
         return this.reaskSelfFollow(playerId, `【AH！NO】单王已指定花色 ${sym}，打出的牌须包含该花色`);
       }
       const exactMatch = this.exactMatchResponseFor(playerId);
@@ -4185,8 +4205,9 @@ export class GameEngine {
     if (!combo) return this.reaskProxyPlay(p, '这不是合法牌型');
     const fogReason = this.fogBlockedReason(cards, combo.resolved);
     if (fogReason) return this.reaskProxyPlay(p, fogReason);
-    if (this.tableUnoSuit !== null && !this.unoActiveFor(playerId) && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit)) {
-      return this.reaskProxyPlay(p, `【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，打出的牌须包含该花色`);
+    const yyProxy = this.isYinYangActive();
+    if (this.tableUnoSuit !== null && !this.unoActiveFor(playerId) && !cardMatchesUnoForcedSuit(cards, this.tableUnoSuit, yyProxy)) {
+      return this.reaskProxyPlay(p, `【AH！NO】单王已指定花色 ${suitDisplayName(this.tableUnoSuit, yyProxy)}，打出的牌须包含该花色`);
     }
     const exactMatch = this.exactMatchResponseFor(playerId);
     if (exactMatch && this.tableCombo && !isExactSameCombo(combo, this.tableCombo)) {
@@ -5748,6 +5769,9 @@ export class GameEngine {
       isMaxHand: (id) => engine.isMaxHand(id),
       isGengZiDdzActive: (id) => engine.gengZiDdzActiveFor(id),
       hasLegalResponse: (id) => engine.legalResponses(id).length > 0,
+      isYinYangActive: () => engine.isYinYangActive(),
+      roundYinYangState: () => engine.roundYinYangState(),
+      isPendingBanNextRound: (id) => engine.pendingBan.has(id) && !engine.bpProtected(id),
       usage: {
         canUse: (skillId, limit?: SkillUsageLimit) => engine.usage.canUse(usageOwner, skillId, limit),
         remaining: (skillId, limit?: SkillUsageLimit) => engine.usage.remaining(usageOwner, skillId, limit),
@@ -5847,19 +5871,68 @@ export class GameEngine {
     return this.hasRoleFlag(playerId, 'suitless');
   }
 
+  /** 阴阳（老刘）：全局【阴阳】是否生效（存活且未石化/失技的老刘令全局花色坍缩为 阳=红 / 阴=黑） */
+  private isYinYangActive(): boolean {
+    return this.players.some(
+      (p) =>
+        !this.eliminated.has(p.id) &&
+        !this.isPetrified(p.id) &&
+        !this.hasSkillsDisabled(p.id) &&
+        this.hasRoleFlag(p.id, 'yinYang')
+    );
+  }
+
+  /** 怪气（老刘）：本回合截至目前已打出含阴阳属性牌的状态 */
+  private roundYinYangState(): 'none' | 'pureYang' | 'pureYin' | 'mixed' {
+    if (this.roundPlayedHasYang && this.roundPlayedHasYin) return 'mixed';
+    if (this.roundPlayedHasYang) return 'pureYang';
+    if (this.roundPlayedHasYin) return 'pureYin';
+    return 'none';
+  }
+
+  /** 查询某玩家是否拥有指定主动技入口（含屿昕【两面】复制） */
+  private hasSkillAction(playerId: string, skillId: string): boolean {
+    const p = this.players.find((x) => x.id === playerId);
+    const role = p ? this.roles.get(p.roleId) : undefined;
+    if (role?.skillActions?.some((a) => a.skillId === skillId)) return true;
+    return (this.copiedRoles.get(playerId) ?? []).some((cr) =>
+      this.roles.get(cr.roleId)?.skillActions?.some((a) => a.skillId === skillId),
+    );
+  }
+
   /** 金科（神女）：是否能通过主动技【金科】以手中的 2 起牌（豁免仅剩单 2 的起牌死锁守卫） */
   private canJinKeLead(playerId: string): boolean {
     if (this.eliminated.has(playerId) || this.isPetrified(playerId) || this.hasSkillsDisabled(playerId)) return false;
     if (this.playGateBlocked(playerId)) return false;
-    const p = this.players.find((x) => x.id === playerId);
-    const role = p ? this.roles.get(p.roleId) : undefined;
-    const hasJinKe =
-      (role?.skillActions?.some((a) => a.skillId === 'jin-ke') ?? false) ||
-      (this.copiedRoles.get(playerId) ?? []).some((cr) =>
-        this.roles.get(cr.roleId)?.skillActions?.some((a) => a.skillId === 'jin-ke'),
-      );
-    if (!hasJinKe) return false;
+    if (!this.hasSkillAction(playerId, 'jin-ke')) return false;
     return (this.hands.get(playerId) ?? []).some((c) => c.rank === RANK_2);
+  }
+
+  /** 起牌死锁守卫豁免：裸阳【灼痕】/苗条【尖叫】若当前明手牌无法起牌（例如扣置唯一普通牌后摸到单王），
+   *  但可以随时收回扣置牌并在合并手牌后合法起牌，则不判定卡死，交由玩家自主收回后起牌 */
+  private canReclaimHeldToLead(playerId: string): boolean {
+    if (this.eliminated.has(playerId) || this.isPetrified(playerId) || this.hasSkillsDisabled(playerId)) return false;
+    if (this.playGateBlocked(playerId)) return false;
+    const groups = this.held.get(playerId) ?? [];
+    const reclaimable: Card[] = [];
+    for (const g of groups) {
+      if (g.cards.length === 0) continue;
+      if (g.kind === 'zhuohen' && this.hasSkillAction(playerId, 'zhuo-hen')) {
+        reclaimable.push(...g.cards);
+      } else if ((g.kind === 'fanwen' || g.kind === 'jianjiaoji') && this.hasSkillAction(playerId, 'jian-jiao')) {
+        reclaimable.push(...g.cards);
+      }
+    }
+    if (reclaimable.length === 0) return false;
+    const hand = this.hands.get(playerId);
+    if (!hand) return false;
+    const backup = [...hand];
+    hand.push(...reclaimable);
+    try {
+      return this.legalLeadCombos(playerId).length > 0;
+    } finally {
+      this.hands.set(playerId, backup);
+    }
   }
 
   /** 金科（神女）：将手中 1 张 2 当作除王之外的任意单牌（3~2）打出（豁免留 2，不触发雪灾判定） */
@@ -5877,7 +5950,7 @@ export class GameEngine {
     const card = hand.find((c) => c.id === cardId);
     if (!card || card.rank !== RANK_2) return { ok: false, reason: '只能选择手中的 2 发动【金科】' };
     if (this.tableUnoSuit !== null && !this.unoActiveFor(playerId) && this.isSuitless(playerId)) {
-      return { ok: false, reason: `【AH！NO】单王已指定花色 ${SUITS[this.tableUnoSuit] ?? ''}，无花色牌无法响应` };
+      return { ok: false, reason: `【AH！NO】单王已指定花色 ${suitDisplayName(this.tableUnoSuit, this.isYinYangActive())}，无花色牌无法响应` };
     }
     const minCards = this.minPlayCardsFor(playerId);
     if (minCards > 1) return { ok: false, reason: `当前每次至少打出 ${minCards} 张手牌` };
@@ -6266,6 +6339,8 @@ export class GameEngine {
     this.roundTotalResponseCountVal = 0;
     this.roundNonStandardResponseVal = false;
     this.roundSkillDrawOccurredVal = false;
+    this.roundPlayedHasYang = false;
+    this.roundPlayedHasYin = false;
     this.zhiRiUsedRound.clear();
     this.freeCutInUsedRound.clear();
     this.freeCutInSkippedRound.clear();
@@ -8093,15 +8168,17 @@ export class GameEngine {
             return this.ok();
           }
           const tigerHand = this.hands.get(tigerId) ?? [];
-          const giveOpts = tigerZhiRiGiveOptions(tigerHand);
+          const yy = this.isYinYangActive();
+          const giveOpts = tigerZhiRiGiveOptions(tigerHand, yy);
           if (giveOpts.length === 0) {
             finishItem(0);
             return this.ok();
           }
-          const suitOpts = giveOpts.map((o) => SUITS[o.suit]!);
+          const suitLabel = (s: number) => suitDisplayName(s, yy);
+          const suitOpts = giveOpts.map((o) => suitLabel(o.suit));
           const optionCardIds: Record<string, number[]> = {};
           for (const o of giveOpts) {
-            optionCardIds[SUITS[o.suit]!] = o.cards.map((c) => c.id);
+            optionCardIds[suitLabel(o.suit)] = o.cards.map((c) => c.id);
           }
           this.suspendEngine(
             tigerId,
@@ -8115,7 +8192,7 @@ export class GameEngine {
             },
             (giveAns) => {
               if (this.phase !== 'playing') return;
-              const chosen = giveAns.choice ? giveOpts.find((o) => SUITS[o.suit] === giveAns.choice) : undefined;
+              const chosen = giveAns.choice ? giveOpts.find((o) => suitLabel(o.suit) === giveAns.choice) : undefined;
               if (chosen && !this.eliminated.has(tigerId) && !this.eliminated.has(targetId) && !this.isPetrified(targetId)) {
                 const curHand = this.hands.get(tigerId) ?? [];
                 const giveIds = new Set(chosen.cards.map((c) => c.id));
@@ -8141,7 +8218,7 @@ export class GameEngine {
                     playerId: tigerId,
                     roleId: 'tiger',
                     skillId: 'zhi-ri',
-                    text: `【值日】${tigerName} 将全部 ${SUITS[chosen.suit]} 花色手牌（${actualGive.length} 张）交给了 ${targetName}！`,
+                    text: `【值日】${tigerName} 将全部 ${suitLabel(chosen.suit)} 花色手牌（${actualGive.length} 张）交给了 ${targetName}！`,
                   });
                 }
               }
@@ -8432,8 +8509,9 @@ export class GameEngine {
     if (!combo) return { ok: false, reason: '这些牌加上「独」作王凑不出合法牌型' };
     const fogReason = this.fogBlockedReason(realCards, combo.resolved);
     if (fogReason) return { ok: false, reason: fogReason };
-    if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(realCards, this.tableUnoSuit)) {
-      const sym = ['♠', '♥', '♣', '♦'][this.tableUnoSuit] ?? '';
+    const yyVw = this.isYinYangActive();
+    if (this.tableUnoSuit !== null && !cardMatchesUnoForcedSuit(realCards, this.tableUnoSuit, yyVw)) {
+      const sym = suitDisplayName(this.tableUnoSuit, yyVw);
       return { ok: false, reason: `【AH！NO】单王已指定花色 ${sym}，打出的牌须包含该花色` };
     }
     if (this.tableCombo && !canBeat(combo, this.tableCombo, this.cfg, rev)) {
@@ -9102,6 +9180,13 @@ export class GameEngine {
       this.roundNoResponseActive.add(playerId);
     }
     if (combo) {
+      if (!combo.suitless) {
+        for (const c of combo.cards) {
+          if (c.id < 0) continue;
+          if (yinYangSuit(c) === 1) this.roundPlayedHasYang = true;
+          else this.roundPlayedHasYin = true;
+        }
+      }
       const physRole = this.roles.get(this.players.find((p) => p.id === playerId)?.roleId ?? '');
       // 澜（playedCardsEnterDiscard）打出的牌直接进弃牌堆：实体牌不留桌面，也不计入场上出现过的牌（克制小花【博识】）
       if (physRole?.playedCardsEnterDiscard) {
@@ -9120,6 +9205,8 @@ export class GameEngine {
     this.roundTotalResponseCountVal = 0;
     this.roundNonStandardResponseVal = false;
     this.roundSkillDrawOccurredVal = false;
+    this.roundPlayedHasYang = false;
+    this.roundPlayedHasYin = false;
     this.zhiRiUsedRound.clear();
     for (const p of this.players) {
       if (!this.hasRoleFlag(p.id, 'tigerZhiRi')) continue;

@@ -1317,6 +1317,18 @@ export class Room {
       const p = engine.pass(botId);
       if (p.ok) r = p;
     }
+    // 裸阳【灼痕】/苗条【尖叫】：起牌手牌仅剩单王但有可收回扣置牌时，先收回扣置牌再于下一拍正常起牌
+    if (!r && mySnap.table === null) {
+      const meSnap = mySnap.players.find((x) => x.id === botId);
+      if (meSnap && meSnap.heldCount > 0) {
+        const reclaimId = meSnap.heldGroups.some((g) => g.kind === 'zhuohen') ? 'zhuo-hen' : 'jian-jiao';
+        const sr = engine.useSkillAction(botId, { skillId: reclaimId });
+        if (sr.ok) {
+          this.afterAction(sr);
+          return;
+        }
+      }
+    }
     if (!r) {
       this.abortGame(new Error('人机无牌可出且不能过（引擎死锁守卫未兜住）'));
       return;

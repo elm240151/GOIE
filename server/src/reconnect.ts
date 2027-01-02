@@ -27,5 +27,20 @@ export function autoPlayFallback(engine: GameEngine, playerId: string, cfg: Rule
     const r = engine.playCards(playerId, cardIds);
     if (r.ok) return r;
   }
+  // 裸阳【灼痕】/苗条【尖叫】断线起牌兜底：若当前明手牌仅剩单王但有可收回扣置牌，先收回再起牌
+  if (snap.table === null) {
+    const meSnap = snap.players.find((x) => x.id === playerId);
+    if (meSnap && meSnap.heldCount > 0) {
+      const reclaimId = meSnap.heldGroups.some((g) => g.kind === 'zhuohen') ? 'zhuo-hen' : 'jian-jiao';
+      const sr = engine.useSkillAction(playerId, { skillId: reclaimId });
+      if (sr.ok) {
+        for (const cardIds of engine.legalPlaysForFallback(playerId)) {
+          const r = engine.playCards(playerId, cardIds);
+          if (r.ok) return r;
+        }
+        return sr;
+      }
+    }
+  }
   return null;
 }

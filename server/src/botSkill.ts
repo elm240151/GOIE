@@ -21,6 +21,8 @@ import {
   RANK_2,
   RANK_3,
   SUITS,
+  suitChoices,
+  yinYangSuit,
   type AskAnswer,
   type Card,
   type GameSnapshot,
@@ -386,6 +388,10 @@ function decideConfirm(prompt: string, snap: GameSnapshot, sit: BotSituation): '
     // 狄唙【嘉宾】：对手极度危险或自己处于严重劣势时才回溯时间反转牌序，避免无意义拖长回合
     if (aboutToWin) return 'decline';
     return (urgentThreat && myHandCount >= 5) || handPressure >= 0.78 ? 'yes' : 'decline';
+  }
+  if (prompt.includes('调和')) {
+    // 老刘【怪气·调和】：弃 6 标记夺下轮牌权几乎恒赚
+    return 'yes';
   }
   if (prompt.includes('织命')) {
     const myPivot = snap.starPivots?.find((s) => s.playerId === me.id)?.count ?? 0;
@@ -785,9 +791,19 @@ export function planBotAskAnswer(
         }
         return { askId, choice: nonJoker[0] };
       }
-      // 选自己手牌里出现最多的花色（单王转色方便自己续牌；判定声明也一致）
+      // 选自己手牌里出现最多的花色（单王转色方便自己续牌；判定声明也一致；支持老刘【阴阳】阳/阴选项）
       const counts = new Map<string, number>();
+      const isYyOpts = opts.some((o) => o.includes('阳') || o.includes('阴'));
       for (const c of myHand) {
+        if (isYyOpts) {
+          const isYang = yinYangSuit(c) === 1;
+          for (const o of opts) {
+            if ((isYang && o.includes('阳')) || (!isYang && o.includes('阴'))) {
+              counts.set(o, (counts.get(o) ?? 0) + 1);
+            }
+          }
+          continue;
+        }
         if (isJoker(c)) continue;
         const sym = SUITS[c.suit];
         if (sym) counts.set(sym, (counts.get(sym) ?? 0) + 1);
@@ -873,28 +889,10 @@ export function planBotAskAnswer(
       }
 
       if (ask.kind === 'cutIn' && role?.canCutIn) {
-        const tableSuits = new Set<number>();
-        for (const tc of snap.table.cards) {
-          if (isJoker(tc)) {
-            if (tc.rank === 17) {
-              tableSuits.add(1);
-              tableSuits.add(3);
-            } else {
-              tableSuits.add(0);
-              tableSuits.add(2);
-            }
-          } else {
-            tableSuits.add(tc.suit);
-          }
-        }
+        const yy = !!snap.yinYangActive;
+        const tableSuits = new Set<number>(snap.table.cards.flatMap((tc) => suitChoices(tc, yy)));
         const match = plays.find((combo) =>
-          combo.cards.some((c) =>
-            isJoker(c)
-              ? c.rank === 17
-                ? tableSuits.has(1) || tableSuits.has(3)
-                : tableSuits.has(0) || tableSuits.has(2)
-              : tableSuits.has(c.suit),
-          ),
+          combo.cards.some((c) => suitChoices(c, yy).some((s) => tableSuits.has(s))),
         );
         if (!match) return { askId, choice: 'decline' };
         return { askId, choice: 'yes', cardIds: match.cards.map((c) => c.id) };
@@ -1033,6 +1031,7 @@ export function scoreBotSkillAction(
 
     // 4. 强控制 / 踢人 / 限制类：无有效目标不放，对手快赢时大幅加分
     case 'gun-chu-qu': {
+      if (snap.yinYangActive) return -100;
       const suits = new Set(myHand.filter((c) => !isJoker(c)).map((c) => c.suit));
       if (suits.size < 3 || myHandCount < 4) return -100;
       return 95; // 满足 3 花色即可踢出 2 警告目标
@@ -1150,7 +1149,7 @@ export function scoreBotSkillAction(
         // 大祖【阻滞·自判】：自己角色牌上有红桃或大王绝对别自杀！
         const myBoard = snap.boardCards?.find((b) => b.playerId === me.id && b.zone === 'da-zu')?.cards ?? [];
         if (myBoard.length === 0) return -100;
-        const hasDanger = myBoard.some((c) => c.suit === 1 || c.rank === 17);
+        const hasDanger = !snap.yinYangActive && myBoard.some((c) => c.suit === 1 || c.rank === 17);
         if (hasDanger) return -100;
         if (myHandCount + myBoard.length - 1 >= handLimit) return -80;
         return myHandCount <= 4 && myBoard.length >= 2 ? 25 : -20;
@@ -1206,6 +1205,17 @@ export function scoreBotSkillAction(
       if (hasActive) return -50;
       if (aboutToWin || handPressure >= 0.7 || targetableOpps.length === 0 || deckCount === 0) return -60;
       return 38;
+    }
+    case 'guai-qi': {
+      const yyState = snap.roundYinYang;
+      if (!yyState || yyState === 'none') return -100;
+      if (yyState === 'mixed') return 55;
+      if (yyState === 'pureYang') {
+        if (myHandCount <= 1 || sit.aliveOpps.some((o) => o.handCount >= 0 && o.handCount <= 1)) return -100;
+        return 42;
+      }
+      if (targetableOpps.length === 0) return -100;
+      return 48;
     }
     case 'jian-jiao':
       // 苗条尖叫收回按钮一般 hidden，不主动乱收

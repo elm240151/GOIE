@@ -1267,17 +1267,20 @@ export function isUnoSingleBeat(
   table: Combo | null,
   tableUnoSuit?: number | null,
   allowMultiSuitMatch = false,
+  yinYang = false,
 ): boolean {
   if (!table) return true;
   if (table.type !== 'single' && table.type !== 'singleJoker') {
     if (!allowMultiSuitMatch || table.length < 3) return false;
     if (isJoker(card)) return true;
     if (table.suitless) return false;
-    return table.cards.some((tc) => suitChoices(tc).includes(card.suit));
+    const cSuits = suitChoices(card, yinYang);
+    return table.cards.some((tc) => suitChoices(tc, yinYang).some((s) => cSuits.includes(s)));
   }
   if (isJoker(card)) return true;
   if (tableUnoSuit !== undefined && tableUnoSuit !== null) {
-    return card.suit === tableUnoSuit;
+    const targetSuit = yinYang ? (tableUnoSuit === 1 || tableUnoSuit === 3 ? 1 : 0) : tableUnoSuit;
+    return suitChoices(card, yinYang).includes(targetSuit);
   }
   const top = table.cards[0];
   if (table.suitless) {
@@ -1285,14 +1288,17 @@ export function isUnoSingleBeat(
   }
   if (!top) return true;
   if (table.type === 'singleJoker' || isJoker(top)) {
-    return suitChoices(top).includes(card.suit);
+    const cSuits = suitChoices(card, yinYang);
+    return suitChoices(top, yinYang).some((s) => cSuits.includes(s));
   }
-  return card.suit === top.suit || card.rank === table.rank;
+  const sameSuit = suitChoices(card, yinYang).some((s) => suitChoices(top, yinYang).includes(s));
+  return sameSuit || card.rank === table.rank;
 }
 
-/** 神阿毛【AH！NO】单王指定花色：打出的牌中须包含至少一张该花色牌（王按颜色算花色） */
-export function cardMatchesUnoForcedSuit(cards: readonly Card[], forcedSuit: number): boolean {
-  return cards.some((c) => suitChoices(c).includes(forcedSuit));
+/** 神阿毛【AH！NO】单王指定花色：打出的牌中须包含至少一张该花色牌（王按颜色算花色；支持老刘【阴阳】2 花色） */
+export function cardMatchesUnoForcedSuit(cards: readonly Card[], forcedSuit: number, yinYang = false): boolean {
+  const targetSuit = yinYang ? (forcedSuit === 1 || forcedSuit === 3 ? 1 : 0) : forcedSuit;
+  return cards.some((c) => suitChoices(c, yinYang).includes(targetSuit));
 }
 
 /** 谋·小花牌面点数：A=1, 2=2..Q=12, K=13，大小王计 14 */

@@ -283,8 +283,8 @@ const diDi: RoleDef = {
       if (physical !== mark.targetId) return;
       if (!ctx.game.canSkillAffect(ctx.self.id, mark.targetId)) return;
       if (played.suitless) return;
-      // 花色匹配（王取对狄唙最有利的一种花色）
-      const hit = played.cards.some((c) => canShareSuit(c, mark.card));
+      // 花色匹配（王取对狄唙最有利的一种花色；支持老刘【阴阳】2 花色）
+      const hit = played.cards.some((c) => canShareSuit(c, mark.card, ctx.game.isYinYangActive()));
       if (!hit) return;
 
       const selfHand = ctx.game.handOf(ctx.self.id);

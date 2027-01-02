@@ -81,7 +81,7 @@ const aesh: RoleDef = {
 
       // 分支一：自己出牌 → 【涂鸦】
       if (actorId === ctx.self.id) {
-        const suits = maxSuitCount(played.cards);
+        const suits = maxSuitCount(played.cards, ctx.game.isYinYangActive());
         if (suits < 2) return;
         const drawN = suits - 1;
         const candidates = ctx.game.eligibleTargets(ctx.self.id, { includeSelf: true });

@@ -6,7 +6,7 @@
 // 触发按实体牌判定（答疑改点不影响触发）；倒序镜像按"打出这一手时"的牌序（洄游先判后切）。
 // 判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦，2026-10-03 用户确认）。
 // 询问顺序（2026-10-07 用户反馈）：先确认是否发动 → 障目猜手牌数 → 再声明花色 → 最后翻牌判定。
-import { isJoker, jokerSuits, RANK_2, RANK_3, SUITS } from '../cards';
+import { isJoker, jokerSuits, RANK_2, RANK_3, SUITS, yinYangSuit } from '../cards';
 import { ASK_TIMEOUT } from './skillTiming';
 import type { HookContext, HookResult, RoleDef } from './types';
 
@@ -30,12 +30,16 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
   }
   st.used++;
   const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
-  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；判定中的王按颜色算双花色（小王 ♠♣、大王 ♥♦）
+  // 玉律（神女）：对神女发动的判定牌无花色，永不命中；阴阳（老刘）：阳=红 / 阴=黑；常规王按颜色双花色
   const hit = ctx.game.isSuitless(owner)
     ? false
-    : isJoker(card)
-      ? jokerSuits(card).some((s) => SUITS[s] === choice)
-      : SUITS[card.suit] === choice;
+    : choice === '阳（红）' || choice === '阳'
+      ? yinYangSuit(card) === 1
+      : choice === '阴（黑）' || choice === '阴'
+        ? yinYangSuit(card) === 0
+        : isJoker(card)
+          ? jokerSuits(card).some((s) => SUITS[s] === choice)
+          : SUITS[card.suit] === choice;
   if (hit) {
     ctx.game.discardRevealed();
     ctx.game.announce('yy-xue', 'ju-shi', `【巨石】判定成功！驱逐 ${ownerName}，雪灾天使获得牌权`);
@@ -54,6 +58,7 @@ function juShiJudge(ctx: HookContext, st: YyXueState, owner: string, choice: str
 function juShiAskSuit(ctx: HookContext, st: YyXueState, owner: string, isRetry = false): HookResult | void {
   const ownerName = ctx.game.players().find((p) => p.id === owner)?.name ?? owner;
   const remain = ctx.game.realPlayerCount() + 1 - st.used;
+  const yy = ctx.game.isYinYangActive();
   st.suitPending = { targetId: owner };
   return {
     ok: true,
@@ -62,7 +67,7 @@ function juShiAskSuit(ctx: HookContext, st: YyXueState, owner: string, isRetry =
       prompt: isRetry
         ? `【巨石】上次判定未中，是否继续声明花色驱逐 ${ownerName}？（弃权结束本次判定，本场还剩 ${remain} 次）`
         : `【巨石】请声明花色驱逐 ${ownerName}（翻到该花色即驱逐；弃权不消耗判定次数，本场还可判定 ${remain} 次）`,
-      options: [...SUITS],
+      options: yy ? ['阳（红）', '阴（黑）'] : [...SUITS],
     },
   };
 }
@@ -109,7 +114,14 @@ const yyXue: RoleDef = {
         const { targetId } = st.suitPending;
         st.suitPending = null;
         const choice = ctx.answer?.choice ?? '';
-        if (choice === 'decline' || !(SUITS as readonly string[]).includes(choice)) return;
+        const validChoice =
+          choice !== 'decline' &&
+          ((SUITS as readonly string[]).includes(choice) ||
+            choice === '阳（红）' ||
+            choice === '阴（黑）' ||
+            choice === '阳' ||
+            choice === '阴');
+        if (!validChoice) return;
         return juShiJudge(ctx, st, targetId, choice);
       }
       if (!ctx.game.canSkillAffect(ctx.self.id, owner)) return; // 血压/定向禁技(淑瑶·受业)/不可指定统一拦截

@@ -213,14 +213,15 @@ const antique: RoleDef = {
         .eligibleTargets(ctx.self.id)
         .filter((id) => (st.warnings[id] ?? 0) >= 2);
       if (kickCandidates.length === 0) return { ok: false, reason: '场上没有已警告 ≥2 次的可踢出角色' };
-      if (hand.length < 3 || maxSuitCount(hand) < 3) return { ok: false, reason: '手牌不足 3 张不同花色的牌' };
+      const yy = ctx.game.isYinYangActive();
+      if (hand.length < 3 || maxSuitCount(hand, yy) < 3) return { ok: false, reason: '手牌不足 3 张不同花色的牌' };
 
       const a = ctx.answer;
       // 首次进入且无中间态时检查是否预选了 3 张不同花色手牌
       if (!a && st.kickTargetId === null && !st.kickPrepickedIds && req.cardIds?.length === 3) {
         const uniquePre = [...new Set(req.cardIds)];
         const preChosen = uniquePre.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
-        if (preChosen.length === 3 && distinctSuitsPossible(preChosen)) {
+        if (preChosen.length === 3 && distinctSuitsPossible(preChosen, yy)) {
           st.kickPrepickedIds = preChosen.map((c) => c.id);
         }
       }
@@ -294,7 +295,7 @@ const antique: RoleDef = {
         const uniquePicked = [...new Set(a.cardIds)];
         chosen = uniquePicked.map((id) => hand.find((c) => c.id === id)).filter((c): c is Card => !!c);
       }
-      if (chosen.length !== 3 || !distinctSuitsPossible(chosen)) {
+      if (chosen.length !== 3 || !distinctSuitsPossible(chosen, yy)) {
         return {
           ok: true,
           ask: {

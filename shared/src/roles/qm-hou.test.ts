@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Card } from '../cards';
+import { JOKER_BIG, JOKER_SMALL, type Card } from '../cards';
 import { defaultRules } from '../config';
 import { GameEngine } from '../engine/engine';
 import { mulberry32 } from '../engine/rng';
@@ -197,5 +197,103 @@ describe('角色：裸阳 QM.HOU', () => {
 
     // 用 ♥5 压桌面 ♠5（差 0 压牌，验证【中柱】已实际生效！）
     expect(engine.playCards('q', [qH5.id]).ok).toBe(true);
+  });
+
+  it('【灼痕】觉醒后起牌前扣置唯一普通牌并摸到单王时不误判起牌死锁，可收回扣置牌正常出牌', () => {
+    const qS4 = c(4, 0);
+    const qS5 = c(5, 0);
+    const aH3 = c(3, 1);
+    const aH9 = c(9, 1);
+    const engine = new GameEngine(
+      defaultRules,
+      [
+        { id: 'q', name: '裸阳', roleId: 'qm-hou' },
+        { id: 'a', name: '甲', roleId: 'd1' },
+      ],
+      {
+        rng: mulberry32(973),
+        startPlayerId: 'a',
+        roles: mkRegistry(qmHou, dummyRole('d1', '甲')),
+        handsOverride: { q: [qS4, qS5], a: [aH3, aH9] },
+      },
+    );
+    engine.start();
+
+    // 首轮裸阳先扣 ♠5，随后置为已觉醒并收回 ♠5；甲出 ♥3，裸阳出 ♠4 接牌，甲过牌 → 进入裸阳起牌的轮 2（手牌仅剩 ♠5）
+    const hold1 = engine.currentAsk('q')!;
+    expect(engine.resolveAsk('q', { askId: hold1.askId!, cardIds: [qS5.id] }).ok).toBe(true);
+    const qState = (engine as unknown as { roleStates: Map<string, { awakened: boolean }> }).roleStates.get('q')!;
+    qState.awakened = true;
+    (engine as unknown as { roundPlayOnlyBan: Set<string> }).roundPlayOnlyBan.delete('q');
+    expect(engine.useSkillAction('q', { skillId: 'zhuo-hen' }).ok).toBe(true);
+    expect(engine.playCards('a', [aH3.id]).ok).toBe(true);
+    expect(engine.playCards('q', [qS4.id]).ok).toBe(true);
+
+    // 把一张小王放到牌堆顶，使裸阳扣置唯一手牌 ♠5 后恰好摸到单王！
+    const deck = (engine as unknown as { deck: Card[] }).deck;
+    const jIdx = deck.findIndex((x) => x.rank === JOKER_SMALL);
+    expect(jIdx).toBeGreaterThanOrEqual(0);
+    const [smallJoker] = deck.splice(jIdx, 1);
+    deck.push(smallJoker!);
+
+    // 甲过牌结束轮 1 → 轮 2 开局（摸牌前）裸阳扣置唯一手牌 ♠5 → 随后摸牌摸到小王
+    expect(engine.pass('a').ok).toBe(true);
+    const hold2 = engine.currentAsk('q')!;
+    expect(hold2.kind).toBe('pickCards');
+    expect(engine.resolveAsk('q', { askId: hold2.askId!, cardIds: [qS5.id] }).ok).toBe(true);
+
+    // 核心断言：不应被起牌死锁守卫判卡死自动过给甲！回合仍属于裸阳
+    const snap = engine.snapshotFor('q');
+    expect(snap.roundLeaderId).toBe('q');
+    expect(snap.turnPlayerId).toBe('q');
+    expect(snap.players.find((p) => p.id === 'q')!.hand?.map((x) => x.id)).toEqual([smallJoker!.id]);
+    expect(snap.players.find((p) => p.id === 'q')!.heldCount).toBe(1);
+
+    // 裸阳收回扣置牌 ♠5，与小王组成对 5 直接出完获胜！
+    expect(engine.useSkillAction('q', { skillId: 'zhuo-hen' }).ok).toBe(true);
+    expect(engine.playCards('q', [qS5.id, smallJoker!.id]).ok).toBe(true);
+    expect(engine.snapshotFor('q').phase).toBe('finished');
+    expect(engine.snapshotFor('q').winnerId).toBe('q');
+  });
+
+  it('【灼痕】扣置大王并摸到小王（收回后仍全是王）时仍正常触发起牌死锁顺延下家', () => {
+    const qS4 = c(4, 0);
+    const qBigJ = c(JOKER_BIG, 0);
+    const aH3 = c(3, 1);
+    const aH9 = c(9, 1);
+    const engine = new GameEngine(
+      defaultRules,
+      [
+        { id: 'q', name: '裸阳', roleId: 'qm-hou' },
+        { id: 'a', name: '甲', roleId: 'd1' },
+      ],
+      {
+        rng: mulberry32(974),
+        startPlayerId: 'a',
+        roles: mkRegistry(qmHou, dummyRole('d1', '甲')),
+        handsOverride: { q: [qS4, qBigJ], a: [aH3, aH9] },
+      },
+    );
+    engine.start();
+    const hold1 = engine.currentAsk('q')!;
+    expect(engine.resolveAsk('q', { askId: hold1.askId!, cardIds: [qBigJ.id] }).ok).toBe(true);
+    const qState = (engine as unknown as { roleStates: Map<string, { awakened: boolean }> }).roleStates.get('q')!;
+    qState.awakened = true;
+    (engine as unknown as { roundPlayOnlyBan: Set<string> }).roundPlayOnlyBan.delete('q');
+    expect(engine.useSkillAction('q', { skillId: 'zhuo-hen' }).ok).toBe(true);
+    expect(engine.playCards('a', [aH3.id]).ok).toBe(true);
+    expect(engine.playCards('q', [qS4.id]).ok).toBe(true);
+
+    const deck = (engine as unknown as { deck: Card[] }).deck;
+    const jIdx = deck.findIndex((x) => x.rank === JOKER_SMALL);
+    const [smallJoker] = deck.splice(jIdx, 1);
+    deck.push(smallJoker!);
+
+    expect(engine.pass('a').ok).toBe(true);
+    const hold2 = engine.currentAsk('q')!;
+    expect(engine.resolveAsk('q', { askId: hold2.askId!, cardIds: [qBigJ.id] }).ok).toBe(true);
+    // 收回大王后仍是 [小王, 大王] 无法起牌 → 正常死锁顺延给甲！
+    expect(engine.snapshotFor('q').roundLeaderId).toBe('a');
+    expect(engine.snapshotFor('q').turnPlayerId).toBe('a');
   });
 });

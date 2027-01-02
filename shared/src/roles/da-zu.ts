@@ -66,7 +66,7 @@ function finishBoardBlindJudge(ctx: HookContext, st: DaZuState, targetId: string
   ctx.game.revealCards([picked], '阻滞翻牌');
   ctx.game.discardDetachedCards([picked]);
 
-  if (!ctx.game.isSuitless(targetId) && isHeartHit(picked, targetId === ctx.self.id)) {
+  if (!ctx.game.isSuitless(targetId) && !ctx.game.isYinYangActive() && isHeartHit(picked, targetId === ctx.self.id)) {
     if (rest.length > 0) ctx.game.discardDetachedCards(rest);
     ctx.game.announce(
       'da-zu',
@@ -82,7 +82,9 @@ function finishBoardBlindJudge(ctx: HookContext, st: DaZuState, targetId: string
       'zu-zhi',
       ctx.game.isSuitless(targetId)
         ? `${targetName} 盲抽翻出 ${cardLabel(picked)}（无花色），逃过淘汰并获得剩余 ${rest.length} 张牌`
-        : `${targetName} 盲抽翻出 ${cardLabel(picked)}（非红桃），逃过淘汰并获得剩余 ${rest.length} 张牌`
+        : ctx.game.isYinYangActive()
+          ? `${targetName} 盲抽翻出 ${cardLabel(picked)}（阴阳花色，非红桃），逃过淘汰并获得剩余 ${rest.length} 张牌`
+          : `${targetName} 盲抽翻出 ${cardLabel(picked)}（非红桃），逃过淘汰并获得剩余 ${rest.length} 张牌`
     );
   }
   return { ok: true };
